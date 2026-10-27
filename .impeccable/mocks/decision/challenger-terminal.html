@@ -1,0 +1,47 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Terminal</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--y:#FFCC00;--k:#111;--w:#fff;--g:#F2F2F0;--mut:#5E5E5E;--late:#B3261E;--risk:#B54708}
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;font-family:'Hanken Grotesk',sans-serif;color:var(--k);background:var(--g);display:grid;grid-template-columns:220px 1fr}
+aside{background:var(--k);color:var(--w);padding:20px 0}
+.mark{padding:0 20px 20px;font-weight:700;font-size:16px}
+aside a{display:flex;justify-content:space-between;padding:10px 20px;font-size:15px;color:#ddd}
+aside a.on{color:var(--k);background:var(--y);font-weight:700}
+.main{padding:24px 32px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.top h1{font-size:15px;font-weight:600;color:var(--mut)}
+.asof{background:var(--w);border:1px solid #ccc;padding:6px 12px;font-weight:600}
+.band{background:var(--y);display:grid;grid-template-columns:72px 1fr 140px 64px;align-items:center;margin-bottom:8px;min-height:84px}
+.band .ic{background:var(--k);color:var(--y);height:100%;display:grid;place-items:center;font-size:30px;font-weight:700}
+.band .msg{padding:0 22px;font-size:26px;font-weight:600;letter-spacing:-.01em}
+.band .msg small{display:block;font-size:14px;font-weight:500}
+.band .num{font-size:56px;font-weight:700;text-align:right;padding-right:10px;letter-spacing:-.03em}
+.band .arr{font-size:34px;font-weight:700;text-align:center}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+.card{background:var(--w);border:1px solid #DADADA}
+.card h2{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:10px 14px;border-bottom:1px solid #E5E5E5}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:9px 14px;border-bottom:1px solid #EEE}
+.m{font-variant-numeric:tabular-nums;font-weight:600}
+.sub{font-size:12px;color:var(--mut)}
+.r{text-align:right}
+</style></head><body>
+<aside><div class="mark">Innova · Follow-up</div><a class="on">Today</a><a>Orders at risk <span>23</span></a><a>Follow-ups <span>12</span></a><a>Inbox <span>7</span></a><a>Suppliers</a><a>Settings</a></aside>
+<div class="main">
+<div class="top"><h1>Monday 30 June 2025 · replay</h1><span class="asof">As of 30 Jun 2025 ▾</span></div>
+<div class="band"><div class="ic">✓</div><div class="msg">Approve follow-ups<small>Oldest drafted Fri 27 Jun · 3 are expedite requests</small></div><div class="num">12</div><div class="arr">→</div></div>
+<div class="band"><div class="ic">↺</div><div class="msg">Chase suppliers who are silent<small>Longest wait 9 wd · Northbridge Compressors</small></div><div class="num">18</div><div class="arr">→</div></div>
+<div class="band"><div class="ic">✉</div><div class="msg">Reply to suppliers waiting on us<small>2 partial-delivery proposals</small></div><div class="num">7</div><div class="arr">→</div></div>
+<div class="grid">
+<div class="card"><h2>At risk this week</h2><table>
+<tr><td class="m">25/00398·10<div class="sub">Alfa Componenti Termici</div></td><td>VLV-1102</td><td class="r m" style="color:var(--late)">+2 wd</td></tr>
+<tr><td class="m">25/00405·20<div class="sub">Northbridge Compressors</div></td><td>CMP-1003</td><td class="r m" style="color:var(--late)">+9 wd</td></tr>
+<tr><td class="m">25/00433·30<div class="sub">Ventilazione Nord</div></td><td>FAN-2210</td><td class="r m" style="color:var(--risk)">+1 wd</td></tr>
+</table></div>
+<div class="card"><h2>Waiting on supplier, oldest first</h2><table>
+<tr><td class="m">25/00405·20<div class="sub">Northbridge Compressors</div></td><td>since 17 Jun</td><td class="r m">9 wd</td></tr>
+<tr><td class="m">25/00398·10<div class="sub">Alfa Componenti Termici</div></td><td>since 25 Jun</td><td class="r m">3 wd</td></tr>
+<tr><td class="m">25/00421·10<div class="sub">Alfa Componenti Termici</div></td><td>since 25 Jun</td><td class="r m">3 wd</td></tr>
+</table></div></div></div></body></html>

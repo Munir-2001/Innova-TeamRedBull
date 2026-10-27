@@ -1,0 +1,84 @@
+import "server-only";
+
+import type { z } from "zod";
+
+import {
+  EmailBody,
+  FollowUpsPage,
+  Health,
+  InboxPage,
+  LineDetail,
+  LinesPage,
+  Meta,
+  SearchResult,
+  SettingsOverview,
+  SupplierDetail,
+  SuppliersPage,
+  Today,
+} from "@/lib/api/schemas";
+
+const TIMEOUT_MS = 10_000;
+
+export class AgentError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "AgentError";
+  }
+}
+
+export class NotFoundError extends AgentError {}
+
+type Params = Record<string, string | number | readonly string[] | undefined | null>;
+
+export function agentConfig(): { baseUrl: string; token: string } {
+  const baseUrl = process.env.AGENT_API_URL;
+  const token = process.env.INTERNAL_API_TOKEN;
+  if (!baseUrl || !token) {
+    throw new Error("AGENT_API_URL and INTERNAL_API_TOKEN must be set");
+  }
+  return { baseUrl: baseUrl.replace(/\/$/, ""), token };
+}
+
+export function buildQuery(params: Params): string {
+  const qs = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "") continue;
+    if (Array.isArray(value)) value.forEach((v) => qs.append(key, String(v)));
+    else qs.set(key, String(value));
+  }
+  const s = qs.toString();
+  return s ? `?${s}` : "";
+}
+
+async function get<T extends z.ZodType>(path: string, schema: T, params: Params = {}): Promise<z.infer<T>> {
+  const { baseUrl, token } = agentConfig();
+  const response = await fetch(`${baseUrl}${path}${buildQuery(params)}`, {
+    headers: { "X-Internal-Token": token },
+    cache: "no-store",
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (response.status === 404) throw new NotFoundError(`${path} not found`, 404);
+  if (!response.ok) throw new AgentError(`agent ${path} failed with status ${response.status}`, response.status);
+  return schema.parse(await response.json());
+}
+
+const enc = encodeURIComponent;
+
+export const api = {
+  meta: () => get("/ui/meta", Meta),
+  health: () => get("/health", Health),
+  today: (asOf: string) => get("/today", Today, { as_of: asOf }),
+  lines: (asOf: string, filters: Params = {}) => get("/lines", LinesPage, { as_of: asOf, ...filters }),
+  line: (asOf: string, key: string) => get(`/lines/${enc(key)}`, LineDetail, { as_of: asOf }),
+  email: (asOf: string, id: number) => get(`/emails/${id}`, EmailBody, { as_of: asOf }),
+  followups: (asOf: string, status: "to_approve" | "sent") =>
+    get("/followups", FollowUpsPage, { as_of: asOf, status }),
+  inbox: (asOf: string) => get("/inbox", InboxPage, { as_of: asOf }),
+  suppliers: (asOf: string) => get("/suppliers", SuppliersPage, { as_of: asOf }),
+  supplier: (asOf: string, account: string) => get(`/suppliers/${enc(account)}`, SupplierDetail, { as_of: asOf }),
+  search: (asOf: string, q: string) => get("/search", SearchResult, { as_of: asOf, q }),
+  settings: (asOf: string) => get("/settings/overview", SettingsOverview, { as_of: asOf }),
+};

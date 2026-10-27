@@ -1,0 +1,68 @@
+[project]
+name = "innova-agent"
+version = "0.1.0"
+description = "Innova supplier follow-up: agent API, worker and data jobs"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sqlalchemy>=2.0",
+    "alembic>=1.14",
+    "psycopg[binary]>=3.2",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "httpx>=0.27",
+    "duckdb>=1.1",
+    "pyarrow>=18",
+    "argon2-cffi>=23.1",
+    "holidays>=0.60",
+    "pytz>=2026.5",
+]
+
+[project.scripts]
+innova-agent = "innova_agent.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "types-pytz>=2026.5.0.20261006",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/innova_agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --cov=innova_agent --cov-report=term-missing --cov-fail-under=80"
+markers = ["db: needs a running Postgres (DATABASE_URL)"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S311", "S608"]
+# Only fixed SQL fragments and the configured DATA_DIR paths are interpolated; values are
+# always bound parameters.
+"src/innova_agent/readmodel/store.py" = ["S608"]
+"src/innova_agent/fixtures/**" = ["S311"]  # seeded RNG for synthetic data, not security
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["pyarrow", "pyarrow.*"]
+ignore_missing_imports = true

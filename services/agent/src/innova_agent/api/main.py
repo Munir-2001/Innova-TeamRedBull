@@ -1,0 +1,24 @@
+"""FastAPI application for the agent service."""
+
+from fastapi import FastAPI
+
+from innova_agent import __version__
+from innova_agent.api import auth, health, ui
+from innova_agent.config import get_settings
+from innova_agent.logging_setup import configure_logging
+
+
+def create_app() -> FastAPI:
+    configure_logging(get_settings().log_level)
+    app = FastAPI(
+        title="Innova Supplier Follow-up — agent API",
+        version=__version__,
+        description="On-prem API for PO line tracking, supplier follow-ups and approvals.",
+    )
+    app.include_router(health.router)
+    app.include_router(auth.router)
+    app.include_router(ui.router)
+    return app
+
+
+app = create_app()

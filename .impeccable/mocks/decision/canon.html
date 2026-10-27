@@ -1,0 +1,44 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Canon</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;font-family:Inter,sans-serif;color:#0F172A;background:#FAFAFB;display:grid;grid-template-columns:232px 1fr;font-size:14px}
+aside{background:#fff;border-right:1px solid #E5E7EB;padding:18px 12px}
+.mark{font-weight:600;padding:0 8px 18px}
+aside a{display:flex;justify-content:space-between;padding:7px 8px;border-radius:6px;color:#475569}
+aside a.on{background:#EEF2FF;color:#2563EB;font-weight:500}
+.main{padding:0}
+.top{height:56px;border-bottom:1px solid #E5E7EB;background:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 28px}
+.search{border:1px solid #E5E7EB;border-radius:6px;padding:6px 10px;width:320px;color:#94A3B8}
+.pad{padding:24px 28px}
+h1{font-size:20px;font-weight:600}
+p.lead{color:#64748B;margin-top:4px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px}
+.kpi{background:#fff;border:1px solid #E5E7EB;border-radius:8px;padding:14px 16px}
+.kpi .l{color:#64748B;font-size:13px}
+.kpi .n{font-size:28px;font-weight:600;margin-top:6px;font-variant-numeric:tabular-nums}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:20px}
+.card{background:#fff;border:1px solid #E5E7EB;border-radius:8px}
+.card h2{font-size:14px;font-weight:600;padding:12px 16px;border-bottom:1px solid #F1F5F9}
+table{width:100%;border-collapse:collapse}
+td{padding:10px 16px;border-bottom:1px solid #F1F5F9}
+.sub{color:#64748B;font-size:12px}
+.pill{font-size:12px;padding:2px 8px;border-radius:999px;background:#FEF2F2;color:#B91C1C}
+.btn{background:#2563EB;color:#fff;border-radius:6px;padding:4px 10px;font-size:12px}
+.r{text-align:right}
+</style></head><body>
+<aside><div class="mark">Innova · Follow-up</div><a class="on">Today</a><a>Orders at risk <span>23</span></a><a>Follow-ups <span>12</span></a><a>Inbox <span>7</span></a><a>Suppliers</a><a>Settings</a></aside>
+<div class="main"><div class="top"><span class="search">Search PO, item, supplier… ⌘K</span><span>As of 30 Jun 2025 ▾</span></div>
+<div class="pad"><h1>Good morning</h1><p class="lead">Monday 30 June · 12 follow-ups to approve, 7 suppliers waiting on us, 23 lines at risk this week.</p>
+<div class="kpis"><div class="kpi"><div class="l">To approve</div><div class="n">12</div></div><div class="kpi"><div class="l">Waiting on supplier</div><div class="n">18</div></div><div class="kpi"><div class="l">Waiting on us</div><div class="n">7</div></div><div class="kpi"><div class="l">At risk (10 wd)</div><div class="n">23</div></div></div>
+<div class="cols"><div class="card"><h2>Approve now</h2><table>
+<tr><td>No reply for 3 wd<div class="sub">25/00398·10 · Alfa Componenti Termici</div></td><td class="r"><span class="btn">Approve</span></td></tr>
+<tr><td>Promise after need date<div class="sub">25/00405·20 · Northbridge Compressors</div></td><td class="r"><span class="btn">Approve</span></td></tr>
+<tr><td>No confirmation after 6 wd<div class="sub">25/00421·10 · Alfa Componenti Termici</div></td><td class="r"><span class="btn">Approve</span></td></tr>
+</table></div>
+<div class="card"><h2>At risk this week</h2><table>
+<tr><td>25/00398·10<div class="sub">VLV-1102 · need 24 Jun</div></td><td class="r"><span class="pill">+2 wd</span></td></tr>
+<tr><td>25/00405·20<div class="sub">CMP-1003 · need 8 Jul</div></td><td class="r"><span class="pill">+9 wd</span></td></tr>
+<tr><td>25/00433·30<div class="sub">FAN-2210 · need 3 Jul</div></td><td class="r"><span class="pill">+1 wd</span></td></tr>
+</table></div></div></div></div></body></html>

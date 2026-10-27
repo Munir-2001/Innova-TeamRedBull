@@ -1,0 +1,43 @@
+"use client";
+
+import { SearchIcon } from "lucide-react";
+import { usePathname } from "next/navigation";
+
+import { titleFor } from "@/lib/nav";
+
+import { AsOfPicker } from "./as-of-picker";
+import { useShell } from "./shell-context";
+
+export function TopBar() {
+  const pathname = usePathname();
+  const { setPaletteOpen, synthetic } = useShell();
+  return (
+    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur-md supports-[backdrop-filter]:bg-background/70 md:px-6">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <h1 className="truncate text-base font-semibold tracking-tight">{titleFor(pathname)}</h1>
+        {synthetic ? (
+          <span
+            className="inline-flex h-5 items-center rounded-full border px-2 text-[0.6875rem] font-medium text-muted-foreground max-md:hidden"
+            title="Synthetic demo data"
+          >
+            Synthetic data
+          </span>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        onClick={() => setPaletteOpen(true)}
+        aria-label="Search PO, item, supplier"
+        aria-keyshortcuts="Meta+K Control+K"
+        className="inline-flex h-8 w-64 items-center gap-2 rounded-md border bg-muted/40 px-2.5 text-sm text-muted-foreground shadow-xs transition-colors hover:bg-muted max-lg:w-48 max-md:w-8 max-md:justify-center max-md:px-0"
+      >
+        <SearchIcon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+        <span className="flex-1 text-left max-md:hidden">Search PO, item, supplier…</span>
+        <kbd className="pointer-events-none hidden h-5 items-center gap-0.5 rounded border bg-background px-1.5 font-mono text-[0.6875rem] font-medium md:inline-flex">
+          ⌘K
+        </kbd>
+      </button>
+      <AsOfPicker />
+    </header>
+  );
+}

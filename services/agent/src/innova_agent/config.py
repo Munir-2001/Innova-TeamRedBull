@@ -1,0 +1,39 @@
+"""Runtime settings, read from the environment (and `.env` in development)."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    database_url: str = Field(
+        default="postgresql+psycopg://innova:innova@localhost:5432/innova",
+        description="Operational Postgres database (SQLAlchemy URL).",
+    )
+    data_dir: Path = Field(
+        default=Path("./var/synthetic"),
+        description="Read-only analytics store (DuckDB/Parquet). Real data lives outside the repo.",
+    )
+    ollama_url: str = "http://localhost:11434"
+    llm_model: str = "qwen2.5:14b"
+    llm_timeout_s: float = 60.0
+    health_probe_timeout_s: float = 2.0
+    internal_api_token: SecretStr = Field(
+        default=SecretStr(""),
+        description="Shared secret between web and agent for internal endpoints (auth verify).",
+    )
+    do_not_chase: str = Field(
+        default="19013047",
+        description="Comma-separated supplier accounts never chased (agents/forwarders).",
+    )
+    log_level: str = "INFO"
+    worker_poll_interval_s: float = 2.0
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

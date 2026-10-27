@@ -1,0 +1,60 @@
+import path from "node:path";
+
+import { defineConfig, devices } from "@playwright/test";
+
+// E2E runs a real agent API (against TEST_DATABASE_URL) and the Next dev server on
+// dedicated ports, so it never collides with `make dev`.
+const AGENT_PORT = 8010;
+const WEB_PORT = 3010;
+export const E2E_TOKEN = "e2e-internal-token";
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
+// Synthetic analytics store (make seed-synthetic). Never point E2E at real data.
+const dataDir = path.resolve(__dirname, "../../services/agent/var/synthetic");
+if (!databaseUrl) {
+  throw new Error("TEST_DATABASE_URL must be set (run via `make test-e2e`)");
+}
+
+export default defineConfig({
+  testDir: "./e2e",
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  reporter: [["list"]],
+  globalSetup: "./e2e/global-setup.ts",
+  use: {
+    baseURL: `http://localhost:${WEB_PORT}`,
+    trace: "retain-on-failure",
+    viewport: { width: 1440, height: 900 },
+  },
+  expect: { timeout: 10_000 },
+  timeout: 60_000,
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
+  webServer: [
+    {
+      command: `uv run --project ../../services/agent uvicorn innova_agent.api.main:app --port ${AGENT_PORT}`,
+      url: `http://localhost:${AGENT_PORT}/health`,
+      env: {
+        DATABASE_URL: databaseUrl,
+        DATA_DIR: dataDir,
+        INTERNAL_API_TOKEN: E2E_TOKEN,
+        OLLAMA_URL: "http://127.0.0.1:9",
+        LOG_LEVEL: "WARNING",
+      },
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      command: `pnpm exec next dev --port ${WEB_PORT}`,
+      url: `http://localhost:${WEB_PORT}/login`,
+      env: {
+        AGENT_API_URL: `http://localhost:${AGENT_PORT}`,
+        INTERNAL_API_TOKEN: E2E_TOKEN,
+        AUTH_SECRET: "e2e-auth-secret-not-for-production-use-0000",
+        AUTH_TRUST_HOST: "true",
+      },
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+  ],
+});

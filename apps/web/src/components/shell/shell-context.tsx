@@ -1,0 +1,46 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
+
+import { AS_OF_PARAM, resolveAsOf } from "@/lib/asof";
+
+type ShellState = {
+  asOf: string;
+  today: string;
+  dataStart: string;
+  dataEnd: string;
+  synthetic: boolean;
+  paletteOpen: boolean;
+  setPaletteOpen: (open: boolean) => void;
+};
+
+const ShellContext = createContext<ShellState | null>(null);
+
+/**
+ * as_of is read from the URL here (client side) because layouts do not re-render on
+ * navigation: anything in the shell that depends on as_of must live below this provider.
+ */
+export function ShellProvider({
+  today,
+  dataStart,
+  dataEnd,
+  synthetic,
+  children,
+}: Omit<ShellState, "paletteOpen" | "setPaletteOpen" | "asOf"> & { children: React.ReactNode }) {
+  const params = useSearchParams();
+  const asOf = resolveAsOf(params.get(AS_OF_PARAM), today);
+  const [paletteOpen, setOpen] = useState(false);
+  const setPaletteOpen = useCallback((open: boolean) => setOpen(open), []);
+  const value = useMemo(
+    () => ({ asOf, today, dataStart, dataEnd, synthetic, paletteOpen, setPaletteOpen }),
+    [asOf, today, dataStart, dataEnd, synthetic, paletteOpen, setPaletteOpen],
+  );
+  return <ShellContext value={value}>{children}</ShellContext>;
+}
+
+export function useShell(): ShellState {
+  const value = useContext(ShellContext);
+  if (!value) throw new Error("useShell must be used inside ShellProvider");
+  return value;
+}

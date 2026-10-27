@@ -1,0 +1,57 @@
+"""Test setup. DB tests use TEST_DATABASE_URL (a separate `innova_test` database)."""
+
+import os
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from alembic.config import Config
+from sqlalchemy import text
+
+from alembic import command
+from innova_agent import db
+from innova_agent.config import get_settings
+
+AGENT_ROOT = Path(__file__).resolve().parents[1]
+TEST_TOKEN = "test-internal-token"
+
+
+def _clear_caches() -> None:
+    get_settings.cache_clear()
+    db.get_engine.cache_clear()
+    db._session_factory.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _isolated_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("INTERNAL_API_TOKEN", TEST_TOKEN)
+    monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:9")  # nothing listens: LLM "down"
+    test_url = os.environ.get("TEST_DATABASE_URL")
+    if test_url:
+        monkeypatch.setenv("DATABASE_URL", test_url)
+    _clear_caches()
+    yield
+    _clear_caches()
+
+
+@pytest.fixture(scope="session")
+def migrated_db() -> str:
+    url = os.environ.get("TEST_DATABASE_URL")
+    if not url:
+        pytest.fail("TEST_DATABASE_URL is not set; run tests via `make test`")
+    os.environ["DATABASE_URL"] = url
+    _clear_caches()
+    cfg = Config(str(AGENT_ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(AGENT_ROOT / "alembic"))
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+    return url
+
+
+@pytest.fixture
+def clean_db(migrated_db: str) -> str:
+    """Empty mutable tables. audit_log is append-only, so tests filter it by entity id."""
+    with db.get_engine().begin() as conn:
+        conn.execute(text("DELETE FROM jobs"))
+        conn.execute(text("DELETE FROM users"))
+    return migrated_db

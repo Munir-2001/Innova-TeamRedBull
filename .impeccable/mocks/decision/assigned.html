@@ -1,0 +1,76 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Bolla · DDT</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..700&family=Martian+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--sheet:#fff;--copy:#F3E07A;--pink:#F4C6D2;--ink:#3E3496;--type:#17151F;--mut:#6B6680;--late:#B42318;--risk:#B54708;--ok:#067647;--wait:#475B8C}
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;font-family:Archivo,sans-serif;color:var(--type);background:var(--sheet);display:grid;grid-template-columns:228px 1fr}
+.rail{background:var(--copy);border-right:1px solid var(--ink);padding:20px 0;display:flex;flex-direction:column}
+.mark{font-stretch:75%;font-weight:700;font-size:15px;letter-spacing:.02em;padding:0 20px 18px;border-bottom:1px solid var(--ink);color:var(--ink)}
+.mark small{display:block;font-weight:500;font-size:10px;letter-spacing:.14em;text-transform:uppercase;margin-top:2px}
+nav a{display:flex;justify-content:space-between;padding:9px 20px;font-size:14px;color:var(--type);text-decoration:none;border-bottom:1px solid rgba(62,52,150,.25)}
+nav a.on{background:var(--sheet);font-weight:600;box-shadow:inset 3px 0 0 var(--ink)}
+nav a span{font-family:'Martian Mono';font-size:11px}
+.main{display:flex;flex-direction:column}
+.top{display:grid;grid-template-columns:1fr 260px 220px;border-bottom:1px solid var(--ink)}
+.box{border-left:1px solid var(--ink);padding:7px 14px}
+.box:first-child{border-left:0}
+.lab{font-stretch:70%;font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--ink)}
+.val{font-family:'Martian Mono';font-size:13px;margin-top:3px}
+.replay{background:var(--pink);border-bottom:1px solid var(--ink);padding:6px 24px;font-size:13px}
+.replay b{font-stretch:75%;letter-spacing:.1em;text-transform:uppercase;font-size:11px;color:var(--ink);margin-right:8px}
+.pad{padding:22px 28px}
+h1{font-stretch:80%;font-weight:600;font-size:22px}
+h1 em{font-style:normal;color:var(--ink)}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--ink);margin-top:16px}
+.kpi{border-left:1px solid var(--ink);padding:10px 16px 12px}
+.kpi:first-child{border-left:0}
+.kpi .n{font-family:'Martian Mono';font-size:54px;font-weight:500;line-height:1.05;letter-spacing:-.03em}
+.kpi .d{font-family:'Martian Mono';font-size:11px;color:var(--mut)}
+.cols{display:grid;grid-template-columns:1fr 1.25fr;gap:24px;margin-top:22px}
+.sec{border:1px solid var(--ink)}
+.sec .hd{display:flex;justify-content:space-between;padding:7px 12px;border-bottom:1px solid var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-stretch:70%;font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--ink);text-align:left;padding:6px 10px;border-bottom:1px solid rgba(62,52,150,.35)}
+td{padding:9px 10px;border-bottom:1px solid rgba(62,52,150,.18);vertical-align:top}
+.mono{font-family:'Martian Mono';font-size:12px}
+.r{text-align:right}
+.carbon{position:relative;display:inline-block}
+.carbon s{position:absolute;left:5px;top:-7px;color:var(--ink);opacity:.55;font-size:11px;text-decoration-thickness:1px;filter:blur(.2px)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.bars{display:inline-flex;gap:1px;height:12px;align-items:end;vertical-align:middle}
+.bars i{width:2px;background:var(--type)}
+.bars i.o{background:#D9D5E8}
+.btn{font-size:12px;font-weight:600;border:1px solid var(--ink);padding:3px 10px;color:var(--ink);background:var(--sheet)}
+.btn.p{background:var(--ink);color:#fff}
+.muted{color:var(--mut);font-size:12px}
+</style></head><body>
+<aside class="rail"><div class="mark">Innova · Follow-up<small>Bolla di controllo</small></div>
+<nav><a class="on">Today</a><a>Orders at risk <span>23</span></a><a>Follow-ups <span>12</span></a><a>Inbox <span>7</span></a><a>Suppliers</a><a>Settings</a></nav></aside>
+<div class="main">
+<div class="top"><div class="box"><div class="lab">Search · PO, item, supplier</div><div class="val" style="color:var(--mut)">/ 25/00398</div></div><div class="box"><div class="lab">Data · as of</div><div class="val">30.06.2025 · Mon</div></div><div class="box"><div class="lab">Planner</div><div class="val">M. Rossi · planner</div></div></div>
+<div class="replay"><b>Replay</b>Viewing 30 Jun 2025 as it looked then · <u>Back to today</u></div>
+<div class="pad">
+<h1>Monday 30 June · <em>12 follow-ups to approve</em>, 7 suppliers waiting on us, 23 lines at risk this week.</h1>
+<div class="kpis">
+<div class="kpi"><div class="lab">01 · To approve</div><div class="n">12</div><div class="d">+3 vs last week</div></div>
+<div class="kpi"><div class="lab">02 · Waiting on supplier</div><div class="n">18</div><div class="d">−2 vs last week</div></div>
+<div class="kpi"><div class="lab">03 · Waiting on us</div><div class="n">7</div><div class="d">±0</div></div>
+<div class="kpi"><div class="lab">04 · At risk · 10 wd</div><div class="n" style="color:var(--late)">23</div><div class="d">+5 vs last week</div></div>
+</div>
+<div class="cols">
+<div class="sec"><div class="hd"><span class="lab">Approve now</span><span class="muted">5 of 12</span></div>
+<table><tr><th>Trigger</th><th>PO line</th><th></th></tr>
+<tr><td>No reply for 3 wd<div class="muted">Alfa Componenti Termici · IT</div></td><td class="mono">25/00398·10</td><td class="r"><span class="btn p">Approve</span></td></tr>
+<tr><td>Promise after need<div class="muted">Northbridge Compressors · EN</div></td><td class="mono">25/00405·20</td><td class="r"><span class="btn p">Approve</span></td></tr>
+<tr><td>No confirmation 6 wd<div class="muted">Alfa Componenti Termici · IT</div></td><td class="mono">25/00421·10</td><td class="r"><span class="btn p">Approve</span></td></tr>
+<tr><td>Need date near<div class="muted">Ventilazione Nord · IT</div></td><td class="mono">25/00433·30</td><td class="r"><span class="btn p">Approve</span></td></tr>
+</table></div>
+<div class="sec"><div class="hd"><span class="lab">At risk this week</span><span class="muted">8 lines</span></div>
+<table><tr><th>PO line</th><th>Item</th><th>Need</th><th>Promise</th><th class="r">Gap</th><th>Risk</th></tr>
+<tr><td class="mono"><span class="dot" style="background:var(--late)"></span>25/00398·10</td><td class="mono">VLV-1102</td><td>−4 wd<div class="muted">24 Jun</div></td><td><span class="carbon"><s>19 Jun</s>26 Jun</span></td><td class="r mono" style="color:var(--late)">+2</td><td><span class="bars"><i style="height:12px"></i><i style="height:12px"></i><i style="height:11px"></i><i style="height:10px"></i><i style="height:12px"></i><i style="height:9px"></i><i style="height:12px"></i><i style="height:10px"></i><i class="o" style="height:12px"></i></span> <span class="mono">86</span></td></tr>
+<tr><td class="mono"><span class="dot" style="background:var(--late)"></span>25/00405·20</td><td class="mono">CMP-1003</td><td>in 6 wd<div class="muted">8 Jul</div></td><td>21 Jul</td><td class="r mono" style="color:var(--late)">+9</td><td><span class="bars"><i style="height:12px"></i><i style="height:10px"></i><i style="height:12px"></i><i style="height:9px"></i><i style="height:11px"></i><i style="height:12px"></i><i class="o" style="height:12px"></i><i class="o" style="height:12px"></i><i class="o" style="height:12px"></i></span> <span class="mono">71</span></td></tr>
+<tr><td class="mono"><span class="dot" style="background:var(--risk)"></span>25/00433·30</td><td class="mono">FAN-2210</td><td>in 3 wd<div class="muted">3 Jul</div></td><td><span class="carbon"><s>1 Jul</s>4 Jul</span></td><td class="r mono" style="color:var(--risk)">+1</td><td><span class="bars"><i style="height:12px"></i><i style="height:11px"></i><i style="height:12px"></i><i style="height:10px"></i><i style="height:12px"></i><i class="o" style="height:12px"></i><i class="o" style="height:12px"></i><i class="o" style="height:12px"></i><i class="o" style="height:12px"></i></span> <span class="mono">64</span></td></tr>
+<tr><td class="mono"><span class="dot" style="background:var(--wait)"></span>25/00421·10</td><td class="mono">GSK-1504</td><td>in 11 wd<div class="muted">15 Jul</div></td><td class="muted">no promise</td><td class="r mono">—</td><td class="muted">no score</td></tr>
+</table></div>
+</div></div></div></body></html>

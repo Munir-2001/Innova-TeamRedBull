@@ -1,0 +1,51 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Partenze</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--y:#F5CF1B;--k:#121212;--w:#fff;--mut:#5A5A5A;--late:#B3261E;--risk:#B54708;--wait:#3F5A8A}
+*{box-sizing:border-box;margin:0}
+body{width:1440px;height:900px;overflow:hidden;font-family:Barlow,sans-serif;color:var(--k);background:var(--w)}
+header{background:var(--y);display:flex;align-items:stretch;border-bottom:3px solid var(--k)}
+.brand{padding:14px 24px;border-right:2px solid var(--k);font-family:'Barlow Condensed';font-weight:700;font-size:22px;letter-spacing:.01em}
+.brand small{display:block;font-size:11px;letter-spacing:.2em;font-weight:600}
+nav{display:flex}
+nav a{padding:0 18px;display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;border-right:1px solid rgba(0,0,0,.25)}
+nav a.on{background:var(--k);color:var(--y)}
+nav a b{font-family:'Barlow Condensed';background:var(--k);color:var(--y);padding:0 6px;font-size:13px}
+nav a.on b{background:var(--y);color:var(--k)}
+.right{margin-left:auto;display:flex;align-items:center;gap:16px;padding:0 24px;font-weight:600}
+.clock{font-family:'Barlow Condensed';font-size:26px;font-weight:700;background:var(--k);color:var(--y);padding:2px 10px}
+.pad{padding:22px 32px}
+.title{display:flex;align-items:baseline;gap:16px;border-bottom:2px solid var(--k);padding-bottom:10px}
+.title h1{font-family:'Barlow Condensed';font-weight:700;font-size:40px;text-transform:uppercase;letter-spacing:.01em}
+.title span{font-size:15px;color:var(--mut)}
+.chips{display:flex;gap:8px;margin:14px 0}
+.chip{border:1.5px solid var(--k);padding:4px 10px;font-weight:600;font-size:13px}
+.chip.on{background:var(--k);color:var(--y)}
+table{width:100%;border-collapse:collapse}
+th{font-family:'Barlow Condensed';font-weight:600;font-size:13px;letter-spacing:.12em;text-transform:uppercase;text-align:left;padding:8px 10px;background:var(--k);color:var(--y)}
+td{padding:10px;border-bottom:1px solid #D8D8D8;font-size:15px;vertical-align:middle}
+tr:nth-child(odd) td{background:#FBF6DA}
+.time{font-family:'Barlow Condensed';font-weight:700;font-size:28px;line-height:1}
+.num{font-family:'Barlow Condensed';font-weight:600;font-size:19px}
+.dest{font-weight:600}
+.sub{font-size:12px;color:var(--mut)}
+.rit{font-family:'Barlow Condensed';font-weight:700;font-size:20px;color:var(--late)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.r{text-align:right}
+.act{font-size:13px;font-weight:600;border:1.5px solid var(--k);padding:3px 9px}
+</style></head><body>
+<header><div class="brand">Innova · Follow-up<small>PARTENZE · CONSEGNE</small></div>
+<nav><a>Today</a><a class="on">Orders at risk <b>23</b></a><a>Follow-ups <b>12</b></a><a>Inbox <b>7</b></a><a>Suppliers</a></nav>
+<div class="right"><span>Replay · as of</span><span class="clock">30.06.25</span></div></header>
+<div class="pad">
+<div class="title"><h1>Consegne a rischio</h1><span>23 lines at risk in the next 10 working days · sorted by need date</span></div>
+<div class="chips"><span class="chip">5 wd</span><span class="chip on">10 wd</span><span class="chip">20 wd</span><span class="chip">Supplier ▾</span><span class="chip">State ▾</span><span class="chip">Risk ≥ 60 ▾</span></div>
+<table>
+<tr><th>Need</th><th>PO line</th><th>Supplier · destination</th><th>Item</th><th class="r">Qty</th><th>Promise</th><th>Ritardo</th><th>Risk</th><th></th></tr>
+<tr><td><div class="time">24.06</div><div class="sub">−4 wd</div></td><td class="num"><span class="dot" style="background:var(--late)"></span>25/00398·10</td><td><div class="dest">Alfa Componenti Termici</div><div class="sub">Delay: raw material shortage</div></td><td>VLV-1102<div class="sub">Expansion valve</div></td><td class="r num">200</td><td class="num">26.06</td><td class="rit">+2 wd</td><td class="num">86</td><td><span class="act">Draft</span></td></tr>
+<tr><td><div class="time">03.07</div><div class="sub">in 3 wd</div></td><td class="num"><span class="dot" style="background:var(--risk)"></span>25/00433·30</td><td><div class="dest">Ventilazione Nord</div><div class="sub">No shipping notice yet</div></td><td>FAN-2210<div class="sub">EC fan 450</div></td><td class="r num">80</td><td class="num">04.07</td><td class="rit">+1 wd</td><td class="num">64</td><td><span class="act">Draft</span></td></tr>
+<tr><td><div class="time">08.07</div><div class="sub">in 6 wd</div></td><td class="num"><span class="dot" style="background:var(--late)"></span>25/00405·20</td><td><div class="dest">Northbridge Compressors</div><div class="sub">Order confirmed, delivery 21 July</div></td><td>CMP-1003<div class="sub">Scroll compressor</div></td><td class="r num">50</td><td class="num">21.07</td><td class="rit">+9 wd</td><td class="num">71</td><td><span class="act">Draft</span></td></tr>
+<tr><td><div class="time">07.07</div><div class="sub">in 5 wd</div></td><td class="num"><span class="dot" style="background:#067647"></span>25/00447·10</td><td><div class="dest">Elettronica Brenta</div><div class="sub">Shipped 27 Jun, DDT 1182</div></td><td>PCB-0871<div class="sub">Control board</div></td><td class="r num">120</td><td class="num">02.07</td><td class="num" style="color:#067647">in orario</td><td class="num">58</td><td><span class="act">Open</span></td></tr>
+<tr><td><div class="time">15.07</div><div class="sub">in 11 wd</div></td><td class="num"><span class="dot" style="background:var(--wait)"></span>25/00421·10</td><td><div class="dest">Alfa Componenti Termici</div><div class="sub">Reminder sent 25 Jun</div></td><td>GSK-1504<div class="sub">EPDM gasket</div></td><td class="r num">500</td><td class="sub">—</td><td class="sub">awaiting</td><td class="sub">—</td><td><span class="act">Draft</span></td></tr>
+</table></div></body></html>

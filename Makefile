@@ -1,0 +1,89 @@
+# Innova supplier follow-up — developer entry points. Run `make help`.
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+ifneq (,$(wildcard .env))
+include .env
+export
+endif
+
+AGENT := services/agent
+WEB := apps/web
+DATA_DIR ?= $(AGENT)/var/synthetic
+export DATA_DIR := $(abspath $(DATA_DIR))
+COMPOSE := docker compose
+
+.PHONY: help setup env dev down logs db-up migrate seed-synthetic create-admin \
+        test test-agent test-web test-e2e lint import replay screenshots
+
+help: ## Show targets
+	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
+
+env: ## Create .env with generated secrets (never overwrites)
+	@test -f .env && echo ".env exists, leaving it alone" || ( \
+	  umask 077; PW=$$(openssl rand -hex 16); \
+	  sed -e "s/change-me/$$PW/g" \
+	      -e "s|^INTERNAL_API_TOKEN=|INTERNAL_API_TOKEN=$$(openssl rand -hex 32)|" \
+	      -e "s|^AUTH_SECRET=|AUTH_SECRET=$$(openssl rand -base64 32)|" .env.example > .env; \
+	  echo "wrote .env")
+
+setup: env ## Install agent + web dependencies and the Playwright browser
+	cd $(AGENT) && uv sync
+	cd $(WEB) && pnpm install && pnpm exec playwright install chromium
+
+db-up: ## Start Postgres and make sure the test database exists
+	$(COMPOSE) up -d --wait postgres
+	@$(COMPOSE) exec -T postgres psql -U $(POSTGRES_USER) -d postgres -tAc \
+	  "SELECT 1 FROM pg_database WHERE datname='innova_test'" | grep -q 1 || \
+	  $(COMPOSE) exec -T postgres psql -U $(POSTGRES_USER) -d postgres -c \
+	  "CREATE DATABASE innova_test OWNER $(POSTGRES_USER)"
+
+seed-synthetic: ## Generate the synthetic analytics store into DATA_DIR (refuses real data)
+	cd $(AGENT) && uv run innova-agent seed-synthetic --out "$(DATA_DIR)"
+
+dev: ## Build and start the full stack (postgres, migrate, agent-api, agent-worker, web)
+	@test -f .env || (echo "run 'make env' first" && exit 1)
+	@test -f "$(DATA_DIR)/innova_analytics.duckdb" || $(MAKE) seed-synthetic
+	$(COMPOSE) up --build -d --wait
+	@echo "web:   http://localhost:$(WEB_PORT)"
+	@echo "agent: http://localhost:$(AGENT_PORT)/docs"
+	@echo "first time? make create-admin EMAIL=you@innova.example NAME='Your Name'"
+
+down: ## Stop the stack (data volume is kept)
+	$(COMPOSE) down
+
+logs: ## Follow logs of all services
+	$(COMPOSE) logs -f
+
+migrate: db-up ## Apply database migrations (host)
+	cd $(AGENT) && uv run alembic upgrade head
+
+create-admin: ## Create an admin user: make create-admin EMAIL=... NAME=... (prompts for password)
+	@test -n "$(EMAIL)" -a -n "$(NAME)" || (echo "usage: make create-admin EMAIL=... NAME=..." && exit 1)
+	$(COMPOSE) run --rm -it agent-api innova-agent create-user --email "$(EMAIL)" --name "$(NAME)" --role admin
+
+lint: ## Lint and type-check both apps
+	cd $(AGENT) && uv run ruff check src tests && uv run ruff format --check src tests alembic && uv run mypy src
+	cd $(WEB) && pnpm lint && pnpm typecheck
+
+test-agent: db-up ## pytest (unit + Postgres integration), coverage >= 80%
+	cd $(AGENT) && uv run pytest
+
+test-web: ## Vitest unit tests, coverage >= 80%
+	cd $(WEB) && pnpm test
+
+test-e2e: db-up ## Playwright: auth, roles and every screen against a real agent API (synthetic data)
+	@test -f "$(AGENT)/var/synthetic/innova_analytics.duckdb" || $(MAKE) seed-synthetic DATA_DIR=$(AGENT)/var/synthetic
+	cd $(WEB) && pnpm test:e2e
+
+test: lint test-agent test-web test-e2e ## Everything a phase must pass
+
+screenshots: db-up ## Light/dark screenshots of the main screens (synthetic data) into docs/screenshots
+	@test -f "$(AGENT)/var/synthetic/innova_analytics.duckdb" || $(MAKE) seed-synthetic DATA_DIR=$(AGENT)/var/synthetic
+	cd $(WEB) && SCREENSHOTS=1 pnpm exec playwright test e2e/screenshots.spec.ts
+
+import: ## Import DATA_DIR into Postgres (Phase 1)
+	@echo "import arrives in Phase 1" && exit 1
+
+replay: ## Run the engine for an as_of date (Phase 2)
+	@echo "replay arrives in Phase 2" && exit 1
