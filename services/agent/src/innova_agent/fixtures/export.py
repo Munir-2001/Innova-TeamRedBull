@@ -105,7 +105,8 @@ EMAIL_LLM_NOTES = _schema(
     ("processed_at", TS), ("prompt_version", STR), ("n_context", I64), ("top_chars", I64),
 )  # fmt: skip
 PREDICTIONS = _schema(
-    ("order_code", STR), ("supplier", STR), ("item", STR), ("d_order", TS), ("d_original", TS),
+    ("order_code", STR), ("a", STR), ("s", STR), ("n", STR), ("r", STR), ("supplier", STR),
+    ("item", STR), ("d_order", TS), ("d_original", TS),
     ("d_received", TS), ("target_late7", I64), ("target_days_late", I64),
     ("p_late_order_time", pa.float32()), ("p_late_with_emails", pa.float32()),
     ("pred_days_late", pa.float32()),
@@ -294,7 +295,8 @@ def _predictions(sim: Sim, profiles: dict[str, SupplierProfile], rng: random.Ran
 
         rows.append(
             {
-                "order_code": line["order_code"], "supplier": line["supplier"],
+                "order_code": line["order_code"], "a": line["a"], "s": line["s"],
+                "n": line["n"], "r": line["r"], "supplier": line["supplier"],
                 "item": line["item"], "d_order": ts(line["d_order"]),
                 "d_original": ts(line["d_original"]), "d_received": ts(received),
                 "target_late7": target, "target_days_late": days_late,

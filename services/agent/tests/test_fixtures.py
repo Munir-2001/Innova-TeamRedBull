@@ -40,7 +40,7 @@ DICTIONARY_COLUMNS = {
     "email_llm_notes": "email_id model event_type reason_category reason_summary "
     "new_delivery_date order_numbers item_codes affects_delivery confidence raw_json "
     "processed_at prompt_version n_context top_chars",
-    "predictions": "order_code supplier item d_order d_original d_received target_late7 "
+    "predictions": "order_code a s n r supplier item d_order d_original d_received target_late7 "
     "target_days_late p_late_order_time p_late_with_emails pred_days_late",
 }
 LLM_EVENTS = set(
@@ -228,8 +228,10 @@ def test_predictions_cover_the_test_period_only(tables: dict[str, Table]) -> Non
     for p in preds:
         assert p["d_order"].date() >= date(2025, 4, 1)  # type: ignore[union-attr]
         assert 0 < float(p["p_late_order_time"]) < 1  # type: ignore[arg-type]
-    codes = {(x["order_code"], x["item"]) for x in rows(tables, "po_lines")}
-    assert all((p["order_code"], p["item"]) in codes for p in preds)
+    keys = [(p["a"], p["s"], p["n"], p["r"]) for p in preds]
+    assert len(keys) == len(set(keys)), "one score per PO line"
+    lines = {(x["a"], x["s"], x["n"], x["r"]) for x in rows(tables, "po_lines")}
+    assert set(keys) <= lines
 
 
 def test_enough_open_lines_at_acceptance_dates(tables: dict[str, Table]) -> None:

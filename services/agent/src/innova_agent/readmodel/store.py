@@ -28,7 +28,8 @@ EMAIL_FILES = {
     "email_order_links": "emails/email_order_links.parquet",
     "email_llm_notes": "emails/email_llm_notes.parquet",
 }
-PREDICTIONS_GLOB = "model/predictions_*.parquet"
+# Only the current export; older copies (e.g. predictions_test_v1_ordercode_only) are ignored.
+PREDICTIONS_FILE = "model/predictions_test.parquet"
 REFERENCE_SUPPLIERS = "reference/suppliers.parquet"
 REFERENCE_ITEMS = "reference/items.parquet"
 MANIFEST = "MANIFEST.json"
@@ -84,16 +85,24 @@ class DataStore:
             con.execute(f"CREATE VIEW {name} AS SELECT * FROM a.{name}")
         for name, rel in EMAIL_FILES.items():
             con.execute(f"CREATE VIEW {name} AS SELECT * FROM {self._parquet(rel)}")
-        if list(self.data_dir.glob(PREDICTIONS_GLOB)):
+        if (self.data_dir / PREDICTIONS_FILE).is_file():
+            source = self._parquet(PREDICTIONS_FILE)
+            columns = {row[0] for row in con.execute(f"DESCRIBE SELECT * FROM {source}").fetchall()}
+            if not {"a", "s", "n", "r"} <= columns:
+                raise DataUnavailableError(
+                    "model/predictions_test.parquet has no (a, s, n, r) key: "
+                    "re-export it with the full PO-line key (order_code is display-only)"
+                )
+            # One score per PO line, joined on the full key; order_code is not unique.
             con.execute(
-                "CREATE VIEW predictions AS SELECT order_code, item, "
-                f"max(p_late_order_time) AS score FROM {self._parquet(PREDICTIONS_GLOB)} "
-                "GROUP BY order_code, item"
+                "CREATE VIEW predictions AS SELECT a::VARCHAR AS a, s::VARCHAR AS s, "
+                "n::VARCHAR AS n, r::VARCHAR AS r, p_late_order_time AS score "
+                f"FROM {source}"
             )
         else:
             con.execute(
-                "CREATE VIEW predictions AS SELECT NULL::VARCHAR AS order_code, "
-                "NULL::VARCHAR AS item, NULL::DOUBLE AS score WHERE false"
+                "CREATE VIEW predictions AS SELECT NULL::VARCHAR AS a, NULL::VARCHAR AS s, "
+                "NULL::VARCHAR AS n, NULL::VARCHAR AS r, NULL::DOUBLE AS score WHERE false"
             )
 
     def _materialise(self) -> None:
@@ -206,7 +215,7 @@ class DataStore:
                    sel.d_received, p.score, coalesce(ds.prod, 0), coalesce(ds.cust, 0),
                    sh.late_rate, coalesce(sh.n_received, 0)
             FROM sel
-            LEFT JOIN predictions p ON p.order_code = sel.order_code AND p.item = sel.item
+            LEFT JOIN predictions p ON p.a = sel.a AND p.s = sel.s AND p.n = sel.n AND p.r = sel.r
             LEFT JOIN ds ON ds.key = sel.key
             LEFT JOIN sh ON sh.supplier = sel.supplier
             ORDER BY sel.d_original, sel.key
