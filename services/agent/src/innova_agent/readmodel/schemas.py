@@ -74,6 +74,7 @@ class Risk(BaseModel):
 class Downstream(BaseModel):
     prod_orders: int
     customer_lines: int
+    earliest_customer_due: date | None = None  # earliest due of the customer lines affected
 
 
 class LastEmail(BaseModel):

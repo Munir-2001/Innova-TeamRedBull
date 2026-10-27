@@ -148,7 +148,11 @@ class ReadService:
                 score=view.risk_score,
                 reasons=[s.RiskReasonOut(code=r.code, text=r.text) for r in view.reasons],
             ),
-            downstream=s.Downstream(prod_orders=f.prod_orders, customer_lines=f.customer_lines),
+            downstream=s.Downstream(
+                prod_orders=f.prod_orders,
+                customer_lines=f.customer_lines,
+                earliest_customer_due=f.earliest_customer_due,
+            ),
             last_email=None
             if last is None
             else s.LastEmail(

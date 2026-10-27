@@ -34,7 +34,12 @@ PREDICTIONS_FILE = "model/predictions_test.parquet"
 REFERENCE_SUPPLIERS = "reference/suppliers.parquet"
 REFERENCE_ITEMS = "reference/items.parquet"
 MANIFEST = "MANIFEST.json"
-DOWNSTREAM_WINDOW_DAYS = 21
+# Impact v1 (as built): a component demand is linked to a PO line when it needs the PO item
+# between the order date and the ERP promise + IMPACT_WINDOW_DAYS. Sources are generic so a
+# BOM explosion or pegging source can be added beside "as_built" later.
+IMPACT_WINDOW_DAYS = 30
+IMPACT_SOURCE = "as_built"
+IMPACT_CONFIDENCE = "medium"  # item match within a date window, not a pegging record
 Row = dict[str, Any]
 CONFIDENCE_RANK = "CASE confidence WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END"
 
@@ -84,6 +89,11 @@ class DataStore:
         con = self._con
         for name in ("po_lines", "production_components", "prod_customer_chain"):
             con.execute(f"CREATE VIEW {name} AS SELECT * FROM a.{name}")
+        # Production-order headers: components and customer links hang off (a, s, n).
+        con.execute(
+            "CREATE VIEW prod_headers AS SELECT a, s, n, min(d_order) AS d_order "
+            "FROM a.production_orders GROUP BY a, s, n"
+        )
         for name, rel in EMAIL_FILES.items():
             source = self._parquet(rel)
             if name == "emails":
@@ -202,16 +212,14 @@ class DataStore:
             where.append("supplier = $supplier")
             params["supplier"] = supplier
         downstream = (
-            f"""SELECT sel.key, count(DISTINCT c.production_order) AS prod,
-                       count(DISTINCT ch.customer_line) AS cust
-                FROM sel JOIN production_components c ON c.component = sel.item
-                     AND c.d_needed BETWEEN sel.d_order
-                         AND sel.d_original + INTERVAL {DOWNSTREAM_WINDOW_DAYS} DAY
-                     AND (c.d_issued IS NULL OR c.d_issued > $as_of)
-                LEFT JOIN prod_customer_chain ch ON ch.prod_order = c.production_order
-                GROUP BY sel.key"""
+            f"""SELECT l.key, count(DISTINCT l.prod_order) AS prod,
+                       count(DISTINCT c.customer_line) AS cust, min(c.due) AS cust_due
+                FROM ({_LINKS_SQL}) l LEFT JOIN ({_CUSTOMER_SQL}) c
+                     ON c.key = l.key AND c.prod_order = l.prod_order
+                GROUP BY l.key"""
             if with_downstream
-            else "SELECT NULL::VARCHAR AS key, 0 AS prod, 0 AS cust WHERE false"
+            else "SELECT NULL::VARCHAR AS key, 0 AS prod, 0 AS cust, NULL::DATE AS cust_due "
+            "WHERE false"
         )
         sql = f"""
             WITH sel AS (SELECT * FROM lines WHERE {" AND ".join(where)}),
@@ -222,7 +230,7 @@ class DataStore:
             SELECT sel.key, sel.a, sel.s, sel.n, sel.r, sel.order_code, sel.supplier,
                    sel.supplier_group, sel.item, sel.qty, sel.price, sel.warehouse,
                    sel.closed_flag, sel.d_order, sel.d_original, sel.d_due, sel.d_first_receipt,
-                   sel.d_received, p.score, coalesce(ds.prod, 0), coalesce(ds.cust, 0),
+                   sel.d_received, p.score, coalesce(ds.prod, 0), coalesce(ds.cust, 0), ds.cust_due,
                    sh.late_rate, coalesce(sh.n_received, 0)
             FROM sel
             LEFT JOIN predictions p ON p.a = sel.a AND p.s = sel.s AND p.n = sel.n AND p.r = sel.r
@@ -252,35 +260,40 @@ class DataStore:
         return {k: tuple(v) for k, v in grouped.items()}
 
     def downstream_detail(self, facts: LineFacts, as_of: date) -> tuple[list[Row], list[Row]]:
-        rows = self.query(
-            f"""SELECT DISTINCT c.production_order, coalesce(ch.product, ''), c.d_needed,
-                       ch.prod_due, ch.customer_line, ch.customer, ch.d_requested, ch.d_confirmed
-                FROM production_components c
-                LEFT JOIN prod_customer_chain ch ON ch.prod_order = c.production_order
-                WHERE c.component = $item
-                  AND c.d_needed BETWEEN $d_order
-                      AND $need + INTERVAL {DOWNSTREAM_WINDOW_DAYS} DAY
-                  AND (c.d_issued IS NULL OR c.d_issued > $as_of)
-                ORDER BY c.d_needed, c.production_order""",  # noqa: S608
-            {"item": facts.item, "d_order": facts.d_order, "need": facts.need_date, "as_of": as_of},
+        """Production orders and customer lines that need this PO line (impact v1)."""
+        params = {"as_of": as_of, "keys": [facts.key]}
+        sel = "(SELECT * FROM lines WHERE key IN (SELECT unnest($keys::VARCHAR[])))"
+        prods = self.query(
+            f"""WITH sel AS {sel}
+                SELECT l.prod_order, coalesce(any_value(ch.product), ''), min(l.d_needed),
+                       min(ch.prod_due)
+                FROM ({_LINKS_SQL}) l
+                LEFT JOIN prod_customer_chain ch ON ch.a = l.pa AND ch.s = l.ps AND ch.n = l.pn
+                GROUP BY l.prod_order ORDER BY min(l.d_needed), l.prod_order""",  # noqa: S608
+            params,
         )
-        prods: dict[str, Row] = {}
-        customers: dict[str, Row] = {}
-        for prod, product, needed, due, cust_line, customer, requested, confirmed in rows:
-            prods.setdefault(
-                prod, {"prod_order": prod, "product": product, "d_needed": needed, "prod_due": due}
-            )
-            if cust_line:
-                customers.setdefault(
-                    cust_line,
-                    {
-                        "customer_line": cust_line,
-                        "customer": customer or "",
-                        "d_requested": requested,
-                        "d_confirmed": confirmed,
-                    },
-                )
-        return list(prods.values()), list(customers.values())
+        customers = self.query(
+            f"""WITH sel AS {sel}
+                SELECT customer_line, any_value(customer), min(d_requested), min(d_confirmed)
+                FROM ({_CUSTOMER_SQL})
+                GROUP BY customer_line ORDER BY min(due) NULLS LAST, customer_line""",  # noqa: S608
+            params,
+        )
+        return (
+            [
+                {"prod_order": p, "product": prod, "d_needed": need, "prod_due": due}
+                for p, prod, need, due in prods
+            ],
+            [
+                {
+                    "customer_line": line,
+                    "customer": customer or "",
+                    "d_requested": requested,
+                    "d_confirmed": confirmed,
+                }
+                for line, customer, requested, confirmed in customers
+            ],
+        )
 
     def email(self, email_id: int, as_of: date) -> Row | None:
         rows = self.query(
@@ -356,11 +369,32 @@ class DataStore:
         return [r[0] for r in rows]
 
 
+# Supply → demand links for the lines in CTE `sel`, as of $as_of (generic source/confidence).
+_LINKS_SQL = f"""
+    SELECT sel.key, c.production_order AS prod_order, c.a AS pa, c.s AS ps, c.n AS pn,
+           min(c.d_needed) AS d_needed, sum(c.qty_required) AS qty,
+           '{IMPACT_SOURCE}' AS source, '{IMPACT_CONFIDENCE}' AS confidence
+    FROM sel
+    JOIN production_components c ON c.component = sel.item
+         AND c.d_needed BETWEEN sel.d_order AND sel.d_original + INTERVAL {IMPACT_WINDOW_DAYS} DAY
+         AND (c.d_issued IS NULL OR c.d_issued > $as_of)
+    JOIN prod_headers h ON h.a = c.a AND h.s = c.s AND h.n = c.n AND h.d_order <= $as_of
+    GROUP BY sel.key, c.production_order, c.a, c.s, c.n"""
+
+# Customer lines served by those production orders, not yet shipped at $as_of.
+_CUSTOMER_SQL = f"""
+    SELECT l.key, l.prod_order, ch.customer_line, ch.customer, ch.d_requested, ch.d_confirmed,
+           coalesce(ch.d_confirmed, ch.d_requested) AS due
+    FROM ({_LINKS_SQL}) l
+    JOIN prod_customer_chain ch ON ch.a = l.pa AND ch.s = l.ps AND ch.n = l.pn
+    WHERE ch.customer_line IS NOT NULL AND (ch.d_shipped IS NULL OR ch.d_shipped > $as_of)"""
+
+
 def _facts(row: tuple[Any, ...], emails: tuple[EmailFact, ...]) -> LineFacts:
     (
         _key, a, s, n, r, order_code, supplier, group, item, qty, price, warehouse, closed_flag,
-        d_order, d_original, d_due, d_first_receipt, d_received, score, prod, cust, late_rate,
-        n_received,
+        d_order, d_original, d_due, d_first_receipt, d_received, score, prod, cust, cust_due,
+        late_rate, n_received,
     ) = row  # fmt: skip
     return LineFacts(
         a=a,
@@ -384,6 +418,7 @@ def _facts(row: tuple[Any, ...], emails: tuple[EmailFact, ...]) -> LineFacts:
         score=None if score is None else float(score),
         prod_orders=int(prod),
         customer_lines=int(cust),
+        earliest_customer_due=cust_due,
         supplier_late_rate=None if late_rate is None else float(late_rate),
         supplier_received=int(n_received),
     )
