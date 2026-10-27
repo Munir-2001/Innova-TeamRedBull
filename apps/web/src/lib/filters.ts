@@ -23,6 +23,7 @@ export type LineFilters = {
   group?: string;
   risk_min?: number;
   q?: string;
+  planner?: number;
 };
 
 /** Whitelist-parse the Orders-at-risk URL filters; unknown values are dropped. */
@@ -32,6 +33,7 @@ export function parseLineFilters(raw: Raw): LineFilters {
   const risk = RISK_MIN.find((r) => r === first(raw, "risk"));
   const group = first(raw, "group");
   const q = first(raw, "q")?.trim().slice(0, 60);
+  const planner = first(raw, "planner");
   return {
     scope,
     horizon_wd: Number(horizon),
@@ -40,6 +42,7 @@ export function parseLineFilters(raw: Raw): LineFilters {
     group: group && /^\d{4}$/.test(group) ? group : undefined,
     risk_min: risk ? Number(risk) : undefined,
     q: q || undefined,
+    planner: planner && /^\d{1,9}$/.test(planner) ? Number(planner) : undefined,
   };
 }
 

@@ -276,3 +276,11 @@ def test_customer_deliveries_at_risk_trace_back_to_at_risk_lines(client: TestCli
         assert item["lines_at_risk"] >= len(item["lines"])
         assert item["worst_state"] in {"confirmed_late", "at_risk", "overdue", "ordered",
                                        "awaiting_confirmation", "confirmed_on_time"}  # fmt: skip
+
+
+def test_planners_empty_by_default_and_filter_is_harmless(
+    client: TestClient, clean_db: str
+) -> None:
+    assert get(client, "/planners") == {"items": []}
+    body = get(client, "/lines", as_of=AS_OF, planner="1")
+    assert body["total"] == 0  # a planner with no assignments owns no lines

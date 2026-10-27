@@ -291,3 +291,5 @@ export const CustomerDelivery = z.object({
 });
 export type CustomerDelivery = z.infer<typeof CustomerDelivery>;
 export const CustomerDeliveriesPage = z.object({ as_of: isoDate, total: z.number(), items: z.array(CustomerDelivery) });
+
+export const PlannersPage = z.object({ items: z.array(z.object({ id: z.number(), name: z.string() })) });

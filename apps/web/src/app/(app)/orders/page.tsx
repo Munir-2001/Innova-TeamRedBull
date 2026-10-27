@@ -18,7 +18,11 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   const raw = await searchParams;
   const { asOf } = await getAsOf();
   const filters = parseLineFilters(raw);
-  const [page, suppliers] = await Promise.all([api.lines(asOf, filters), api.suppliers(asOf)]);
+  const [page, suppliers, planners] = await Promise.all([
+    api.lines(asOf, filters),
+    api.suppliers(asOf),
+    api.planners(),
+  ]);
 
   const lines = page.items;
   const overdue = lines.filter((l) => l.state === "overdue").length;
@@ -55,6 +59,17 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
       options: suppliers.items.map((s) => ({ value: s.account, label: s.name ?? s.account })),
     },
     { kind: "single", param: "group", label: "Group", options: groups.map((g) => ({ value: g, label: g })) },
+    // Hidden until planner_assignment has rows (the ERP export has no planner field).
+    ...(planners.items.length
+      ? [
+          {
+            kind: "single",
+            param: "planner",
+            label: "Planner",
+            options: planners.items.map((p) => ({ value: String(p.id), label: p.name })),
+          } satisfies ChipDef,
+        ]
+      : []),
     {
       kind: "multi",
       param: "state",
