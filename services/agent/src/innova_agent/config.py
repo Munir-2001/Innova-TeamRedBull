@@ -34,6 +34,10 @@ class Settings(BaseSettings):
         default="19013047",
         description="Comma-separated supplier accounts never chased (agents/forwarders).",
     )
+    outbox_dir: Path = Field(
+        default=Path("./var/outbox"),
+        description="Where approved follow-ups are exported as .eml (v1 sends no email).",
+    )
     rules_file: Path | None = Field(
         default=None, description="Rule thresholds JSON (default: services/agent/config/rules.json)"
     )

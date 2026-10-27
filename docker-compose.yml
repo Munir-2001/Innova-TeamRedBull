@@ -8,6 +8,7 @@ x-agent-env: &agent-env
   LLM_MODEL: ${LLM_MODEL:-qwen2.5:14b}
   INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?set INTERNAL_API_TOKEN in .env}
   LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+  OUTBOX_DIR: /outbox
 
 # The API and worker connect as innova_app (SELECT/INSERT only on audit_log); migrate as owner.
 x-app-db: &app-db
@@ -58,6 +59,7 @@ services:
       <<: [*app-db, *agent-env]  # first map wins: the app-role URL
     volumes:
       - ${DATA_DIR:-./services/agent/var/synthetic}:/data:ro
+      - ./services/agent/var/outbox:/outbox  # approved follow-ups as .eml (git-ignored)
     ports:
       - "127.0.0.1:${AGENT_PORT:-8000}:8000"
     extra_hosts:
