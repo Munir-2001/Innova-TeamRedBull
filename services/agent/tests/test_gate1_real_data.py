@@ -187,3 +187,15 @@ def test_no_real_response_contains_facts_after_as_of(service: ReadService, as_of
     for item in service.followups(as_of, "to_approve").model_dump(mode="json")["items"]:
         assert item["created_on"] <= iso
         assert all(t["sent_at"][:10] <= iso for t in item["thread"])
+
+
+def test_impact_coverage_is_reported(service: ReadService) -> None:
+    """Plan expects ≈63% (production) / ≈57% (customer) at 2025-06-30; reported, not tuned."""
+    as_of = date(2025, 6, 30)
+    later = [
+        v for v in service.open_views(as_of) if v.facts.d_received and v.facts.d_received > as_of
+    ]
+    prod = sum(v.facts.prod_orders > 0 for v in later) / len(later)
+    cust = sum(v.facts.customer_lines > 0 for v in later) / len(later)
+    print(f"\nimpact coverage at {as_of}: production {prod:.1%}, customer {cust:.1%}")
+    assert 0.40 <= prod <= 0.75 and 0.35 <= cust <= prod
