@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/data/empty-state";
 import { PageIntro } from "@/components/data/page-intro";
 import { missingFacts } from "@/components/followups/composer";
 import { previewLines } from "@/components/followups/draft-card";
-import { removeDrafts, restoreDrafts } from "@/components/followups/followups-board";
+import { removeDrafts, restoreDrafts } from "@/components/followups/draft-list";
 import { promiseChartModel, PromiseChart } from "@/components/line-detail/promise-chart";
 import { nextIndex } from "@/components/table/data-table";
 import { FollowUp, InboxItem, LineDetail, LineRow, SupplierRow } from "@/lib/api/schemas";

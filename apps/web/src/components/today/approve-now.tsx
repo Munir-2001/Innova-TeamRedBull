@@ -11,7 +11,9 @@ import { useAsOfHref } from "@/components/shell/use-as-of-href";
 import { Button } from "@/components/ui/button";
 import type { FollowUp } from "@/lib/api/schemas";
 
-import { removeDrafts, restoreDrafts } from "../followups/followups-board";
+import { approveFollowUp, undoFollowUp } from "@/app/(app)/followups/actions";
+
+import { removeDrafts, restoreDrafts } from "../followups/draft-list";
 
 export function ApproveNow({ drafts }: { drafts: FollowUp[] }) {
   const [items, setItems] = useState(drafts);
@@ -20,9 +22,26 @@ export function ApproveNow({ drafts }: { drafts: FollowUp[] }) {
   function approve(d: FollowUp) {
     const { kept, removed } = removeDrafts(items, new Set([d.id]));
     setItems(kept);
+    const restore = () => setItems((cur) => restoreDrafts(cur, removed, drafts));
+    const saved = /^\d+$/.test(d.id);
+    const pending = saved
+      ? approveFollowUp(d.id).then((r) => {
+          if (!r.ok) {
+            restore();
+            toast.error(r.error);
+          }
+          return r.ok;
+        })
+      : Promise.resolve(false);
     toast(`Approved ${d.line.display}`, {
-      description: "Preview — not sent; saved from Phase 3.",
-      action: { label: "Undo", onClick: () => setItems((cur) => restoreDrafts(cur, removed, drafts)) },
+      description: saved ? "Saved, logged and exported as .eml — v1 sends no email." : "Preview — not saved.",
+      action: {
+        label: "Undo",
+        onClick: () => {
+          restore();
+          void pending.then((ok) => (ok ? undoFollowUp([d.id]) : null));
+        },
+      },
     });
   }
 

@@ -4,6 +4,7 @@ import { KpiStrip, KpiTile } from "@/components/data/kpi-tile";
 import { Panel } from "@/components/data/panel";
 import { ApproveNow } from "@/components/today/approve-now";
 import { LineList } from "@/components/today/line-list";
+import { api } from "@/lib/api/client";
 import { getToday } from "@/lib/api/cached";
 import { withAsOf } from "@/lib/asof";
 import { getAsOf } from "@/lib/request-context";
@@ -18,7 +19,9 @@ function plural(n: number, one: string, many: string): string {
 export default async function TodayPage() {
   await requireAccess("/");
   const { asOf, today } = await getAsOf();
-  const data = await getToday(asOf);
+  const [data, queued] = await Promise.all([getToday(asOf), api.queue(asOf, "to_approve")]);
+  // Actionable drafts from the persisted queue when the engine has run; else the preview.
+  const approveNow = queued.items.length ? queued.items.slice(0, 5) : data.approve_now;
   const k = data.kpis;
   const link = (href: string) => withAsOf(href, asOf, today);
 
@@ -42,7 +45,7 @@ export default async function TodayPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Approve now" action={{ label: "All follow-ups", href: link("/followups") }}>
-          <ApproveNow key={asOf} drafts={data.approve_now} />
+          <ApproveNow key={asOf} drafts={approveNow} />
         </Panel>
         <Panel title="At risk this week" action={{ label: "Orders at risk", href: link("/orders?horizon=5") }}>
           <LineList lines={data.at_risk_week} asOf={asOf} today={today} empty="Nothing at risk this week" />

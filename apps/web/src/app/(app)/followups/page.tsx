@@ -58,7 +58,15 @@ export default async function FollowupsPage({ searchParams }: PageProps<"/follow
   const raw = await searchParams;
   const tab = raw.tab === "sent" ? "sent" : "to_approve";
   const { asOf, today } = await getAsOf();
-  const [toApprove, sent] = await Promise.all([api.followups(asOf, "to_approve"), api.followups(asOf, "sent")]);
+  // The persisted queue (engine runs) when there is one; otherwise the read-only preview.
+  const [queued, queuedSent, preview, sentInData] = await Promise.all([
+    api.queue(asOf, "to_approve"),
+    api.queue(asOf, "sent"),
+    api.followups(asOf, "to_approve"),
+    api.followups(asOf, "sent"),
+  ]);
+  const toApprove = queued.items.length || queuedSent.items.length ? queued : preview;
+  const sent = { ...sentInData, items: [...queuedSent.items, ...sentInData.items] };
   const composeKey = parseLineKey({ line: raw.compose });
   const composeDraft = composeKey ? await composeFor(composeKey, asOf, toApprove.items) : null;
 
