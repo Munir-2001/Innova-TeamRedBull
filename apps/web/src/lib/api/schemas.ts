@@ -221,6 +221,7 @@ export type InboxItem = z.infer<typeof InboxItem>;
 export const InboxPage = z.object({ as_of: isoDate, items: z.array(InboxItem) });
 
 export const SupplierRow = SupplierRef.extend({
+  customer_deliveries_affected: z.number().default(0),
   open_lines: z.number(),
   at_risk: z.number(),
   received_lines: z.number(),

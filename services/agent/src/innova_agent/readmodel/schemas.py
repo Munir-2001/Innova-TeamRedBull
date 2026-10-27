@@ -279,6 +279,7 @@ class SupplierRow(SupplierRef):
     confirmation_lag_wd: float | None
     warning_lead_wd: float | None
     revised_promise_reliability: float | None
+    customer_deliveries_affected: int = 0  # customer lines waiting on its at-risk PO lines
 
 
 class SuppliersResponse(BaseModel):

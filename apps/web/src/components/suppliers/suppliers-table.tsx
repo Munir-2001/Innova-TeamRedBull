@@ -44,6 +44,17 @@ function columns(): AppColumnDef<SupplierRow>[] {
       },
     },
     {
+      id: "customers",
+      header: "Customer deliveries",
+      accessorKey: "customer_deliveries_affected",
+      size: 120,
+      meta: { label: "Customer deliveries affected", align: "right" },
+      cell: ({ getValue }) => {
+        const n = Number(getValue());
+        return <span className={n ? "font-mono text-late" : "font-mono text-muted-foreground"}>{n}</span>;
+      },
+    },
+    {
       id: "late_rate",
       header: "Late rate",
       accessorFn: (s) => s.late_rate ?? -1,

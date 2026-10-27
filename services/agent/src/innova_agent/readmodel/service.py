@@ -564,6 +564,10 @@ class ReadService:
     def _supplier_rows(self, as_of: date) -> list[s.SupplierRow]:
         stats = supplier_stats.compute(self.all_views(as_of))
         open_views = self.open_views(as_of)
+        affected: dict[str, set[str]] = {}
+        for delivery in self.customer_deliveries(as_of).items:
+            for line in delivery.lines:
+                affected.setdefault(line.supplier.account, set()).add(delivery.customer_line)
         rows = []
         for account, group in self.store.suppliers():
             st = stats.get(account)
@@ -579,9 +583,23 @@ class ReadService:
                     confirmation_lag_wd=st.confirmation_lag_wd if st else None,
                     warning_lead_wd=st.warning_lead_wd if st else None,
                     revised_promise_reliability=st.revised_promise_reliability if st else None,
+                    customer_deliveries_affected=len(affected.get(account, ())),
                 )
             )
         return rows
+
+    def suppliers_csv(self, as_of: date) -> str:
+        """Supplier KPIs as CSV: account and group only — no names, by default (spec Phase 4)."""
+        import csv
+        import io
+
+        fields = [f for f in s.SupplierRow.model_fields if f != "name"]
+        out = io.StringIO()
+        writer = csv.DictWriter(out, fieldnames=fields, lineterminator="\n")
+        writer.writeheader()
+        for row in self.suppliers(as_of).items:
+            writer.writerow({k: v for k, v in row.model_dump().items() if k in fields})
+        return out.getvalue()
 
     def suppliers(self, as_of: date) -> s.SuppliersResponse:
         rows = self._cache.get(("suppliers", as_of), lambda: self._supplier_rows(as_of))

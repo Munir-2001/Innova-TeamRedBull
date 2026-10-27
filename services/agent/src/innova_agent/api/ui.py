@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -102,6 +103,15 @@ def lines(
         q=q,
         limit=limit,
         offset=offset,
+    )
+
+
+@router.get("/suppliers.csv", response_class=PlainTextResponse)
+def suppliers_csv(service: ServiceDep, as_of: AsOfDep) -> PlainTextResponse:
+    return PlainTextResponse(
+        service.suppliers_csv(as_of),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="supplier-kpis-{as_of}.csv"'},
     )
 
 

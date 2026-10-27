@@ -1,0 +1,24 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+import { agentConfig } from "@/lib/api/client";
+import { resolveAsOf, todayInRome } from "@/lib/asof";
+import { getApiUser } from "@/lib/session";
+
+/** Supplier KPIs as CSV for the signed-in user (supplier IDs only, no names). */
+export async function GET(request: NextRequest) {
+  if (!(await getApiUser())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const asOf = resolveAsOf(request.nextUrl.searchParams.get("as_of"), todayInRome());
+  const { baseUrl, token } = agentConfig();
+  const upstream = await fetch(`${baseUrl}/suppliers.csv?as_of=${encodeURIComponent(asOf)}`, {
+    headers: { "X-Internal-Token": token },
+    cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!upstream.ok) return NextResponse.json({ error: "export failed" }, { status: 502 });
+  return new NextResponse(await upstream.text(), {
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="supplier-kpis-${asOf}.csv"`,
+    },
+  });
+}

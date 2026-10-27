@@ -284,3 +284,16 @@ def test_planners_empty_by_default_and_filter_is_harmless(
     assert get(client, "/planners") == {"items": []}
     body = get(client, "/lines", as_of=AS_OF, planner="1")
     assert body["total"] == 0  # a planner with no assignments owns no lines
+
+
+def test_suppliers_csv_has_ids_and_kpis_but_no_names(client: TestClient) -> None:
+    response = client.get("/suppliers.csv", headers=HEADERS, params={"as_of": AS_OF})
+    assert response.status_code == 200 and response.headers["content-type"].startswith("text/csv")
+    lines = response.text.strip().splitlines()
+    header = lines[0].split(",")
+    assert header[:2] == ["account", "group"] and "name" not in header
+    assert "customer_deliveries_affected" in header and "late_rate" in header
+    json_rows = get(client, "/suppliers", as_of=AS_OF)["items"]
+    assert len(lines) - 1 == len(json_rows)
+    assert all(r["customer_deliveries_affected"] >= 0 for r in json_rows)
+    assert any(r["customer_deliveries_affected"] > 0 for r in json_rows)
