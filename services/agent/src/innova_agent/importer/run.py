@@ -11,6 +11,7 @@ import json
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import duckdb
 from sqlalchemy import text
@@ -24,6 +25,7 @@ log = logging.getLogger(__name__)
 ANALYTICS_DB = "innova_analytics.duckdb"
 PREDICTIONS = "model/predictions_test.parquet"
 BATCH = 5000
+Rows = list[tuple[Any, ...]]
 
 
 class ImportCheckError(RuntimeError):
@@ -36,7 +38,7 @@ class ImportResult:
     counts: dict[str, int]
 
 
-def _read(data_dir: Path) -> tuple[list[tuple], list[tuple], list[tuple]]:
+def _read(data_dir: Path) -> tuple[Rows, Rows, Rows]:
     db_path = data_dir / ANALYTICS_DB
     if not db_path.is_file():
         raise ImportCheckError(f"{ANALYTICS_DB} not found in DATA_DIR")
@@ -50,7 +52,7 @@ def _read(data_dir: Path) -> tuple[list[tuple], list[tuple], list[tuple]]:
             "SELECT a || '-' || s || '-' || n || '-' || r, a, s, n, r, order_code, supplier, "
             "item, d_order, d_original FROM po_lines"
         ).fetchall()
-        scores: list[tuple] = []
+        scores: Rows = []
         predictions = data_dir / PREDICTIONS
         if predictions.is_file():
             con.register("predictions", con.read_parquet(str(predictions)))
@@ -76,7 +78,7 @@ def _read(data_dir: Path) -> tuple[list[tuple], list[tuple], list[tuple]]:
     return suppliers, lines, scores
 
 
-def _upsert(conn: Connection, sql: str, rows: list[tuple], names: tuple[str, ...]) -> None:
+def _upsert(conn: Connection, sql: str, rows: Rows, names: tuple[str, ...]) -> None:
     for start in range(0, len(rows), BATCH):
         chunk = [dict(zip(names, row, strict=True)) for row in rows[start : start + BATCH]]
         conn.execute(text(sql), chunk)
