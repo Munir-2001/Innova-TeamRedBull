@@ -121,6 +121,8 @@ export const FollowUp = z.object({
   thread: z.array(
     z.object({ email_id: z.number(), sent_at: isoDateTime, direction: z.string(), summary: z.string().nullable() }),
   ),
+  stage: z.enum(["first", "reminder_1", "reminder_2", "escalate_to_planner"]).default("first"),
+  priority: z.number().default(0),
 });
 export type FollowUp = z.infer<typeof FollowUp>;
 

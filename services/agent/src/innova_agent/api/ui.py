@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from innova_agent import planners
 from innova_agent.api.deps import SessionDep, require_internal_token
 from innova_agent.config import Settings, get_settings
+from innova_agent.engine.rules import DEFAULT_RULES_FILE, load_rules
 from innova_agent.models import User
 from innova_agent.readmodel import schemas as s
 from innova_agent.readmodel.config import RulesConfig
@@ -26,8 +27,9 @@ MAX_LIMIT = 5000
 
 
 def rules_config(settings: Settings) -> RulesConfig:
+    """Thresholds from config/rules.json (or RULES_FILE); do-not-chase = file ∪ DO_NOT_CHASE."""
     accounts = frozenset(a.strip() for a in settings.do_not_chase.split(",") if a.strip())
-    return RulesConfig(do_not_chase=accounts)
+    return load_rules(settings.rules_file or DEFAULT_RULES_FILE, do_not_chase=accounts)
 
 
 def get_service(settings: Annotated[Settings, Depends(get_settings)]) -> ReadService:

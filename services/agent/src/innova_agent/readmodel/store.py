@@ -295,6 +295,16 @@ class DataStore:
             ],
         )
 
+    def chasers(self, start: date, as_of: date) -> list[Row]:
+        """Innova emails to suppliers in [start, as_of], one row per (supplier, email)."""
+        rows = self.query(
+            """SELECT DISTINCT le.supplier, le.email_id, le.sent_on FROM line_emails le
+               WHERE le.direction = 'innova_to_supplier'
+                 AND le.sent_on BETWEEN $start AND $as_of""",
+            {"start": start, "as_of": as_of},
+        )
+        return [{"supplier": sup, "email_id": eid, "sent_on": day} for sup, eid, day in rows]
+
     def customer_links(self, keys: list[str], as_of: date) -> list[Row]:
         """Customer lines (not shipped at as_of) served by the given PO lines, one row per pair."""
         if not keys:

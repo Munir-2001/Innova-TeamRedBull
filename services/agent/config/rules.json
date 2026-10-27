@@ -1,0 +1,11 @@
+{
+  "_comment": "Follow-up rule thresholds (spec §2). Edit here, not in code. do_not_chase adds to DO_NOT_CHASE in .env.",
+  "no_confirmation_wd": 3,
+  "no_reply_wd": 2,
+  "need_date_near_wd": 5,
+  "overdue_no_news_days": 5,
+  "high_risk_score": 70,
+  "max_per_supplier_week": 3,
+  "do_not_chase": ["19013047"],
+  "supplier_closures": {}
+}

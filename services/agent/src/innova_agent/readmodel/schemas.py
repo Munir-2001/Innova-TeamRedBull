@@ -150,6 +150,8 @@ class FollowUp(BaseModel):
     facts: Facts
     created_on: date
     thread: list[ThreadEmail]
+    stage: Literal["first", "reminder_1", "reminder_2", "escalate_to_planner"] = "first"
+    priority: float = 0.0  # risk × impact × urgency (engine/priority.py)
 
 
 class PromisePointOut(BaseModel):
