@@ -50,6 +50,20 @@ def _create_user(args: argparse.Namespace) -> int:
     return 0
 
 
+def _import(args: argparse.Namespace) -> int:
+    from innova_agent.importer.run import ImportCheckError, run_import
+
+    data_dir = Path(args.data_dir or get_settings().data_dir).expanduser()
+    try:
+        result = run_import(data_dir, actor="cli")
+    except ImportCheckError as exc:
+        print(f"import refused: {exc}", file=sys.stderr)
+        return 1
+    for table, count in result.counts.items():
+        print(f"{table:14s} {count:>8,}")
+    return 0
+
+
 def _worker(_args: argparse.Namespace) -> int:
     from innova_agent.worker import run_forever
 
@@ -76,6 +90,12 @@ def build_parser() -> argparse.ArgumentParser:
     user.add_argument("--name", required=True)
     user.add_argument("--role", choices=["planner", "controller", "admin"], required=True)
     user.set_defaults(func=_create_user)
+
+    imp = sub.add_parser(
+        "import", help="load reference data from DATA_DIR (read-only) into Postgres"
+    )
+    imp.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
+    imp.set_defaults(func=_import)
 
     worker = sub.add_parser("worker", help="run the job worker")
     worker.set_defaults(func=_worker)
