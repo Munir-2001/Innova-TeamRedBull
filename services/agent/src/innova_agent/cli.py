@@ -64,6 +64,40 @@ def _import(args: argparse.Namespace) -> int:
     return 0
 
 
+def _backtest(args: argparse.Namespace) -> int:
+    from datetime import date
+
+    from innova_agent.api.ui import rules_config
+    from innova_agent.engine.backtest import render_markdown, run_backtest
+    from innova_agent.readmodel.service import ReadService
+    from innova_agent.readmodel.store import DataStore
+
+    settings = get_settings()
+    data_dir = Path(args.data_dir or settings.data_dir).expanduser()
+    service = ReadService(DataStore(data_dir), rules_config(settings))
+    result = run_backtest(service, date.fromisoformat(args.start), date.fromisoformat(args.end))
+    text = render_markdown(result)
+    Path(args.out).write_text(text, encoding="utf-8")
+    print(text)
+    return 0
+
+
+def _replay(args: argparse.Namespace) -> int:
+    from datetime import date
+
+    from innova_agent.api.ui import rules_config
+    from innova_agent.engine.run import run_engine
+    from innova_agent.readmodel.service import ReadService
+    from innova_agent.readmodel.store import DataStore
+
+    settings = get_settings()
+    data_dir = Path(args.data_dir or settings.data_dir).expanduser()
+    service = ReadService(DataStore(data_dir), rules_config(settings))
+    run = run_engine(service, date.fromisoformat(args.as_of), actor="cli")
+    print(f"as_of {run.as_of}: {run.candidates} candidates, {run.created} new follow-ups")
+    return 0
+
+
 def _worker(_args: argparse.Namespace) -> int:
     from innova_agent.worker import run_forever
 
@@ -96,6 +130,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     imp.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
     imp.set_defaults(func=_import)
+
+    bt = sub.add_parser("backtest", help="replay the trigger engine day by day (aggregates only)")
+    bt.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
+    bt.add_argument("--start", default="2025-04-01")
+    bt.add_argument("--end", default="2025-12-31")
+    bt.add_argument("--out", default="backtest.md")
+    bt.set_defaults(func=_backtest)
+
+    rp = sub.add_parser("replay", help="run the engine for one as_of date and persist candidates")
+    rp.add_argument("--as-of", required=True)
+    rp.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
+    rp.set_defaults(func=_replay)
 
     worker = sub.add_parser("worker", help="run the job worker")
     worker.set_defaults(func=_worker)
