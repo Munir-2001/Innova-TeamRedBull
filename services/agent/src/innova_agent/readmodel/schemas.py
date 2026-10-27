@@ -366,3 +366,12 @@ class CustomerDeliveriesResponse(BaseModel):
     as_of: date
     total: int
     items: list[CustomerDelivery]
+
+
+class PlannerOut(BaseModel):
+    id: int
+    name: str
+
+
+class PlannersResponse(BaseModel):
+    items: list[PlannerOut]

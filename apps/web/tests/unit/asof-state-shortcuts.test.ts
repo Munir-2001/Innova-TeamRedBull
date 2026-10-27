@@ -121,3 +121,11 @@ describe("generic draft", () => {
     expect(en.body).toContain("not received your confirmation");
   });
 });
+
+describe("planner filter", () => {
+  it("accepts a numeric planner id and drops anything else", () => {
+    expect(parseLineFilters({ planner: "12" }).planner).toBe(12);
+    expect(parseLineFilters({ planner: "12; drop" }).planner).toBeUndefined();
+    expect(parseLineFilters({}).planner).toBeUndefined();
+  });
+});

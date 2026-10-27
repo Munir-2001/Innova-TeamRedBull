@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from innova_agent import planners
 from innova_agent.api.deps import SessionDep, require_internal_token
 from innova_agent.config import Settings, get_settings
 from innova_agent.models import User
@@ -82,7 +83,12 @@ def lines(
     q: Annotated[str | None, Query(max_length=100)] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 500,
     offset: Annotated[int, Query(ge=0)] = 0,
+    planner: Annotated[int | None, Query(ge=1)] = None,
+    session: SessionDep = None,  # type: ignore[assignment]  # only used with `planner`
 ) -> s.LinesResponse:
+    if planner is not None:
+        mine = planners.supplier_accounts(session, planner)
+        supplier = [a for a in mine if not supplier or a in supplier] or ["__none__"]
     return service.lines(
         as_of,
         scope=scope,
@@ -94,6 +100,14 @@ def lines(
         q=q,
         limit=limit,
         offset=offset,
+    )
+
+
+@router.get("/planners", response_model=s.PlannersResponse)
+def list_planners(session: SessionDep) -> s.PlannersResponse:
+    """Planners with at least one assignment; empty → the UI hides the planner filter."""
+    return s.PlannersResponse(
+        items=[s.PlannerOut(id=p.id, name=p.name) for p in planners.list_planners(session)]
     )
 
 
