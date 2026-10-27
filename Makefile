@@ -82,8 +82,8 @@ screenshots: db-up ## Light/dark screenshots of the main screens (synthetic data
 	@test -f "$(AGENT)/var/synthetic/innova_analytics.duckdb" || $(MAKE) seed-synthetic DATA_DIR=$(AGENT)/var/synthetic
 	cd $(WEB) && SCREENSHOTS=1 pnpm exec playwright test e2e/screenshots.spec.ts
 
-import: ## Import DATA_DIR into Postgres (Phase 1)
-	@echo "import arrives in Phase 1" && exit 1
+import: db-up ## Load reference data from DATA_DIR (read-only) into Postgres, with row counts
+	cd $(AGENT) && uv run alembic upgrade head && uv run innova-agent import --data-dir "$(DATA_DIR)"
 
 replay: ## Run the engine for an as_of date (Phase 2)
 	@echo "replay arrives in Phase 2" && exit 1
