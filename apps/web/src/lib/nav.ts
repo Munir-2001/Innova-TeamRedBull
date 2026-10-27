@@ -1,12 +1,13 @@
 import { canAccess, type Role } from "@/lib/roles";
 
-export type NavKey = "today" | "orders" | "followups" | "inbox" | "suppliers" | "settings";
+export type NavKey = "today" | "orders" | "customers" | "followups" | "inbox" | "suppliers" | "settings";
 export type NavItem = { key: NavKey; href: string; label: string; shortcut?: string };
 
 /** Sidebar order from docs/ui-design-brief.md §3. */
 export const NAV_ITEMS: readonly NavItem[] = [
   { key: "today", href: "/", label: "Today", shortcut: "G T" },
   { key: "orders", href: "/orders", label: "Orders at risk", shortcut: "G R" },
+  { key: "customers", href: "/customers", label: "Customer deliveries", shortcut: "G C" },
   { key: "followups", href: "/followups", label: "Follow-ups", shortcut: "G F" },
   { key: "inbox", href: "/inbox", label: "Inbox", shortcut: "G I" },
   { key: "suppliers", href: "/suppliers", label: "Suppliers", shortcut: "G S" },

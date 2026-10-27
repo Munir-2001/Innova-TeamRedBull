@@ -7,6 +7,7 @@ import { GapBadge } from "@/components/data/gap-badge";
 import { RelDate } from "@/components/data/rel-date";
 import { RiskBar } from "@/components/data/risk-bar";
 import { StateDot } from "@/components/data/state";
+import { formatDay } from "@/lib/dates";
 import type { LineRow } from "@/lib/api/schemas";
 import { STATE_META, STATES_ORDER } from "@/lib/state-order";
 
@@ -115,22 +116,30 @@ export function lineColumns(asOf: string): AppColumnDef<LineRow>[] {
     },
     {
       id: "downstream",
-      header: "Downstream",
-      accessorFn: (r) => r.downstream.prod_orders + r.downstream.customer_lines,
+      header: "Impact",
+      // Sort by the earliest customer due date affected; lines without impact go last.
+      accessorFn: (r) => r.downstream.earliest_customer_due ?? (r.downstream.prod_orders ? "9998" : "9999"),
       cell: ({ row }) => {
         const d = row.original.downstream;
         if (!d.prod_orders && !d.customer_lines) return <span className="text-muted-foreground">—</span>;
         return (
-          <span className="inline-flex items-center gap-1.5 text-sm whitespace-nowrap">
-            <FactoryIcon className="size-3.5 text-muted-foreground" strokeWidth={1.5} aria-hidden />
-            <span className="tabular-nums">
-              {d.prod_orders} prod · {d.customer_lines} cust
+          <div className="flex min-w-0 flex-col">
+            <span className="inline-flex items-center gap-1.5 text-sm whitespace-nowrap">
+              <FactoryIcon className="size-3.5 text-muted-foreground" strokeWidth={1.5} aria-hidden />
+              <span className="tabular-nums">
+                {d.customer_lines} cust · {d.prod_orders} prod
+              </span>
             </span>
-          </span>
+            {d.earliest_customer_due ? (
+              <span className="text-xs text-muted-foreground tabular-nums">
+                customer due {formatDay(d.earliest_customer_due, asOf)}
+              </span>
+            ) : null}
+          </div>
         );
       },
-      size: 130,
-      meta: { label: "Downstream" },
+      size: 150,
+      meta: { label: "Impact" },
     },
     {
       id: "last_email",

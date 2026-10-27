@@ -18,6 +18,7 @@ export const ROUTE_ROLES: Readonly<Record<string, readonly Role[]>> = {
   "/followups": ALL,
   "/inbox": ALL,
   "/suppliers": ALL,
+  "/customers": ALL,
   "/forbidden": ALL,
   "/dev": ALL, // component gallery; hidden in production builds unless ENABLE_DEV_UI=1
   "/settings": ["admin"],

@@ -92,6 +92,16 @@ test.describe("screens on synthetic data (replay)", () => {
     await expect(page.getByText("System status")).toBeVisible();
   });
 
+  test("Customer deliveries at risk open the PO line behind them", async ({ page }) => {
+    await page.goto(`/customers?as_of=${AS_OF}`);
+    await expect(page.getByText(/customer deliver(y depends|ies depend) on PO lines at risk/)).toBeVisible();
+    const rows = page.getByRole("grid", { name: "Customer deliveries at risk" }).locator("tbody tr");
+    await expect(rows.first()).toBeVisible();
+    await rows.first().click();
+    await expect(page).toHaveURL(/\/orders\?.*line=/);
+    await expect(page.getByRole("dialog").getByText("Promise history")).toBeVisible();
+  });
+
   test("keyboard shortcuts and command palette", async ({ page }) => {
     await page.goto(`/?as_of=${AS_OF}`);
     await page.keyboard.press("g");
