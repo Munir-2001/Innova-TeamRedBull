@@ -295,6 +295,24 @@ class DataStore:
             ],
         )
 
+    def customer_links(self, keys: list[str], as_of: date) -> list[Row]:
+        """Customer lines (not shipped at as_of) served by the given PO lines, one row per pair."""
+        if not keys:
+            return []
+        rows = self.query(
+            f"""WITH sel AS (SELECT * FROM lines WHERE key IN (SELECT unnest($keys::VARCHAR[])))
+                SELECT c.key, c.customer_line, any_value(c.customer), min(c.due),
+                       coalesce(any_value(ch.product), '')
+                FROM ({_CUSTOMER_SQL}) c
+                LEFT JOIN prod_customer_chain ch ON ch.customer_line = c.customer_line
+                GROUP BY c.key, c.customer_line""",  # noqa: S608
+            {"as_of": as_of, "keys": keys},
+        )
+        return [
+            {"key": k, "customer_line": line, "customer": cust or "", "due": due, "product": prod}
+            for k, line, cust, due, prod in rows
+        ]
+
     def email(self, email_id: int, as_of: date) -> Row | None:
         rows = self.query(
             """SELECT e.email_id, e.sent_at, coalesce(an.direction, 'other'), e.subject, e.body,

@@ -15,7 +15,7 @@ from innova_agent.readmodel import schemas as s
 from innova_agent.readmodel import supplier_stats
 from innova_agent.readmodel.config import RulesConfig
 from innova_agent.readmodel.domain import LineView, build_view, is_at_risk, is_open
-from innova_agent.readmodel.store import DataStore
+from innova_agent.readmodel.store import DataStore, Row
 from innova_agent.workdays import add_working_days, working_days_between
 
 ROME = ZoneInfo("Europe/Rome")
@@ -86,6 +86,11 @@ class _LruCache:
 
 def _midnight(day: date) -> datetime:
     return datetime.combine(day, time(), tzinfo=ROME)
+
+
+# Most severe first when listing the PO lines behind a customer delivery.
+STATE_SEVERITY = {"overdue": 0, "confirmed_late": 1, "at_risk": 2, "awaiting_confirmation": 3,
+                  "ordered": 4, "confirmed_on_time": 5}  # fmt: skip
 
 
 class ReadService:
@@ -478,6 +483,39 @@ class ReadService:
                 for v in waiting
             ],
         )
+
+    def customer_deliveries(self, as_of: date) -> s.CustomerDeliveriesResponse:
+        """Reverse impact view: customer lines that wait on PO lines at risk, earliest due first."""
+        at_risk = {
+            v.facts.key: v
+            for v in self.open_views(as_of)
+            if is_at_risk(v, self.cfg.horizon_wd, self.cfg)
+        }
+        grouped: dict[str, list[Row]] = {}
+        for link in self.store.customer_links(list(at_risk), as_of):
+            grouped.setdefault(link["customer_line"], []).append(link)
+        items = []
+        for line_id, links in grouped.items():
+            views = sorted(
+                (at_risk[x["key"]] for x in links),
+                key=lambda v: (STATE_SEVERITY.get(v.state, 9), -(v.gap_wd or -10_000)),
+            )
+            gaps = [v.gap_wd for v in views if v.gap_wd is not None]
+            first = links[0]
+            items.append(
+                s.CustomerDelivery(
+                    customer_line=line_id,
+                    customer=s.SupplierRef(account=first["customer"], name=None, group=""),
+                    due=min((x["due"] for x in links if x["due"]), default=None),
+                    product=first["product"],
+                    lines_at_risk=len(views),
+                    worst_state=views[0].state,
+                    worst_gap_wd=max(gaps) if gaps else None,
+                    lines=[self.lite(v) for v in views[:5]],
+                )
+            )
+        items.sort(key=lambda i: (i.due is None, i.due or as_of, i.customer_line))
+        return s.CustomerDeliveriesResponse(as_of=as_of, total=len(items), items=items)
 
     def _supplier_rows(self, as_of: date) -> list[s.SupplierRow]:
         stats = supplier_stats.compute(self.all_views(as_of))

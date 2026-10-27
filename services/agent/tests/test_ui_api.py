@@ -262,3 +262,17 @@ def test_email_body_only_once_sent(client: TestClient, data_dir: Path) -> None:
 def test_erp_due_appears_at_the_export_date(client: TestClient) -> None:
     rows = get(client, "/lines", as_of="2025-12-31", scope="all", limit=5000)["items"]
     assert any(r["promise"]["source"] == "erp" for r in rows)
+
+
+def test_customer_deliveries_at_risk_trace_back_to_at_risk_lines(client: TestClient) -> None:
+    body = get(client, "/customer-deliveries", as_of=AS_OF)
+    assert body["as_of"] == AS_OF and body["items"]
+    at_risk = {r["key"] for r in get(client, "/lines", as_of=AS_OF, limit=5000)["items"]}
+    dues = [i["due"] for i in body["items"] if i["due"]]
+    assert dues == sorted(dues), "earliest customer due first"
+    for item in body["items"]:
+        assert item["customer_line"] and item["customer"]["account"]
+        assert item["lines"] and {line["key"] for line in item["lines"]} <= at_risk
+        assert item["lines_at_risk"] >= len(item["lines"])
+        assert item["worst_state"] in {"confirmed_late", "at_risk", "overdue", "ordered",
+                                       "awaiting_confirmation", "confirmed_on_time"}  # fmt: skip
