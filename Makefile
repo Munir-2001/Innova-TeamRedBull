@@ -25,7 +25,8 @@ env: ## Create .env with generated secrets (never overwrites)
 	  sed -e "s/change-me/$$PW/g" \
 	      -e "s|^INTERNAL_API_TOKEN=|INTERNAL_API_TOKEN=$$(openssl rand -hex 32)|" \
 	      -e "s|^AUTH_SECRET=|AUTH_SECRET=$$(openssl rand -base64 32)|" \
-	      -e "s|^APP_DB_PASSWORD=|APP_DB_PASSWORD=$$(openssl rand -hex 16)|" .env.example > .env; \
+	      -e "s|^APP_DB_PASSWORD=|APP_DB_PASSWORD=$$(openssl rand -hex 16)|" \
+	      -e "s|^DATA_DIR=.*|DATA_DIR=$(CURDIR)/services/agent/var/synthetic|" .env.example > .env; \
 	  echo "wrote .env")
 
 setup: env ## Install agent + web dependencies and the Playwright browser

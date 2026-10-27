@@ -18,6 +18,8 @@ ollama pull qwen2.5:14b
 
 Web: http://localhost:3000 · API docs: http://localhost:8000/docs
 
+**Setting it up on another laptop:** see [`infra/docker/README.md`](infra/docker/README.md) (Docker setup, settings, real data, first login).
+
 Real data: set `DATA_DIR` in `.env` to the folder **outside the repo** holding `innova_analytics.duckdb` etc. It is mounted read-only.
 
 ## Layout
@@ -25,6 +27,7 @@ Real data: set `DATA_DIR` in `.env` to the folder **outside the repo** holding `
 ```
 apps/web/          Next.js 16 (App Router), Auth.js, Tailwind + shadcn/ui
 services/agent/    FastAPI API, worker, Alembic migrations, synthetic data generator
+infra/docker/      Docker Compose stack + setup guide for colleagues
 infra/postgres/    init SQL (creates the test database)
 pipeline/          export_results.py: rebuilds results/ from DATA_DIR (read-only)
 results/           aggregated results pack (no raw data)
