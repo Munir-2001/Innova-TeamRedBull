@@ -63,7 +63,7 @@ create-admin: ## Create an admin user: make create-admin EMAIL=... NAME=... (pro
 	$(COMPOSE) run --rm -it agent-api innova-agent create-user --email "$(EMAIL)" --name "$(NAME)" --role admin
 
 lint: ## Lint and type-check both apps
-	cd $(AGENT) && uv run ruff check src tests && uv run ruff format --check src tests alembic && uv run mypy src
+	cd $(AGENT) && uv run ruff check src tests ../../pipeline && uv run ruff format --check src tests alembic ../../pipeline && uv run mypy src && uv run mypy --strict ../../pipeline/export_results.py
 	cd $(WEB) && pnpm lint && pnpm typecheck
 
 test-agent: db-up ## pytest (unit + Postgres integration), coverage >= 80%

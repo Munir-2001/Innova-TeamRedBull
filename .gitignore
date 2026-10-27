@@ -24,6 +24,9 @@
 *.arrow
 # Only hand-made test fixtures may carry CSVs
 !services/agent/tests/fixtures/**/*.csv
+# The vetted, aggregated results pack (results/README.md). Only these two patterns, nothing else.
+!/results/*.csv
+!/results/*.json
 **/var/
 /data/
 services/agent/var/
