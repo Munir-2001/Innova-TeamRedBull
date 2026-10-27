@@ -80,6 +80,7 @@ export function Sidebar({
 
   const initials = user.name
     .split(/\s+/)
+    .filter((part) => /^\p{L}/u.test(part)) // skip "(admin)" and similar
     .map((part) => part[0])
     .join("")
     .slice(0, 2)
