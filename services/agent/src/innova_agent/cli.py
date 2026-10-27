@@ -93,7 +93,11 @@ def _replay(args: argparse.Namespace) -> int:
     settings = get_settings()
     data_dir = Path(args.data_dir or settings.data_dir).expanduser()
     service = ReadService(DataStore(data_dir), rules_config(settings))
-    run = run_engine(service, date.fromisoformat(args.as_of), actor="cli")
+    from innova_agent.llm.provider import build_provider
+
+    run = run_engine(
+        service, date.fromisoformat(args.as_of), actor="cli", provider=build_provider(settings)
+    )
     print(f"as_of {run.as_of}: {run.candidates} candidates, {run.created} new follow-ups")
     return 0
 

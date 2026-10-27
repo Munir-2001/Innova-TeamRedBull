@@ -62,3 +62,16 @@ def test_an_open_follow_up_blocks_a_new_one_on_the_same_line(service: ReadServic
     keys = [key for key, *_ in _rows()]
     assert len(keys) == len(set(keys)), "one open follow-up per PO line"
     assert len(_rows()) == before + later.created
+
+
+def test_stored_drafts_are_the_checked_rephrase(service: ReadService) -> None:
+    run_engine(service, AS_OF, actor="test")
+    with db.get_engine().connect() as conn:
+        bodies = [r.body for r in conn.execute(text("SELECT body FROM follow_up")).all()]
+        details = conn.execute(
+            text(
+                "SELECT details FROM audit_log WHERE action = 'engine.run' ORDER BY id DESC LIMIT 1"
+            )
+        ).scalar_one()
+    assert bodies and all(b.startswith(("Buongiorno a tutti,", "Good morning,")) for b in bodies)
+    assert details["provider"] == "fake" and details["drafts"]["llm"] == len(bodies)
