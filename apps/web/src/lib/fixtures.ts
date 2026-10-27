@@ -174,8 +174,8 @@ export const FIXTURE_INBOX: InboxItem[] = [
 ];
 
 export const FIXTURE_SUPPLIERS: SupplierRow[] = [
-  { ...supplier, open_lines: 6, at_risk: 2, received_lines: 41, late_rate: 0.22, median_reply_wd: 1.5, confirmation_lag_wd: 2.0, warning_lead_wd: 3.5, revised_promise_reliability: 0.71 },
-  { ...foreign, open_lines: 4, at_risk: 1, received_lines: 18, late_rate: 0.39, median_reply_wd: 3.0, confirmation_lag_wd: 4.5, warning_lead_wd: 1.0, revised_promise_reliability: 0.5 },
+  { ...supplier, customer_deliveries_affected: 3, open_lines: 6, at_risk: 2, received_lines: 41, late_rate: 0.22, median_reply_wd: 1.5, confirmation_lag_wd: 2.0, warning_lead_wd: 3.5, revised_promise_reliability: 0.71 },
+  { ...foreign, customer_deliveries_affected: 1, open_lines: 4, at_risk: 1, received_lines: 18, late_rate: 0.39, median_reply_wd: 3.0, confirmation_lag_wd: 4.5, warning_lead_wd: 1.0, revised_promise_reliability: 0.5 },
 ];
 
 export const FIXTURE_KPIS: Record<"to_approve" | "waiting_on_supplier" | "waiting_on_us" | "at_risk", Kpi> = {

@@ -24,6 +24,15 @@ export default async function SuppliersPage() {
           { label: "average late rate", value: avgLate === null ? "—" : `${avgLate}%` },
         ]}
       />
+      <div className="flex justify-end">
+        <a
+          href={`/api/suppliers-csv?as_of=${asOf}`}
+          className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-2.5 text-sm font-medium shadow-xs transition-colors hover:bg-accent"
+        >
+          Download CSV
+          <span className="text-xs text-muted-foreground">(supplier IDs only)</span>
+        </a>
+      </div>
       <SuppliersTable suppliers={items} />
     </div>
   );
