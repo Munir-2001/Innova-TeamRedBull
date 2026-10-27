@@ -30,7 +30,14 @@ test("planner signs in, sees the shell without Settings, and is blocked from it"
   await expect(page.getByTestId("current-user")).toHaveText(USERS.planner.name);
   await expect(page.getByTestId("current-role")).toHaveText("planner");
   const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link")).toHaveText([/^Today/, /^Orders at risk/, /^Follow-ups/, /^Inbox/, /^Suppliers/]);
+  await expect(nav.getByRole("link")).toHaveText([
+    /^Today/,
+    /^Orders at risk/,
+    /^Customer deliveries/,
+    /^Follow-ups/,
+    /^Inbox/,
+    /^Suppliers/,
+  ]);
   await nav.getByRole("link", { name: "Suppliers" }).click();
   await expect(page.getByRole("heading", { name: "Suppliers" })).toBeVisible();
 

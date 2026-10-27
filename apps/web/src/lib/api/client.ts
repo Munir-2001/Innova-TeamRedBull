@@ -3,6 +3,7 @@ import "server-only";
 import type { z } from "zod";
 
 import {
+  CustomerDeliveriesPage,
   EmailBody,
   FollowUpsPage,
   Health,
@@ -78,6 +79,7 @@ export const api = {
     get("/followups", FollowUpsPage, { as_of: asOf, status }),
   inbox: (asOf: string) => get("/inbox", InboxPage, { as_of: asOf }),
   suppliers: (asOf: string) => get("/suppliers", SuppliersPage, { as_of: asOf }),
+  customerDeliveries: (asOf: string) => get("/customer-deliveries", CustomerDeliveriesPage, { as_of: asOf }),
   supplier: (asOf: string, account: string) => get(`/suppliers/${enc(account)}`, SupplierDetail, { as_of: asOf }),
   search: (asOf: string, q: string) => get("/search", SearchResult, { as_of: asOf, q }),
   settings: (asOf: string) => get("/settings/overview", SettingsOverview, { as_of: asOf }),

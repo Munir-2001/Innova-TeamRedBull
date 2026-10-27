@@ -9,6 +9,7 @@ import {
   SendIcon,
   SettingsIcon,
   TriangleAlertIcon,
+  TruckIcon,
   UsersIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -27,6 +28,7 @@ import { useAsOfHref } from "./use-as-of-href";
 const ICONS: Record<NavKey, LucideIcon> = {
   today: CalendarCheckIcon,
   orders: TriangleAlertIcon,
+  customers: TruckIcon,
   followups: SendIcon,
   inbox: InboxIcon,
   suppliers: UsersIcon,

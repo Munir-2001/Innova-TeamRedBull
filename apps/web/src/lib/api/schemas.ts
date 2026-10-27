@@ -69,7 +69,11 @@ export const LineRow = z.object({
   gap_wd: z.number().nullable(),
   state: State,
   risk: Risk,
-  downstream: z.object({ prod_orders: z.number(), customer_lines: z.number() }),
+  downstream: z.object({
+    prod_orders: z.number(),
+    customer_lines: z.number(),
+    earliest_customer_due: isoDate.nullable().optional(),
+  }),
   last_email: z
     .object({ email_id: z.number(), sent_at: isoDateTime, direction: Direction, summary: z.string().nullable() })
     .nullable(),
@@ -273,3 +277,17 @@ export const Health = z.object({
   last_import: z.object({ finished_at: z.string().nullable(), job_id: z.number().nullable() }).nullable(),
 });
 export type Health = z.infer<typeof Health>;
+
+/** Reverse impact view: a customer line waiting on PO lines at risk. */
+export const CustomerDelivery = z.object({
+  customer_line: z.string(),
+  customer: SupplierRef,
+  due: isoDate.nullable(),
+  product: z.string(),
+  lines_at_risk: z.number(),
+  worst_state: State,
+  worst_gap_wd: z.number().nullable(),
+  lines: z.array(LineLite),
+});
+export type CustomerDelivery = z.infer<typeof CustomerDelivery>;
+export const CustomerDeliveriesPage = z.object({ as_of: isoDate, total: z.number(), items: z.array(CustomerDelivery) });
