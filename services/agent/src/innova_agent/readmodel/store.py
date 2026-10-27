@@ -17,6 +17,7 @@ from typing import Any
 
 import duckdb
 
+from innova_agent.importer.sources import SourceShapeError, canonical_emails_sql
 from innova_agent.readmodel.domain import EmailFact, LineFacts
 
 log = logging.getLogger(__name__)
@@ -84,7 +85,16 @@ class DataStore:
         for name in ("po_lines", "production_components", "prod_customer_chain"):
             con.execute(f"CREATE VIEW {name} AS SELECT * FROM a.{name}")
         for name, rel in EMAIL_FILES.items():
-            con.execute(f"CREATE VIEW {name} AS SELECT * FROM {self._parquet(rel)}")
+            source = self._parquet(rel)
+            if name == "emails":
+                columns = {r[0] for r in con.execute(f"DESCRIBE SELECT * FROM {source}").fetchall()}
+                try:
+                    select = canonical_emails_sql(source, columns)
+                except SourceShapeError as exc:
+                    raise DataUnavailableError(str(exc)) from exc
+                con.execute(f"CREATE VIEW emails AS {select}")
+            else:
+                con.execute(f"CREATE VIEW {name} AS SELECT * FROM {source}")
         if (self.data_dir / PREDICTIONS_FILE).is_file():
             source = self._parquet(PREDICTIONS_FILE)
             columns = {row[0] for row in con.execute(f"DESCRIBE SELECT * FROM {source}").fetchall()}
@@ -112,7 +122,7 @@ class DataStore:
             "FROM po_lines"
         )
         con.execute(
-            f"""
+            """
             CREATE TABLE email_facts AS
             WITH notes AS (
                 SELECT * FROM email_llm_notes
@@ -125,7 +135,7 @@ class DataStore:
                         THEN coalesce(nt.event_type, an.event_type) ELSE an.event_type END AS event,
                    coalesce(nt.reason_category, an.reason_category) AS reason_category,
                    nt.reason_summary AS summary, nt.new_delivery_date, nt.affects_delivery
-            FROM {self._parquet(EMAIL_FILES["emails"])} e
+            FROM emails e
             LEFT JOIN email_annotations an ON an.email_id = e.email_id
             LEFT JOIN notes nt ON nt.email_id = e.email_id
             """
@@ -274,10 +284,10 @@ class DataStore:
 
     def email(self, email_id: int, as_of: date) -> Row | None:
         rows = self.query(
-            f"""SELECT e.email_id, e.sent_at, coalesce(an.direction, 'other'), e.subject, e.body,
+            """SELECT e.email_id, e.sent_at, coalesce(an.direction, 'other'), e.subject, e.body,
                        CASE WHEN an.direction = 'supplier_to_innova' THEN an.supplier_tag
                             ELSE 'INNOVA' END
-                FROM {self._parquet(EMAIL_FILES["emails"])} e
+                FROM emails e
                 LEFT JOIN email_annotations an ON an.email_id = e.email_id
                 WHERE e.email_id = $id AND CAST(e.sent_at AS DATE) <= $as_of""",  # noqa: S608
             {"id": email_id, "as_of": as_of},
@@ -297,11 +307,11 @@ class DataStore:
     def outbound(self, start: date, as_of: date, exclude: tuple[str, ...]) -> list[Row]:
         """Innova's emails sent in [start, as_of], one row per email with its first line."""
         rows = self.query(
-            f"""SELECT le.email_id, min(le.key) AS key, any_value(le.sent_at),
+            """SELECT le.email_id, min(le.key) AS key, any_value(le.sent_at),
                        any_value(le.sent_on), any_value(le.event),
                        any_value(e.subject), any_value(e.body)
                 FROM line_emails le
-                JOIN {self._parquet(EMAIL_FILES["emails"])} e ON e.email_id = le.email_id
+                JOIN emails e ON e.email_id = le.email_id
                 WHERE le.direction = 'innova_to_supplier' AND le.sent_on BETWEEN $start AND $as_of
                   AND coalesce(le.event, '') NOT IN (SELECT unnest($exclude::VARCHAR[]))
                 GROUP BY le.email_id
