@@ -347,3 +347,22 @@ class SettingsOverview(BaseModel):
     do_not_chase: list[SupplierRef]
     holidays: list[date]
     users: list[UserOut]
+
+
+class CustomerDelivery(BaseModel):
+    """A customer line that depends on at least one PO line at risk (impact v1, reverse view)."""
+
+    customer_line: str
+    customer: SupplierRef  # account only; names come from an optional reference file
+    due: date | None  # confirmed date, else requested
+    product: str
+    lines_at_risk: int
+    worst_state: State
+    worst_gap_wd: int | None
+    lines: list[LineLite]  # the at-risk PO lines behind it, most severe first (max 5)
+
+
+class CustomerDeliveriesResponse(BaseModel):
+    as_of: date
+    total: int
+    items: list[CustomerDelivery]

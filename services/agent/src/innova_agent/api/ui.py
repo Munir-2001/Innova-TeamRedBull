@@ -97,6 +97,11 @@ def lines(
     )
 
 
+@router.get("/customer-deliveries", response_model=s.CustomerDeliveriesResponse)
+def customer_deliveries(service: ServiceDep, as_of: AsOfDep) -> s.CustomerDeliveriesResponse:
+    return service.customer_deliveries(as_of)
+
+
 @router.get("/lines/{key}", response_model=s.LineDetail)
 def line_detail(key: str, service: ServiceDep, as_of: AsOfDep) -> s.LineDetail:
     if key.count("-") != 3:
