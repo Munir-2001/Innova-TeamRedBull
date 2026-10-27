@@ -57,3 +57,14 @@ def compose(
     if reason is not None:
         return Draft(subject, body, "template", reason)
     return Draft(subject, reworded, "llm")
+
+
+def compose_reply(view: LineView, language: fu.Language, provider: LLMProvider) -> Draft:
+    """Suggested answer to a supplier (Inbox): same rule — reworded only if facts survive."""
+    body = fu.suggested_reply(view, language)
+    try:
+        reworded = provider.rephrase(body, language)
+    except Exception as exc:  # provider failure → template
+        return Draft("", body, "template", f"provider error: {type(exc).__name__}")
+    reason = check_rephrase(body, reworded)
+    return Draft("", body, "template", reason) if reason else Draft("", reworded, "llm")

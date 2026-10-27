@@ -10,7 +10,9 @@ from zoneinfo import ZoneInfo
 
 import holidays
 
+from innova_agent.drafting import compose_reply
 from innova_agent.engine import priority
+from innova_agent.llm.provider import FakeProvider, LLMProvider
 from innova_agent.readmodel import followups as fu
 from innova_agent.readmodel import schemas as s
 from innova_agent.readmodel import supplier_stats
@@ -95,7 +97,10 @@ STATE_SEVERITY = {"overdue": 0, "confirmed_late": 1, "at_risk": 2, "awaiting_con
 
 
 class ReadService:
-    def __init__(self, store: DataStore, cfg: RulesConfig) -> None:
+    def __init__(
+        self, store: DataStore, cfg: RulesConfig, provider: LLMProvider | None = None
+    ) -> None:
+        self.provider: LLMProvider = provider or FakeProvider()
         self.store = store
         self.cfg = cfg
         self._cache = _LruCache(CACHE_SIZE)
@@ -478,7 +483,7 @@ class ReadService:
                         for e in waiting
                     ],
                     suggested_reply=s.SuggestedReply(
-                        language=language, body=fu.suggested_reply(view, language)
+                        language=language, body=compose_reply(view, language, self.provider).body
                     ),
                 )
             )

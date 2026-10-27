@@ -32,7 +32,7 @@ export function TopBar() {
         className="inline-flex h-8 w-64 items-center gap-2 rounded-md border bg-muted/40 px-2.5 text-sm text-muted-foreground shadow-xs transition-colors hover:bg-muted max-lg:w-48 max-md:w-8 max-md:justify-center max-md:px-0"
       >
         <SearchIcon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
-        <span className="flex-1 text-left max-md:hidden">Search PO, item, supplier…</span>
+        <span className="flex-1 text-left max-md:hidden">Search PO, item, supplier</span>
         <kbd className="pointer-events-none hidden h-5 items-center gap-0.5 rounded border bg-background px-1.5 font-mono text-[0.6875rem] font-medium md:inline-flex">
           ⌘K
         </kbd>

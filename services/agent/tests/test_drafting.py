@@ -69,3 +69,12 @@ def test_check_accepts_reordered_wording() -> None:
     template = "Order 25/00006485 line 1, item CMP-1000, quantity 50, need by 30 June 2025."
     reworded = "We need 50 pcs of item CMP-1000 (order 25/00006485 line 1) by 30 June 2025."
     assert check_rephrase(template, reworded) is None
+
+
+def test_suggested_reply_goes_through_the_same_facts_check() -> None:
+    from innova_agent.drafting import compose_reply
+
+    ok = compose_reply(VIEW, "en", FakeProvider())
+    assert ok.source == "llm" and ok.body.startswith("Good morning,")
+    bad = compose_reply(VIEW, "it", Replace("CMP-1000", "CMP-9"))  # type: ignore[arg-type]
+    assert bad.source == "template" and "fact missing" in (bad.fallback_reason or "")
