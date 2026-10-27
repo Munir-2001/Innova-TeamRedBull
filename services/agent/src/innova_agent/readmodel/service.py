@@ -5,7 +5,7 @@ import threading
 from collections import OrderedDict
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
-from typing import TypeVar
+from typing import Any, TypeVar
 from zoneinfo import ZoneInfo
 
 import holidays
@@ -374,6 +374,36 @@ class ReadService:
             id=entry_id, at=_midnight(day), kind="erp", event="receipt", title=title,
             summary=None, confidence=None, email_id=None,
         )  # fmt: skip
+
+    def queued(self, rows: list[Any], as_of: date) -> list[s.FollowUp]:
+        """Persisted follow-ups (engine runs) as API items; lines unknown at as_of are skipped."""
+        keys = sorted({r.key for r in rows})
+        views = (
+            {
+                v.facts.key: v
+                for v in (
+                    build_view(f, as_of, self.store.meta.data_end, self.cfg)
+                    for f in self.store.load_facts(as_of, keys=keys, with_downstream=True)
+                )
+            }
+            if keys
+            else {}
+        )
+        items = []
+        for r in rows:
+            view = views.get(r.key)
+            if view is None:
+                continue
+            items.append(
+                s.FollowUp(
+                    id=str(r.id), status="sent" if r.status == "sent" else "to_approve",
+                    trigger=r.trigger, trigger_label=r.label, line=self.lite(view),
+                    language=r.language, subject=r.subject, body=r.body,
+                    facts=self._facts(view), created_on=r.fired_on, thread=self._thread(view),
+                    stage=r.stage, priority=r.priority,
+                )
+            )  # fmt: skip
+        return items
 
     def followups(self, as_of: date, status: str) -> s.FollowUpsResponse:
         if status == "sent":
