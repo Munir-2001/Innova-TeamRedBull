@@ -1,0 +1,13 @@
+event_type,n_emails
+order_confirmation,3613
+shipping_notice,2697
+solicitation,1755
+question_or_info,1308
+new_delivery_date,395
+delay_notice,199
+arrival_notice,164
+other,149
+partial_delivery,144
+cancellation,129
+anticipation,124
+quality_issue,44

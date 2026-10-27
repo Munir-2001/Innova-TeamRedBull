@@ -1,0 +1,8 @@
+issue,n_lines
+zero planned lead time,9046
+closed without any receipt,5424
+original date before order date,1867
+open and already past due,1190
+quantity <= 0,853
+due date before order date,232
+date more than 1 year after order,47

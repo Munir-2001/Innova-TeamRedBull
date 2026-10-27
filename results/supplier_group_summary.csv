@@ -1,0 +1,6 @@
+supplier_group,suppliers,lines,pct_late7_vs_original,pct_late7_vs_due,median_lt_planned,median_lt_actual,pct_date_changed
+1901,437,75404,19.8,9.5,10.0,13.0,24.1
+1906,3,12969,61.8,20.5,28.0,38.0,77.9
+1902,72,4221,50.1,11.5,56.0,73.0,67.9
+8010,3,5,,,18.0,,0.0
+8041,1,1,,,0.0,,0.0

@@ -1,0 +1,9 @@
+method,confidence,n_emails
+order_word_number,high,5977
+order_word_number,medium,3775
+supplier_item_open,low,2460
+supplier_item_open,medium,1285
+thread_inheritance,medium,679
+po_yy_format,high,110
+po_yy_format,low,58
+order_word_number,low,10

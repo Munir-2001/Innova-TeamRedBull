@@ -1,0 +1,5 @@
+subcontracted,has_late_component,production_orders,pct_prod_late7,pct_customer_late7_vs_confirmed
+false,false,57524,6.6,8.6
+false,true,29577,16.1,11.5
+true,false,932,50.4,
+true,true,4738,51.6,

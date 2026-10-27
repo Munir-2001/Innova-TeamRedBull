@@ -1,0 +1,5 @@
+signal,n_lines,pct_late7,median_days_late
+supplier delay notice,234,53.0,8.0
+innova chased,776,43.6,7.0
+other linked emails,20168,31.3,2.0
+no linked email,64782,24.9,1.0
