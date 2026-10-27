@@ -4,6 +4,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { removeDrafts, restoreDrafts } from "./draft-list";
+import { approveFollowUp, approveMany, rejectFollowUp, undoFollowUp, type ActionResult } from "@/app/(app)/followups/actions";
+
 import { EmptyState } from "@/components/data/empty-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,40 +17,13 @@ import { Composer, type ComposerDraft } from "./composer";
 import { DraftCard } from "./draft-card";
 import { RejectDialog } from "./reject-dialog";
 
-type Removed = { draft: FollowUp; index: number };
 
-/** Removes items from a list immutably and returns how to put them back. */
-export function removeDrafts(items: FollowUp[], ids: Set<string>): { kept: FollowUp[]; removed: Removed[] } {
-  const removed: Removed[] = [];
-  const kept = items.filter((d, index) => {
-    if (!ids.has(d.id)) return true;
-    removed.push({ draft: d, index });
-    return false;
-  });
-  return { kept, removed };
-}
+const isActionable = (id: string) => /^\d+$/.test(id);
+const SAVED_NOTE: Record<string, string> = {
+  Approved: "Saved, logged and exported as .eml — v1 sends no email.",
+  Rejected: "Saved and logged.",
+};
 
-/**
- * Puts removed drafts back. With `order` (the original list) items keep their original
- * relative order whatever the sequence of undos; without it, the saved indexes are used.
- */
-export function restoreDrafts(items: FollowUp[], removed: Removed[], order?: readonly FollowUp[]): FollowUp[] {
-  const present = new Set(items.map((d) => d.id));
-  const back = removed.filter(({ draft }) => !present.has(draft.id));
-  if (order) {
-    const wanted = new Set([...present, ...back.map((r) => r.draft.id)]);
-    const byId = new Map([...items, ...back.map((r) => r.draft)].map((d) => [d.id, d]));
-    return order.filter((d) => wanted.has(d.id)).map((d) => byId.get(d.id) ?? d);
-  }
-  const next = [...items];
-  [...back].sort((a, b) => a.index - b.index).forEach(({ draft, index }) => next.splice(Math.min(index, next.length), 0, draft));
-  return next;
-}
-
-/**
- * Optimistic approve/reject with undo. Phase 0.5: decisions live only in this view —
- * approvals persist with the audit log in Phase 3.
- */
 export function FollowupsBoard({
   initial,
   asOf,
@@ -69,20 +45,39 @@ export function FollowupsBoard({
   );
   const [rejecting, setRejecting] = useState<FollowUp | null>(null);
 
-  function remove(ids: Set<string>, verb: string) {
+  /** Optimistic: hide now, save in the background (queue drafts only), undo reverts both. */
+  function remove(ids: Set<string>, verb: string, save?: (ids: string[]) => Promise<ActionResult>) {
     const { kept, removed } = removeDrafts(items, ids);
     if (!removed.length) return;
     setItems(kept);
     setSelected(new Set());
     setFocus((f) => Math.min(f, Math.max(0, kept.length - 1)));
+    const restore = () => setItems((current) => restoreDrafts(current, removed, initial));
+    const saved = removed.map((r) => r.draft.id).filter(isActionable);
+    const pending =
+      save && saved.length
+        ? save(saved).then((result) => {
+            if (!result.ok) {
+              restore();
+              toast.error(result.error);
+            }
+            return result.ok;
+          })
+        : Promise.resolve(false);
     const what = removed.length === 1 ? removed[0].draft.line.display : `${removed.length} drafts`;
     toast(`${verb} ${what}`, {
-      description: "Preview — not sent; approvals are saved from Phase 3.",
-      action: { label: "Undo", onClick: () => setItems((current) => restoreDrafts(current, removed, initial)) },
+      description: saved.length ? SAVED_NOTE[verb.split(" ")[0]] ?? "Saved and logged." : "Preview — not saved.",
+      action: {
+        label: "Undo",
+        onClick: () => {
+          restore();
+          void pending.then((ok) => (ok ? undoFollowUp(saved) : null)).then((r) => r && !r.ok && toast.error(r.error));
+        },
+      },
     });
   }
 
-  const approve = (d: FollowUp) => remove(new Set([d.id]), "Approved");
+  const approve = (d: FollowUp) => remove(new Set([d.id]), "Approved", (ids) => approveFollowUp(ids[0]));
   function clearCompose() {
     if (!params.get("compose")) return;
     const next = new URLSearchParams(params.toString());
@@ -137,7 +132,7 @@ export function FollowupsBoard({
             {selected.size ? `${selected.size} selected` : `${items.length} drafts · J/K to move, A approve, R reject`}
           </span>
           {selected.size ? (
-            <Button size="sm" className="ml-auto" onClick={() => remove(selected, "Approved")}>
+            <Button size="sm" className="ml-auto" onClick={() => remove(selected, "Approved", approveMany)}>
               Approve {selected.size}
             </Button>
           ) : null}
@@ -191,8 +186,8 @@ export function FollowupsBoard({
               clearCompose();
             }
           }}
-          onApprove={() => {
-            if (editingId) remove(new Set([editingId]), "Approved");
+          onApprove={(edited) => {
+            if (editingId) remove(new Set([editingId]), "Approved", (ids) => approveFollowUp(ids[0], edited));
             else toast(`Approved follow-up for ${editing.line.display}`, { description: "Preview — not sent." });
             setEditing(null);
             setEditingId(null);
@@ -206,7 +201,7 @@ export function FollowupsBoard({
           label={`${rejecting.trigger_label} · ${rejecting.line.display}`}
           onOpenChange={(open) => (open ? null : setRejecting(null))}
           onReject={(reason) => {
-            remove(new Set([rejecting.id]), `Rejected (${reason.toLowerCase()})`);
+            remove(new Set([rejecting.id]), `Rejected (${reason.toLowerCase()})`, (ids) => rejectFollowUp(ids[0], reason));
             setRejecting(null);
           }}
         />

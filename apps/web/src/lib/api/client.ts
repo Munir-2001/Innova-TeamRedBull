@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { z } from "zod";
+import { z } from "zod";
 
 import {
   CustomerDeliveriesPage,
@@ -20,6 +20,7 @@ import {
 } from "@/lib/api/schemas";
 
 const TIMEOUT_MS = 10_000;
+const QueueResult = z.object({ id: z.number(), status: z.string() });
 
 export class AgentError extends Error {
   constructor(
@@ -67,6 +68,20 @@ async function get<T extends z.ZodType>(path: string, schema: T, params: Params 
   return schema.parse(await response.json());
 }
 
+async function post<T extends z.ZodType>(path: string, schema: T, body: unknown): Promise<z.infer<T>> {
+  const { baseUrl, token } = agentConfig();
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: "POST",
+    headers: { "X-Internal-Token": token, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (response.status === 404) throw new NotFoundError(`${path} not found`, 404);
+  if (!response.ok) throw new AgentError(`agent ${path} failed with status ${response.status}`, response.status);
+  return schema.parse(await response.json());
+}
+
 const enc = encodeURIComponent;
 
 export const api = {
@@ -81,6 +96,13 @@ export const api = {
   inbox: (asOf: string) => get("/inbox", InboxPage, { as_of: asOf }),
   suppliers: (asOf: string) => get("/suppliers", SuppliersPage, { as_of: asOf }),
   planners: () => get("/planners", PlannersPage, {}),
+  queue: (asOf: string, status: "to_approve" | "sent") => get("/queue", FollowUpsPage, { as_of: asOf, status }),
+  queueApprove: (id: number, actor: string) => post(`/queue/${id}/approve`, QueueResult, { actor }),
+  queueBulkApprove: (ids: number[], actor: string) => post("/queue/approve", z.array(QueueResult), { ids, actor }),
+  queueReject: (id: number, actor: string, reason: string) => post(`/queue/${id}/reject`, QueueResult, { actor, reason }),
+  queueEdit: (id: number, actor: string, subject: string, body: string) =>
+    post(`/queue/${id}/edit`, QueueResult, { actor, subject, body }),
+  queueUndo: (id: number, actor: string) => post(`/queue/${id}/undo`, QueueResult, { actor }),
   customerDeliveries: (asOf: string) => get("/customer-deliveries", CustomerDeliveriesPage, { as_of: asOf }),
   supplier: (asOf: string, account: string) => get(`/suppliers/${enc(account)}`, SupplierDetail, { as_of: asOf }),
   search: (asOf: string, q: string) => get("/search", SearchResult, { as_of: asOf, q }),

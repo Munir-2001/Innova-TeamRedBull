@@ -54,6 +54,7 @@ test.describe("screens on synthetic data (replay)", () => {
   test("Follow-ups: approve with undo, reject with reason, composer facts", async ({ page }) => {
     await page.goto(`/followups?as_of=${AS_OF}`);
     const cards = page.getByRole("article");
+    await expect(cards.first()).toBeVisible();
     const before = await cards.count();
     expect(before).toBeGreaterThan(1);
     await cards.first().getByRole("button", { name: "Approve" }).click();
