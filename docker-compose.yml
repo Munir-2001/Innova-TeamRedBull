@@ -7,6 +7,11 @@ x-agent-env: &agent-env
   OLLAMA_URL: http://host.docker.internal:11434
   LLM_MODEL: ${LLM_MODEL:-qwen2.5:14b}
   INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?set INTERNAL_API_TOKEN in .env}
+  LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+
+# The API and worker connect as innova_app (SELECT/INSERT only on audit_log); migrate as owner.
+x-app-db: &app-db
+  DATABASE_URL: postgresql+psycopg://innova_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-innova}
 
 # App containers: read-only root FS, no Linux capabilities, no privilege escalation.
 x-hardened: &hardened
@@ -38,7 +43,9 @@ services:
   migrate:
     <<: *hardened
     build: ./services/agent
-    environment: *agent-env
+    environment:
+      <<: *agent-env
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
     command: ["alembic", "upgrade", "head"]
     depends_on:
       postgres:
@@ -47,7 +54,8 @@ services:
   agent-api:
     <<: *hardened
     build: ./services/agent
-    environment: *agent-env
+    environment:
+      <<: [*app-db, *agent-env]  # first map wins: the app-role URL
     volumes:
       - ${DATA_DIR:-./services/agent/var/synthetic}:/data:ro
     ports:
@@ -66,7 +74,8 @@ services:
   agent-worker:
     <<: *hardened
     build: ./services/agent
-    environment: *agent-env
+    environment:
+      <<: [*app-db, *agent-env]  # first map wins: the app-role URL
     command: ["innova-agent", "worker"]
     volumes:
       - ${DATA_DIR:-./services/agent/var/synthetic}:/data:ro
