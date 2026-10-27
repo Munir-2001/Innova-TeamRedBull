@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     ollama_url: str = "http://localhost:11434"
     llm_model: str = "qwen2.5:14b"
     llm_timeout_s: float = 60.0
+    llm_provider: str = Field(
+        default="fake",
+        description="'fake' (no LLM calls) or 'ollama' (only when the GPU is free).",
+    )
     health_probe_timeout_s: float = 2.0
     internal_api_token: SecretStr = Field(
         default=SecretStr(""),
