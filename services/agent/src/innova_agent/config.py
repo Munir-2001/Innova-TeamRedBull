@@ -30,6 +30,9 @@ class Settings(BaseSettings):
         default="19013047",
         description="Comma-separated supplier accounts never chased (agents/forwarders).",
     )
+    rules_file: Path | None = Field(
+        default=None, description="Rule thresholds JSON (default: services/agent/config/rules.json)"
+    )
     log_level: str = "INFO"
     worker_poll_interval_s: float = 2.0
 

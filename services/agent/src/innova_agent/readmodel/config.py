@@ -2,6 +2,7 @@
 Settings will make them editable."""
 
 from dataclasses import dataclass, field
+from datetime import date
 
 DEFAULT_DO_NOT_CHASE = ("19013047",)  # agent/forwarder account (data dictionary §2)
 
@@ -20,6 +21,8 @@ class RulesConfig:
     supplier_min_lines: int = 5
     late_days: int = 7  # dictionary: late = more than 7 days after the reference date
     do_not_chase: frozenset[str] = field(default_factory=lambda: frozenset(DEFAULT_DO_NOT_CHASE))
+    # supplier account -> extra closure days (holidays beyond the Italian calendar)
+    supplier_closures: dict[str, frozenset[date]] = field(default_factory=dict)
 
     def thresholds(self) -> dict[str, int]:
         return {

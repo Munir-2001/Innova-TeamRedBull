@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 import holidays
 
+from innova_agent.engine import priority
 from innova_agent.readmodel import followups as fu
 from innova_agent.readmodel import schemas as s
 from innova_agent.readmodel import supplier_stats
@@ -111,7 +112,18 @@ class ReadService:
         )
 
     def candidates(self, as_of: date) -> list[fu.Candidate]:
-        return self._cache.get(("cand", as_of), lambda: fu.select(self.open_views(as_of), self.cfg))
+        """Engine selection: trigger rules, then guards, most urgent (priority) first."""
+        return self._cache.get(("cand", as_of), lambda: self._select(as_of))
+
+    def _select(self, as_of: date) -> list[fu.Candidate]:
+        from innova_agent.engine import guards
+
+        views = self.open_views(as_of)
+        found = [c for v in views if (c := fu.evaluate(v, self.cfg)) is not None]
+        # Innova's own chasers in the data count toward the weekly cap (as_of-safe).
+        start = add_working_days(as_of, -guards.WEEK_WD)
+        sent = tuple((row["supplier"], row["sent_on"]) for row in self.store.chasers(start, as_of))
+        return guards.apply(found, guards.History(sent=sent), self.cfg, as_of).kept
 
     def _views(self, as_of: date, *, open_only: bool, with_downstream: bool) -> list[LineView]:
         end = self.store.meta.data_end
@@ -226,6 +238,8 @@ class ReadService:
             facts=self._facts(view),
             created_on=candidate.fired_on,
             thread=self._thread(view),
+            stage=candidate.stage,
+            priority=priority.score(view),
         )
 
     # -- endpoints ------------------------------------------------------------------------
