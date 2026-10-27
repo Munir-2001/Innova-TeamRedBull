@@ -14,7 +14,9 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from innova_agent import audit, db
+from innova_agent.drafting import compose
 from innova_agent.engine import guards, priority
+from innova_agent.llm.provider import FakeProvider, LLMProvider
 from innova_agent.readmodel import followups as fu
 from innova_agent.readmodel.service import ReadService
 from innova_agent.workdays import add_working_days
@@ -53,7 +55,13 @@ def _history(session: Session, service: ReadService, as_of: date) -> guards.Hist
     )
 
 
-def run_engine(service: ReadService, as_of: date, actor: str) -> EngineRun:
+def run_engine(
+    service: ReadService, as_of: date, actor: str, provider: LLMProvider | None = None
+) -> EngineRun:
+    """Drafts are reworded by `provider` (fake by default) and kept only if the facts check
+    passes; otherwise the plain template is stored."""
+    llm = provider or FakeProvider()
+    sources: dict[str, int] = {"llm": 0, "template": 0}
     views = service.open_views(as_of)
     found = [c for v in views if (c := fu.evaluate(v, service.cfg)) is not None]
     created = 0
@@ -62,7 +70,8 @@ def run_engine(service: ReadService, as_of: date, actor: str) -> EngineRun:
         for c in decision.kept:
             view = c.view
             language = fu.language_for(view.facts.supplier_group)
-            subject, body = fu.render(view, c.trigger, language)
+            draft = compose(view, c.trigger, language, llm)
+            subject, body = draft.subject, draft.body
             result = session.execute(
                 text(
                     "INSERT INTO follow_up (key, supplier, trigger, stage, label, fired_on, as_of, "
@@ -87,10 +96,14 @@ def run_engine(service: ReadService, as_of: date, actor: str) -> EngineRun:
                 },
             )
             created += result.rowcount or 0  # type: ignore[attr-defined]
+            sources[draft.source] += result.rowcount or 0  # type: ignore[attr-defined]
         audit.record(
             session, actor=actor, action="engine.run", entity_type="engine_run",
             entity_id=as_of.isoformat(),
-            details={"candidates": len(found), "kept": len(decision.kept), "created": created},
+            details={
+                "candidates": len(found), "kept": len(decision.kept), "created": created,
+                "drafts": sources, "provider": llm.model,
+            },
         )  # fmt: skip
     log.info("engine run", extra={"as_of": as_of.isoformat(), "new_follow_ups": created})
     return EngineRun(as_of=as_of, candidates=len(found), created=created)
