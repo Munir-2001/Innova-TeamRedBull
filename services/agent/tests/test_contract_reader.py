@@ -1,0 +1,200 @@
+"""Contract package check: a valid package passes; each kind of defect is reported."""
+
+import json
+import shutil
+from collections.abc import Callable
+from pathlib import Path
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+from innova_agent.cli import main
+from innova_agent.contract import schema as cs
+from innova_agent.contract.reader import ContractError, check_package, open_contract
+from innova_agent.fixtures.chain_world import ChainConfig
+from innova_agent.fixtures.chain_writer import CASES_FILE, write_contract
+from innova_agent.fixtures.writer import RealDataGuardError
+
+
+@pytest.fixture(scope="module")
+def package_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("contract")
+    write_contract(ChainConfig(), out)
+    return out
+
+
+@pytest.fixture
+def copy(package_dir: Path, tmp_path: Path) -> Path:
+    shutil.copytree(package_dir, tmp_path / "data")
+    return tmp_path / "data"
+
+
+def _root(data: Path) -> Path:
+    return data / cs.CONTRACT_DIR
+
+
+def _rewrite(data: Path, table: str, change: Callable[[pa.Table], pa.Table]) -> None:
+    path = _root(data) / cs.BY_NAME[table].file
+    pq.write_table(change(pq.read_table(path)), path)
+
+
+def _manifest(data: Path, **changes: object) -> None:
+    path = _root(data) / cs.MANIFEST
+    manifest = json.loads(path.read_text("utf-8"))
+    path.write_text(json.dumps({**manifest, **changes}), encoding="utf-8")
+
+
+def test_valid_package(package_dir: Path) -> None:
+    package = check_package(package_dir)
+    assert package.synthetic
+    assert set(package.tables) == {t.name for t in cs.TABLES}
+    assert (package_dir / CASES_FILE).is_file()
+    assert not (_root(package_dir) / "chain_cases.json").exists()  # truth stays outside
+
+
+def test_open_contract_registers_views(package_dir: Path) -> None:
+    package, con = open_contract(package_dir)
+    with con:
+        rows = con.sql("SELECT count(*) FROM delay_events").fetchall()
+    assert rows[0][0] == package.row_counts["delay_events"]
+
+
+def test_optional_stock_may_be_absent(copy: Path) -> None:
+    (_root(copy) / cs.STOCK_PROJECTION.file).unlink()
+    assert "stock_projection" not in check_package(copy).tables
+
+
+def _drop_column(t: pa.Table) -> pa.Table:
+    return t.drop_columns(["qty_used"])
+
+
+def _wrong_type(t: pa.Table) -> pa.Table:
+    i = t.schema.get_field_index("qty")
+    return t.set_column(i, "qty", pa.array([str(v) for v in t.column("qty").to_pylist()]))
+
+
+def _duplicate(t: pa.Table) -> pa.Table:
+    return pa.concat_tables([t, t.slice(0, 1)])
+
+
+def _null_required(t: pa.Table) -> pa.Table:
+    i = t.schema.get_field_index("supplier")
+    return t.set_column(i, "supplier", pa.array([None] * t.num_rows, pa.string()))
+
+
+def _unknown_enum(t: pa.Table) -> pa.Table:
+    i = t.schema.get_field_index("date_kind")
+    return t.set_column(i, "date_kind", pa.array(["teleport"] * t.num_rows))
+
+
+@pytest.mark.parametrize(
+    ("table", "change", "message"),
+    [
+        ("delay_events", _drop_column, "delay_events: column qty_used missing"),
+        ("po_lines", _wrong_type, "po_lines.qty: type VARCHAR"),
+        ("po_lines", _duplicate, "po_lines: 1 duplicated keys"),
+        ("po_lines", _null_required, "po_lines.supplier:"),
+        ("delay_events", _unknown_enum, "delay_events.date_kind: unknown values ['teleport']"),
+    ],
+)
+def test_defects_are_reported(
+    copy: Path, table: str, change: Callable[[pa.Table], pa.Table], message: str
+) -> None:
+    _rewrite(copy, table, change)
+    with pytest.raises(ContractError) as err:
+        check_package(copy)
+    assert any(p.startswith(message) for p in err.value.problems), err.value.problems
+
+
+def test_missing_table_version_and_counts(copy: Path) -> None:
+    (_root(copy) / cs.BOM_LINE.file).unlink()
+    _manifest(copy, contract_version="1", row_counts={"po_lines": 1})
+    with pytest.raises(ContractError) as err:
+        check_package(copy)
+    problems = err.value.problems
+    assert "bom_line.parquet missing" in problems
+    assert any(p.startswith("contract_version") for p in problems)
+    assert any(p.startswith("po_lines: ") and "manifest says 1" in p for p in problems)
+
+
+def test_missing_or_broken_manifest(copy: Path) -> None:
+    (_root(copy) / cs.MANIFEST).write_text("{", encoding="utf-8")
+    with pytest.raises(ContractError, match="not valid JSON"):
+        check_package(copy)
+    (_root(copy) / cs.MANIFEST).unlink()
+    with pytest.raises(ContractError, match="MANIFEST.json missing"):
+        check_package(copy)
+
+
+def test_writer_refuses_a_real_package(copy: Path) -> None:
+    _manifest(copy, synthetic=False)
+    with pytest.raises(RealDataGuardError):
+        write_contract(ChainConfig(), copy)
+
+
+def test_cli_contract_check(
+    package_dir: Path, copy: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["contract-check", "--data-dir", str(package_dir)]) == 0
+    assert "contract OK (synthetic)" in capsys.readouterr().out
+    (_root(copy) / cs.PO_LINES.file).unlink()
+    assert main(["contract-check", "--data-dir", str(copy)]) == 1
+    assert "po_lines.parquet missing" in capsys.readouterr().err
+
+
+def test_valid_synthetic_package_has_no_orphans(package_dir: Path) -> None:
+    assert check_package(package_dir).warnings == ()
+
+
+def _orphan_event(t: pa.Table) -> pa.Table:
+    i = t.schema.get_field_index("n")
+    return t.set_column(i, "n", pa.array(["999999", *t.column("n").to_pylist()[1:]]))
+
+
+def test_orphan_links_are_warnings(copy: Path) -> None:
+    _rewrite(copy, "delay_events", _orphan_event)
+    package = check_package(copy)
+    assert package.warnings == ("delay_events -> po_lines: 1 rows link to nothing",)
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"row_counts": None}, "manifest: row_counts missing"),
+        ({"synthetic": "yes"}, "manifest: synthetic must be true or false"),
+        ({"export_date": "soon"}, "manifest: export_date must be an ISO date"),
+    ],
+)
+def test_manifest_fields(copy: Path, changes: dict[str, object], message: str) -> None:
+    _manifest(copy, **changes)
+    with pytest.raises(ContractError) as err:
+        check_package(copy)
+    assert message in err.value.problems
+
+
+def test_manifest_must_be_an_object(copy: Path) -> None:
+    (_root(copy) / cs.MANIFEST).write_text("[1, 2]", encoding="utf-8")
+    with pytest.raises(ContractError, match="must be a JSON object"):
+        check_package(copy)
+    with pytest.raises(RealDataGuardError):
+        write_contract(ChainConfig(), copy)
+
+
+def _nan_qty(t: pa.Table) -> pa.Table:
+    i = t.schema.get_field_index("qty")
+    return t.set_column(i, "qty", pa.array([float("nan")] * t.num_rows))
+
+
+def _empty_item(t: pa.Table) -> pa.Table:
+    i = t.schema.get_field_index("item")
+    return t.set_column(i, "item", pa.array([""] * t.num_rows))
+
+
+@pytest.mark.parametrize("change", [_nan_qty, _empty_item])
+def test_nan_and_empty_values_count_as_missing(
+    copy: Path, change: Callable[[pa.Table], pa.Table]
+) -> None:
+    _rewrite(copy, "po_lines", change)
+    with pytest.raises(ContractError, match="null or empty values"):
+        check_package(copy)

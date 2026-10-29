@@ -15,6 +15,8 @@ log = logging.getLogger("innova_agent.cli")
 
 
 def _seed_synthetic(args: argparse.Namespace) -> int:
+    from innova_agent.fixtures.chain_world import ChainConfig
+    from innova_agent.fixtures.chain_writer import write_contract
     from innova_agent.fixtures.scenario import GeneratorConfig
     from innova_agent.fixtures.writer import write_dataset
 
@@ -24,6 +26,24 @@ def _seed_synthetic(args: argparse.Namespace) -> int:
     out_dir = Path(args.out or get_settings().data_dir)
     counts = write_dataset(cfg, out_dir)
     log.info("synthetic dataset written", extra={"out_dir": str(out_dir), "counts": counts})
+    _world, contract = write_contract(ChainConfig(seed=args.chain_seed), out_dir)
+    log.info("synthetic contract package written", extra={"counts": contract})
+    return 0
+
+
+def _contract_check(args: argparse.Namespace) -> int:
+    from innova_agent.contract.reader import ContractError, check_package
+
+    data_dir = Path(args.data_dir or get_settings().data_dir)
+    try:
+        package = check_package(data_dir)
+    except ContractError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    kind = "synthetic" if package.synthetic else "real"
+    print(
+        f"contract OK ({kind}): " + ", ".join(f"{k} {v:,}" for k, v in package.row_counts.items())
+    )
     return 0
 
 
@@ -119,6 +139,7 @@ def build_parser() -> argparse.ArgumentParser:
     seed.add_argument("--suppliers", type=int, default=20)
     seed.add_argument("--lines", type=int, default=500)
     seed.add_argument("--emails", type=int, default=2000)
+    seed.add_argument("--chain-seed", type=int, default=7, help="seed of the contract package")
     seed.set_defaults(func=_seed_synthetic)
 
     user = sub.add_parser(
@@ -146,6 +167,10 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--as-of", required=True)
     rp.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
     rp.set_defaults(func=_replay)
+
+    cc = sub.add_parser("contract-check", help="validate the contract package in DATA_DIR/contract")
+    cc.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
+    cc.set_defaults(func=_contract_check)
 
     worker = sub.add_parser("worker", help="run the job worker")
     worker.set_defaults(func=_worker)

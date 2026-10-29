@@ -70,7 +70,7 @@ def test_select_caps_per_supplier_and_orders_by_priority() -> None:
     views.append(view(replace(facts(), supplier="19010218", r="9"), date(2025, 6, 10)))
     chosen = fu.select(views, CFG)
     by_supplier = [c.view.facts.supplier for c in chosen]
-    assert by_supplier.count("19011374") == CFG.max_per_supplier_week
+    assert by_supplier.count("19019374") == CFG.max_per_supplier_week
     assert [c.trigger for c in chosen][-1] == "no_confirmation"
 
 
