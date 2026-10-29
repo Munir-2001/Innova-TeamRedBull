@@ -48,7 +48,7 @@ def facts(*emails: EmailFact, **overrides: Any) -> LineFacts:
         n="6485",
         r="1",
         order_code="O202500006485 /25",
-        supplier="19011374",
+        supplier="19019374",
         supplier_group="1901",
         item="CMP-1000",
         qty=50.0,

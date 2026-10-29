@@ -231,3 +231,24 @@
   - planned end = the production order's `d_original` (Cyberplan due date at creation)
   - planned duration = end − start, floored at 0
 - **Parked screens** (Inbox, Suppliers, user management) are hidden from the navigation and shortcuts. Their code and tests are kept. Done with the UI task.
+
+## Task 2: synthetic contract package (29 Oct 2026)
+- **One schema module** (`contract/schema.py`) is shared by the generator and the package check. A test parses Part A of `docs/data-contract.md` and fails if the code drifts from silver's columns or types. `HUGEINT` is accepted where we write BIGINT.
+- **Two synthetic worlds for now.** The legacy dataset still feeds the current screens. The new contract world (`fixtures/chain_*.py`) feeds the impact engine and later the new screens. They share supplier accounts and names but not PO lines. The legacy one goes once the screens read the engine output.
+- **How components join production orders.** Components join on the production-order header (`a, s, n`, `production_order` = `H` + year + 8 digits). In the export, the component `r` is the component line, not the production-order line. This matches the Phase 1 finding on real data.
+- **Synthetic choices:**
+  - production orders have `d_plan_start = d_plan_end = d_order`, as in the export
+  - stock projection is one constant free stock per item per snapshot (monthly, plus 13 Jun), 35 days ahead; items with no rows are stock-unknown
+  - completion = max(due, last supply receipt + 1 wd)
+  - shipment = completion + 2 wd
+- **Synthetic accounts changed.** Three synthetic supplier accounts (19011374, 19010640, 19011901) were the same as real accounts in the results pack. They are now 19019374, 19019640 and 19019901. The intermediary 19013047 stays, as the documented do-not-chase example.
+- **Not TDD-first.** The generator was written before its tests; the tests were added in the same step. Recorded honestly.
+- **Review follow-ups (29 Oct):**
+  - **Orphan links** (delay_events → po_lines, components → production orders on `a, s, n`, prod_to_customer → production orders and customer lines) are **warnings**, not errors: the real export may hold a few. Revisit once silver's package is checked.
+  - **Integer types are strict:** BIGINT/HUGEINT for 64-bit, INTEGER for 32-bit.
+  - **Synthetic stock** is one constant per item, valid at the anchor snapshot. The covered case is sized from the whole year's demand, so earlier snapshots "know" later demand. Use stock only from the anchor snapshot in tests, until silver or Innova defines a real projection.
+  - **Background delay events (backtest material):**
+    - announced date = receipt −12…+4 days, so it is imperfect
+    - one on-time confirmation for every four delays
+    - still drawn mostly from lines that did arrive late, so keep synthetic backtest numbers for plumbing checks only, never as results
+  - **Seeds:** the contract package has its own `--chain-seed` (default 7). The legacy dataset keeps `--seed` (default 42).

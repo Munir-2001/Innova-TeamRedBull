@@ -76,11 +76,11 @@ def candidate_for(line: object, as_of: date = AS_OF, cfg: RulesConfig = CFG) -> 
 @pytest.mark.parametrize(
     ("history", "cfg", "reason"),
     [
-        (guards.History(), replace(CFG, do_not_chase=frozenset({"19011374"})), "do_not_chase"),
+        (guards.History(), replace(CFG, do_not_chase=frozenset({"19019374"})), "do_not_chase"),
         (guards.History(open_keys=frozenset({"2025-1-6485-1"})), CFG, "open_follow_up"),
         (guards.History(open_threads=frozenset({"T-9"})), CFG, "open_thread"),
-        (guards.History(sent=(("19011374", date(2025, 6, 3)),) * 3), CFG, "weekly_cap"),
-        (guards.History(), replace(CFG, supplier_closures={"19011374": frozenset({AS_OF})}),
+        (guards.History(sent=(("19019374", date(2025, 6, 3)),) * 3), CFG, "weekly_cap"),
+        (guards.History(), replace(CFG, supplier_closures={"19019374": frozenset({AS_OF})}),
          "supplier_closed"),
     ],
 )  # fmt: skip
@@ -98,7 +98,7 @@ def test_each_guard_blocks_with_its_reason(
 
 
 def test_weekly_cap_counts_only_the_last_five_working_days() -> None:
-    old = (("19011374", date(2025, 5, 26)),) * 5  # two weeks back
+    old = (("19019374", date(2025, 5, 26)),) * 5  # two weeks back
     decision = guards.apply([candidate_for(FIRES)], guards.History(sent=old), CFG, AS_OF)
     assert len(decision.kept) == 1
 

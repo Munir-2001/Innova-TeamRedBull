@@ -13,7 +13,7 @@ DATA_DIR ?= $(AGENT)/var/synthetic
 export DATA_DIR := $(abspath $(DATA_DIR))
 COMPOSE := docker compose
 
-.PHONY: help setup env dev down logs db-up migrate seed-synthetic create-admin \
+.PHONY: help setup env dev down logs db-up migrate seed-synthetic contract-check create-admin \
         test test-agent test-web test-e2e lint import replay screenshots
 
 help: ## Show targets
@@ -83,6 +83,9 @@ test: lint test-agent test-web test-e2e ## Everything a phase must pass
 screenshots: db-up ## Light/dark screenshots of the main screens (synthetic data) into docs/screenshots
 	@test -f "$(AGENT)/var/synthetic/innova_analytics.duckdb" || $(MAKE) seed-synthetic DATA_DIR=$(AGENT)/var/synthetic
 	cd $(WEB) && SCREENSHOTS=1 pnpm exec playwright test e2e/screenshots.spec.ts
+
+contract-check: ## Validate the data-contract package in DATA_DIR/contract (docs/data-contract.md)
+	cd $(AGENT) && uv run innova-agent contract-check --data-dir "$(DATA_DIR)"
 
 import: db-up ## Load reference data from DATA_DIR (read-only) into Postgres, with row counts
 	cd $(AGENT) && uv run alembic upgrade head && uv run innova-agent import --data-dir "$(DATA_DIR)"

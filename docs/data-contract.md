@@ -325,6 +325,7 @@ Keys and links: delay_events (a, s, n, r) -> po_lines; po_lines.item = productio
   - The customer account has 7 digits; the supplier account has 8.
   - `order_code` is display-only.
 - **Prices.** `price` and `line_value` are never needed by the engine. The importer drops them.
+- **Component → production order link (to confirm with silver).** Part A says `production_components (a, s, n, r) -> production_orders`. But the component `r` takes thousands of values, while the production-order `r` is mostly 1 digit. Phase 1 on the real data found the working join is the header: `(a, s, n)`, or `production_order` = `left(order_code, 13)`. The app joins on `(a, s, n)` and reports orphan links as warnings.
 - **Cyberplan text fields.** `QTY` and the dates (`STDATE`, `DUEDATE`, `EXPDATE`) are text and are parsed on import. `left(ERPDOC, 13)` is the production-order code.
 
 ## B2. Replay rules (what the app may read as of a date)

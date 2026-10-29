@@ -89,3 +89,36 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
   - optional reference files
 - For each table the contract gives types, required columns, replay rules per table, validation the importer enforces, and the gaps in today's export.
 - No code changed yet. The Parquet importer and the synthetic generator follow in task 2.
+
+## Impact chain — task 2: synthetic generator on the silver contract (29 Oct 2026)
+- **What it is.** `make seed-synthetic` now also writes `$DATA_DIR/contract/`: the 12 Part A tables of `docs/data-contract.md`, with silver's exact columns and types, plus `stock_projection` and a `MANIFEST.json`. The named cases go to `truth/chain_cases.json`, which the importer never reads.
+- **Check a package:** `make contract-check`. It validates the manifest, version, tables, columns, types, keys, nulls, allowed values and row counts, and reports every problem together.
+- **Synthetic world** (seed 7, export date 31 Dec 2025, the named delay events sent in the week of 16 Jun 2025):
+  - 20 suppliers, several of them shipping several components
+  - 365 customer lines, 360 production orders, 1,319 component lines, 462 PO lines
+  - 65 delay events, plus BOMs, item master, Cyberplan pegging and moves, lead times, and stock per item
+- **Named cases:**
+  - fan-out: 1 supplier → 3 components → 4 production orders → 4 customers
+  - stock covered / short / unknown
+  - partial split; ship vs arrival date; forwarder ETA; order-level event; medium-confidence link
+  - on-time confirmation; anticipation; two POs for one item
+  - shared BOM; phantom and non-phantom BOM; BOM version change; missing unit conversion (KG vs NR)
+  - customer line whose production order is created after the event (BOM demand)
+  - one pegging row that disagrees with the as-built link
+- **Tests:** `test_contract_chain.py` checks:
+  - the schema equals Part A of the doc
+  - every case is present
+  - facts are known in order
+  - codes have the right format
+  - the data is deterministic
+
+  `test_contract_reader.py` checks that a valid package passes and that each kind of defect is reported.
+- **Code review (python-reviewer) fixes:**
+  - The manifest must be a JSON object with `synthetic`, an ISO `export_date` and a row count for every table.
+  - NaN and empty strings count as missing.
+  - Orphan links are reported as warnings.
+  - Other seeds build every case.
+  - No row is dated after the export date.
+  - The package is written atomically.
+  - New `--chain-seed` option.
+- **`make test`:** pytest 315 (97%), Vitest 165, Playwright 19.

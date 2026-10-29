@@ -34,15 +34,15 @@ class SupplierProfile:
 
 # (name, account). 19010412 and 19020412 share the last 4 digits on purpose (dictionary §2).
 _SUPPLIER_SEEDS: tuple[tuple[str, str], ...] = (
-    ("Alfa Componenti Termici S.r.l.", "19011374"),
+    ("Alfa Componenti Termici S.r.l.", "19019374"),
     ("Brenta Valvole S.p.A.", "19010218"),
     ("Cervino Scambiatori S.r.l.", "19010412"),
     ("Dolomia Cablaggi S.n.c.", "19011120"),
     ("Etna Lamiere S.r.l.", "19010877"),
     ("Furlo Guarnizioni S.r.l.", "19011563"),
     ("Garda Elettronica S.p.A.", "19010095"),
-    ("Isarco Ventilazione S.r.l.", "19011901"),
-    ("Lario Tubi Rame S.p.A.", "19010640"),
+    ("Isarco Ventilazione S.r.l.", "19019901"),
+    ("Lario Tubi Rame S.p.A.", "19019640"),
     ("Monviso Plastiche S.r.l.", "19011288"),
     ("Nera Imballaggi S.r.l.", "19010733"),
     ("Orta Sensori S.r.l.", "19011452"),
