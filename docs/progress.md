@@ -1,0 +1,91 @@
+# Progress
+
+One short demo note per phase (what works, how to see it, known gaps). Synthetic data only — no supplier or people names.
+
+## Phase 0 — skeleton (2026-10-26) ✅
+
+**What works**
+- `make env && make setup && make dev` builds and starts postgres, migrate (Alembic), agent-api, agent-worker and web; all containers healthy. Web on :3000, API docs on :8000/docs.
+- `GET /health` reports DB, Ollama (reachable + whether the configured model is pulled) and the last successful import job.
+- Login with roles (planner / controller / admin), empty app shell with the seven spec screens as placeholders, Settings restricted to admins, sign-out. `make create-admin EMAIL=… NAME=…` creates the first user.
+- Append-only `audit_log` (DB trigger), Postgres job queue + worker, JSON logs with email scrubbing.
+- `make seed-synthetic`: 20 invented suppliers (IT/EN), 500 PO lines, exactly 2,000 emails in threads (PO sent, ack, confirmation with per-line dates, reminders, delay notices with reasons, expedite requests, partial-delivery questions, status checks, shipping notices, cancellations, plus closures/price lists/certificates), links, rule annotations, LLM-style notes (~5% wrong dates on purpose), monthly risk scores, production/customer chain. Deterministic by seed; ~21% of lines late. Ground truth (email kinds, lateness, dated promise history) goes to a separate `truth/` file, and tests check that nothing importable reveals a fact before it was known (as_of-safe).
+- Code review + security review done; fixes applied (see decisions: auth throttle, per-request role re-check, deny-by-default routes, job transactions, container hardening, wider `.gitignore`).
+
+**Tests (`make test`)** — ruff + mypy strict + eslint + tsc; pytest 77 tests, 97% coverage (incl. Postgres integration: audit immutability, job transactions/locking, auth throttle + audit, as_of leak checks on the fixtures); Vitest 53 tests, 100% of `src/lib`, plus a check that every page is guarded; Playwright 7 flows (login, roles, redirects, deactivation, API 401) against a real agent API.
+
+**Known gaps / next**
+- `docs/data-dictionary.md` still missing — reconcile the synthetic schema in Phase 1 (see decisions).
+- Ollama model not pulled on this machine: `ollama pull qwen2.5:14b` (health shows `degraded` until then).
+- Before go-live: app DB role with INSERT/SELECT only on `audit_log` (the app currently connects as the table owner).
+- `make import` / `make replay` are stubs for Phase 1 / 2. Only ~43 lines are open at the export date, so Phase 1 checks should use dates through 2025 (lines open as of that date). IT/EN UI toggle and `as_of` picker come with Phase 1.
+
+## Phase 0.5 — design system and UI on synthetic data (2026-10-26) ✅
+
+**What works** (`make dev`, sign in, pick *As of → 30 Jun 2025* or open `/?as_of=2025-06-30`)
+- Synthetic data now uses the real data-dictionary layout and names (`a/s/n/r`, `d_original`, `d_due`, parquet email tables, `predictions_test.parquet`, account groups, forwarder 19013047).
+- Agent read API for every screen (`docs/ui-api-contract.md`), computed strictly as of the chosen date.
+- Design tokens, app shell (collapsible sidebar, top bar, search/⌘K palette, as_of picker, replay band), light/dark/system theme.
+- Screens: Today, Orders at risk (filter chips, saved views, column chooser, virtualised table, j/k/enter), PO line sheet + full page (risk reasons, promise chart, timeline with email expand, downstream), Follow-ups (to approve / sent, bulk approve, undo, reject with reason, side-by-side composer that flags dropped facts), Inbox, Suppliers + supplier page, Settings, `/dev/ui` component gallery in light and dark.
+- Screenshots: `docs/screenshots/phase-0.5/` (`make screenshots`).
+
+**Tests (`make test`)** — lint/type checks both apps; pytest 165 (98%); Vitest 114 (≈98% of covered UI logic); Playwright 16 flows incl. every screen at as_of 2025-06-30 and a "no console errors on any screen" check.
+
+**Known gaps / next**
+- Approve/reject/snooze/do-not-chase/thresholds are previews (not saved) until Phase 3; triggers are simple preview rules until the Phase 2 engine.
+- On 92k real lines `/today` (8 weekly snapshots) and supplier stats may be slow — measure in Phase 1.
+- Italian UI toggle not done yet (EN only).
+
+## Visual redesign "Bolla · DDT carbon set" — 27 Oct 2026
+- **Demo:** `make dev`, open http://localhost:3000?as_of=2025-06-30, or see `docs/screenshots/redesign-bolla/` (light and dark at 1440, plus Today at 1024 and 390). The Phase 0.5 screenshots in `docs/screenshots/phase-0.5/` are kept for comparison.
+- **Checks:**
+  - lint and tsc clean
+  - Vitest 180 tests, 97% coverage, including new token-contrast and carbon-stack tests
+  - Playwright 16 passed
+  - impeccable detector: no findings
+- Screenshots: `SCREENSHOT_SET=<name> make screenshots`.
+
+## Phase 1 — read-only replay on the real data (27 Oct 2026, overnight run)
+- **Demo:** `make import` (92,600 lines · 516 suppliers · 31,140 scores; idempotent), then `make dev` and open http://localhost:3000/?as_of=2025-06-30.
+- **Gate 1** (`tests/test_gate1_real_data.py`, runs when `~/Downloads/Innova_Work` exists):
+  - open & received-later lines: 3,332 / 3,146 / 3,026 ✓
+  - at-risk list equals an independent SQL implementation at all three dates ✓
+  - no scores before Apr 2025 ✓
+  - no facts after as_of ✓
+  - lists < 1 s ✓
+  - impact coverage reported (57.1 % / 52.2 %)
+- **New:**
+  - Customer deliveries screen (reverse impact)
+  - Impact column in Orders at risk
+  - planner filter (hidden while empty)
+  - raw-email mapping
+
+## Phase 2 — state + trigger engine (overnight run)
+- **Demo:**
+  - `make replay AS_OF=2025-06-30` → 506 follow-ups to approve on the real data (a rerun adds 0)
+  - `make backtest` → `docs/backtest-2025.md`
+- **Gate 2:** all trigger and guard tests pass (table-driven); the backtest runs end to end in ~22 s; numbers documented, not tuned.
+
+## Phase 3 — drafts + approvals, no sending (overnight run)
+- **Demo:** `make replay AS_OF=2025-06-30`, then http://localhost:3000/followups?as_of=2025-06-30. Edit, approve (`.eml` in `services/agent/var/outbox`), undo, or reject with a reason.
+- **Gate 3:** Playwright edit → approve → audit entry ✓; controller refused ✓; facts-check tests ✓; audit-role tests ✓.
+
+## Phase 4 — inbox + KPIs (overnight run)
+- **KPIs as of a date:**
+  - customer deliveries affected per supplier
+  - CSV export (supplier IDs only)
+  - inbox suggested reply through the provider and facts check
+- **Gate 4:**
+  - KPIs = independent SQL for the top 3 suppliers ✓
+  - Lighthouse a11y 100 × 6 ✓
+  - `make test` ✓
+- **Not done:** IT/EN UI toggle.
+- See `docs/overnight-report.md`.
+
+## Impact chain — task 1: data contract (28 Oct 2026, draft)
+- `docs/data-contract.md` lists the tables the app will import from the data machine:
+  - po_lines, production_orders, production_components, production_customer_links, customer_lines
+  - delay_events, supply_demand_links, risk_scores, stock_projection (optional; when it is absent the app runs in stock-unknown mode)
+  - optional reference files
+- For each table the contract gives types, required columns, replay rules per table, validation the importer enforces, and the gaps in today's export.
+- No code changed yet. The Parquet importer and the synthetic generator follow in task 2.
