@@ -1,71 +1,70 @@
-# Data contract: silver Mac → app (v2, 29 Oct 2026)
+# Data contract: silver Mac → app (v3, 30 Oct 2026)
 
-- **Part A** is the contract generated on the silver Mac (`pipeline/make_data_contract.py`, export of 29 Oct), copied verbatim from `docs/silver/2026-10-29/data-contract.md`. **It is authoritative** for table names, columns, types and value formats. The synthetic generator and the importer follow it.
+- **Part A** is the contract generated on the silver Mac (`pipeline/make_data_contract.py`, package of 30 Oct), copied verbatim from `docs/silver/2026-10-30/docs/data-contract.md`. **It is authoritative** for table names, columns, types and value formats. The synthetic generator, the importer and the engine follow it.
 - **Part B** holds the app-side rules: how the app reads the tables, replay safety, validation, and the tables still missing.
-- The app's own first draft (28 Oct) is in `docs/archive/`.
+- Earlier versions are in `docs/silver/2026-10-29/` and `docs/archive/`.
 
 ---
 
 # Part A — generated on the silver Mac (verbatim)
 
-
 Generated on the silver Mac by pipeline/make_data_contract.py. Formats use A = letter, 9 = digit. Source data are all text; types below are as stored in the analytics/derived tables. Compare codes with upper(trim()). Use this to build the synthetic generator and the importer.
 
 ## delay_events
-one row per delay event (line- or order-level) with its PO line. Rows: 784.
+one row per delay event (line- or order-level) with its PO line. Rows: 816.
 
 | column | type | filled | distinct | values / format |
 |---|---|---|---|---|
-| email_id | VARCHAR | 100% | 406 | format: `99999` (674), `9999` (102), `999` (8) |
+| email_id | VARCHAR | 100% | 428 | format: `99999` (697), `9999` (110), `999` (9) |
 | line_no | INTEGER | 100% | 20 | min 1, max 20 |
-| sent_date | DATE | 100% | 245 | min 2024-01-09, max 2025-12-17 |
-| event_type | VARCHAR | 100% | 7 | values: shipping_notice (203), order_confirmation (203), new_delivery_date (183), partial_delivery (82), delay_notice (66), anticipation (25), solicitation (22) |
-| selection_reason | VARCHAR | 100% | 3 | values: change_of_plan (649), v1_quoted_history (76), error_pattern (59) |
-| sender_role | VARCHAR | 100% | 3 | values: supplier (756), forwarder (27), internal (1) |
-| reason_category | VARCHAR | 100% | 4 | values: none (650), production_capacity (114), logistics (14), holidays_closure (6) |
-| affects_delivery | BOOLEAN | 100% | 2 | values: True (468), False (316) |
-| supplier_tag | VARCHAR | 100% | 74 | format: `9999` (783) |
-| order_number_raw | VARCHAR | 99% | 291 | format: `9999` (289), `AAAA` (135), `99/99999` (121) |
-| order_number | VARCHAR | 82% | 290 | format: `9999` (289), `99/99999` (121), `A999999A` (58) |
-| order_n | INTEGER | 69% | 199 | min 1, max 9055 |
-| order_years | VARCHAR | 69% | 13 | format: `9999,9999` (350), `9999` (188); 13 distinct values |
-| item | VARCHAR | 77% | 326 | format: `A999999A` (517), `A999999A999` (43), `999999A` (29) |
-| supplier_item_code | VARCHAR | 29% | 68 | format: `AAAA` (123), `9999999999AA99` (27), `999999` (14) |
-| quantity | DOUBLE | 59% | 180 | min 1.0, max 2000000.0 |
-| unit | VARCHAR | 57% | 20 | format: `AA` (340), `AAAAA` (51), `AAA` (47); 20 distinct values |
-| qty_status | VARCHAR | 100% | 3 | values: in_text (390), none (323), not_in_text (71) |
-| old_date | DATE | 30% | 98 | min 2024-01-01, max 2025-12-23 |
-| new_date_model | DATE | 100% | 303 | min 2024-01-10, max 2026-02-09 |
-| new_date | DATE | 100% | 301 | min 2024-01-09, max 2026-02-09 |
-| date_status | VARCHAR | 100% | 3 | values: explicit (556), relative_ok (202), relative_recomputed (26) |
-| new_date_weekend | BOOLEAN | 100% | 2 | values: False (768), True (16) |
-| date_kind | VARCHAR | 100% | 3 | values: arrival (512), ship (268), unknown (4) |
-| qty_now | DOUBLE | 7% | 38 | min 0.0, max 7000.0 |
+| sent_date | DATE | 100% | 253 | min 2024-01-09, max 2025-12-17 |
+| event_type | VARCHAR | 100% | 7 | values: shipping_notice (216), order_confirmation (206), new_delivery_date (188), partial_delivery (85), delay_notice (69), anticipation (29), solicitation (23) |
+| selection_reason | VARCHAR | 100% | 3 | values: change_of_plan (673), v1_quoted_history (84), error_pattern (59) |
+| sender_role | VARCHAR | 100% | 3 | values: supplier (788), forwarder (27), internal (1) |
+| reason_category | VARCHAR | 100% | 4 | values: none (679), production_capacity (115), logistics (16), holidays_closure (6) |
+| affects_delivery | BOOLEAN | 100% | 2 | values: True (488), False (328) |
+| supplier_tag | VARCHAR | 100% | 77 | format: `9999` (815) |
+| order_number_raw | VARCHAR | 99% | 310 | format: `9999` (306), `AAAA` (132), `99/99999` (123) |
+| order_number | VARCHAR | 83% | 309 | format: `9999` (306), `99/99999` (123), `A999999A` (59) |
+| order_n | INTEGER | 70% | 215 | min 1, max 9055 |
+| order_years | VARCHAR | 70% | 13 | format: `9999,9999` (370), `9999` (201); 13 distinct values |
+| item | VARCHAR | 74% | 329 | format: `A999999A` (520), `A999999A999` (43), `999999A` (29) |
+| supplier_item_code | VARCHAR | 27% | 68 | format: `AAAA` (120), `9999999999AA99` (27), `999999` (14) |
+| quantity | DOUBLE | 58% | 180 | min 1.0, max 2000000.0 |
+| unit | VARCHAR | 56% | 20 | format: `AA` (347), `AAAAA` (53), `AAA` (48); 20 distinct values |
+| qty_status | VARCHAR | 100% | 3 | values: in_text (399), none (344), not_in_text (73) |
+| old_date | DATE | 30% | 102 | min 2024-01-01, max 2025-12-23 |
+| new_date_model | DATE | 100% | 312 | min 2024-01-10, max 2026-02-09 |
+| new_date | DATE | 100% | 311 | min 2024-01-09, max 2026-02-09 |
+| date_status | VARCHAR | 100% | 3 | values: explicit (575), relative_ok (214), relative_recomputed (27) |
+| new_date_weekend | BOOLEAN | 100% | 2 | values: False (800), True (16) |
+| date_kind | VARCHAR | 100% | 3 | values: arrival (529), ship (283), unknown (4) |
+| qty_now | DOUBLE | 6% | 38 | min 0.0, max 7000.0 |
 | date_now | DATE | 7% | 30 | min 2024-01-09, max 2026-01-10 |
 | qty_later | DOUBLE | 6% | 35 | min 0.0, max 6000.0 |
-| date_later | DATE | 9% | 35 | min 2024-01-11, max 2026-01-30 |
-| split_status | VARCHAR | 100% | 4 | values: none (677), split (55), copy_removed (28), partial_fields (24) |
-| item_raw | VARCHAR | 76% | 328 | format: `A999999A` (513), `A999999A999` (40), `999999A` (29) |
+| date_later | DATE | 9% | 36 | min 2024-01-11, max 2026-01-30 |
+| split_status | VARCHAR | 100% | 4 | values: none (701), split (55), copy_removed (33), partial_fields (27) |
+| item_raw | VARCHAR | 74% | 331 | format: `A999999A` (516), `A999999A999` (40), `999999A` (29) |
 | item_fix | VARCHAR | 1% | 2 | format: `AAAAAAAA_AAAA_AAA` (5), `AAAAAA_AAAAAAAAA` (3) |
-| event_scope | VARCHAR | 100% | 2 | values: line (591), order (193) |
-| a | VARCHAR | 100% | 2 | format: `9999` (784) |
-| s | VARCHAR | 1% | 2 | format: `` (775), `A` (9) |
-| n | VARCHAR | 100% | 402 | format: `9999` (655), `999` (119), `99` (9) |
-| r | VARCHAR | 100% | 83 | format: `99` (431), `9` (318), `999` (35) |
-| po_supplier | VARCHAR | 100% | 74 | format: `99999999` (784) |
-| po_qty | DOUBLE | 100% | 185 | min 1.0, max 20000.0 |
-| d_order | DATE | 100% | 250 | min 2024-01-02, max 2025-12-12 |
-| d_original | DATE | 100% | 295 | min 2024-01-08, max 2026-03-30 |
-| d_received | DATE | 96% | 288 | min 2024-01-15, max 2025-12-22 |
+| event_scope | VARCHAR | 100% | 2 | values: line (593), order (223) |
+| a | VARCHAR | 100% | 2 | format: `9999` (816) |
+| s | VARCHAR | 1% | 2 | format: `` (806), `A` (10) |
+| n | VARCHAR | 100% | 421 | format: `9999` (673), `999` (129), `99` (13) |
+| r | VARCHAR | 100% | 83 | format: `99` (445), `9` (336), `999` (35) |
+| po_supplier | VARCHAR | 100% | 85 | format: `99999999` (816) |
+| po_qty | DOUBLE | 100% | 191 | min 1.0, max 20000.0 |
+| d_order | DATE | 100% | 257 | min 2024-01-02, max 2025-12-12 |
+| d_original | DATE | 100% | 305 | min 2024-01-08, max 2026-03-30 |
+| d_received | DATE | 96% | 300 | min 2024-01-15, max 2025-12-22 |
 | n_candidates | BIGINT | 100% | 9 | min 1, max 19 |
-| po_after_email | BOOLEAN | 100% | 2 | values: False (768), True (16) |
-| match_level | VARCHAR | 100% | 11 | values: rule_link (275), order_level_rule (132), llm_order+rule_link (126), order_level_llm (61), llm_order (49), supplier_item_qty (40), supplier_item_multi (37), thread_link (30), item_main_supplier_unique (22), supplier_item_unique (11), item_any_supplier_unique (1) |
-| match_confidence | VARCHAR | 100% | 2 | values: high (520), medium (264) |
+| po_after_email | BOOLEAN | 100% | 2 | values: False (799), True (17) |
+| match_level | VARCHAR | 100% | 11 | values: rule_link (286), order_level_rule (162), llm_order+rule_link (142), order_level_llm (61), supplier_item_qty (40), supplier_item_multi (37), llm_order (33), item_main_supplier_unique (22), thread_link (21), supplier_item_unique (11), item_any_supplier_unique (1) |
+| match_confidence | VARCHAR | 100% | 2 | values: high (522), medium (294) |
 | slip_days_vs_original | BIGINT | 100% | 130 | min -217, max 162 |
-| actual_minus_new_date | BIGINT | 96% | 91 | min -70, max 134 |
-| qty_above_po | BOOLEAN | 100% | 2 | values: False (666), True (118) |
-| qty_scope | VARCHAR | 100% | 8 | values: line (255), order_line (193), none (171), not_in_text (67), mismatch (57), number_format_fix (24), po_item_total (14), open_total (3) |
-| qty_used | DOUBLE | 100% | 200 | min 1.0, max 20000.0 |
+| actual_minus_new_date | BIGINT | 96% | 93 | min -70, max 134 |
+| qty_above_po | BOOLEAN | 100% | 2 | values: False (698), True (118) |
+| qty_scope | VARCHAR | 100% | 8 | values: line (256), order_line (223), none (171), not_in_text (68), mismatch (57), number_format_fix (24), po_item_total (14), open_total (3) |
+| qty_used | DOUBLE | 100% | 206 | min 1.0, max 20000.0 |
 
 ## po_lines
 purchase order lines (key a, s, n, r). Rows: 92,600.
@@ -104,6 +103,109 @@ purchase order lines (key a, s, n, r). Rows: 92,600.
 | days_moved | BIGINT | 100% | 413 | min -1461, max 965 |
 | partial_delivery | BOOLEAN | 100% | 2 | values: False (83035), True (9565) |
 | short_quantity | BOOLEAN | 93% | 2 | values: False (84374), None (6640), True (1586) |
+
+## supply_demand_links.links
+engine INPUT built on the silver Mac: one row per delay event x demand (as of the email date); t_* = truth. Rows: 100,076.
+
+| column | type | filled | distinct | values / format |
+|---|---|---|---|---|
+| event_id | BIGINT | 100% | 776 | min 1, max 816 |
+| as_of | DATE | 100% | 245 | min 2024-01-09, max 2025-12-17 |
+| delayed_item | VARCHAR | 100% | 387 | format: `A999999A` (82149), `999999A` (14808), `A999999A999` (2209) |
+| level | INTEGER | 100% | 6 | min 1, max 6 |
+| need_item | VARCHAR | 100% | 424 | format: `A999999A` (81318), `999999A` (14670), `A999999A999` (3118) |
+| demand_source | VARCHAR | 100% | 2 | values: as_built (66656), bom (33420) |
+| pa | VARCHAR | 67% | 2 | values: 2024 (45798), None (33420), 2025 (20858) |
+| ps | VARCHAR | 0% | 2 | values:  (66368), None (33420), T (288) |
+| pn | VARCHAR | 67% | 18,107 | format: `99999` (38923), `9999` (25275), `999` (2130) |
+| pr | VARCHAR | 67% | 6 | values: 1 (64948), None (33420), 5 (1620), 10 (54), 6 (27), 65 (6), 20 (1) |
+| prod_code | VARCHAR | 67% | 20,862 | format: `A999999999999 /9` (64216), `A999999999999 /99` (2386), `A999999999999 /999` (54) |
+| prod_item | VARCHAR | 67% | 3,346 | format: `AAAA99AA9AA-9A9A` (18524), `AAAA99AA9AA-9A99` (12072), `AAAA99AA9AA` (8866) |
+| prod_qty | DOUBLE | 67% | 257 | min 1.0, max 17470.0 |
+| p_order | DATE | 67% | 458 | min 2024-01-03, max 2025-12-15 |
+| d_plan_start | DATE | 67% | 458 | min 2024-01-03, max 2025-12-15 |
+| d_plan_end | DATE | 67% | 534 | min 2024-01-14, max 2026-03-27 |
+| subcontracted | BOOLEAN | 67% | 2 | values: False (66368), None (33420), True (288) |
+| qty_needed | DOUBLE | 100% | 473 | min 0.0, max 3200.0 |
+| need_date | DATE | 100% | 803 | min 2023-12-26, max 2026-05-11 |
+| need_date_final | DATE | 67% | 643 | min 2024-01-14, max 2026-03-05 |
+| partly_issued | BOOLEAN | 67% | 2 | values: False (66374), None (33420), True (282) |
+| path | VARCHAR | 2% | 50 | format: `A999999A999` (909), `A999999A` (774), `999999A999` (12) |
+| ca | VARCHAR | 98% | 4 | values: 2024 (62539), 2025 (33467), 2023 (2492), None (1574), 2022 (4) |
+| cn | VARCHAR | 98% | 9,309 | format: `9999` (57752), `99999` (30476), `999` (7805) |
+| cr | VARCHAR | 98% | 171 | format: `99` (64760), `9` (30389), `999` (3353) |
+| customer | VARCHAR | 96% | 972 | format: `9999999` (95924) |
+| customer_item | VARCHAR | 96% | 3,571 | format: `AAAA99AA9AA-9A9A` (22072), `A9AA99AA9AA` (20977), `AAAA99AA9AA-9A99` (14640) |
+| customer_qty | DOUBLE | 96% | 206 | min 0.0, max 1200.0 |
+| d_requested | DATE | 96% | 564 | min 2024-01-15, max 2026-11-18 |
+| d_confirmed | DATE | 95% | 603 | min 2024-01-17, max 2027-02-10 |
+| customer_due | DATE | 96% | 661 | min 2024-01-02, max 2026-05-11 |
+| customer_link_source | VARCHAR | 100% | 5 | format: `AAA` (71006), `AA_AAAAA` (27426), `AAAA` (1574) |
+| mrp_agrees_as_built | BOOLEAN | 67% | 2 | values: True (37469), None (33420), False (29187) |
+| both_links | BOOLEAN | 67% | 2 | values: True (37469), None (33420), False (29187) |
+| confidence | VARCHAR | 100% | 3 | values: high (36391), low (35064), medium (28621) |
+| t_prod_completed | DATE | 66% | 477 | min 2024-01-11, max 2025-12-19 |
+| t_customer_shipped | DATE | 91% | 471 | min 2024-01-12, max 2025-12-23 |
+| need_before_new_date | BOOLEAN | 100% | 2 | values: False (55825), True (44251) |
+
+## impact_v0.impact_links
+reference engine OUTPUT per event x demand (stock unknown = 0). Rows: 100,076.
+
+| column | type | filled | distinct | values / format |
+|---|---|---|---|---|
+| event_id | BIGINT | 100% | 776 | min 1, max 816 |
+| as_of | TIMESTAMP | 100% | 245 | min 2024-01-09 00:00:00, max 2025-12-17 00:00:00 |
+| level | INTEGER | 100% | 6 | min 1, max 6 |
+| need_item | VARCHAR | 100% | 424 | format: `A999999A` (81318), `999999A` (14670), `A999999A999` (3118) |
+| demand_source | VARCHAR | 100% | 2 | values: as_built (66656), bom (33420) |
+| pa | VARCHAR | 67% | 2 | values: 2024 (45798), None (33420), 2025 (20858) |
+| ps | VARCHAR | 0% | 2 | values:  (66368), None (33420), T (288) |
+| pn | VARCHAR | 67% | 18,107 | format: `99999` (38923), `9999` (25275), `999` (2130) |
+| pr | VARCHAR | 67% | 6 | values: 1 (64948), None (33420), 5 (1620), 10 (54), 6 (27), 65 (6), 20 (1) |
+| prod_code | VARCHAR | 67% | 20,862 | format: `A999999999999 /9` (64216), `A999999999999 /99` (2386), `A999999999999 /999` (54) |
+| prod_item | VARCHAR | 67% | 3,346 | format: `AAAA99AA9AA-9A9A` (18524), `AAAA99AA9AA-9A99` (12072), `AAAA99AA9AA` (8866) |
+| qty_needed | DOUBLE | 100% | 473 | min 0.0, max 3200.0 |
+| need_date | TIMESTAMP | 100% | 803 | min 2023-12-26 00:00:00, max 2026-05-11 00:00:00 |
+| cover_base | TIMESTAMP_NS | 71% | 376 |  |
+| cover_new | TIMESTAMP_NS | 72% | 439 |  |
+| delay_days | BIGINT | 100% | 63 | min 0, max 147 |
+| d_plan_start | TIMESTAMP | 67% | 458 | min 2024-01-03 00:00:00, max 2025-12-15 00:00:00 |
+| d_plan_end | TIMESTAMP | 67% | 534 | min 2024-01-14 00:00:00, max 2026-03-27 00:00:00 |
+| new_completion | TIMESTAMP_NS | 67% | 601 |  |
+| ca | VARCHAR | 98% | 4 | values: 2024 (62539), 2025 (33467), 2023 (2492), None (1574), 2022 (4) |
+| cn | VARCHAR | 98% | 9,309 | format: `9999` (57752), `99999` (30476), `999` (7805) |
+| cr | VARCHAR | 98% | 171 | format: `99` (64760), `9` (30389), `999` (3353) |
+| customer | VARCHAR | 96% | 972 | format: `9999999` (95924) |
+| customer_due | TIMESTAMP | 96% | 661 | min 2024-01-02 00:00:00, max 2026-05-11 00:00:00 |
+| customer_link_source | VARCHAR | 100% | 5 | format: `AAA` (71006), `AA_AAAAA` (27426), `AAAA` (1574) |
+| customer_slack | DOUBLE | 96% | 190 | min -496.0, max 194.0 |
+| hit | BOOLEAN | 100% | 2 | values: False (89428), True (10648) |
+| confidence | VARCHAR | 100% | 3 | values: high (36391), low (35064), medium (28621) |
+| t_prod_completed | TIMESTAMP | 66% | 477 | min 2024-01-11 00:00:00, max 2025-12-19 00:00:00 |
+| t_customer_shipped | TIMESTAMP | 91% | 471 | min 2024-01-12 00:00:00, max 2025-12-23 00:00:00 |
+
+## impact_v0.impact_events
+reference engine OUTPUT per event: KPIs, proposal, priority. Rows: 816.
+
+| column | type | filled | distinct | values / format |
+|---|---|---|---|---|
+| event_id | BIGINT | 100% | 816 | min 1, max 816 |
+| as_of | TIMESTAMP_NS | 100% | 253 |  |
+| item | VARCHAR | 99% | 408 | format: `A999999A` (686), `999999A` (58), `A999999A999` (45) |
+| demands | BIGINT | 100% | 220 | min 0, max 1183 |
+| demands_hit | BIGINT | 100% | 94 | min 0, max 727 |
+| prod_orders_hit | BIGINT | 100% | 61 | min 0, max 584 |
+| customer_lines_hit | BIGINT | 100% | 80 | min 0, max 589 |
+| customers_hit | BIGINT | 100% | 57 | min 0, max 162 |
+| short_qty | DOUBLE | 100% | 224 | min 0.0, max 8164.0 |
+| worst_slack | DOUBLE | 36% | 68 | min -368.0, max -1.0 |
+| earliest_due_hit | TIMESTAMP_NS | 36% | 162 |  |
+| max_delay_days | BIGINT | 100% | 44 | min 0, max 147 |
+| proposal | VARCHAR | 100% | 4 | values: accept (502), ask_partial (228), chase_and_reconfirm_customers (65), chase (21) |
+| reason | VARCHAR | 100% | 243 | format: `AAAAA-AAAAAAAAAAA AAAAA: AAAAA AAAAAA AAAAAA AAAAA AAAA AAAAAA AAA AAA AAAA.` (462), `99 AAAAA AAAAAA AAA AAA AAAA; A AAAAAAA AAAAAAAA AA 999 AA 9999-99-99 AAAAA AAAAAAA AAAA.` (69), `9 AAAAA AAAAAA AAA AAA AAAA; A AAAAAAA AAAAAAAA AA 99 AA 9999-99-99 AAAAA AAAAAAA AAAA.` (45) |
+| partial_qty | DOUBLE | 38% | 223 | min 1.0, max 8164.0 |
+| partial_by | TIMESTAMP_NS | 38% | 174 |  |
+| priority | DOUBLE | 100% | 198 | min 0.0, max 33117.0 |
 
 ## production_orders
 production order lines (key a, s, n, r). Rows: 92,771.
@@ -294,9 +396,9 @@ BOM lines parent BOM -> child item, with validity. Rows: 188,153.
 | open PO lines per supplier x item at the same time (approx: lines per supplier x item x month, p50 / p90 / max) | 1.0, 4.0, 267 |
 | BOM lines per BOM (p50 / p90 / max) | 3.0, 9.0, 147 |
 | items sharing one BOM code (BOM codes used by > 1 item) | 195 |
-| PO lines per delay event email (p50 / p90 / max) | 1.0, 3.5, 20 |
+| PO lines per delay event email (p50 / p90 / max) | 1.0, 3.0, 20 |
 | PO line lead time d_original - d_order, days (p10 / p50 / p90) | 0.0, 13.0, 37.0 |
-| delay slip new_date - d_original in delay_events, days (p10 / p50 / p90) | -13.0, 4.0, 42.0 |
+| delay slip new_date - d_original in delay_events, days (p10 / p50 / p90) | -14.0, 4.0, 41.5 |
 | production order planned duration d_plan_end - d_plan_start, days (p10 / p50 / p90) | 0.0, 0.0, 0.0 |
 
 Keys and links: delay_events (a, s, n, r) -> po_lines; po_lines.item = production_components.component (demand, need date d_needed); production_components (a, s, n, r) -> production_orders; production_orders (a, s, n, r) -> prod_to_customer (ic_a, ic_n, ic_r) -> customer_lines; Cyberplan pegging: left(ERPDOC, 13) = production order 'H' + year + 8 digits, CORDER = customer order line code 'R... /line'. Item -> BOM: artico.ar_coddb -> movdis.md_coddb (valid md_dtinval <= date < md_dtfival); explode through BOMs whose distbas.db_fantasma = 'S', stop at 'N'.
@@ -342,7 +444,14 @@ Keys and links: delay_events (a, s, n, r) -> po_lines; po_lines.item = productio
 | BOM (item_master / bom_header / bom_line) | lines valid when `md_dtinval ≤ date < md_dtfival` |
 
 ## B3. Facts from the relationship statistics that shape the engine and the generator
-- **Planned duration is 0.** In production orders `d_plan_start = d_plan_end` (p10/p50/p90 = 0 days). New completion = new start, unless a lead time is defined. **Decision (29 Oct):** planned start = earliest component `d_needed`, planned end = production order `d_original`, duration = end − start (≥ 0).
+- **Stable dates only (handoff 30 Oct §2).** Component need dates, production launch dates and customer confirmed/due dates are FINAL values in the export: they move with the order.
+  - The engine uses only stable dates:
+    - production order planned completion = `d_original` (the Cyberplan due date at creation)
+    - **need date = planned completion − 1 day**
+    - customer due = `d_original`, else requested
+  - PO line: `d_original` is stable; the current date (`d_due`) is final and never an input.
+  - The synthetic generator writes both a planned and a final date, so a test catches any use of the final one.
+  - (Replaces the 29 Oct decision "planned start = earliest component `d_needed`".)
 - **Single-valued links.** One component per production-order component line, and one customer line per production order (as-built). Fan-out happens per item: production orders needing the same item in the same month, p50 5, p90 72.
 - **Delay events.**
   - 1 PO line per email at p50, 3.5 at p90.
@@ -351,11 +460,27 @@ Keys and links: delay_events (a, s, n, r) -> po_lines; po_lines.item = productio
   - `match_confidence` is only `high` or `medium` in delay_events (low is dropped upstream).
 - **Quantities.** Use `qty_used` (≤ the PO line qty), not `quantity`. Splits are valid only when `split_status = 'split'`.
 
-## B4. Tables the engine needs that silver does not export yet
+- **Fan-out and attribution.** A common part can feed hundreds of production orders (p90 ~230 per event). The engine allocates by need date and attributes only the **extra** shortage caused by the delay, compared with a baseline where the delayed line arrives on time.
+- **Customer link priority.**
+  1. Cyberplan pegging exported on or before as_of
+  2. as-built link
+  3. BOM, for orders not yet released (phantom S = explode through, N = issued as an item)
+
+## B4. Engine input and reference output (new in silver's 30 Oct contract)
+- `supply_demand_links.links` (engine **input**, one row per event × demand)
+- `impact_v0.impact_links` and `impact_v0.impact_events` (reference engine **output**)
+
+**The app's engine reads and writes exactly these shapes.**
+- Columns `t_*` are truth, for the backtest only; the engine never reads them.
+- Silver's proposal value is `chase_and_reconfirm_customers`. In the UI it is shortened to "chase + reconfirm"; the stored value stays as silver's.
+
+## B5. Tables the engine needs that silver does not export yet
 | Table | Status | Until then |
 |---|---|---|
-| supply_demand_links (PO line → demand) | silver next step 1 | the app derives as_built links: `po_lines.item = production_components.component`, `d_needed ≥ as_of`, not issued |
 | stock_projection (item, warehouse, day, on_hand, safety_stock) | blocked (Innova) | **stock-unknown mode**: free stock = 0, results flagged `stock_unknown` |
 | risk_scores (as_of, a, s, n, r, p_late, model_version, top_reasons) | as_of model built (PR-AUC 0.67); export to define | `model/predictions_test.parquet` (one scoring date) |
-| ship-to-arrival days per supplier | not exported | config default, flagged |
-| completion-to-ship days | not exported | config default, flagged |
+| ship-to-arrival days | reference engine uses ship date + 3 days | constant 3 days, as the reference |
+| T terms per product family (arrival → production end, production end → shipment) | silver computes and ships a small table (answers 30 Oct, item 4); shape to agree | not used in Phase 0 (margin = the reference engine's slack) |
+| supplier p80 re-slip as of a date (risk arrival mode) | inside build_impact_v0.py on silver | the app recomputes it from delay_events known before as_of |
+
+**Real data never comes to this laptop.** Silver runs the app's engine on its own contract-format export.

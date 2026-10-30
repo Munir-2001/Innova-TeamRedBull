@@ -15,12 +15,14 @@ Anything else waits.
 
 | Doc | What |
 |---|---|
-| `docs/impact-engine-plan.md` | The plan (v1, 29 Oct). Chain, engine steps, backtest, UI, timeline |
-| `docs/handoff-2026-10-29.md` | Latest status and changes to the plan. **Wins over the plan where they differ** |
+| `docs/handoff-2026-10-30.md` | Latest status: data rules (§2) and **the reference engine (§3)**. Wins over everything older |
+| `docs/agent-plan.md` | The approved build plan: Phase 0 reference-engine port, tools, pipelines, dashboard, assistant; with the answers of 30 Oct |
+| `docs/silver/2026-10-30/pipeline/build_supply_demand_links.py`, `build_impact_v0.py` | **The reference engine is this code, not a description.** Port it; Phase 0 parity = the same outputs on silver's 816 real events |
+| `docs/handoff-2026-10-29.md`, `docs/impact-engine-plan.md` | Earlier handoff and the plan (v1, 29 Oct): structure and timeline still useful, details superseded by the 30 Oct handoff |
 | `docs/data-contract.md` | The tables the app imports. Part A is generated on the silver Mac and authoritative; Part B holds the app-side rules (replay, validation, missing tables) |
 | `docs/silver/<date>/` | Exports from the silver Mac exactly as received: CLAUDE-silver.md, project-state.md, handoff, contract, dictionary. **Never edit them**; on a new export, add a new dated folder and refresh the working docs (see `docs/silver/README.md`) |
 | `docs/spec.md` | The original v1 spec (26 Oct). Its domain rules (states, triggers, guards, drafting) still hold; its scope and screens are narrowed by the plan |
-| `docs/data-dictionary.md` | The real export layout (silver copy; includes §8 BOM, §9 delay events, §10 Cyberplan) |
+| `docs/data-dictionary.md` | The real export layout (silver copy; §8 BOM, §9 delay events, §10 Cyberplan, §11 supply-demand links, §12 relink v2, §13 impact v0) |
 | `docs/decisions.md` | Decisions log |
 | `docs/progress.md` | Progress and demo notes |
 
@@ -34,8 +36,8 @@ Anything else waits.
 
 - The silver Mac shares only schemas and value ranges (`docs/silver/`). Ask Munir for a new silver export when the contract must change.
 - Real data never enters this repo, its tests, fixtures, logs or commits.
-- The engine code written here is run on real history on the silver Mac.
-- A local-only real-data replay on this laptop is planned for the week of 30 Nov. Until then, develop and test on synthetic data.
+- The engine code written here is run on real history **on the silver Mac**, which exports its real data in the contract format there. **Real data never comes to this laptop.**
+- The silver Mac runs long Ollama jobs. Never plan tests that need the LLM on both machines at once; this laptop runs no LLM.
 
 ## Hard rules
 
@@ -64,67 +66,77 @@ Anything else waits.
 
 ## The chain (impact engine, `services/agent`)
 
-**Steps.** Pure functions, all as_of-aware:
+**Port the reference engine first (Phase 0).** The reference is `build_supply_demand_links.py` and `build_impact_v0.py` (see `docs/handoff-2026-10-30.md` §3). Reproduce it exactly, with table-driven tests on synthetic data, before any agent or UI work. Improvements (stock, T terms) come after parity, each as a separate step with its own tests.
 
-1. **Resolve the event** to PO lines (the exact line, or all open lines of the order for the named items). New expected arrival:
-   - `arrival` date: the new date
-   - `ship` date: new date + typical ship-to-arrival days
-   - nothing yet: promised date + measured lead time p80 per supplier × item (ERP `ar_ggrior` is 0 everywhere, so it is unusable)
-   - partial split: two arrivals (qty now at date now, the rest at date later)
-2. **Demand.**
-   - Open production-order component lines for the item, with need date ≥ as_of (`as_built`).
-   - For customer lines with no production order yet: explode the item's BOM valid on the due date, then offset by the usual production lead time (`bom`).
-   - MRP pegging production order → customer line (`mrp`).
-3. **Cover.** Stock estimate + other open PO lines for the item arriving earlier, plus partial receipts from their receipt date. **Stock is unknown for now:** count it as zero and flag the result `stock_unknown` (worst case).
-4. **Allocate** by need date, earliest first. The shortage falls on the latest needs. Record short qty and days short per demand.
-5. **Production.** New start = max(planned start, latest arrival of the short components). New completion = new start + planned duration. Delay = new completion − planned end. Note: in the export, `d_plan_start = d_plan_end` (duration 0). The engine therefore uses planned start = earliest component `d_needed` and planned end = the production order's `d_original` (decision 29 Oct). Production capacity is out of scope. Subcontracted orders get the same logic plus a flag.
-6. **Customers.** Expected ship = new completion + usual completion-to-ship days. Slack = due (confirmed, else requested) − expected ship. Negative slack = the customer will be late.
-7. **KPIs per event:**
-   - components, PO lines, production orders, customer lines and customers affected
-   - short qty
-   - earliest customer due date hit
-   - worst slack
-8. **Proposal**, rules in order, each with a one-sentence reason:
-   1. covered → accept the new date
-   2. a partial quantity by the earliest need would cover the negative-slack demands → ask for a partial (qty, date)
-   3. slack still negative even with a partial → re-confirm the customer date and chase
-   4. otherwise → chase / expedite
+**Stable dates only.** These export dates are FINAL values that move with the order: component need dates, production launch dates, customer confirmed/due dates, and the PO current date `d_due`. The engine never reads them. Instead it uses:
+- **production order planned completion** = `d_original` (the Cyberplan due date at creation)
+- **need date** = planned completion − 1 day
+- **customer due** = `d_original`, else requested
+- **PO line**: original promise `d_original`
 
-   The planner decides.
-9. **Priority** = risk × impact × urgency:
-   - risk = 1 when the supplier announced the delay, otherwise the model score
-   - impact = from the KPIs
-   - urgency = from the days to the earliest need
+The synthetic data carries both planned and final dates, so a test catches a mistake.
 
-**Outputs.** `impact_events` (one per event × as_of: KPIs, proposal, reason, priority, flags) and `impact_links` (one per event × affected demand, with source `as_built` / `bom` / `mrp` and confidence). **These are the only tables the UI reads for impact.** A better source later changes rows, not screens.
+**Reference engine (per event, as of the email date, stock = 0 / unknown):**
+1. **Supply** for the item: other open PO lines at their original date, plus the delayed line at its new date.
+   - ship date + 3 days
+   - partial split = two arrivals
+   - `risk` mode adds the supplier's p80 re-slip, known as of the email date; `announced` mode does not
+2. **Allocation.** Level-1 demands (production-order components + BOM demand), sorted by need date, receive supply in arrival order. Cover date = the first date cumulative supply ≥ cumulative demand.
+3. **Baseline.** The same allocation with the delayed line on its original date. `delay_days` = the **extra** days short caused by the delay. Only the extra counts: common parts feed hundreds of orders.
+4. **Production.**
+   - New completion = planned completion + `delay_days`.
+   - Higher levels: a parent order needing the child's item is late by how much the child's new completion passes its need date (minus the baseline).
+5. **Customer slack** = due − new completion (BOM demand: due − `delay_days`). Slack < 0 means late.
+6. **Proposal.** Values as in silver's output:
+   - no demand hit → `accept`
+   - customers late, and a partial quantity (demands before the new date) is smaller than the delayed qty → `ask_partial` (qty, by date)
+   - customers late → `chase_and_reconfirm_customers`
+   - otherwise → `chase`
+
+   **Priority** = (1 + customer lines late) × (1 + max delay days) / days to the earliest hit need.
+
+   **Urgency** High / Medium / Low comes from the 30 Oct note: High = a customer is late and no cover; Medium = production is hit but customers are OK, or the supplier score is poor; Low = covered / no demand. It is shown in the UI; Innova sets the thresholds.
+
+**Customer link priority:**
+1. Cyberplan pegging exported on or before as_of (no hindsight)
+2. as-built link
+3. BOM, for orders not yet released (phantom S = explode through, N = issued as an item)
+
+**Margin.** In Phase 0, margin = the reference slack (customer original date vs production original date, **no T terms**). The T terms (arrival → production end, production end → shipment, per product family) come after parity: silver ships them as a small contract table, and the app only reads it.
+
+**Outputs.** `impact_links` and `impact_events`, with exactly the shapes in `docs/data-contract.md` Part A. **These are the only tables the UI reads for impact.**
 
 **Invariants**, checked on every run:
 - short qty is never negative
-- allocated qty never exceeds what is available
+- allocated qty never exceeds supply
 - slack recomputes from its parts
-- as_of never sees later data
+- nothing after as_of is read
+- no final-value date is used
 
 **Required test cases:**
 - the fan-out (1 supplier → 3 components → 4 production orders → 4 customers)
-- stock covers
-- stock unknown
+- a common part feeding many orders (extra shortage vs baseline)
 - partial split
 - ship vs arrival date
-- shared BOM
-- phantom BOM
+- announced vs risk mode
+- pegging before vs after as_of
+- as-built vs BOM demand
+- shared / phantom BOM
 - two POs for one item
-- low-confidence link
-- missing unit conversion
+- final-vs-planned dates
+- stock unknown
 
 ## Data rules (the generator and the importer follow these)
 
-**Input status on the silver Mac (29 Oct)**
+**Input status on the silver Mac (30 Oct)**
 - Built:
-  - delay_events v3 (784 events on 635 PO lines; `event_scope` line/order; `match_confidence` high/medium; use `qty_used` and `new_date`)
+  - email → PO links v2
+  - delay_events on v2 links (816 events on 665 PO lines; `event_scope` line/order; `match_confidence` high/medium; use `qty_used` and `new_date`)
+  - supply_demand_links and impact v0 (reference engine), back-tested
   - BOM (artico / distbas / movdis)
   - Cyberplan history: `mrp_pegging` = ORDER_NEW_HIS, `mrp_moves` = ORDER_MOD_HIS
   - supplier_item_leadtimes
-- Not yet available: supply_demand_links (silver's next step, so the app derives as_built links for now), stock (Innova), as_of risk scores export.
+- Not yet available: stock (Innova), T terms table, as_of risk scores export.
 
 **Keys and codes**
 - PO line key `(a, s, n, r)`. The production order and the customer line use the same four-part key.
@@ -156,11 +168,12 @@ Anything else waits.
 ## UI
 Rule: if an element does not show an engine output or lead to a planner decision, remove it.
 
-**Final four screens:**
-1. Today: delay-event cards by priority, with proposal and approve/change, plus lines at risk without an email
+**Final screens:**
+1. Today: one row or card per delay email of the day, sorted by urgency/priority, with proposal and accept/edit/reject
 2. Delay event detail: event summary, impact tree with source badges, slack per customer line, proposal and draft
 3. Orders at risk: default sort is priority
 4. Customer deliveries at risk: reverse direction, read-only for sales
+5. Assistant panel on the event: rule-based "why / what if / which customers" from the tools, plus the LLM loop (max 6 tool calls, numbers validated against tool results, fallback). If time runs short, cut the LLM loop, never the panel
 
 **Parked until the chain works end to end:** Inbox, supplier scorecard pages, settings beyond trigger thresholds, user management, Gmail.
 
