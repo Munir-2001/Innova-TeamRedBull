@@ -204,3 +204,31 @@ the time) - answers open question "which field is the MRP need date" for the cre
 MRP pegging production order -> customer order line; it agrees with our as-built prod_to_customer links for 59,057 of
 60,619 distinct pairs (97.4%). (3) MOD_HIS shows when Cyberplan asked to move a production order, i.e. the MRP's
 own reaction to delays. Codes: compare with trim(); PO/production numbers in ERPDOC have no line suffix.
+
+## 11. Supply-demand links (model/supply_demand_links.duckdb, built by pipeline/build_supply_demand_links.py)
+- `events`: delay events with event_id and as_of (= email date); item from the PO line for order-level events.
+- `links`: one row per event x demand. demand_source as_built (production order component line, level 1..4 via
+  sub-assemblies) or bom (open customer line without production order, BOM where-used, need date = customer due -
+  median item production lead time). Production order (pa, ps, pn, pr, prod_code, prod_item), p_order, d_plan_start
+  (launch), d_plan_end (= production_orders.d_original, planned completion), qty_needed, need_date,
+  need_before_new_date, customer line (ca, cn, cr, customer, customer_due = confirmed else requested),
+  customer_link_source mrp / as_built / bom / none / already_shipped, confidence high / medium / low.
+  t_prod_completed, t_customer_shipped = truth for the backtest only.
+- `event_summary`: per event counts (prod_orders, customer_lines, before the new date), earliest need and due date.
+- `checks`: coverage, source mix, leak checks.
+Note: production_orders.d_plan_start = d_plan_end in this export; use d_original as planned completion.
+
+## 12. Email -> PO links v2 (model/relink.duckdb, built by pipeline/relink_emails.py)
+`email_order_links` with the v1 columns (email_id, thread_id, a, s, n, items, method, confidence). Methods:
+order_number_date (high: "ordine N del dd/mm/yyyy" -> PO with that number and order date, any supplier),
+po_yy_format (YY/N not part of a date), order_word_number, supplier_item_open (kept from v1 when no explicit
+reference), thread_inheritance. `link_diff` = v1 vs v2 per method; `stats` = coverage, tag -> account test.
+Use with build_delay_events.py --links-db model/relink.duckdb. The v1 table in innova_analytics.duckdb is unchanged.
+
+## 13. Impact v0 (model/impact_v0.duckdb, model/impact_v0_risk.duckdb, built by pipeline/build_impact_v0.py)
+- `impact_links`: per event x demand: need_date, cover_base / cover_new (allocation with the delayed line on time /
+  delayed), delay_days (extra days short caused by the delay), new_completion, customer_slack (< 0 = late), hit.
+- `impact_events`: per event KPIs (demands_hit, prod_orders_hit, customer_lines_hit, customers_hit, short_qty,
+  worst_slack, earliest_due_hit, max_delay_days), proposal (accept / ask_partial / chase_and_reconfirm_customers /
+  chase), reason (one sentence, generated), partial_qty, partial_by, priority.
+- `backtest`: first back-test numbers. Stock = 0 (unknown) in both files; _risk = arrival + supplier p80 re-slip.

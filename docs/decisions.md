@@ -252,3 +252,22 @@
     - one on-time confirmation for every four delays
     - still drawn mostly from lines that did arrive late, so keep synthetic backtest numbers for plumbing checks only, never as results
   - **Seeds:** the contract package has its own `--chain-seed` (default 7). The legacy dataset keeps `--seed` (default 42).
+
+## 30 Oct package from silver and plan answers (30 Oct 2026)
+- **Stored as received** in `docs/silver/2026-10-30/` (git-ignored): CLAUDE.md, docs, pipeline scripts, results, prompt, answers.
+- **Working docs updated:**
+  - `docs/handoff-2026-10-30.md` (new)
+  - `docs/data-dictionary.md` (adds §11–13)
+  - `docs/data-contract.md` → **v3**: Part A is silver's 30 Oct contract, which now includes `supply_demand_links.links`, `impact_links` and `impact_events`. Part B has the stable-date rule, extra-shortage attribution, link priority, and the tables still missing.
+- **CLAUDE.md "The chain"** is rewritten from the reference code (handoff §3). Changes from 29 Oct:
+  - need date = production `d_original` − 1 (replaces "earliest component `d_needed`")
+  - customer due = `d_original`, else requested
+  - delay counted as the extra shortage vs a baseline
+  - proposals `accept` / `ask_partial` / `chase_and_reconfirm_customers` / `chase`, with priority = (1 + late lines)(1 + max delay)/days to need
+  - no T terms in Phase 0
+  - real data never comes to this laptop: the planned local replay of 30 Nov is cancelled
+- **Agent plan approved** with 7 changes (see the top of `docs/agent-plan.md`):
+  - ContractData only
+  - assistant panel in scope
+  - new `run_daily_triage` tool
+- **Proposal value.** The stored value is silver's `chase_and_reconfirm_customers`. The answers file says `chase_reconfirm`; it is used only as the short UI label, so the stored value keeps output parity.
