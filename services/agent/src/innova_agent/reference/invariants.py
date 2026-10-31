@@ -10,7 +10,8 @@ The rules recompute what `build_impact_v0.py` derives from its own columns:
 - `new_completion` = d_plan_end + delay_days; `hit` = delay_days > 0
 - per event: `demands` = its impact_links rows, `demands_hit` = its hit rows, `max_delay_days` =
   the largest delay, `priority` = round((1 + customer_lines_hit) * (1 + max_delay_days) /
-  max(days from as_of to the earliest hit need, 1), 3), 0.0 and `accept` without a hit
+  max(days from as_of to the earliest hit need, 1), 3); without a hit `accept` and a priority of
+  0.0 (no demand at all) or round(1 / 999, 3) (the reference's 999-day urgency)
 - nothing after as_of: no demand ordered after it, no production completed or customer line
   shipped on or before it (unless the link is `already_shipped`)
 """
@@ -20,9 +21,11 @@ from dataclasses import dataclass
 import duckdb
 import pyarrow as pa
 
+from innova_agent.reference.impact import NO_HIT_URGENCY_DAYS
 from innova_agent.reference.schema import PROPOSALS
 
 PRIORITY_TOLERANCE = 5e-4 + 1e-9  # round(x, 3) on either side, plus float noise
+NO_HIT_PRIORITY = round(1 / NO_HIT_URGENCY_DAYS, 3)  # reference: (1 + 0) * (1 + 0) / 999 days
 
 _PROPOSAL_LIST = ", ".join(f"'{p}'" for p in PROPOSALS)
 
@@ -115,9 +118,11 @@ CHECKS: tuple[Check, ...] = (
         "SELECT count(*) FROM impact_events WHERE demands_hit = 0 AND proposal IS DISTINCT FROM 'accept'",  # noqa: E501
     ),
     Check(
+        # reference: an event with demands but no hit divides by 999 days -> round(1/999, 3)
         "no_hit_priority",
-        "SELECT count(*) FROM impact_events"
-        " WHERE demands_hit = 0 AND priority IS DISTINCT FROM 0.0",
+        f"""SELECT count(*) FROM impact_events
+            WHERE demands_hit = 0 AND priority IS DISTINCT FROM
+                  (CASE WHEN demands = 0 THEN 0.0 ELSE {NO_HIT_PRIORITY} END)""",  # noqa: S608
     ),
     Check(
         "hit_priority_positive",

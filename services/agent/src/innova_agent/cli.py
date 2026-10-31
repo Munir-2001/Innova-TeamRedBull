@@ -134,6 +134,37 @@ def _contract_schema(args: argparse.Namespace) -> int:
     return 0
 
 
+def _impact_run(args: argparse.Namespace) -> int:
+    from innova_agent.contract.reader import ContractError
+    from innova_agent.reference.invariants import InvariantError
+    from innova_agent.reference.run import run_reference
+    from innova_agent.reference.schema import EngineConfig
+
+    data_dir = Path(args.data_dir or get_settings().data_dir).expanduser()
+    out_dir = Path(args.out).expanduser()
+    try:
+        result = run_reference(data_dir, EngineConfig(arrival=args.arrival), out_dir)
+    except (ContractError, InvariantError) as exc:
+        print(f"impact run failed: {exc}", file=sys.stderr)
+        return 1
+    for name, value in (*result.checks, *result.backtest):
+        print(f"{name}: {value}")
+    print(f"wrote {out_dir}")
+    return 0
+
+
+def _impact_compare(args: argparse.Namespace) -> int:
+    from innova_agent.reference.compare import compare_runs
+
+    try:
+        report = compare_runs(Path(args.ours).expanduser(), Path(args.reference).expanduser())
+    except FileNotFoundError as exc:
+        print(f"impact compare failed: {exc}", file=sys.stderr)
+        return 1
+    print(report, end="")
+    return 0
+
+
 def _worker(_args: argparse.Namespace) -> int:
     from innova_agent.worker import run_forever
 
@@ -187,6 +218,19 @@ def build_parser() -> argparse.ArgumentParser:
     sc = sub.add_parser("contract-schema", help="print the contract schema as Markdown (no data)")
     sc.add_argument("--out", help="write to this file instead of stdout")
     sc.set_defaults(func=_contract_schema)
+
+    ir = sub.add_parser(
+        "impact-run", help="run the reference impact engine on DATA_DIR/contract (aggregates only)"
+    )
+    ir.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
+    ir.add_argument("--out", required=True, help="output folder (parquet files + report.md)")
+    ir.add_argument("--arrival", choices=["announced", "risk"], default="announced")
+    ir.set_defaults(func=_impact_run)
+
+    ic = sub.add_parser("impact-compare", help="compare two impact runs (ours vs the reference)")
+    ic.add_argument("--ours", required=True, help="folder of parquet files")
+    ic.add_argument("--reference", required=True, help="folder of parquet files or a DuckDB file")
+    ic.set_defaults(func=_impact_compare)
 
     worker = sub.add_parser("worker", help="run the job worker")
     worker.set_defaults(func=_worker)
