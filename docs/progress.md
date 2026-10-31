@@ -138,3 +138,8 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 - **For silver (the Phase 0 acceptance gate):** write the real package per `docs/contract_v3_schema.md`, then
   `innova-agent contract-check --data-dir <pkg>`; `innova-agent impact-run --data-dir <pkg> --out <out> --aggregates-only`; `innova-agent impact-compare --ours <out> --reference <path to impact_v0.duckdb>`; repeat with `--arrival risk` against the risk run. Send back `report.md` and the compare output only. Expected residual differences: tie-breaks on equal need dates (counted in the report), code normalisation (see decisions).
 - **`make test`:** lint clean, pytest 510 (97 %), Vitest 165, Playwright 19.
+
+## #20 bom_line key, parity kit doc (31 Oct 2026)
+- `bom_line` key now includes `md_riga`; `docs/contract_v3_schema.md` regenerated; duplicate-child case `duplicate_bom_child` in the generator; tests: the package needs `md_riga` to pass, the engine reads both rows (BOM demand qty follows the larger row).
+- `docs/parity-kit.md`: what silver runs (contract-check → impact-run announced and risk with `--aggregates-only` → impact-compare), the join keys and columns compare needs, the targets (announced 314 / 293, proposals 502 / 228 / 65 / 21; risk 423 / 389, 393 / 288 / 101 / 34), the expected residuals.
+- `make test`: lint clean, pytest 513 (97 %), Vitest 165, Playwright 19.
