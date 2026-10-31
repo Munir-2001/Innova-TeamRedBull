@@ -14,7 +14,7 @@ export DATA_DIR := $(abspath $(DATA_DIR))
 COMPOSE := docker compose
 
 .PHONY: help setup env dev down logs db-up migrate seed-synthetic contract-check create-admin \
-        test test-agent test-web test-e2e lint import replay screenshots
+        test test-agent test-web test-e2e lint import replay screenshots impact-run impact-compare
 
 help: ## Show targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -86,6 +86,14 @@ screenshots: db-up ## Light/dark screenshots of the main screens (synthetic data
 
 contract-check: ## Validate the data-contract package in DATA_DIR/contract (docs/data-contract.md)
 	cd $(AGENT) && uv run innova-agent contract-check --data-dir "$(DATA_DIR)"
+
+OUT ?= $(CURDIR)/services/agent/var/impact
+impact-run: ## Run the reference impact engine on DATA_DIR/contract into OUT (parquet + report.md, aggregates only)
+	cd $(AGENT) && uv run innova-agent impact-run --data-dir "$(DATA_DIR)" --out "$(OUT)"
+
+impact-compare: ## Compare two impact runs: make impact-compare OURS=<dir> REF=<dir or .duckdb>
+	@test -n "$(OURS)" -a -n "$(REF)" || (echo "usage: make impact-compare OURS=... REF=..." && exit 1)
+	cd $(AGENT) && uv run innova-agent impact-compare --ours "$(OURS)" --reference "$(REF)"
 
 import: db-up ## Load reference data from DATA_DIR (read-only) into Postgres, with row counts
 	cd $(AGENT) && uv run alembic upgrade head && uv run innova-agent import --data-dir "$(DATA_DIR)"
