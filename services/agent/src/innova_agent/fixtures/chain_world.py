@@ -211,6 +211,18 @@ class _Builder:
             self._item(Item(fp, "product", "NR", bom=fp))
             self._bom(fp, "S", pairs)
 
+    def duplicate_bom_child(self) -> None:
+        """The same child twice in one BOM (real data, #20): two rows, two line numbers. Added
+        after the demand is built, so the product is never ordered and the world is unchanged."""
+        comps = [c for c in self.w.items.values() if c.kind == "component" and c.code[0] == "C"]
+        self._item(Item("PD0852AA", "product", "NR", bom="PD0852AA"))
+        self._bom("PD0852AA", "S", [(comps[18], 1.0), (comps[19], 1.0), (comps[18], 3.0)])
+        self.w.cases["duplicate_bom_child"] = {
+            "bom": "PD0852AA",
+            "child": comps[18].code,
+            "rows": 2,
+        }
+
     def _item(self, item: Item) -> Item:
         self.w.items[item.code] = item
         return item

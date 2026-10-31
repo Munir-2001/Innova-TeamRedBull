@@ -1,7 +1,7 @@
 """Synthetic contract package: schema = silver contract, named chain cases, as_of sanity."""
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 
@@ -289,3 +289,22 @@ def test_background_events_include_on_time_and_imperfect_dates(tables: dict[str,
         if e["actual_minus_new_date"] is not None
     ]
     assert any(g > 7 for g in gaps) and any(g <= 7 for g in gaps)
+
+
+def test_duplicate_bom_child_has_two_rows_with_distinct_line_numbers(
+    world: World, tables: dict[str, Rows]
+) -> None:
+    case = world.cases["duplicate_bom_child"]
+    rows = [
+        r
+        for r in tables["bom_line"]
+        if r["md_coddb"] == case["bom"] and r["md_codfigli"] == case["child"]
+    ]
+    assert len(rows) == case["rows"]
+    assert len({r["md_dtinval"] for r in rows}) == 1  # same validity: only md_riga tells them apart
+    assert len({r["md_riga"] for r in rows}) == len(rows)
+    assert {r["md_quant"] for r in rows} == {"1.000000000", "3.000000000"}
+    keys = Counter(
+        (r["md_coddb"], r["md_codfigli"], r["md_dtinval"], r["md_riga"]) for r in tables["bom_line"]
+    )
+    assert max(keys.values()) == 1

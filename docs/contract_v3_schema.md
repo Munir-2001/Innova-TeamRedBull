@@ -342,11 +342,12 @@ File `contract/bom_header.parquet`. Key: (db_coddb).
 
 ## bom_line
 
-File `contract/bom_line.parquet`. Key: (md_coddb, md_codfigli, md_dtinval).
+File `contract/bom_line.parquet`. Key: (md_coddb, md_codfigli, md_dtinval, md_riga).
 
 | column | type | rule | allowed values |
 |---|---|---|---|
 | md_coddb | VARCHAR | key |  |
+| md_riga | VARCHAR | key |  |
 | md_codfigli | VARCHAR | key |  |
 | md_quant | VARCHAR |  |  |
 | md_unmis | VARCHAR |  |  |

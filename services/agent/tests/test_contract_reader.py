@@ -198,3 +198,16 @@ def test_nan_and_empty_values_count_as_missing(
     _rewrite(copy, "po_lines", change)
     with pytest.raises(ContractError, match="null or empty values"):
         check_package(copy)
+
+
+def _same_riga(t: pa.Table) -> pa.Table:
+    i = t.schema.get_field_index("md_riga")
+    return t.set_column(i, "md_riga", pa.array(["1"] * t.num_rows))
+
+
+def test_bom_line_key_needs_md_riga(copy: Path) -> None:
+    """The same child twice in one BOM (real data, #20) is valid only because md_riga differs."""
+    _rewrite(copy, "bom_line", _same_riga)
+    with pytest.raises(ContractError) as err:
+        check_package(copy)
+    assert any(p.startswith("bom_line: ") and "duplicated keys" in p for p in err.value.problems)

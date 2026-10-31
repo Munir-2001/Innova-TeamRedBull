@@ -479,3 +479,41 @@ def test_link_checks_names_and_values(run: Run) -> None:
     pairs = Counter((ln["event_id"], ln["need_date"]) for ln in allocated)
     tied = {event_id for (event_id, _need), n in pairs.items() if n >= 2}
     assert values[CHECK_NAMES[13]] == len(tied) > 0
+
+
+def test_engine_reads_every_bom_row_no_dedup(run: Run, copy: Path) -> None:
+    """Real data holds the same child twice in one BOM (#20). The reference reads every row and
+    the where-used keeps the largest quantity per top item; a duplicate row must not be dropped."""
+    event = run.cases["stock_short"]
+    before = [
+        ln
+        for ln in run.links_of(event["email_id"])
+        if ln["demand_source"] == "bom" and ln["customer_item"] == event["in_bom_of"]
+    ]
+    assert before, "the BOM-only case must give BOM demand"
+    (bom,) = run.sql(f"SELECT ar_coddb FROM item_master WHERE ar_codart = '{event['in_bom_of']}'")[
+        0
+    ]
+    path = copy / cs.CONTRACT_DIR / cs.BOM_LINE.file
+    rows = pq.read_table(path).to_pylist()
+    extra = [
+        {**r, "md_riga": "900", "md_quant": f"{float(r['md_quant']) * 3:.9f}"}
+        for r in rows
+        if r["md_coddb"] == bom and r["md_codfigli"] == event["item"]
+    ]
+    assert len(extra) == 1
+    pq.write_table(pa.Table.from_pylist([*rows, *extra], schema=cs.BOM_LINE.schema), path)
+    manifest = json.loads((copy / cs.CONTRACT_DIR / cs.MANIFEST).read_text("utf-8"))
+    manifest["row_counts"]["bom_line"] += 1
+    (copy / cs.CONTRACT_DIR / cs.MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
+    after_run = _run(copy)
+    try:
+        after = [
+            ln
+            for ln in after_run.links_of(event["email_id"])
+            if ln["demand_source"] == "bom" and ln["customer_item"] == event["in_bom_of"]
+        ]
+    finally:
+        after_run.con.close()
+    assert len(after) == len(before)
+    assert sorted(ln["qty_needed"] for ln in after) == sorted(3 * ln["qty_needed"] for ln in before)

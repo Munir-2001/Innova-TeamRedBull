@@ -42,6 +42,7 @@ def add_cases_and_events(b: _Builder) -> World:
         email = int(str(spec["email"]))
         w.events.append(event_row(by_key[key], spec))
     _background_events(b, email + 1, set(plan))
+    b.duplicate_bom_child()
     _stock(b)
     w.events.sort(key=lambda e: (str(e["sent_date"]), str(e["email_id"]), int(str(e["line_no"]))))
     return w
