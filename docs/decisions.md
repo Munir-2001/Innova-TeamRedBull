@@ -271,3 +271,12 @@
   - assistant panel in scope
   - new `run_daily_triage` tool
 - **Proposal value.** The stored value is silver's `chase_and_reconfirm_customers`. The answers file says `chase_reconfirm`; it is used only as the short UI label, so the stored value keeps output parity.
+
+## 31 Oct package from silver; contract schema export; Phase 0 start (31 Oct 2026)
+- **Stored as received** in `docs/silver/2026-10-31/` (git-ignored): prompt, impact evidence (30–31 Oct), risk-through-chain plan, 3 aggregate CSVs.
+- **Answers confirmed:** GO for Phase 0; silver exports the full contract package (`RealPathsData` dropped); T terms come as a table; the assistant panel + LLM loop are in scope for 23–28 Nov (cut the loop first, never the panel).
+- **New product decision (silver evidence, Apr–Dec 2025):** the email agent alone catches 11.7 % of supplier-caused late customer lines, the risk model 11.4 % (top 50/week) with little overlap; together 22 % (29 % at p ≥ 0.6), and the risk list warns a median 44–56 days before the customer due date. So the **risk model becomes a second input**: a `risk_scores` table (a, s, n, r, as_of, p_late, expected_slip_days, top_reasons), synthetic scores in the generator, and predicted-late lines through the same impact chain; Today shows one list marked announced / predicted. Scheduled 16–21 Nov, after parity. No code before Phase 0 is done.
+- **Contract schema export.** `docs/contract_v3_schema.md` is generated from `contract/schema.py` by `innova-agent contract-schema` (schema only, no data) and a test keeps it current. Silver writes the real package from it.
+- **`contract_version` is now `"3"`**, equal to the document revision, so the manifest and the doc say the same thing. The synthetic package was regenerated.
+- **UI guide:** `docs/ui-guide/Supplier-Followup-UI-Guide.pdf` is committed (synthetic screenshots only, 3.9 MB, one-off).
+- **Phase 0 plan:** `docs/phase0-plan.md`. Rule: port, do not improve. Post-parity improvements logged there: the `prodlt` hindsight filter, the phantom flag ignored by the where-used climb, the received-qty deduction disabled, components joined on the header `(a, s, n)`.

@@ -122,6 +122,18 @@ def _replay(args: argparse.Namespace) -> int:
     return 0
 
 
+def _contract_schema(args: argparse.Namespace) -> int:
+    from innova_agent.contract.export_schema import render
+
+    text = render()
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
+        print(f"wrote {args.out}")
+    else:
+        print(text, end="")
+    return 0
+
+
 def _worker(_args: argparse.Namespace) -> int:
     from innova_agent.worker import run_forever
 
@@ -171,6 +183,10 @@ def build_parser() -> argparse.ArgumentParser:
     cc = sub.add_parser("contract-check", help="validate the contract package in DATA_DIR/contract")
     cc.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
     cc.set_defaults(func=_contract_check)
+
+    sc = sub.add_parser("contract-schema", help="print the contract schema as Markdown (no data)")
+    sc.add_argument("--out", help="write to this file instead of stdout")
+    sc.set_defaults(func=_contract_schema)
 
     worker = sub.add_parser("worker", help="run the job worker")
     worker.set_defaults(func=_worker)

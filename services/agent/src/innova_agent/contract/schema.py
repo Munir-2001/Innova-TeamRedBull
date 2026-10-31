@@ -12,7 +12,7 @@ import pyarrow as pa
 
 CONTRACT_DIR = "contract"
 MANIFEST = "MANIFEST.json"
-CONTRACT_VERSION = "2"
+CONTRACT_VERSION = "3"  # the document revision (docs/data-contract.md v3); the manifest must match
 
 STR = pa.string()
 F64 = pa.float64()
