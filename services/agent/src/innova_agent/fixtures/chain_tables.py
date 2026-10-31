@@ -341,19 +341,23 @@ def bom_rows(w: World) -> tuple[list[Row], list[Row]]:
         {"db_coddb": b, "db_fantasma": k, "db_verscorr": "000"}
         for b, k in sorted(w.bom_kind.items())
     ]
-    lines: list[Row] = [
-        {
-            "md_coddb": ln.bom,
-            "md_codfigli": ln.child,
-            "md_quant": f"{ln.qty:.9f}",
-            "md_unmis": ln.unit,
-            "md_sfrido": "0.000000000",
-            "md_dtinval": ts(ln.valid_from),
-            "md_dtfival": ts(ln.valid_to),
-            "md_ritardo": "0",
-        }
-        for ln in w.bom_lines
-    ]
+    riga: dict[str, int] = {}
+    lines: list[Row] = []
+    for ln in w.bom_lines:
+        riga[ln.bom] = riga.get(ln.bom, 0) + 1
+        lines.append(
+            {
+                "md_coddb": ln.bom,
+                "md_riga": str(riga[ln.bom]),
+                "md_codfigli": ln.child,
+                "md_quant": f"{ln.qty:.9f}",
+                "md_unmis": ln.unit,
+                "md_sfrido": "0.000000000",
+                "md_dtinval": ts(ln.valid_from),
+                "md_dtfival": ts(ln.valid_to),
+                "md_ritardo": "0",
+            }
+        )
     return headers, lines
 
 

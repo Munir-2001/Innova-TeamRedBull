@@ -332,12 +332,14 @@ BOM_HEADER = TableSpec(
     enums={"db_fantasma": frozenset({"S", "N"})},
 )
 
+# md_riga (the BOM line number) is in the key: the real data holds the same child twice in one
+# BOM with the same validity (110 groups, #20) and the reference engine reads every row.
 BOM_LINE = TableSpec(
     name="bom_line",
     columns=_cols(
-        "md_coddb md_codfigli md_quant md_unmis md_sfrido md_dtinval md_dtfival md_ritardo"
+        "md_coddb md_riga md_codfigli md_quant md_unmis md_sfrido md_dtinval md_dtfival md_ritardo"
     ),
-    key=("md_coddb", "md_codfigli", "md_dtinval"),
+    key=("md_coddb", "md_codfigli", "md_dtinval", "md_riga"),
 )
 
 # App side (contract Part B4): not exported by silver yet; absent = stock-unknown mode.

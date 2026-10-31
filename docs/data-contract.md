@@ -373,11 +373,12 @@ BOM headers. Rows: 36,639.
 | db_verscorr | VARCHAR | 100% | 1 | values: 000 (36639) |
 
 ## bom_line (movdis, subset)
-BOM lines parent BOM -> child item, with validity. Rows: 188,153.
+BOM lines parent BOM -> child item, with validity. Rows: 188,153. Key `(md_coddb, md_codfigli, md_dtinval, md_riga)`.
 
 | column | type | filled | distinct | values / format |
 |---|---|---|---|---|
 | md_coddb | VARCHAR | 100% | 36,640 | format: `A999999999` (36407), `AAAA99AA9AA` (20097), `AAAA99AA9AA-9A9A` (15010) |
+| md_riga | VARCHAR | 100% | — | BOM line number; in the key since 31 Oct (#20): the same child can appear twice in one BOM with the same validity (110 groups in the real data) |
 | md_codfigli | VARCHAR | 100% | 21,545 | format: `A999999A` (71879), `999999A` (15524), `A99999` (10488) |
 | md_quant | VARCHAR | 100% | 139 | format: `9.999999999` (186948), `99.999999999` (1194), `999.999999999` (8) |
 | md_unmis | VARCHAR | 100% | 8 | values: NR (140154), PZ (47131), MT (592), KG (222), ML (43), MQ (8),   (2), CF (1) |
@@ -429,6 +430,8 @@ Keys and links: delay_events (a, s, n, r) -> po_lines; po_lines.item = productio
 - **Prices.** `price` and `line_value` are never needed by the engine. The importer drops them.
 - **Component → production order link (to confirm with silver).** Part A says `production_components (a, s, n, r) -> production_orders`. But the component `r` takes thousands of values, while the production-order `r` is mostly 1 digit. Phase 1 on the real data found the working join is the header: `(a, s, n)`, or `production_order` = `left(order_code, 13)`. The app joins on `(a, s, n)` and reports orphan links as warnings.
 - **Cyberplan text fields.** `QTY` and the dates (`STDATE`, `DUEDATE`, `EXPDATE`) are text and are parsed on import. `left(ERPDOC, 13)` is the production-order code.
+- **Duplicate BOM lines.** `bom_line` may hold the same child twice in one BOM with the same validity (different `md_riga`, often a different quantity). The engine reads every row, as the reference does; the where-used keeps the largest quantity per top item. Never deduplicate on import.
+- **Links outside the package.** `prod_to_customer` may point to a customer line that is not in `customer_lines` (customer orders before the export window, or lines missing from their order; 0.9 % of the real links, #8). Keep the link: the production order is a demand, the customer fields stay null and the line is never counted as late. The reader reports it as a warning, never an error.
 
 ## B2. Replay rules (what the app may read as of a date)
 | Table | Known when |
