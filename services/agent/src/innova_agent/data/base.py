@@ -2,7 +2,8 @@
 
 One method per question, every read restricted to what was known at `as_of`:
 - a PO line counts when `d_order <= as_of`; it is open while `d_received` is null or later
-- a receipt counts only when `d_received < as_of`
+- a receipt is known from `d_received` on (as the reference's open-line rule); the re-slip
+  history, as the reference, keeps receipts strictly before `as_of`
 - stock comes from the latest snapshot taken on or before `as_of`
 - events, their demands (`links`) and the other supply are built by the reference engine as of
   each event's email date (`reference.links`), so they are as-of-safe by construction
