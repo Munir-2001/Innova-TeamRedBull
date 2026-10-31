@@ -22,8 +22,14 @@ from innova_agent.contract import schema as cs
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import CASES_FILE, write_contract
 from innova_agent.reference import run as run_module
-from innova_agent.reference.invariants import InvariantError, check_invariants
-from innova_agent.reference.run import OUTPUT_FILES, REPORT_FILE, RunResult, run_reference
+from innova_agent.reference.invariants import CHECKS, InvariantError, check_invariants
+from innova_agent.reference.run import (
+    IMPACT_FILES,
+    OUTPUT_FILES,
+    REPORT_FILE,
+    RunResult,
+    run_reference,
+)
 from innova_agent.reference.schema import (
     EVENT_COLUMNS,
     IMPACT_EVENT_COLUMNS,
@@ -389,14 +395,73 @@ def test_cli_impact_run_risk_mode_writes_its_mode(package_dir: Path, tmp_path: P
     out = tmp_path / "risk"
     args = ["impact-run", "--data-dir", str(package_dir), "--out", str(out), "--arrival", "risk"]
     assert cli.main(args) == 0
-    assert "arrival mode: risk" in (out / REPORT_FILE).read_text("utf-8")
+    report = (out / REPORT_FILE).read_text("utf-8")
+    assert "arrival mode: risk" in report
+    assert "## Invariants" in report and f"all {len(CHECKS)} passed" in report
+
+
+def test_cli_aggregates_only_writes_the_two_impact_files_and_the_report(
+    package_dir: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "agg"
+    args = ["impact-run", "--data-dir", str(package_dir), "--out", str(out), "--aggregates-only"]
+    assert cli.main(args) == 0
+    assert capsys.readouterr().out.rstrip().endswith(f"wrote {out}")
+    assert sorted(p.name for p in out.iterdir()) == sorted(
+        [OUTPUT_FILES[name] for name in IMPACT_FILES] + [REPORT_FILE]
+    )
+    assert cli.main(["impact-compare", "--ours", str(out), "--reference", str(out)]) == 0
+    assert capsys.readouterr().out.rstrip().endswith("Verdict: PARITY")
+
+
+def test_cli_notes_real_rows_when_the_package_is_not_synthetic(
+    copy: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A copy of the synthetic package flagged `synthetic: false` (no real data involved)."""
+    path = _root(copy) / cs.MANIFEST
+    manifest = json.loads(path.read_text("utf-8"))
+    path.write_text(json.dumps({**manifest, "synthetic": False}), encoding="utf-8")
+    out = tmp_path / "real"
+    assert cli.main(["impact-run", "--data-dir", str(copy), "--out", str(out)]) == 0
+    printed = capsys.readouterr().out
+    assert f"note: {out} holds real rows" in printed and "share only report.md" in printed
+    assert "contract version: 3 (real)" in (out / REPORT_FILE).read_text("utf-8")
+
+
+def test_cli_refuses_an_out_dir_inside_the_data_dir(
+    package_dir: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for out in (package_dir, package_dir / "out", package_dir / "contract" / "x"):
+        before = sorted(package_dir.rglob("*"))
+        code = cli.main(["impact-run", "--data-dir", str(package_dir), "--out", str(out)])
+        assert code == 1 and "impact run refused" in capsys.readouterr().err
+        assert sorted(package_dir.rglob("*")) == before  # nothing written under the data dir
 
 
 def test_cli_reports_a_broken_package(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    code = cli.main(["impact-run", "--data-dir", str(tmp_path), "--out", str(tmp_path / "o")])
+    data = tmp_path / "data"
+    data.mkdir()
+    code = cli.main(["impact-run", "--data-dir", str(data), "--out", str(tmp_path / "o")])
     assert code == 1 and "impact run failed" in capsys.readouterr().err
     code = cli.main(["impact-compare", "--ours", str(tmp_path / "a"), "--reference", str(tmp_path)])
     assert code == 1 and "impact compare failed" in capsys.readouterr().err
+
+
+def test_cli_withholds_table_error_details(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A folder with unreadable parquet files: the error line names the class, never the text."""
+    for side in ("a", "b"):
+        folder = tmp_path / side
+        folder.mkdir()
+        for name in ("impact_links", "impact_events"):
+            (folder / f"{name}.parquet").write_text("SECRET-VALUE-123", encoding="utf-8")
+    code = cli.main(
+        ["impact-compare", "--ours", str(tmp_path / "a"), "--reference", str(tmp_path / "b")]
+    )
+    err = capsys.readouterr().err
+    assert code == 1 and "impact compare failed" in err and "details withheld" in err
+    assert "SECRET-VALUE-123" not in err and len(err.splitlines()) == 1
 
 
 # ---------------------------------------------------------------- invariant gate
@@ -410,7 +475,36 @@ def test_run_raises_when_an_invariant_breaks(
         return links, {**event, "short_qty": -1.0}
 
     monkeypatch.setattr(run_module, "impact_event", broken)
+    out = tmp_path / "broken"
     with pytest.raises(InvariantError) as excinfo:
-        run_reference(package_dir, out_dir=tmp_path / "never")
-    assert any(p.startswith("short_qty_negative") for p in excinfo.value.problems)
-    assert not (tmp_path / "never").exists()  # nothing is written on a failed run
+        run_reference(package_dir, out_dir=out)
+    problems = excinfo.value.problems
+    assert any(p.startswith("short_qty_negative") for p in problems)
+
+    # the outputs and the report are written before the gate, so the run can be inspected
+    for file in OUTPUT_FILES.values():
+        assert (out / file).is_file()
+    report = (out / REPORT_FILE).read_text("utf-8")
+    assert "## Invariants" in report and "all " not in report.split("## Invariants")[1]
+    for problem in problems:
+        assert f"- {problem}" in report
+
+
+def test_cli_prints_broken_invariants_and_keeps_the_files(
+    package_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    real = run_module.impact_event
+
+    def broken(*args: Any, **kwargs: Any) -> tuple[list[Row], Row]:
+        links, event = real(*args, **kwargs)
+        return links, {**event, "short_qty": -1.0}
+
+    monkeypatch.setattr(run_module, "impact_event", broken)
+    out = tmp_path / "broken"
+    assert cli.main(["impact-run", "--data-dir", str(package_dir), "--out", str(out)]) == 1
+    err = capsys.readouterr().err
+    assert "invariants broken" in err and "short_qty_negative" in err and str(out) in err
+    assert (out / REPORT_FILE).is_file() and (out / OUTPUT_FILES["impact_events"]).is_file()

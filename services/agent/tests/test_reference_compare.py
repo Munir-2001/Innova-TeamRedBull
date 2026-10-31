@@ -1,6 +1,8 @@
-"""Run comparison: identical runs give PARITY, changes are counted, DuckDB input works, and the
+"""Run comparison: identical runs give PARITY, a change in any shared column is counted in its
+section, misaligned event ids are detected, float noise is tolerated, DuckDB input works, and the
 report shows no codes or names (ids and counts only)."""
 
+import math
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -10,6 +12,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from innova_agent import cli
 from innova_agent.reference.compare import compare_runs, load_outputs
 from innova_agent.reference.schema import (
     IMPACT_EVENT_COLUMNS,
@@ -18,7 +21,8 @@ from innova_agent.reference.schema import (
 )
 
 AS_OF = date(2026, 3, 1)
-CODES = ("ITEM-ZZ", "H2026ZZ", "CUST-ZZ", "99990001", "1234567")
+OTHER_ITEM = "ITEM-YY"
+CODES = ("ITEM-ZZ", OTHER_ITEM, "H2026ZZ", "CUST-ZZ", "99990001", "1234567")
 
 
 def _table(columns: tuple[tuple[str, pa.DataType], ...], rows: list[dict[str, Any]]) -> pa.Table:
@@ -98,6 +102,7 @@ def _impact_events() -> pa.Table:
             {
                 **base,
                 "event_id": 2,
+                "item": OTHER_ITEM,
                 "demands": 1,
                 "demands_hit": 0,
                 "customer_lines_hit": 0,
@@ -142,6 +147,34 @@ def _write_duckdb(path: Path, links: pa.Table, events: pa.Table) -> Path:
     return path
 
 
+def _section(report: str, heading: str) -> str:
+    """The text of one `## ` section of the report."""
+    body = report.split(f"## {heading}", 1)[1]
+    return body.split("\n## ", 1)[0]
+
+
+def _column_rows(section: str) -> dict[str, tuple[int, int]]:
+    """column -> (equal, different) from a section's `| column | equal | different |` table."""
+    out: dict[str, tuple[int, int]] = {}
+    for line in section.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) == 3 and cells[1].isdigit() and cells[2].isdigit():
+            out[cells[0]] = (int(cells[1]), int(cells[2]))
+    return out
+
+
+EVENTS_SECTION = "Event columns (joined events)"
+LINKS_SECTION = "Impact links joined on"
+
+
+def _differences(report: str) -> dict[str, dict[str, int]]:
+    """Per section, the columns with a non-zero `different` count."""
+    return {
+        name: {col: d for col, (_, d) in _column_rows(_section(report, name)).items() if d}
+        for name in (EVENTS_SECTION, LINKS_SECTION)
+    }
+
+
 def test_identical_runs_are_parity(tmp_path: Path) -> None:
     ours = _write_parquet(tmp_path / "ours", _impact_links(), _impact_events())
     reference = _write_parquet(tmp_path / "ref", _impact_links(), _impact_events())
@@ -151,10 +184,113 @@ def test_identical_runs_are_parity(tmp_path: Path) -> None:
     assert report.rstrip().endswith("Verdict: PARITY")
     assert "- ours: 2 events, reference: 2 events" in report
     assert "- only in ours: 0 (first ids: -)" in report
+    assert "- as_of differs: 0 events; item differs: 0 events" in report
     assert "- agree: 2, differ: 0" in report
     assert "- joined rows: 3; only in ours: 0; only in reference: 0" in report
     assert "- delay_days differs: 0 rows; customer_slack differs: 0 rows" in report
     assert "| 0 | 3 |" in report  # every joined row in the zero bin
+    assert _differences(report) == {EVENTS_SECTION: {}, LINKS_SECTION: {}}
+
+
+def test_every_shared_column_is_compared(tmp_path: Path) -> None:
+    ours = _write_parquet(tmp_path / "ours", _impact_links(), _impact_events())
+    reference = _write_parquet(tmp_path / "ref", _impact_links(), _impact_events())
+
+    report = compare_runs(ours, reference)
+
+    event_columns = set(_column_rows(_section(report, EVENTS_SECTION)))
+    link_columns = set(_column_rows(_section(report, LINKS_SECTION)))
+    assert event_columns == {name for name, _ in IMPACT_EVENT_COLUMNS} - {"event_id"}
+    link_key = {"event_id", "level", "demand_source", "pa", "ps", "pn", "ca", "cn", "cr"}
+    assert link_columns == {name for name, _ in IMPACT_LINK_COLUMNS} - link_key
+    for name in ("reason", "need_date", "confidence", "cover_new", "prod_code", "customer"):
+        assert name in event_columns | link_columns
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [("reason", "another reason"), ("short_qty", 11.0), ("partial_by", date(2026, 4, 1))],
+)
+def test_one_changed_event_column_is_counted_in_its_section(
+    tmp_path: Path, column: str, value: object
+) -> None:
+    ours = _write_parquet(
+        tmp_path / "ours", _impact_links(), _set(_impact_events(), 0, column, value)
+    )
+    reference = _write_parquet(tmp_path / "ref", _impact_links(), _impact_events())
+
+    report = compare_runs(ours, reference)
+
+    assert report.rstrip().endswith("Verdict: DIFFERENCES")
+    assert _differences(report) == {EVENTS_SECTION: {column: 1}, LINKS_SECTION: {}}
+    assert "- agree: 2, differ: 0" in report
+    assert "- delay_days differs: 0 rows; customer_slack differs: 0 rows" in report
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [
+        ("need_date", date(2026, 3, 11)),
+        ("confidence", "high"),
+        ("cover_new", date(2026, 3, 15)),
+        ("qty_needed", 10.5),
+        ("hit", False),
+    ],
+)
+def test_one_changed_link_column_is_counted_in_its_section(
+    tmp_path: Path, column: str, value: object
+) -> None:
+    ours = _write_parquet(
+        tmp_path / "ours", _set(_impact_links(), 0, column, value), _impact_events()
+    )
+    reference = _write_parquet(tmp_path / "ref", _impact_links(), _impact_events())
+
+    report = compare_runs(ours, reference)
+
+    assert report.rstrip().endswith("Verdict: DIFFERENCES")
+    assert _differences(report) == {EVENTS_SECTION: {}, LINKS_SECTION: {column: 1}}
+    assert "- joined rows: 3; only in ours: 0; only in reference: 0" in report
+    assert "First differing event ids: 1" in report
+
+
+def test_misaligned_event_ids_are_detected(tmp_path: Path) -> None:
+    """The same two events under swapped ids on one side: the alignment detector counts both."""
+    events = _impact_events()
+    first, second = events.column("item").to_pylist()
+    swapped = _set(_set(events, 0, "item", second), 1, "item", first)
+    ours = _write_parquet(tmp_path / "ours", _impact_links(), swapped)
+    reference = _write_parquet(tmp_path / "ref", _impact_links(), _impact_events())
+
+    report = compare_runs(ours, reference)
+
+    assert "- as_of differs: 0 events; item differs: 2 events" in report
+    assert _differences(report)[EVENTS_SECTION] == {"item": 2}
+    assert report.rstrip().endswith("Verdict: DIFFERENCES")
+
+
+def test_float_noise_is_still_parity(tmp_path: Path) -> None:
+    events = _impact_events()
+    noisy = _set(events, 0, "short_qty", math.nextafter(10.0, math.inf))
+    noisy = _set(noisy, 0, "priority", 1.333 + 1e-7)
+    links = _set(_impact_links(), 0, "customer_slack", math.nextafter(-2.0, 0.0))
+    ours = _write_parquet(tmp_path / "ours", links, noisy)
+    reference = _write_parquet(tmp_path / "ref", _impact_links(), _impact_events())
+
+    report = compare_runs(ours, reference)
+
+    assert report.rstrip().endswith("Verdict: PARITY")
+    assert _differences(report) == {EVENTS_SECTION: {}, LINKS_SECTION: {}}
+
+
+def test_null_against_a_value_is_a_difference(tmp_path: Path) -> None:
+    ours = _write_parquet(
+        tmp_path / "ours", _impact_links(), _set(_impact_events(), 1, "partial_qty", 3.0)
+    )
+    reference = _write_parquet(tmp_path / "ref", _impact_links(), _impact_events())
+
+    report = compare_runs(ours, reference)
+
+    assert _differences(report) == {EVENTS_SECTION: {"partial_qty": 1}, LINKS_SECTION: {}}
 
 
 def test_changed_proposal_and_delay_are_counted(tmp_path: Path) -> None:
@@ -220,3 +356,15 @@ def test_report_has_no_codes_or_names(tmp_path: Path) -> None:
 def test_missing_run_raises(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         load_outputs(tmp_path / "nowhere")
+
+
+def test_cli_refuses_an_out_dir_under_the_data_dir(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Refused before the package is opened: the data dir is read-only, nothing is written."""
+    data = tmp_path / "data"
+    data.mkdir()
+    for out in (data, data / "out", data / "deeper" / "out"):
+        code = cli.main(["impact-run", "--data-dir", str(data), "--out", str(out)])
+        assert code == 1 and "impact run refused" in capsys.readouterr().err
+    assert list(data.iterdir()) == []
