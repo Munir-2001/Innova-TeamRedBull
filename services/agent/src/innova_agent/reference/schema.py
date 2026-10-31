@@ -28,7 +28,9 @@ class EngineConfig:
     horizon_days: int = 120  # a level-1 need date counts within [as_of - lookback, as_of + horizon]
     lookback_days: int = 7
     levels: int = 4  # sub-assembly levels to climb (as-built demand)
-    parent_window_before: int = 7  # higher level: parent need within [child end - 7, child end + 60]
+    parent_window_before: int = (
+        7  # higher level: parent need within [child end - 7, child end + 60]
+    )
     parent_window_after: int = 60
     bom_max_levels: int = 6  # where-used climb
     bom_due_extra_days: int = 30  # BOM demand: customer due within [as_of, as_of + horizon + extra]
