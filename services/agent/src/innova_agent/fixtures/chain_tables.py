@@ -4,6 +4,7 @@ End-state columns are computed at the export date, exactly like the real export.
 BOM tables are text with the real formats (`YYYY-MM-DD HH:MM:SS.000`, `4.0000`, literal NULL).
 """
 
+import random
 import statistics
 from datetime import date, timedelta
 
@@ -15,6 +16,21 @@ Row = dict[str, object]
 SHIP_AFTER_COMPLETION_WD = 2
 STOCK_HORIZON_DAYS = 35
 APPROVERS = ("128", "154", "145", "0")
+LATE_DAYS = 7  # late = received more than 7 days after d_original (what p_late predicts)
+RISK_BASE, RISK_LATE_RATE_W, RISK_LATE_END_W, RISK_NOISE = 0.10, 0.55, 0.25, 0.08
+RISK_P_MIN, RISK_P_MAX = 0.01, 0.99
+RISK_SLIP_DAYS = 21.0  # expected_slip_days = p_late × this
+RISK_DEFAULT_LATE_RATE = 0.2
+RISK_REASONS = (
+    "supplier_late_rate_180",
+    "lead_time_gap",
+    "item_late_history",
+    "open_qty_share",
+    "order_age",
+    "supplier_reslip_p80",
+)
+RISK_TOP_REASONS = 3
+RISK_PREDICTED_P = 0.85  # the `risk_predicted` case at the anchor Monday
 
 
 def ts(day: date) -> str:
@@ -392,6 +408,67 @@ def stock_rows(w: World) -> list[Row]:
     return rows
 
 
+def mondays(w: World) -> list[date]:
+    """Every Monday from the first on or after `start` to the export date (silver scores weekly)."""
+    first = w.cfg.start + timedelta(days=(7 - w.cfg.start.weekday()) % 7)
+    out = []
+    day = first
+    while day <= w.cfg.export_date:
+        out.append(day)
+        day += timedelta(days=7)
+    return out
+
+
+def is_open_on(line: PoLine, day: date) -> bool:
+    """Ordered by `day` and not fully received on or before it."""
+    rec = received_on(line)
+    return line.d_order <= day and (rec is None or rec > day)
+
+
+def risk_rows(w: World) -> list[Row]:
+    """Synthetic weekly risk scores: one row per (Monday, open PO line).
+
+    A toy model with a hindsight signal (fine for synthetic data): the supplier's late rate,
+    whether the line really ends up late, and noise. Each row draws from its own rng seeded by
+    the world seed, the key and the date, so the world's shared rng is untouched and every other
+    table stays the same. The `risk_predicted` case row is forced to `RISK_PREDICTED_P`.
+    """
+    late_rate = {s.account: s.late_rate for s in w.suppliers}
+    case = w.cases.get("risk_predicted")
+    case_key = tuple(str(case[c]) for c in cs.PO_KEY) if case else None
+    rows: list[Row] = []
+    for monday in mondays(w):
+        for line in sorted(w.po_lines, key=lambda ln: ln.key):
+            if not is_open_on(line, monday):
+                continue
+            a, s, n, r = line.key
+            rng = random.Random(f"{w.cfg.seed}:{a}:{s}:{n}:{r}:{monday.isoformat()}")
+            rec = received_on(line)
+            late_end = 1.0 if rec is not None and (rec - line.d_original).days > LATE_DAYS else 0.0
+            raw = (
+                RISK_BASE
+                + RISK_LATE_RATE_W * late_rate.get(line.supplier, RISK_DEFAULT_LATE_RATE)
+                + RISK_LATE_END_W * late_end
+                + rng.uniform(-RISK_NOISE, RISK_NOISE)
+            )
+            p_late = round(min(RISK_P_MAX, max(RISK_P_MIN, raw)), 3)
+            if case is not None and line.key == case_key and monday == case["as_of"]:
+                p_late = RISK_PREDICTED_P
+            rows.append(
+                {
+                    "as_of": monday,
+                    "a": a,
+                    "s": s,
+                    "n": n,
+                    "r": r,
+                    "p_late": p_late,
+                    "expected_slip_days": round(p_late * RISK_SLIP_DAYS, 1),
+                    "top_reasons": ";".join(rng.sample(RISK_REASONS, RISK_TOP_REASONS)),
+                }
+            )
+    return rows
+
+
 def build_contract_tables(w: World) -> dict[str, list[Row]]:
     done = completions(w)
     headers, lines = bom_rows(w)
@@ -409,5 +486,6 @@ def build_contract_tables(w: World) -> dict[str, list[Row]]:
         cs.BOM_HEADER.name: headers,
         cs.BOM_LINE.name: lines,
         cs.STOCK_PROJECTION.name: stock_rows(w),
+        cs.RISK_SCORES.name: risk_rows(w),
     }
     return tables

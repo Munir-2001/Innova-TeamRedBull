@@ -356,6 +356,27 @@ STOCK_PROJECTION = TableSpec(
     optional=True,
 )
 
+# App side (contract Part B6, agreed with silver on 31 Oct, #3): the weekly supplier risk list.
+# One row per scored open PO line and scoring date. `as_of` = scoring date (a Monday on silver;
+# the score is known from that day on). `p_late` in [0, 1] = probability the line is received
+# more than 7 days after `d_original`. `expected_slip_days` = expected days late (may be null).
+# `top_reasons` = up to three feature names, most important first, joined with ';' (null
+# allowed). No `model_version` yet: silver's message listed five fields; add it when silver's
+# export defines it. Absent table = email delays only.
+RISK_SCORES = TableSpec(
+    name="risk_scores",
+    columns=(
+        ("as_of", DATE),
+        *_cols("a s n r"),
+        ("p_late", F64),
+        ("expected_slip_days", F64),
+        ("top_reasons", STR),
+    ),
+    key=("as_of", *PO_KEY),
+    required=("p_late",),
+    optional=True,
+)
+
 TABLES: tuple[TableSpec, ...] = (
     DELAY_EVENTS,
     PO_LINES,
@@ -370,6 +391,7 @@ TABLES: tuple[TableSpec, ...] = (
     BOM_HEADER,
     BOM_LINE,
     STOCK_PROJECTION,
+    RISK_SCORES,
 )
 BY_NAME = {t.name: t for t in TABLES}
 
@@ -381,4 +403,5 @@ LINKS: tuple[tuple[str, tuple[str, ...], str, tuple[str, ...]], ...] = (
     ("production_components", ("a", "s", "n"), "production_orders", ("a", "s", "n")),
     ("prod_to_customer", PO_KEY, "production_orders", PO_KEY),
     ("prod_to_customer", ("ic_a", "ic_n", "ic_r"), "customer_lines", ("a", "n", "r")),
+    ("risk_scores", PO_KEY, "po_lines", PO_KEY),
 )

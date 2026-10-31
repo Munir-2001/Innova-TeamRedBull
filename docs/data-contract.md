@@ -481,9 +481,23 @@ Keys and links: delay_events (a, s, n, r) -> po_lines; po_lines.item = productio
 | Table | Status | Until then |
 |---|---|---|
 | stock_projection (item, warehouse, day, on_hand, safety_stock) | blocked (Innova) | **stock-unknown mode**: free stock = 0, results flagged `stock_unknown` |
-| risk_scores (as_of, a, s, n, r, p_late, model_version, top_reasons) | as_of model built (PR-AUC 0.67); export to define | `model/predictions_test.parquet` (one scoring date) |
+| risk_scores (as_of, a, s, n, r, p_late, expected_slip_days, top_reasons) | **shape agreed (31 Oct, #3), see B6**; as_of model built on silver (PR-AUC 0.67); synthetic scores in the generator; silver's export pending | optional table: absent = email delays only |
 | ship-to-arrival days | reference engine uses ship date + 3 days | constant 3 days, as the reference |
 | T terms per product family (arrival → production end, production end → shipment) | silver computes and ships a small table (answers 30 Oct, item 4); shape to agree | not used in Phase 0 (margin = the reference engine's slack) |
 | supplier p80 re-slip as of a date (risk arrival mode) | inside build_impact_v0.py on silver | the app recomputes it from delay_events known before as_of |
+
+## B6. risk_scores (agreed 31 Oct 2026, #3)
+Silver's weekly supplier risk list (`docs/silver/2026-10-31/docs/plan-risk-through-chain-2026-10-31.md`): open PO lines are scored every Monday; the predicted-late lines go through the same impact chain as announced delays (#11, after parity). File `contract/risk_scores.parquet`, key `(as_of, a, s, n, r)`, link `(a, s, n, r) -> po_lines`.
+
+| column | type | rule | meaning |
+|---|---|---|---|
+| as_of | DATE | key | scoring date (a Monday on silver). The score is known from that day on: a view as of `d` reads the latest `as_of <= d` |
+| a, s, n, r | VARCHAR | key | PO line key, as in `po_lines` |
+| p_late | DOUBLE | required, in [0, 1] | probability the line is received more than 7 days after `d_original` |
+| expected_slip_days | DOUBLE | | expected days late (null allowed) |
+| top_reasons | VARCHAR | | up to three feature names, most important first, joined with `;` (null allowed) |
+
+- **Optional until silver exports it; absent table = email delays only.** No `model_version` column yet: silver's message listed five fields; it is added when silver's export defines it.
+- **Synthetic scores.** The generator scores every open PO line (`d_order <= monday`, not fully received on or before it) on every Monday from the first Monday on or after the start date to the export date: `p_late` = 0.10 + 0.55 × supplier late rate + 0.25 × (received > 7 days late, hindsight) + noise in ±0.08, clipped to [0.01, 0.99]; `expected_slip_days = round(p_late × 21, 1)`; `top_reasons` = three names drawn from a fixed vocabulary. Each row has its own seeded rng, so the other tables are unchanged. One named case, `risk_predicted` (`truth/chain_cases.json`), is a line with no delay email, open at the anchor Monday and feeding a demand, forced to `p_late = 0.85`.
 
 **Real data never comes to this laptop.** Silver runs the app's engine on its own contract-format export.

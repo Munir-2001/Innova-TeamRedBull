@@ -13,6 +13,7 @@ from datetime import date, timedelta
 from typing import TYPE_CHECKING, cast
 
 from innova_agent.fixtures.catalog import INTERMEDIARY_ACCOUNT
+from innova_agent.fixtures.chain_tables import RISK_PREDICTED_P, is_open_on
 from innova_agent.fixtures.chain_world import PoKey, PoLine, World, working_day_on_or_before
 from innova_agent.workdays import add_working_days
 
@@ -24,6 +25,8 @@ TRANSIT_DAYS = 5  # ship date → arrival
 WINDOW_DAYS = (7, 45)  # case lines: original date between anchor + 7 and anchor + 45 days
 BACKGROUND_EVENTS = 40
 LATE_DAYS = 7  # dictionary: late = received more than 7 days after the reference date
+RISK_WINDOW_DAYS = 60  # risk_predicted: original date within this many days after the anchor
+RISK_WINDOW_RELAXED_DAYS = 120  # fallback when no line fits the narrow window
 
 
 def add_cases_and_events(b: _Builder) -> World:
@@ -43,6 +46,7 @@ def add_cases_and_events(b: _Builder) -> World:
         w.events.append(event_row(by_key[key], spec))
     _background_events(b, email + 1, set(plan))
     b.duplicate_bom_child()
+    _risk_predicted(b)
     _stock(b)
     w.events.sort(key=lambda e: (str(e["sent_date"]), str(e["email_id"]), int(str(e["line_no"]))))
     return w
@@ -467,6 +471,43 @@ def _background_events(b: _Builder, email: int, skip: set[PoKey]) -> None:
                 ),
             )
         )
+
+
+# ------------------------------------------------------------------- risk
+def _risk_predicted(b: _Builder) -> None:
+    """A PO line with no delay email that the risk model flags at the anchor Monday (#3, #11).
+
+    Open at the anchor, feeding at least one demand, due within `RISK_WINDOW_DAYS` after it
+    (relaxed to `RISK_WINDOW_RELAXED_DAYS` when no line fits). Picked by sorted key, without
+    the shared rng, so the rest of the world is unchanged; `chain_tables.risk_rows` forces its
+    score at the anchor.
+    """
+    w, anchor = b.w, b.cfg.anchor
+    with_events = {(str(e["a"]), str(e["s"]), str(e["n"]), str(e["r"])) for e in w.events}
+    supplying = set(w.supplied_by.values())
+
+    def eligible(window: int) -> list[PoLine]:
+        return [
+            ln
+            for ln in sorted(w.po_lines, key=lambda x: x.key)
+            if ln.key not in with_events
+            and ln.key in supplying
+            and is_open_on(ln, anchor)
+            and anchor <= ln.d_original <= anchor + timedelta(days=window)
+        ]
+
+    lines = eligible(RISK_WINDOW_DAYS) or eligible(RISK_WINDOW_RELAXED_DAYS)
+    line = _first(iter(lines), "open PO line without a delay email for risk_predicted", b.cfg.seed)
+    a, s, n, r = line.key
+    w.cases["risk_predicted"] = {
+        "a": a,
+        "s": s,
+        "n": n,
+        "r": r,
+        "as_of": anchor,
+        "p_late": RISK_PREDICTED_P,
+        "item": line.item,
+    }
 
 
 # ------------------------------------------------------------------- stock

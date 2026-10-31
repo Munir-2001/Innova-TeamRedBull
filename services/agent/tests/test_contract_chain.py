@@ -9,7 +9,7 @@ import pytest
 
 from innova_agent.contract import schema as cs
 from innova_agent.fixtures.catalog import INTERMEDIARY_ACCOUNT
-from innova_agent.fixtures.chain_tables import build_contract_tables
+from innova_agent.fixtures.chain_tables import RISK_REASONS, build_contract_tables
 from innova_agent.fixtures.chain_world import ChainConfig, World, build_world
 
 CFG = ChainConfig()
@@ -271,7 +271,14 @@ def test_other_seeds_build_every_case_within_the_export(seed: int) -> None:
     cfg = ChainConfig(seed=seed)
     w = build_world(cfg)
     t = build_contract_tables(w)
-    for case in ("fan_out", "stock_short", "partial_split", "forwarder_eta", "order_level"):
+    for case in (
+        "fan_out",
+        "stock_short",
+        "partial_split",
+        "forwarder_eta",
+        "order_level",
+        "risk_predicted",
+    ):
         assert case in w.cases
     for table in ("po_lines", "production_orders", "customer_lines"):
         assert all(r["d_order"] <= cfg.export_date for r in t[table]), table  # type: ignore[operator]
@@ -289,6 +296,34 @@ def test_background_events_include_on_time_and_imperfect_dates(tables: dict[str,
         if e["actual_minus_new_date"] is not None
     ]
     assert any(g > 7 for g in gaps) and any(g <= 7 for g in gaps)
+
+
+def test_risk_scores_rows(world: World, tables: dict[str, Rows]) -> None:
+    """Weekly Monday scores on open PO lines only; the `risk_predicted` case has no email."""
+    rows = tables["risk_scores"]
+    lines = {_key(r): r for r in tables["po_lines"]}
+    assert 200 < len(rows) < 20000
+    assert len(rows) < 52 * len(lines)
+    assert len({(r["as_of"], *_key(r)) for r in rows}) == len(rows)
+    for r in rows:
+        as_of = r["as_of"]
+        assert isinstance(as_of, date) and as_of.weekday() == 0
+        assert CFG.start <= as_of <= CFG.export_date
+        line = lines[_key(r)]
+        assert line["d_order"] <= as_of  # type: ignore[operator]
+        assert line["d_received"] is None or line["d_received"] > as_of  # type: ignore[operator]
+        p = float(str(r["p_late"]))
+        assert 0.01 <= p <= 0.99
+        assert r["expected_slip_days"] == round(p * 21, 1)
+        reasons = str(r["top_reasons"]).split(";")
+        assert 1 <= len(reasons) <= 3 and set(reasons) <= set(RISK_REASONS)
+    case = world.cases["risk_predicted"]
+    key = tuple(str(case[c]) for c in cs.PO_KEY)
+    hit = [r for r in rows if r["as_of"] == case["as_of"] and _key(r) == key]
+    assert len(hit) == 1 and hit[0]["p_late"] == 0.85
+    assert case["as_of"] == CFG.anchor
+    assert key not in {_key(e) for e in tables["delay_events"]}
+    assert key in set(world.supplied_by.values())  # it feeds at least one demand
 
 
 def test_duplicate_bom_child_has_two_rows_with_distinct_line_numbers(
