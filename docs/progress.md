@@ -122,3 +122,9 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
   - The package is written atomically.
   - New `--chain-seed` option.
 - **`make test`:** pytest 315 (97%), Vitest 165, Playwright 19.
+
+## 31 Oct: silver package, schema export, full suite, Phase 0 started (31 Oct 2026)
+- Package `for_black_laptop_2026-10-31` filed under `docs/silver/2026-10-31/`; working docs updated (`docs/agent-plan.md` §2 and §10, `docs/decisions.md`).
+- `docs/contract_v3_schema.md` exported for silver (`innova-agent contract-schema`), with a test that it equals the code.
+- `make test` before Phase 0: lint clean, pytest 318 (97 %), Vitest 165, Playwright 19.
+- Phase 0 technical plan: `docs/phase0-plan.md`. Scaffolding `reference/schema.py` (config + column lists).

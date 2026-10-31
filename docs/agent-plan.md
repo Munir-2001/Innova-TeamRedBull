@@ -69,6 +69,8 @@ Both normalise codes with `upper(trim())`, and both are opened read-only. The sa
 
 ## 2. Phase 0: port the reference engine first
 
+> **31 Oct:** the step table below came from the 30 Oct note and is superseded. The reference is the **code** (`build_supply_demand_links.py`, `build_impact_v0.py`), summarised in CLAUDE.md "The chain"; the technical plan is `docs/phase0-plan.md`. In Phase 0: no T terms (margin = the reference slack), proposal values `accept / ask_partial / chase_and_reconfirm_customers / chase`.
+
 The reference engine is ported and passes its table-driven tests before any tool or agent code is written.
 
 **Steps** (per the 30 Oct note; the reference engine §3 in the missing handoff may change details):
@@ -232,6 +234,8 @@ evals/assistant_tools.jsonl, evals/delay_cases.jsonl (20 synthetic cases)
 4. Gmail.
 
 ## 10. Open questions
+
+> **Answered 30–31 Oct** (`docs/silver/2026-10-30/AGENT_PLAN_ANSWERS_2026-10-30.md`, `docs/silver/2026-10-31/PROMPT_2026-10-31.md`): 1 = the reference is the code; 2 = yes, CLAUDE.md updated; 3 = silver exports the full contract package, `RealPathsData` is dropped; 4 = silver ships the T terms as a table; 5 = the assistant is not stretch: rule-based panel + LLM loop in 23–28 Nov, cut the loop first. **New (31 Oct):** the supplier risk model becomes a second input next to email delays (`risk_scores` table; predicted-late lines through the same chain; Today = one list marked announced / predicted), planned for 16–21 Nov after parity.
 
 1. Please copy `docs/handoff-2026-10-30.md` (silver `share/for_black_laptop_2026-10-30`). Does its §3 change anything in Phase 0?
 2. Need date, margin formula and urgency levels follow the 30 Oct note, not the 29 Oct plan. OK to update CLAUDE.md?
