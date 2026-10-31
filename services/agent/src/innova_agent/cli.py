@@ -134,21 +134,57 @@ def _contract_schema(args: argparse.Namespace) -> int:
     return 0
 
 
+def _table_errors() -> tuple[type[Exception], ...]:
+    """DuckDB and pyarrow failures: their messages can quote data values, so the CLI prints only
+    the class name."""
+    import duckdb
+    import pyarrow as pa
+
+    return (duckdb.Error, pa.ArrowException)
+
+
+def _is_inside(path: Path, folder: Path) -> bool:
+    resolved, root = path.resolve(), folder.resolve()
+    return resolved == root or resolved.is_relative_to(root)
+
+
 def _impact_run(args: argparse.Namespace) -> int:
     from innova_agent.contract.reader import ContractError
     from innova_agent.reference.invariants import InvariantError
-    from innova_agent.reference.run import run_reference
+    from innova_agent.reference.run import REPORT_FILE, run_reference
     from innova_agent.reference.schema import EngineConfig
 
     data_dir = Path(args.data_dir or get_settings().data_dir).expanduser()
     out_dir = Path(args.out).expanduser()
+    if _is_inside(out_dir, data_dir):
+        print("impact run refused: --out must be outside the data dir (read-only)", file=sys.stderr)
+        return 1
     try:
-        result = run_reference(data_dir, EngineConfig(arrival=args.arrival), out_dir)
-    except (ContractError, InvariantError) as exc:
+        result = run_reference(
+            data_dir,
+            EngineConfig(arrival=args.arrival),
+            out_dir,
+            aggregates_only=args.aggregates_only,
+        )
+    except ContractError as exc:
         print(f"impact run failed: {exc}", file=sys.stderr)
+        return 1
+    except InvariantError as exc:
+        print("impact run failed: invariants broken (outputs written):", file=sys.stderr)
+        for problem in exc.problems:
+            print(f"- {problem}", file=sys.stderr)
+        print(f"see {out_dir / REPORT_FILE}", file=sys.stderr)
+        return 1
+    except _table_errors() as exc:
+        print(f"impact run failed: {type(exc).__name__} (details withheld)", file=sys.stderr)
         return 1
     for name, value in (*result.checks, *result.backtest):
         print(f"{name}: {value}")
+    if not result.synthetic:
+        print(
+            f"note: {out_dir} holds real rows (events, links);"
+            f" share only {REPORT_FILE} and the compare output"
+        )
     print(f"wrote {out_dir}")
     return 0
 
@@ -160,6 +196,9 @@ def _impact_compare(args: argparse.Namespace) -> int:
         report = compare_runs(Path(args.ours).expanduser(), Path(args.reference).expanduser())
     except FileNotFoundError as exc:
         print(f"impact compare failed: {exc}", file=sys.stderr)
+        return 1
+    except _table_errors() as exc:
+        print(f"impact compare failed: {type(exc).__name__} (details withheld)", file=sys.stderr)
         return 1
     print(report, end="")
     return 0
@@ -225,6 +264,11 @@ def build_parser() -> argparse.ArgumentParser:
     ir.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
     ir.add_argument("--out", required=True, help="output folder (parquet files + report.md)")
     ir.add_argument("--arrival", choices=["announced", "risk"], default="announced")
+    ir.add_argument(
+        "--aggregates-only",
+        action="store_true",
+        help="write only impact_links / impact_events + report.md (what impact-compare reads)",
+    )
     ir.set_defaults(func=_impact_run)
 
     ic = sub.add_parser("impact-compare", help="compare two impact runs (ours vs the reference)")

@@ -216,9 +216,11 @@ def _where_used(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
 
 def _prod_lead_time(con: duckdb.DuckDBPyConnection) -> None:
     # reference: the filter on d_completed (a final value) is hindsight; kept for parity.
+    # Grouped on the normalised code, as the join in `_bom_links` compares it.
     con.execute("""
         CREATE OR REPLACE TEMP TABLE prodlt AS
-        SELECT item, median(d_original - d_plan_start) AS lt FROM production_orders
+        SELECT upper(trim(item)) AS item, median(d_original - d_plan_start) AS lt
+        FROM production_orders
         WHERE d_original >= d_plan_start AND d_completed <= d_original + 7 GROUP BY 1""")
 
 
@@ -428,4 +430,16 @@ def link_checks(
             )[0],
         ),
         ("confidence", q("SELECT confidence, count(*) FROM links GROUP BY 1 ORDER BY 2 DESC")),
+        # Not in the reference: where two allocated demands share a need date, the allocation
+        # order (and so the cover dates) depends on the tie-break; the report shows how many
+        # events could differ from the reference for that reason.
+        (
+            "events with tied need dates among level-1/bom demands",
+            q(
+                "SELECT count(DISTINCT event_id) FROM ("
+                "SELECT event_id, need_date FROM links "
+                "WHERE (level = 1 OR demand_source = 'bom') AND need_date IS NOT NULL "
+                "GROUP BY 1, 2 HAVING count(*) >= 2)"
+            )[0][0],
+        ),
     ]

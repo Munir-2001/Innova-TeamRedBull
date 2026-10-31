@@ -3,9 +3,11 @@
 Port of `main()` of silver's two scripts (docs/silver/2026-10-30/pipeline): the orchestration of
 `build_impact_v0.py` (other supply, re-slip history, the per-event loop, the `bt` backtest list)
 on top of the links step. Outputs are the four Arrow tables in the shapes of `schema.py`; the
-invariants of CLAUDE.md are asserted on every run and a broken one raises `InvariantError`.
-`report.md` holds the reference's `checks` and `backtest` lists (aggregates only): never a row,
-a code or a name.
+invariants of CLAUDE.md are checked on every run. `report.md` holds the reference's `checks` and
+`backtest` lists and the invariant results (aggregates only): never a row, a code or a name.
+
+A broken invariant raises `InvariantError` **after** the outputs and the report are written, so
+the run can be inspected (`RunResult.invariant_problems` carries the same list).
 """
 
 from collections import defaultdict
@@ -21,7 +23,7 @@ import pyarrow.parquet as pq
 
 from innova_agent.contract.reader import ContractPackage, open_contract
 from innova_agent.reference.impact import Arrival, History, Reslip, impact_event, reslip
-from innova_agent.reference.invariants import assert_invariants
+from innova_agent.reference.invariants import CHECKS, InvariantError, check_invariants
 from innova_agent.reference.links import (
     build_events,
     build_links,
@@ -44,6 +46,7 @@ OUTPUT_FILES = {
     "impact_links": "impact_links.parquet",
     "impact_events": "impact_events.parquet",
 }
+IMPACT_FILES = ("impact_links", "impact_events")  # what `impact-compare` reads
 REPORT_FILE = "report.md"
 
 
@@ -55,13 +58,23 @@ class RunResult:
     impact_events: pa.Table
     checks: Named  # the links step's `checks` (reference names, counts and quantiles)
     backtest: Named  # `build_impact_v0.py`'s `bt` list
+    invariant_problems: tuple[str, ...]  # "name: N rows" per broken invariant; empty = all hold
+    synthetic: bool  # the package's manifest flag: false means the rows are real data
     out_dir: Path | None
 
 
 def run_reference(
-    data_dir: Path, cfg: EngineConfig | None = None, out_dir: Path | None = None
+    data_dir: Path,
+    cfg: EngineConfig | None = None,
+    out_dir: Path | None = None,
+    *,
+    aggregates_only: bool = False,
 ) -> RunResult:
-    """Run the reference engine on the contract package in `data_dir` (see the module doc)."""
+    """Run the reference engine on the contract package in `data_dir` (see the module doc).
+
+    With `out_dir`, the four tables and `report.md` are written there (`aggregates_only` keeps
+    only the two impact tables and the report). Raises `InvariantError` after writing when an
+    invariant breaks."""
     cfg = cfg or EngineConfig()
     package, con = open_contract(data_dir)
     try:
@@ -73,11 +86,23 @@ def run_reference(
     finally:
         con.close()
     impact_links, impact_events = _impact_all(events, links, other, cfg, history)
-    assert_invariants(events, links, impact_links, impact_events)
+    problems = tuple(check_invariants(events, links, impact_links, impact_events))
     backtest = _backtest(impact_links, impact_events)
-    result = RunResult(events, links, impact_links, impact_events, checks, backtest, out_dir)
+    result = RunResult(
+        events,
+        links,
+        impact_links,
+        impact_events,
+        checks,
+        backtest,
+        problems,
+        package.synthetic,
+        out_dir,
+    )
     if out_dir is not None:
-        _write(result, package, cfg, out_dir)
+        _write(result, package, cfg, out_dir, aggregates_only)
+    if problems:
+        raise InvariantError(problems)
     return result
 
 
@@ -230,9 +255,17 @@ def _backtest(impact_links: pa.Table, impact_events: pa.Table) -> Named:
 
 
 # ---- outputs ---------------------------------------------------------------------------------
-def _write(result: RunResult, package: ContractPackage, cfg: EngineConfig, out_dir: Path) -> None:
+def _write(
+    result: RunResult,
+    package: ContractPackage,
+    cfg: EngineConfig,
+    out_dir: Path,
+    aggregates_only: bool,
+) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     for attr, file in OUTPUT_FILES.items():
+        if aggregates_only and attr not in IMPACT_FILES:
+            continue
         pq.write_table(getattr(result, attr), out_dir / file)
     (out_dir / REPORT_FILE).write_text(render_report(result, package, cfg), encoding="utf-8")
 
@@ -247,8 +280,15 @@ def _cell(value: object) -> str:
     return str(value).replace("|", "\\|").replace("\n", " ")
 
 
+def _invariant_lines(problems: tuple[str, ...]) -> list[str]:
+    if not problems:
+        return [f"all {len(CHECKS)} passed"]
+    return [f"- {problem}" for problem in problems]
+
+
 def render_report(result: RunResult, package: ContractPackage, cfg: EngineConfig) -> str:
-    """Markdown: run facts, row counts, the checks and the backtest list. Aggregates only."""
+    """Markdown: run facts, row counts, the checks, the backtest list and the invariants.
+    Aggregates only."""
     kind = "synthetic" if package.synthetic else "real"
     counts = [(name, getattr(result, name).num_rows) for name in OUTPUT_FILES]
     lines = [
@@ -270,6 +310,10 @@ def render_report(result: RunResult, package: ContractPackage, cfg: EngineConfig
         "## Backtest",
         "",
         *_md_table(("name", "value"), result.backtest),
+        "",
+        "## Invariants",
+        "",
+        *_invariant_lines(result.invariant_problems),
         "",
     ]
     return "\n".join(lines)

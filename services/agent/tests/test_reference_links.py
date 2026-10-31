@@ -8,6 +8,7 @@ Assertions are on counts, keys and dates; nothing is printed.
 
 import json
 import shutil
+from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -57,6 +58,7 @@ CHECK_NAMES = [
     "leak check: completed/shipped before as_of (must be 0)",
     "prod orders / customer lines needing the item BEFORE the new date, per event p50/p90/max",
     "confidence",
+    "events with tied need dates among level-1/bom demands",
 ]
 
 
@@ -472,3 +474,8 @@ def test_link_checks_names_and_values(run: Run) -> None:
     both, agree = values[CHECK_NAMES[8]]
     assert both == agree == len([ln for ln in run.links if ln["both_links"]])
     assert dict(values["confidence"]).keys() <= set(CONFIDENCES)
+    # tie-break exposure: events where two allocated demands share a need date
+    allocated = [ln for ln in run.links if ln["level"] == 1 or ln["demand_source"] == "bom"]
+    pairs = Counter((ln["event_id"], ln["need_date"]) for ln in allocated)
+    tied = {event_id for (event_id, _need), n in pairs.items() if n >= 2}
+    assert values[CHECK_NAMES[13]] == len(tied) > 0

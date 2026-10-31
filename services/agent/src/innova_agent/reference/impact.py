@@ -64,14 +64,14 @@ def _reslip_days(rows: Sequence[History]) -> list[float]:
     return [float((rec - new).days) for _, new, rec in rows if rec is not None and new is not None]
 
 
-def arrival_shift(event: Row, cfg: EngineConfig, reslip: Reslip | None) -> timedelta:
+def arrival_shift(event: Row, cfg: EngineConfig, slip: Reslip | None) -> timedelta:
     """Days added to every announced date: ship days (date_kind = ship) plus the p80 re-slip
     in risk mode."""
     shift = timedelta(days=cfg.ship_days) if event["date_kind"] == "ship" else timedelta(0)
-    if cfg.arrival != "risk" or reslip is None:
+    if cfg.arrival != "risk" or slip is None:
         return shift
-    use_supplier = reslip.supplier_p80 is not None and reslip.supplier_n >= cfg.reslip_min_events
-    p80 = reslip.supplier_p80 if use_supplier else reslip.all_p80
+    use_supplier = slip.supplier_p80 is not None and slip.supplier_n >= cfg.reslip_min_events
+    p80 = slip.supplier_p80 if use_supplier else slip.all_p80
     # reference: int() truncates the p80 toward zero; negative re-slips add nothing
     return shift + (timedelta(days=max(int(p80), 0)) if p80 is not None else timedelta(0))
 
@@ -82,12 +82,12 @@ def event_qty(event: Row) -> float:
 
 
 def delayed_arrivals(
-    event: Row, cfg: EngineConfig, reslip: Reslip | None
+    event: Row, cfg: EngineConfig, slip: Reslip | None
 ) -> tuple[list[Arrival], list[Arrival]]:
     """(delayed, base): the delayed line's arrivals at the announced date(s) and at its original
     promise. A partial split gives two arrivals."""
     qty = event_qty(event)
-    shift = arrival_shift(event, cfg, reslip)
+    shift = arrival_shift(event, cfg, slip)
     base: list[Arrival] = [(event["d_original"], qty)]
     qty_now, date_now = event.get("qty_now"), event.get("date_now")
     if event.get("split_status") == "split" and qty_now is not None and date_now is not None:
@@ -103,15 +103,16 @@ def impact_event(
     links: list[Row],
     other: list[Arrival],
     cfg: EngineConfig,
-    reslip: Reslip | None = None,
+    slip: Reslip | None = None,
 ) -> tuple[list[Row], Row]:
     """One event -> (impact_link rows, impact_event row). `other` = the item's other open PO
-    lines (arrival, qty); `links` = the event's supply_demand_links rows."""
+    lines (arrival, qty); `links` = the event's supply_demand_links rows; `slip` = the
+    supplier's re-slip known at as_of (risk mode), see `reslip`."""
     event_id, as_of = event["event_id"], event["as_of"]
     if not links:
         return [], _no_demand_row(event)
-    delayed, base = delayed_arrivals(event, cfg, reslip)
-    new_arr = event["new_date"] + arrival_shift(event, cfg, reslip)
+    delayed, base = delayed_arrivals(event, cfg, slip)
+    new_arr = event["new_date"] + arrival_shift(event, cfg, slip)
     horizon_end = as_of + timedelta(days=cfg.cover_horizon_days)
     d1 = _level1(links, other + delayed, other + base, horizon_end)
     rows = d1 + _propagate(links, d1)
