@@ -65,6 +65,27 @@ def test_optional_stock_may_be_absent(copy: Path) -> None:
     assert "stock_projection" not in check_package(copy).tables
 
 
+def test_optional_risk_scores_may_be_absent(copy: Path) -> None:
+    (_root(copy) / cs.RISK_SCORES.file).unlink()
+    manifest = json.loads((_root(copy) / cs.MANIFEST).read_text("utf-8"))
+    counts = {k: v for k, v in manifest["row_counts"].items() if k != "risk_scores"}
+    _manifest(copy, row_counts=counts)
+    assert "risk_scores" not in check_package(copy).tables
+
+
+def _null_one_p_late(t: pa.Table) -> pa.Table:
+    i = t.schema.get_field_index("p_late")
+    values = [None, *t.column("p_late").to_pylist()[1:]]
+    return t.set_column(i, "p_late", pa.array(values, pa.float64()))
+
+
+def test_risk_scores_p_late_required(copy: Path) -> None:
+    _rewrite(copy, "risk_scores", _null_one_p_late)
+    with pytest.raises(ContractError) as err:
+        check_package(copy)
+    assert any(p.startswith("risk_scores.p_late:") for p in err.value.problems), err.value.problems
+
+
 def _drop_column(t: pa.Table) -> pa.Table:
     return t.drop_columns(["qty_used"])
 

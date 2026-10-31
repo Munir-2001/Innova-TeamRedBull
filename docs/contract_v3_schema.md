@@ -53,6 +53,7 @@ All problems are reported together; nothing is read before the check passes.
 | production_components | (a, s, n) | production_orders | (a, s, n) |
 | prod_to_customer | (a, s, n, r) | production_orders | (a, s, n, r) |
 | prod_to_customer | (ic_a, ic_n, ic_r) | customer_lines | (a, n, r) |
+| risk_scores | (a, s, n, r) | po_lines | (a, s, n, r) |
 
 ## Tables
 
@@ -69,6 +70,7 @@ All problems are reported together; nothing is read before the check passes.
 - `bom_header`
 - `bom_line`
 - `stock_projection` (optional)
+- `risk_scores` (optional)
 
 ## delay_events
 
@@ -368,3 +370,18 @@ File `contract/stock_projection.parquet` (optional: may be absent). Key: (snapsh
 | day | DATE | key |  |
 | on_hand | DOUBLE | required |  |
 | safety_stock | DOUBLE |  |  |
+
+## risk_scores
+
+File `contract/risk_scores.parquet` (optional: may be absent). Key: (as_of, a, s, n, r).
+
+| column | type | rule | allowed values |
+|---|---|---|---|
+| as_of | DATE | key |  |
+| a | VARCHAR | key |  |
+| s | VARCHAR | key |  |
+| n | VARCHAR | key |  |
+| r | VARCHAR | key |  |
+| p_late | DOUBLE | required |  |
+| expected_slip_days | DOUBLE |  |  |
+| top_reasons | VARCHAR |  |  |
