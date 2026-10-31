@@ -1,0 +1,129 @@
+"""`ChainData`: the only way the tools read the chain (docs/agent-plan.md §1, "Data access").
+
+One method per question, every read restricted to what was known at `as_of`:
+- a PO line counts when `d_order <= as_of`; it is open while `d_received` is null or later
+- a receipt counts only when `d_received < as_of`
+- stock comes from the latest snapshot taken on or before `as_of`
+- events, their demands (`links`) and the other supply are built by the reference engine as of
+  each event's email date (`reference.links`), so they are as-of-safe by construction
+
+Rows are plain dicts keyed by the contract column names (`contract/schema.py`,
+`reference/schema.py`); dates are `datetime.date`; missing = None. Codes are compared with
+`upper(trim())`. Implementations open their source read-only and never write.
+`ContractData` (`contract_data.py`) reads the contract package; it is the only adapter
+(silver exports the real data in the same package format, docs/agent-plan.md §10, answer 3).
+"""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import date
+from typing import Any, Protocol
+
+from innova_agent.reference.impact import Arrival, History
+from innova_agent.reference.schema import EngineConfig
+
+Row = dict[str, Any]
+PoLineKey = tuple[str, str, str, str]  # (a, s, n, r)
+
+TRUTH_COLUMNS = frozenset({"t_po_received", "t_prod_completed", "t_customer_shipped"})
+"""Backtest-only columns (`docs/data-contract.md` B4). The engine carries them for the backtest
+report; a tool output never holds them."""
+
+
+def norm(code: str | None) -> str | None:
+    """The contract's code comparison: `upper(trim())`."""
+    return code.strip().upper() if code is not None else None
+
+
+def norm_key(key: PoLineKey) -> PoLineKey:
+    a, s, n, r = key
+    return (norm(a) or "", norm(s) or "", norm(n) or "", norm(r) or "")
+
+
+class AsOfError(ValueError):
+    """A read was asked for data not known at `as_of`."""
+
+
+class ChainData(Protocol):
+    """Read-only, as-of-aware access to one contract package (see the module doc)."""
+
+    @property
+    def synthetic(self) -> bool: ...
+
+    @property
+    def export_date(self) -> date: ...
+
+    @property
+    def config(self) -> EngineConfig:
+        """The engine constants the demand tables were built with (horizons, levels)."""
+        ...
+
+    @property
+    def tables(self) -> tuple[str, ...]:
+        """Contract tables present in the package (optional ones may be missing)."""
+        ...
+
+    # ---- delay events (email side) ----------------------------------------------------------
+    def delay_events(self, email_id: str, as_of: date | None = None) -> list[Row]:
+        """The `delay_events` rows of one email (never a body: the contract has none). With
+        `as_of`, rows sent after it raise `AsOfError`."""
+        ...
+
+    def events(self) -> list[Row]:
+        """The reference `events` table (`reference.schema.EVENT_COLUMNS`), by event_id."""
+        ...
+
+    def event(self, event_id: int) -> Row | None: ...
+
+    def links(self, event_id: int) -> list[Row]:
+        """The event's demands (`reference.schema.LINK_COLUMNS`), as of its email date."""
+        ...
+
+    def other_supply(self, event_id: int) -> list[Arrival]:
+        """Other open PO lines for the event's item at its email date: (arrival, qty)."""
+        ...
+
+    def reslip_history(self) -> tuple[History, ...]:
+        """(po_supplier, new_date, d_received) of every delay event; `reference.impact.reslip`
+        keeps the rows received before an `as_of`."""
+        ...
+
+    # ---- PO lines (supply side) --------------------------------------------------------------
+    def po_line(self, key: PoLineKey, as_of: date) -> Row | None:
+        """One `po_lines` row, if ordered by `as_of`; receipt fields are blanked when the receipt
+        is not known yet (`d_received > as_of`)."""
+        ...
+
+    def open_po_lines(self, item: str, as_of: date) -> list[Row]:
+        """`po_lines` for the item ordered by `as_of` and still open at it, by `d_original`."""
+        ...
+
+    def find_po_lines(self, order_n: str, item: str | None, as_of: date) -> list[Row]:
+        """`po_lines` whose order number is `order_n` (and item, when given), ordered by
+        `as_of`."""
+        ...
+
+    def received_lines(self, supplier: str, as_of: date) -> list[tuple[date, date]]:
+        """(d_original, d_received) of the supplier's lines received before `as_of`."""
+        ...
+
+    # ---- stock and risk ----------------------------------------------------------------------
+    def stock(self, item: str, as_of: date) -> float | None:
+        """Free stock on `as_of` from the latest snapshot on or before it; None = unknown (no
+        table, no snapshot, or the item is not in it)."""
+        ...
+
+    def risk_scores(self, as_of: date) -> list[Row]:
+        """`risk_scores` rows of the latest scoring date on or before `as_of`; empty when the
+        table is absent (`docs/data-contract.md` B5)."""
+        ...
+
+    def close(self) -> None: ...
+
+
+@contextmanager
+def opened(data: ChainData) -> Iterator[ChainData]:
+    try:
+        yield data
+    finally:
+        data.close()
