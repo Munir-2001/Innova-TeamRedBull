@@ -318,16 +318,28 @@ OTHER_SUPPLY_COLUMNS: Columns = (
     ("arr", pa.date32()),
     ("qty", pa.float64()),
 )
+_KNOWN_RECEIPT = "CASE WHEN p.d_received <= e.as_of THEN coalesce(p.qty_received, 0) ELSE 0 END"
+"""Received qty known at as_of: the export's cumulative receipt, once its last receipt is in."""
 
 
 def other_supply(con: duckdb.DuckDBPyConnection, events: pa.Table) -> pa.Table:
     """Open PO lines for the event item at as_of, other than the delayed line, at their original
-    date. reference: `- coalesce(qty_received, 0) * 0` makes qty the full line quantity."""
+    date, for their open qty (post-parity fix, docs/post-parity/open-qty.md).
+
+    Receipts follow the ContractData rule: `qty_received` (and `closed_flag`) are known only once
+    the last receipt `d_received` is on or before as_of. So a line whose last receipt is after
+    as_of, or that has none, supplies its full qty; a line received by as_of supplies
+    `qty - qty_received` while it is short and not closed (`closed_flag <> 'S'`), and drops out
+    once fully received or closed. The reference multiplied the receipt by 0 and dropped every
+    line received by as_of, short or not."""
     con.register("events", events)
     sql = f"""
-        SELECT e.event_id, p.d_original AS arr, p.qty - coalesce(p.qty_received, 0) * 0 AS qty
+        SELECT e.event_id, p.d_original AS arr, p.qty - {_KNOWN_RECEIPT} AS qty
         FROM events e JOIN po_lines p ON {_eq("p.item=e.item")}
-        WHERE p.d_order <= e.as_of AND (p.d_received IS NULL OR p.d_received > e.as_of)
+        WHERE p.d_order <= e.as_of
+          AND (p.d_received IS NULL OR p.d_received > e.as_of
+               OR (coalesce(upper(trim(p.closed_flag)), '') <> 'S'
+                   AND coalesce(p.qty_received, 0) < p.qty))
           AND NOT ({_same("p", "e", ("a", "s", "n", "r"))})
         ORDER BY ALL"""  # noqa: S608
     return _shape(con.sql(sql).to_arrow_table(), OTHER_SUPPLY_COLUMNS)
