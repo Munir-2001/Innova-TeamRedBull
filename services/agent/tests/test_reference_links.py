@@ -443,7 +443,9 @@ def test_other_supply_two_pos_for_one_item(run: Run) -> None:
     expected = run.sql(
         f"SELECT count(*) FROM po_lines WHERE item = '{event['item']}' "
         f"AND d_order <= DATE '{event['as_of']}' "
-        f"AND (d_received IS NULL OR d_received > DATE '{event['as_of']}') AND NOT ({key})"
+        f"AND (d_received IS NULL OR d_received > DATE '{event['as_of']}' "
+        "OR (coalesce(closed_flag, '') <> 'S' AND coalesce(qty_received, 0) < qty)) "
+        f"AND NOT ({key})"
     )[0][0]
     assert len(rows) == expected and all(r["qty"] > 0 for r in rows)
 
