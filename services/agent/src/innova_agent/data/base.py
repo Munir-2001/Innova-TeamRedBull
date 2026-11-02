@@ -93,6 +93,15 @@ class ChainData(Protocol):
         keeps the rows received before an `as_of`."""
         ...
 
+    def engine_tables_for(
+        self, events: list[Row]
+    ) -> tuple[list[Row], dict[int, list[Row]], dict[int, list[Arrival]]]:
+        """Run the ported engine's links step on rows given in the `events` shape
+        (`reference.schema.EVENT_COLUMNS`), e.g. the pipeline's predicted pseudo-events: the
+        events as the engine shaped them, their demands and their other supply, by event id.
+        The tables of the package's own events are not changed."""
+        ...
+
     # ---- PO lines (supply side) --------------------------------------------------------------
     def po_line(self, key: PoLineKey, as_of: date) -> Row | None:
         """One `po_lines` row, if ordered by `as_of`; receipt fields are blanked when the receipt
