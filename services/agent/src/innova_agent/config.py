@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     risk_p_min: float = Field(
         default=0.6, description="Alternative threshold on p_late for predicted-late lines."
     )
+    risk_selection: str = Field(
+        default="top_k", description="How predicted-late lines are chosen: top_k or p_min."
+    )
 
 
 @lru_cache

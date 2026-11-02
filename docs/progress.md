@@ -151,3 +151,9 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 - Engine logic untouched (parity run on silver pending, #10).
 - `make test`: lint clean, pytest 609 (97 %), Vitest 165, Playwright 19.
 - **Next:** the fixed pipelines (`run_daily_triage(as_of)`: triage + impact in the tool order of `docs/agent-plan.md` §4, predicted-late lines from `risk_scores` through the same chain), API endpoints, the 20 synthetic delay cases (#11).
+
+## Daily pipeline + 20 eval cases (2 Nov 2026, #11)
+- **`pipeline/`**: `run_daily_triage(data, as_of, options)` (triage → chain per announced event → predicted-late pseudo-events through the same chain → rank → summary + `impact_events`/`impact_links` in the engine shapes). `PipelineOptions` (`from_settings`; new setting `RISK_SELECTION` = top_k | p_min). `ChainData.engine_tables_for` runs the ported links step on pseudo-events; `WithPseudoEvents` serves them to the tools. The nine registry tools are unchanged; no tenth tool.
+- **Eval cases**: `evals/delay_cases.jsonl` (20: 15 named, 5 new; two on package copies), `innova-agent eval-cases` / `make eval-cases` (refuses a non-synthetic package).
+- **Tests**: `tests/test_pipeline.py` (parity with `run_reference` on every event day in both modes, fixed order and traces, predicted selection rules, ranking table, drafts, as_of, determinism) and `tests/test_pipeline_cases.py` (each case reproduced on the regenerated package, defining properties, CLI regeneration equals the file).
+- Engine logic untouched (silver's parity re-run pending).

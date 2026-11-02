@@ -20,7 +20,7 @@ from innova_agent.contract.reader import ContractPackage, open_contract
 from innova_agent.data.base import HONEST_SET, AsOfError, PoLineKey, Row, norm, norm_key
 from innova_agent.reference.impact import Arrival, History
 from innova_agent.reference.links import build_events, build_links, other_supply
-from innova_agent.reference.schema import EngineConfig
+from innova_agent.reference.schema import EVENT_COLUMNS, EngineConfig, arrow_schema
 
 RECEIPT_COLUMNS = (
     "d_first_receipt",
@@ -112,20 +112,38 @@ class ContractData:
             raise AsOfError(f"email {email_id} was sent after {as_of.isoformat()}")
         return rows
 
+    def _run_engine(self, events: pa.Table) -> _Engine:
+        """The links step and the other supply of the ported engine for `events`. Both register
+        `events` and rebuild their temp tables on the package connection: the results are kept
+        as rows, so a later call never changes an earlier answer."""
+        links = build_links(self._con, events, self._cfg)
+        other = other_supply(self._con, events)
+        built = _Engine(events=events.to_pylist())
+        built.by_id = {int(e["event_id"]): e for e in built.events}
+        for row in links.to_pylist():
+            built.links[int(row["event_id"])].append(row)
+        for row in other.to_pylist():
+            if row["arr"] is not None:  # reference: `if pd.notna(r.arr)`
+                built.other[int(row["event_id"])].append((row["arr"], float(row["qty"])))
+        return built
+
     def _built(self) -> _Engine:
         if self._engine is None:
-            events = build_events(self._con)
-            links = build_links(self._con, events, self._cfg)
-            other = other_supply(self._con, events)
-            built = _Engine(events=events.to_pylist())
-            built.by_id = {int(e["event_id"]): e for e in built.events}
-            for row in links.to_pylist():
-                built.links[int(row["event_id"])].append(row)
-            for row in other.to_pylist():
-                if row["arr"] is not None:  # reference: `if pd.notna(r.arr)`
-                    built.other[int(row["event_id"])].append((row["arr"], float(row["qty"])))
-            self._engine = built
+            self._engine = self._run_engine(build_events(self._con))
         return self._engine
+
+    def engine_tables_for(
+        self, events: list[Row]
+    ) -> tuple[list[Row], dict[int, list[Row]], dict[int, list[Arrival]]]:
+        self._built()  # the package's own events first: cached before the views are reused
+        if not events:
+            return [], {}, {}
+        schema = arrow_schema(EVENT_COLUMNS)
+        table = pa.Table.from_pylist(
+            [{name: e.get(name) for name in schema.names} for e in events], schema=schema
+        )
+        built = self._run_engine(table)
+        return built.events, dict(built.links), dict(built.other)
 
     def events(self) -> list[Row]:
         return [dict(e) for e in self._built().events]

@@ -27,6 +27,8 @@
 # The vetted, aggregated results pack (results/README.md). Only these two patterns, nothing else.
 !/results/*.csv
 !/results/*.json
+# The synthetic pipeline eval cases (seed 7, written by `make eval-cases`). Only this file.
+!/evals/delay_cases.jsonl
 **/var/
 /data/
 services/agent/var/

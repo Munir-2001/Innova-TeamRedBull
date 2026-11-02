@@ -204,6 +204,34 @@ def _impact_compare(args: argparse.Namespace) -> int:
     return 0
 
 
+def _eval_cases(args: argparse.Namespace) -> int:
+    import json
+    import tempfile
+
+    from innova_agent.contract.reader import ContractError
+    from innova_agent.data.contract_data import ContractData
+    from innova_agent.fixtures.chain_writer import CASES_FILE
+    from innova_agent.pipeline.cases import build_cases
+
+    data_dir = Path(args.data_dir or get_settings().data_dir).expanduser()
+    try:
+        data = ContractData(data_dir)
+    except ContractError as exc:
+        print(f"eval cases failed: {exc}", file=sys.stderr)
+        return 1
+    with data, tempfile.TemporaryDirectory() as work:
+        if not data.synthetic:
+            print("eval cases refused: the package is not synthetic", file=sys.stderr)
+            return 1
+        truth = json.loads((data_dir / CASES_FILE).read_text("utf-8"))
+        cases = build_cases(data, truth, Path(work))
+    out = Path(args.out).expanduser()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("".join(json.dumps(c, sort_keys=True) + "\n" for c in cases), encoding="utf-8")
+    print(f"wrote {len(cases)} cases to {out}")
+    return 0
+
+
 def _worker(_args: argparse.Namespace) -> int:
     from innova_agent.worker import run_forever
 
@@ -275,6 +303,13 @@ def build_parser() -> argparse.ArgumentParser:
     ic.add_argument("--ours", required=True, help="folder of parquet files")
     ic.add_argument("--reference", required=True, help="folder of parquet files or a DuckDB file")
     ic.set_defaults(func=_impact_compare)
+
+    ev = sub.add_parser(
+        "eval-cases", help="write the 20 pipeline eval cases of a synthetic package (jsonl)"
+    )
+    ev.add_argument("--data-dir", help="synthetic data folder (default: DATA_DIR)")
+    ev.add_argument("--out", required=True, help="jsonl file to write")
+    ev.set_defaults(func=_eval_cases)
 
     worker = sub.add_parser("worker", help="run the job worker")
     worker.set_defaults(func=_worker)
