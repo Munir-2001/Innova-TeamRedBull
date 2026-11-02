@@ -15,7 +15,7 @@ COMPOSE := docker compose
 
 .PHONY: help setup env dev down logs db-up migrate seed-synthetic contract-check create-admin \
         test test-agent test-web test-e2e lint import replay screenshots impact-run impact-compare eval-cases \
-        eval-assistant
+        eval-assistant seed-real bench bench-web
 
 help: ## Show targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -88,6 +88,26 @@ test: lint test-agent test-web test-e2e ## Everything a phase must pass
 screenshots: db-up ## Light/dark screenshots of the main screens (synthetic data) into docs/screenshots
 	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(AGENT)/var/synthetic
 	cd $(WEB) && SCREENSHOTS=1 pnpm exec playwright test e2e/screenshots.spec.ts
+
+REAL_DIR ?= $(CURDIR)/services/agent/var/synthetic-real
+seed-real: ## Generate the real-scale synthetic contract package into REAL_DIR (~4.3M components)
+	cd $(AGENT) && uv run innova-agent seed-synthetic --scale real --out "$(REAL_DIR)"
+
+BENCH_OUT ?= $(CURDIR)/services/agent/var/bench
+bench: ## Time impact-run, the daily run and the API on REAL_DIR (generated if missing) -> BENCH_OUT
+	@test -f "$(REAL_DIR)/contract/MANIFEST.json" || $(MAKE) seed-real
+	cd $(AGENT) && uv run innova-agent bench --data-dir "$(REAL_DIR)" --out "$(BENCH_OUT)"
+
+# The web app also reads the small analytics store (nav, inbox): a synthetic folder with that store
+# and the real-scale contract package (both synthetic; copied, never linked to real data).
+WEB_PERF_DIR ?= $(CURDIR)/services/agent/var/synthetic-real-web
+bench-web: db-up ## Today page load in a browser on the real-scale package (Playwright on next dev)
+	@test -f "$(REAL_DIR)/contract/MANIFEST.json" || $(MAKE) seed-real
+	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(AGENT)/var/synthetic
+	rm -rf "$(WEB_PERF_DIR)" && mkdir -p "$(WEB_PERF_DIR)"
+	cp -R $(AGENT)/var/synthetic/. "$(WEB_PERF_DIR)/" && rm -rf "$(WEB_PERF_DIR)/contract"
+	cp -R "$(REAL_DIR)/contract" "$(WEB_PERF_DIR)/contract"
+	cd $(WEB) && PERF=1 E2E_DATA_DIR="$(WEB_PERF_DIR)" pnpm exec playwright test e2e/perf.spec.ts
 
 contract-check: ## Validate the data-contract package in DATA_DIR/contract (docs/data-contract.md)
 	cd $(AGENT) && uv run innova-agent contract-check --data-dir "$(DATA_DIR)"

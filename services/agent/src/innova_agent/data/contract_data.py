@@ -5,9 +5,17 @@ checked first). The reference engine's event, demand and other-supply tables are
 lazily, with `reference.links` and served per event: this adapter adds no engine logic, it only
 slices what the ported engine computes. The per-line reads are SQL on the contract views with
 the as_of rules of `base.py`.
+
+Speed (docs/perf.md): by default (`fast=True`) the package is loaded into DuckDB memory, the
+per-line reads go to normalised, sorted copies of `po_lines` and `stock_projection`
+(`data.lookup`), and answers that cannot change for a package are memoised (a supplier's received
+lines, stock per item and day, the week's risk list, the engine tables of a set of pseudo-events).
+`fast=False` is the former path (parquet views, `upper(trim())` on every row, no memo): the
+output-equality tests compare the two.
 """
 
-from collections import defaultdict
+from bisect import bisect_left
+from collections import OrderedDict, defaultdict
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -18,6 +26,7 @@ import pyarrow as pa
 from innova_agent.contract import schema as cs
 from innova_agent.contract.reader import ContractPackage, open_contract
 from innova_agent.data.base import HONEST_SET, AsOfError, PoLineKey, Row, norm, norm_key
+from innova_agent.data.lookup import BASELINE, INDEXED, Lookup, build_indexes
 from innova_agent.reference.impact import Arrival, History
 from innova_agent.reference.links import build_events, build_links, other_supply
 from innova_agent.reference.schema import EVENT_COLUMNS, EngineConfig, arrow_schema
@@ -43,8 +52,10 @@ FINAL_DATE_COLUMNS = ("d_due", "date_changed", "date_pushed_out", "days_moved")
 """End-state fields (CLAUDE.md "Stable dates only"): never served, whatever the as_of."""
 
 
-def _key_sql(alias: str) -> str:
-    return " AND ".join(f"upper(trim({alias}.{c})) = ?" for c in cs.PO_KEY)
+MEMO_SIZE = 64
+"""Entries kept per memo of pseudo-event engine tables and risk lists (LRU)."""
+
+EngineTables = tuple[list[Row], dict[int, list[Row]], dict[int, list[Arrival]]]
 
 
 @dataclass
@@ -60,11 +71,19 @@ class _Engine:
 class ContractData:
     """See the module doc. Use as a context manager or call `close()`."""
 
-    def __init__(self, data_dir: Path, cfg: EngineConfig | None = None) -> None:
+    def __init__(
+        self, data_dir: Path, cfg: EngineConfig | None = None, *, fast: bool = True
+    ) -> None:
         self._cfg = cfg or EngineConfig()
-        self._package, self._con = open_contract(Path(data_dir))
+        self._fast = fast
+        self._package, self._con = open_contract(Path(data_dir), materialize=fast)
         self._engine: _Engine | None = None
         self._history: tuple[History, ...] | None = None
+        self._lookup: Lookup | None = None if fast else BASELINE
+        self._received: dict[str | None, tuple[list[date], list[tuple[date, date]]]] = {}
+        self._stock: dict[tuple[str | None, date], float | None] = {}
+        self._risk: OrderedDict[tuple[date, str], list[Row]] = OrderedDict()
+        self._pseudo: OrderedDict[tuple[tuple[Any, ...], ...], EngineTables] = OrderedDict()
 
     def __enter__(self) -> "ContractData":
         return self
@@ -97,6 +116,13 @@ class ContractData:
         return self._package.tables
 
     # ---- SQL helpers --------------------------------------------------------------------------
+    def _src(self) -> Lookup:
+        """The lookup source of the per-line reads; the indexed copies are built on first use."""
+        if self._lookup is None:
+            build_indexes(self._con, self._package.tables)
+            self._lookup = INDEXED
+        return self._lookup
+
     def _rows(self, sql: str, params: list[Any] | None = None) -> list[Row]:
         table: pa.Table = self._con.sql(sql, params=params or []).to_arrow_table()
         rows: list[Row] = table.to_pylist()
@@ -132,18 +158,22 @@ class ContractData:
             self._engine = self._run_engine(build_events(self._con))
         return self._engine
 
-    def engine_tables_for(
-        self, events: list[Row]
-    ) -> tuple[list[Row], dict[int, list[Row]], dict[int, list[Arrival]]]:
+    def engine_tables_for(self, events: list[Row]) -> EngineTables:
         self._built()  # the package's own events first: cached before the views are reused
         if not events:
             return [], {}, {}
         schema = arrow_schema(EVENT_COLUMNS)
-        table = pa.Table.from_pylist(
-            [{name: e.get(name) for name in schema.names} for e in events], schema=schema
-        )
-        built = self._run_engine(table)
-        return built.events, dict(built.links), dict(built.other)
+        shaped = [{name: e.get(name) for name in schema.names} for e in events]
+        key = tuple(tuple(row.values()) for row in shaped)
+        if self._fast and key in self._pseudo:
+            self._pseudo.move_to_end(key)
+            return _copy_tables(self._pseudo[key])
+        built = self._run_engine(pa.Table.from_pylist(shaped, schema=schema))
+        tables: EngineTables = (built.events, dict(built.links), dict(built.other))
+        if self._fast:
+            _remember(self._pseudo, key, tables)
+            return _copy_tables(tables)
+        return tables
 
     def events(self) -> list[Row]:
         return [dict(e) for e in self._built().events]
@@ -178,60 +208,87 @@ class ContractData:
         return out
 
     def po_line(self, key: PoLineKey, as_of: date) -> Row | None:
+        src = self._src()
         rows = self._rows(
-            f"SELECT * FROM po_lines p WHERE {_key_sql('p')} AND p.d_order <= ?",  # noqa: S608
+            f"SELECT {src.po_cols} FROM {src.po} p WHERE {src.key_sql()} AND p.d_order <= ? "  # noqa: S608
+            f"{src.po_tie}",
             [*norm_key(key), as_of],
         )
         return self._as_of_line(rows[0], as_of) if rows else None
 
     def open_po_lines(self, item: str, as_of: date) -> list[Row]:
+        src = self._src()
         rows = self._rows(
-            """SELECT * FROM po_lines p
-               WHERE upper(trim(p.item)) = ? AND p.d_order <= ?
+            f"""SELECT {src.po_cols} FROM {src.po} p
+               WHERE {src.item} = ? AND p.d_order <= ?
                  AND (p.d_received IS NULL OR p.d_received > ?)
-               ORDER BY p.d_original, p.a, p.s, p.n, p.r""",
+               ORDER BY p.d_original, p.a, p.s, p.n, p.r""",  # noqa: S608
             [norm(item), as_of, as_of],
         )
         return [self._as_of_line(r, as_of) for r in rows]
 
     def find_po_lines(self, order_n: str, item: str | None, as_of: date) -> list[Row]:
-        sql = "SELECT * FROM po_lines p WHERE upper(trim(p.n)) = ? AND p.d_order <= ?"
+        src = self._src()
+        sql = f"SELECT {src.po_cols} FROM {src.po} p WHERE {src.n} = ? AND p.d_order <= ?"  # noqa: S608
         params: list[Any] = [norm(order_n), as_of]
         if item is not None:
-            sql += " AND upper(trim(p.item)) = ?"
+            sql += f" AND {src.item} = ?"
             params.append(norm(item))
         rows = self._rows(sql + " ORDER BY p.a, p.s, p.n, p.r", params)
         return [self._as_of_line(r, as_of) for r in rows]
 
-    def received_lines(self, supplier: str, as_of: date) -> list[tuple[date, date]]:
+    def _received_sql(self, supplier: str | None, as_of: date | None) -> list[tuple[date, date]]:
+        src = self._src()
+        before = "" if as_of is None else "AND p.d_received < ?"
         rows = self._con.execute(
-            """SELECT d_original, d_received FROM po_lines
-               WHERE upper(trim(supplier)) = ? AND d_received IS NOT NULL AND d_received < ?
-               ORDER BY d_received, d_original""",
-            [norm(supplier), as_of],
+            f"""SELECT p.d_original, p.d_received FROM {src.po} p
+               WHERE {src.supplier} = ? AND p.d_received IS NOT NULL {before}
+               ORDER BY p.d_received, p.d_original""",  # noqa: S608
+            [supplier] if as_of is None else [supplier, as_of],
         ).fetchall()
         return [(original, received) for original, received in rows]
+
+    def received_lines(self, supplier: str, as_of: date) -> list[tuple[date, date]]:
+        if not self._fast:
+            return self._received_sql(norm(supplier), as_of)
+        key = norm(supplier)
+        if key not in self._received:  # every received line of the supplier, by receipt date
+            rows = self._received_sql(key, None)
+            self._received[key] = ([received for _o, received in rows], rows)
+        dates, rows = self._received[key]
+        return rows[: bisect_left(dates, as_of)]  # received strictly before as_of
 
     # ---- stock and risk -----------------------------------------------------------------------
     def stock(self, item: str, as_of: date) -> float | None:
         if cs.STOCK_PROJECTION.name not in self._package.tables:
             return None
+        key = (norm(item), as_of)
+        if self._fast and key in self._stock:
+            return self._stock[key]
+        src, code = self._src(), norm(item)
         rows = self._con.execute(
-            """WITH snap AS (SELECT max(snapshot_on) AS s FROM stock_projection
-                            WHERE snapshot_on <= ? AND upper(trim(item)) = ?),
-                    day AS (SELECT max(day) AS d FROM stock_projection, snap
-                            WHERE snapshot_on = snap.s AND upper(trim(item)) = ? AND day <= ?)
-               SELECT sum(on_hand) FROM stock_projection, snap, day
-               WHERE snapshot_on = snap.s AND day = day.d AND upper(trim(item)) = ?""",
-            [as_of, norm(item), norm(item), as_of, norm(item)],
+            f"""WITH snap AS (SELECT max(snapshot_on) AS s FROM {src.stock}
+                            WHERE snapshot_on <= ? AND {src.stock_item} = ?),
+                    day AS (SELECT max(day) AS d FROM {src.stock}, snap
+                            WHERE snapshot_on = snap.s AND {src.stock_item} = ? AND day <= ?)
+               SELECT sum(on_hand) FROM {src.stock}, snap, day
+               WHERE snapshot_on = snap.s AND day = day.d AND {src.stock_item} = ?""",  # noqa: S608
+            [as_of, code, code, as_of, code],
         ).fetchall()
         value = rows[0][0] if rows else None
-        return float(value) if value is not None else None
+        out = float(value) if value is not None else None
+        if self._fast:
+            self._stock[key] = out
+        return out
 
     def risk_scores(self, as_of: date, scored_by: str = HONEST_SET) -> list[Row]:
         if "risk_scores" not in self._package.tables:
             return []
-        return self._rows(
+        key = (as_of, scored_by)
+        if self._fast and key in self._risk:
+            self._risk.move_to_end(key)
+            return [dict(r) for r in self._risk[key]]
+        rows = self._rows(
             """SELECT * FROM risk_scores
                WHERE scored_by = ?
                  AND as_of = (SELECT max(as_of) FROM risk_scores
@@ -239,6 +296,25 @@ class ContractData:
                ORDER BY p_late DESC, a, s, n, r""",
             [scored_by, scored_by, as_of],
         )
+        if self._fast:
+            _remember(self._risk, key, rows)
+            return [dict(r) for r in rows]
+        return rows
+
+
+def _remember[K, V](memo: "OrderedDict[K, V]", key: K, value: V) -> None:
+    memo[key] = value
+    while len(memo) > MEMO_SIZE:
+        memo.popitem(last=False)
+
+
+def _copy_tables(tables: EngineTables) -> EngineTables:
+    events, links, other = tables
+    return (
+        [dict(e) for e in events],
+        {k: [dict(r) for r in v] for k, v in links.items()},
+        {k: list(v) for k, v in other.items()},
+    )
 
 
 def open_data(data_dir: Path, cfg: EngineConfig | None = None) -> ContractData:

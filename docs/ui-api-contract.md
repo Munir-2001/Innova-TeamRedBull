@@ -217,8 +217,11 @@ The full `DayItem` of the run (`pipeline/models.py`): `key, source, event_id, as
 predicted, link_confidence, link_by_hand, arrival, supply, impact, supplier, proposal, draft,
 tools_called` (tool names in call order). 404 when `key` is not in that day's run.
 
-### `GET /ui/events/{key}/links?as_of&mode`
-`{ as_of, mode, key, event_id, items: ImpactLink[] }` — the impact tree of the detail screen.
+### `GET /ui/events/{key}/links?as_of&mode[&offset&limit]`
+`{ as_of, mode, key, event_id, items: ImpactLink[], total }` — the impact tree of the detail
+screen, in engine order. Optional paging (2 Nov, docs/perf.md): `offset` (≥ 0, default 0) and
+`limit` (1–5000, default: all); `total` = the event's links before paging. Without the two
+parameters the answer is unchanged (every link), so the web needs no change.
 
 ### `POST /ui/events/{key}/decision?as_of&mode`
 Body `{ planner_action: "accept" | "edit" | "reject", reason: string /* ≤ 500 */, actor: string }`

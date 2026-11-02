@@ -169,13 +169,25 @@ def _orphans(con: duckdb.DuckDBPyConnection, root: Path, counts: dict[str, int])
     return out
 
 
-def open_contract(data_dir: Path) -> tuple[ContractPackage, duckdb.DuckDBPyConnection]:
-    """Check the package, then return an in-memory DuckDB with one view per table."""
+def open_contract(
+    data_dir: Path, *, materialize: bool = True
+) -> tuple[ContractPackage, duckdb.DuckDBPyConnection]:
+    """Check the package, then return an in-memory DuckDB with one relation per table.
+
+    `materialize` (default) loads each table into DuckDB memory once, in file order: the same
+    rows as the parquet files, but the engine's joins no longer re-read and decompress the
+    files (on the real-scale package the sub-assembly climb drops from ~10 s to ~0.1 s and the
+    peak memory from ~4.3 GB to ~1 GB; docs/perf.md). `materialize=False` keeps the former
+    parquet views (the baseline the output-equality tests compare against)."""
     package = check_package(data_dir)
     con = duckdb.connect()
     try:
         for name in package.tables:
-            con.register(name, con.read_parquet(str(package.path(name))))
+            rel = con.read_parquet(str(package.path(name)))
+            if materialize:
+                rel.create(name)
+            else:
+                con.register(name, rel)
     except Exception:
         con.close()
         raise

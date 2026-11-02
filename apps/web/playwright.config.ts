@@ -10,7 +10,8 @@ export const E2E_TOKEN = "e2e-internal-token";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 // Synthetic analytics store (make seed-synthetic). Never point E2E at real data.
-const dataDir = path.resolve(__dirname, "../../services/agent/var/synthetic");
+// E2E_DATA_DIR: another synthetic folder (make bench-web: the real-scale package).
+const dataDir = path.resolve(process.env.E2E_DATA_DIR ?? path.resolve(__dirname, "../../services/agent/var/synthetic"));
 if (!databaseUrl) {
   throw new Error("TEST_DATABASE_URL must be set (run via `make test-e2e`)");
 }
