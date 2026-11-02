@@ -117,7 +117,9 @@ def test_parse_order(value: str | None, expected: tuple[list[int], int] | None) 
     assert parse_order(value, ED) == expected
 
 
-@pytest.mark.parametrize(("value", "expected"), [(None, None), (" n/a ", None), ("-", None), (" pz ", "pz")])
+@pytest.mark.parametrize(
+    ("value", "expected"), [(None, None), (" n/a ", None), ("-", None), (" pz ", "pz")]
+)
 def test_clean_str(value: str | None, expected: str | None) -> None:
     assert clean_str(value) == expected
 
@@ -181,7 +183,10 @@ def test_cut_drops_quoted_history() -> None:
 
 def test_user_prompt_layout_and_truncation() -> None:
     prompt, truncated = user_prompt(
-        ED, "Ritardo", "x" * 6001, [(date(2025, 6, 2), True, "Quando arriva?"), (date(2025, 6, 1), False, "ok")]
+        ED,
+        "Ritardo",
+        "x" * 6001,
+        [(date(2025, 6, 2), True, "Quando arriva?"), (date(2025, 6, 1), False, "ok")],
     )
     lines = prompt.splitlines()
     assert lines[0] == "Email date: 2025-06-10 (Tuesday)" and lines[1] == "Subject: Ritardo"
@@ -190,21 +195,41 @@ def test_user_prompt_layout_and_truncation() -> None:
     assert lines[-2] == "--- Email to read ---" and truncated
 
 
+def _po(
+    n: str,
+    r: str,
+    supplier: str,
+    qty: float,
+    ordered: date,
+    original: date,
+    received: date | None = None,
+) -> PoLine:
+    return PoLine("2025", "", n, r, supplier, "C100107A", qty, ordered, original, received)
+
+
 PO = {
-    "order": PoLine("2025", "", "123", "1", "S1", "C100107A", 100.0, date(2025, 5, 1), date(2025, 6, 5), None),
-    "main": PoLine("2025", "", "200", "1", "S2", "C100107A", 50.0, date(2025, 5, 2), date(2025, 6, 6), None),
-    "other": PoLine("2025", "", "300", "1", "S3", "C100107A", 70.0, date(2025, 5, 3), date(2025, 6, 7), None),
-    "later": PoLine("2025", "", "400", "1", "S3", "C100107A", 70.0, date(2025, 6, 20), date(2025, 7, 7), None),
-    "received": PoLine("2025", "", "500", "1", "S3", "C100107A", 70.0, date(2025, 4, 3), date(2025, 5, 7), date(2025, 5, 9)),
-    "too_late": PoLine("2025", "", "600", "1", "S3", "C100107A", 70.0, date(2025, 8, 3), date(2025, 9, 7), None),
-    "same_order": PoLine("2025", "", "123", "2", "S1", "C100107A", 30.0, date(2025, 5, 1), date(2025, 6, 9), None),
-}  # fmt: skip
-INDEX = PackageIndex(PO.values(), {"C100107A": ("S2", ""), "C100114A": ("S1", "S2"), "C1001": ("", "")})
+    "order": _po("123", "1", "S1", 100.0, date(2025, 5, 1), date(2025, 6, 5)),
+    "main": _po("200", "1", "S2", 50.0, date(2025, 5, 2), date(2025, 6, 6)),
+    "other": _po("300", "1", "S3", 70.0, date(2025, 5, 3), date(2025, 6, 7)),
+    "later": _po("400", "1", "S3", 70.0, date(2025, 6, 20), date(2025, 7, 7)),
+    "received": _po("500", "1", "S3", 70.0, date(2025, 4, 3), date(2025, 5, 7), date(2025, 5, 9)),
+    "too_late": _po("600", "1", "S3", 70.0, date(2025, 8, 3), date(2025, 9, 7)),
+    "same_order": _po("123", "2", "S1", 30.0, date(2025, 5, 1), date(2025, 6, 9)),
+}
+INDEX = PackageIndex(
+    PO.values(), {"C100107A": ("S2", ""), "C100114A": ("S1", "S2"), "C1001": ("", "")}
+)
 
 
 def test_candidates_rank_order_number_then_main_supplier_then_any() -> None:
     found = candidates(
-        INDEX, item="C100107A", order_n=123, order_years="2025", quantity=None, old_date=None, sent=ED
+        INDEX,
+        item="C100107A",
+        order_n=123,
+        order_years="2025",
+        quantity=None,
+        old_date=None,
+        sent=ED,
     )
     names = [(c.po.n, c.po.r, c.match_level, c.match_confidence) for c in found]
     assert names == [
@@ -220,18 +245,41 @@ def test_candidates_rank_order_number_then_main_supplier_then_any() -> None:
 
 def test_quantity_and_old_date_break_ties() -> None:
     found = candidates(
-        INDEX, item="C100107A", order_n=123, order_years="2025", quantity=30.0, old_date=None, sent=ED
+        INDEX,
+        item="C100107A",
+        order_n=123,
+        order_years="2025",
+        quantity=30.0,
+        old_date=None,
+        sent=ED,
     )
     assert (found[0].po.r, found[0].qty_hit) == ("2", True)
 
 
 def test_an_order_entered_after_the_email_lowers_confidence_only() -> None:
-    found = candidates(INDEX, item="C100107A", order_n=400, order_years="2025", quantity=None, old_date=None, sent=ED)
-    assert (found[0].po.n, found[0].match_level, found[0].match_confidence) == ("400", "llm_order", "medium")
+    found = candidates(
+        INDEX,
+        item="C100107A",
+        order_n=400,
+        order_years="2025",
+        quantity=None,
+        old_date=None,
+        sent=ED,
+    )
+    assert (found[0].po.n, found[0].match_level, found[0].match_confidence) == (
+        "400",
+        "llm_order",
+        "medium",
+    )
 
 
 def test_no_item_no_candidates() -> None:
-    assert candidates(INDEX, item=None, order_n=None, order_years=None, quantity=None, old_date=None, sent=ED) == []
+    assert (
+        candidates(
+            INDEX, item=None, order_n=None, order_years=None, quantity=None, old_date=None, sent=ED
+        )
+        == []
+    )
 
 
 @pytest.mark.parametrize(
@@ -277,7 +325,15 @@ def test_no_match_reason(item: str | None, reason: str) -> None:
     ],
 )
 def test_qty_scope(quantity: float | None, status: str, expected: tuple[str, float]) -> None:
-    pick = candidates(INDEX, item="C100107A", order_n=123, order_years="2025", quantity=None, old_date=None, sent=ED)[0]
+    pick = candidates(
+        INDEX,
+        item="C100107A",
+        order_n=123,
+        order_years="2025",
+        quantity=None,
+        old_date=None,
+        sent=ED,
+    )[0]
     assert qty_scope(INDEX, quantity, status, pick) == expected
 
 

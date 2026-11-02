@@ -66,7 +66,9 @@ def test_export_equals_the_original_package(original: Path, source: Path, tmp_pa
 
 
 def test_optional_tables_may_be_left_out(source: Path, tmp_path: Path) -> None:
-    cfg = ExportConfig.model_validate(export_section(source, skip=("risk_scores", "stock_projection")))
+    cfg = ExportConfig.model_validate(
+        export_section(source, skip=("risk_scores", "stock_projection"))
+    )
 
     result = run_export(cfg, tmp_path, EXPORT_DAY)
 
@@ -170,7 +172,10 @@ def test_duckdb_source_is_opened_read_only(source: Path, monkeypatch: pytest.Mon
 
 
 def test_duckdb_source_needs_a_file() -> None:
-    with pytest.raises(ExportError, match="database file"), open_source(SourceConfig(url="duckdb:///:memory:")):
+    with (
+        pytest.raises(ExportError, match="database file"),
+        open_source(SourceConfig(url="duckdb:///:memory:")),
+    ):
         pass
 
 
@@ -206,14 +211,19 @@ def test_the_guard_runs_on_every_source_query(tmp_path: Path) -> None:
         ("mssql", True, ()),
     ],
 )
-def test_read_only_statements_per_dialect(dialect: str, trust: bool, expected: tuple[str, ...]) -> None:
+def test_read_only_statements_per_dialect(
+    dialect: str, trust: bool, expected: tuple[str, ...]
+) -> None:
     assert read_only_statements(dialect, trust) == expected
 
 
 def test_dialects_without_a_read_only_switch_need_a_trusted_login() -> None:
     with pytest.raises(ExportError, match="trust_readonly_login"):
         read_only_statements("mssql", False)
-    with pytest.raises(ExportError, match="trust_readonly_login"), open_source(SourceConfig(url="mssql+pyodbc://u@h/db")):
+    with (
+        pytest.raises(ExportError, match="trust_readonly_login"),
+        open_source(SourceConfig(url="mssql+pyodbc://u@h/db")),
+    ):
         pass
 
 
@@ -268,6 +278,13 @@ def test_copy_package_refuses_an_existing_target(original: Path, tmp_path: Path)
     copy_package(original, tmp_path)
     with pytest.raises(FileExistsError):
         copy_package(original, tmp_path)
+
+
+def test_a_manifest_that_is_not_an_object_is_refused(tmp_path: Path) -> None:
+    (tmp_path / "contract").mkdir()
+    (tmp_path / "contract" / cs.MANIFEST).write_text("[1, 2]", encoding="utf-8")
+    with pytest.raises(ValueError, match="not a JSON object"):
+        read_manifest(tmp_path)
 
 
 def test_guard_module_lists_write_keywords() -> None:

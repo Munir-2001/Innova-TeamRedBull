@@ -14,7 +14,7 @@ import time
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -70,12 +70,9 @@ def _unique(messages: Iterable[MailMessage]) -> list[MailMessage]:
 
 
 def _context(
-    msg: MailMessage, thread: list[MailMessage], own: frozenset[str]
+    sent: datetime, thread: list[MailMessage], own: frozenset[str]
 ) -> list[tuple[date, bool, str]]:
     """Earlier messages of the same thread, most recent first (silver's CTX_SQL)."""
-    if msg.sent_at is None:
-        return []
-    sent = msg.sent_at
     earlier = [m for m in thread if m.sent_at is not None and m.sent_at < sent]
     earlier.sort(key=lambda m: m.sent_at or sent, reverse=True)
     return [(m.sent_date or sent.date(), m.sender_domain in own, m.body) for m in earlier[:N_CTX]]
@@ -185,9 +182,9 @@ class _Job:
 
 def _read(job: _Job, msg: MailMessage, run: Row) -> tuple[Row, list[Row], list[Row]]:
     sent = msg.sent_date
-    if sent is None:
+    if sent is None or msg.sent_at is None:
         raise ReadingError("missing_date")
-    context = _context(msg, job.threads.get(msg.thread_id, []), job.own)
+    context = _context(msg.sent_at, job.threads.get(msg.thread_id, []), job.own)
     prompt, truncated = user_prompt(sent, msg.subject, msg.body, context)
     try:
         raw = job.provider.extract_json(job.system, prompt, SCHEMA, job.cfg.timeout_s)
