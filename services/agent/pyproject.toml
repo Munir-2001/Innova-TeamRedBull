@@ -24,6 +24,13 @@ dependencies = [
 [project.scripts]
 innova-agent = "innova_agent.cli:main"
 
+[project.optional-dependencies]
+risk = [
+    "joblib>=1.6.0",
+    "scikit-learn>=1.9.1",
+    "xgboost>=3.4.1",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.3",
@@ -33,6 +40,9 @@ dev = [
     "types-pytz>=2026.5.0.20261006",
     "types-openpyxl>=3.1.5.20261017",
     "types-pyyaml>=6.0.12.20261030",
+    "xgboost>=3.4.1",
+    "scikit-learn>=1.9.1",
+    "joblib>=1.6.0",
 ]
 
 [build-system]
@@ -63,6 +73,8 @@ ignore = ["S101"]
 "src/innova_agent/fixtures/**" = ["S311"]  # seeded RNG for synthetic data, not security
 # The real-scale generator interpolates only its own constants and counts into SQL.
 "src/innova_agent/fixtures/chain_scale*.py" = ["S311", "S608"]
+# silver's v3 system prompt is kept verbatim (line breaks included), so its lines run long
+"src/innova_agent/nightly/llm_v3.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -71,4 +83,8 @@ plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
 module = ["pyarrow", "pyarrow.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["sklearn", "sklearn.*", "joblib"]
 ignore_missing_imports = true
