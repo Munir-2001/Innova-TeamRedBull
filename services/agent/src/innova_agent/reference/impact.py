@@ -124,6 +124,15 @@ def impact_event(
 # ---- level 1: allocation with and without the delay -----------------------------------------
 
 
+DEMAND_ORDER = ("need_date", "level", "pa", "ps", "pn", "pr", "ca", "cn", "cr")
+"""Allocation order of the level-1 / BOM demands (2 Nov, agreed with silver for parity: the
+reference re-runs with the same rule). Nulls sort last. Supplies are ordered by (date, qty)."""
+
+
+def demand_order(row: Row) -> tuple[tuple[bool, Any], ...]:
+    return tuple((row[c] is None, row[c]) for c in DEMAND_ORDER)
+
+
 def _level1(
     links: list[Row], new: list[Arrival], base: list[Arrival], horizon_end: date
 ) -> list[Row]:
@@ -134,7 +143,7 @@ def _level1(
     ]
     demands = sorted(
         ((k, r["need_date"], float(r["qty_needed"] or 0)) for k, r in enumerate(d1)),
-        key=lambda x: (x[1], x[0]),
+        key=lambda x: (*demand_order(d1[x[0]]), x[0]),
     )
     cov_new, cov_base = allocate(demands, new), allocate(demands, base)
     for k, r in enumerate(d1):

@@ -1,18 +1,21 @@
 """`reference.impact`: the per-event loop of `build_impact_v0.py`, on hand-built synthetic rows."""
 
 from copy import deepcopy
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
 
+from innova_agent.reference.allocate import allocate
 from innova_agent.reference.impact import (
     ACCEPT_REASON,
     CHASE_REASON,
+    DEMAND_ORDER,
     NO_DEMAND_REASON,
     Reslip,
     arrival_shift,
     delayed_arrivals,
+    demand_order,
     impact_event,
     quantile_cont,
     reslip,
@@ -696,3 +699,43 @@ def test_priority_without_a_hit_divides_by_999() -> None:
     _, event = impact_event(ev(), [link(need_date=D(2026, 3, 1))], [], CFG)
 
     assert event["priority"] == round(1 / 999, 3)
+
+
+# ---- tie-break of 2 Nov (agreed with silver for parity) ----------------------------------------
+
+
+def _tied_links() -> list[Row]:
+    """Three demands on the same need date, given in reverse order of the agreed key; the
+    third has no customer line (null `ca`, sorts last)."""
+    return [
+        link(pn="300", ca=None, cn=None, cr=None, customer=None, customer_due=None),
+        link(pn="200"),
+        link(pn="100"),
+    ]
+
+
+def test_tied_need_dates_allocate_in_the_agreed_order() -> None:
+    """With 10 arriving at NEW and 20 later, only the first demand of the order
+    (need_date, level, pa, ps, pn, pr, ca, cn, cr) is covered at NEW, whatever the input order."""
+    later = NEW + timedelta(days=30)
+    out_links, _ = impact_event(ev(qty_used=10.0, po_qty=10.0), _tied_links(), [(later, 20.0)], CFG)
+    cover = {r["pn"]: r["cover_new"] for r in out_links}
+    assert cover == {"100": NEW, "200": later, "300": later}
+    reversed_links, _ = impact_event(
+        ev(qty_used=10.0, po_qty=10.0), list(reversed(_tied_links())), [(later, 20.0)], CFG
+    )
+    assert {r["pn"]: r["cover_new"] for r in reversed_links} == cover
+
+
+def test_demand_order_puts_nulls_last_and_follows_the_key() -> None:
+    rows = sorted(_tied_links(), key=demand_order)
+    assert [r["pn"] for r in rows] == ["100", "200", "300"]
+    assert DEMAND_ORDER == ("need_date", "level", "pa", "ps", "pn", "pr", "ca", "cn", "cr")
+
+
+def test_supplies_are_ordered_by_date_then_qty() -> None:
+    supplies = [(NEW, 5.0), (ORIGINAL, 2.0), (NEW, 1.0), (ORIGINAL, 1.0)]
+    demands = [(k, ORIGINAL, 1.0) for k in range(9)]
+    covers = [allocate(demands, s) for s in (supplies, list(reversed(supplies)))]
+    assert covers[0] == covers[1]
+    assert [covers[0][k] for k in range(9)] == [ORIGINAL] * 3 + [NEW] * 6
