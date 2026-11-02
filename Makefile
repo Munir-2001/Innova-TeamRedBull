@@ -15,7 +15,7 @@ COMPOSE := docker compose
 
 .PHONY: help setup env dev down logs db-up migrate seed-synthetic contract-check create-admin \
         test test-agent test-web test-e2e lint import replay screenshots impact-run impact-compare eval-cases \
-        eval-assistant seed-real bench bench-web
+        eval-assistant seed-real bench bench-web nightly
 
 help: ## Show targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -135,3 +135,7 @@ backtest: ## Replay the trigger engine Apr–Dec 2025 on DATA_DIR → docs/backt
 replay: db-up ## Run the engine for AS_OF=YYYY-MM-DD and persist follow-up candidates (no sending)
 	@test -n "$(AS_OF)" || (echo "usage: make replay AS_OF=2025-06-30" && exit 1)
 	cd $(AGENT) && uv run alembic upgrade head && uv run innova-agent replay --as-of "$(AS_OF)" --data-dir "$(DATA_DIR)"
+
+nightly: ## Nightly jobs (export, extract, score): make nightly CONFIG=<yaml> [STEPS=export,score] [AS_OF=YYYY-MM-DD]
+	@test -n "$(CONFIG)" || (echo "usage: make nightly CONFIG=path/to/nightly.yaml (see config/nightly.example.yaml)" && exit 1)
+	cd $(AGENT) && uv run --extra risk innova-agent nightly --config "$(abspath $(CONFIG))" $(if $(STEPS),--steps "$(STEPS)") $(if $(AS_OF),--as-of "$(AS_OF)")
