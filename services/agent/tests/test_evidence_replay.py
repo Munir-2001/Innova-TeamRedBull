@@ -202,10 +202,9 @@ def test_replay_stats_are_consistent(
 TRUTH_FEEDING = {
     "delay_events": ("d_received",),
     "po_lines": ("d_first_receipt", "d_received"),
-    # `d_completed` is left out on purpose: the reference engine's BOM lead time filters on it
-    # (`reference.links._prod_lead_time`, a hindsight kept for parity with silver). Shifting it
-    # moves BOM need dates; that is the reference's known exception, not this replay's.
-    "production_orders": ("d_first_receipt",),
+    # `d_completed` is included since the post-parity `prodlt` fix: the BOM lead time reads only
+    # orders completed by as_of (docs/post-parity/prodlt-hindsight.md).
+    "production_orders": ("d_first_receipt", "d_completed"),
     "customer_lines": ("d_first_shipment", "d_shipped"),
 }
 
