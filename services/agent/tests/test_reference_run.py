@@ -315,14 +315,13 @@ def test_rows_after_the_last_as_of_are_never_read(copy: Path, result: RunResult)
     assert changed.impact_events.equals(result.impact_events)
 
 
-def test_production_orders_after_the_last_as_of_only_move_the_bom_lead_time(
+def test_production_orders_after_the_last_as_of_do_not_move_the_outputs(
     copy: Path, result: RunResult
 ) -> None:
     """Production orders released after the latest as_of (+1 day), with their components, are
-    removed from a copy. As-built demand does not move. BOM demand keeps its rows and customer
-    lines; only its need date may move, because the reference's median production lead time
-    (`prodlt`) is taken over every production order, released after as_of or not (the hindsight
-    listed in docs/phase0-plan.md, kept for parity)."""
+    removed from a copy: the outputs do not move. Before the post-parity `prodlt` fix the BOM
+    need dates moved here, because the median production lead time read orders completed after
+    as_of (docs/post-parity/prodlt-hindsight.md)."""
     cutoff = _cutoff(result)
     kept: set[tuple[str, str, str]] = set()
 
@@ -339,16 +338,9 @@ def test_production_orders_after_the_last_as_of_only_move_the_bom_lead_time(
     changed = run_reference(copy)
 
     assert changed.events.equals(result.events)
-    assert _by_source(changed.links, "as_built").equals(_by_source(result.links, "as_built"))
-    lead_time_columns = ["need_date", "need_before_new_date"]
-    assert (
-        _by_source(changed.links, "bom")
-        .drop_columns(lead_time_columns)
-        .equals(_by_source(result.links, "bom").drop_columns(lead_time_columns))
-    )
-    assert changed.impact_links.num_rows == result.impact_links.num_rows
-    assert changed.impact_events["demands"].equals(result.impact_events["demands"])
-    assert changed.impact_events["event_id"].equals(result.impact_events["event_id"])
+    assert changed.links.equals(result.links)
+    assert changed.impact_links.equals(result.impact_links)
+    assert changed.impact_events.equals(result.impact_events)
 
 
 # ---------------------------------------------------------------- CLI

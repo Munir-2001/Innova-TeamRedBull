@@ -215,13 +215,24 @@ def _where_used(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
 
 
 def _prod_lead_time(con: duckdb.DuckDBPyConnection) -> None:
-    # reference: the filter on d_completed (a final value) is hindsight; kept for parity.
-    # Grouped on the normalised code, as the join in `_bom_links` compares it.
+    """Median production lead time per (event, top item), from orders completed by as_of.
+
+    The reference keeps orders finished on time (`d_completed <= d_original + 7`) and takes the
+    median of `d_original - d_plan_start` over all of them, whenever they finished: hindsight
+    (post-parity fix, docs/post-parity/prodlt-hindsight.md). Here the same on-time rule is applied
+    only to orders completed on or before the event's as_of, so every date it reads (launch,
+    planned completion, actual completion) is already known. No such order = the default lead
+    time, as in the reference. Only the BOM top items of each event are computed (the only rows
+    `_bom_links` joins). Grouped on the normalised code, as the join compares it."""
     con.execute("""
         CREATE OR REPLACE TEMP TABLE prodlt AS
-        SELECT upper(trim(item)) AS item, median(d_original - d_plan_start) AS lt
-        FROM production_orders
-        WHERE d_original >= d_plan_start AND d_completed <= d_original + 7 GROUP BY 1""")
+        SELECT t.event_id, t.top_item AS item, median(o.d_original - o.d_plan_start) AS lt
+        FROM (SELECT DISTINCT wu.event_id, wu.top_item, e.as_of
+              FROM wu JOIN events e USING (event_id)) t
+        JOIN production_orders o ON upper(trim(o.item)) = t.top_item
+        WHERE o.d_original >= o.d_plan_start AND o.d_completed <= o.d_original + 7
+          AND o.d_completed <= t.as_of
+        GROUP BY 1, 2""")
 
 
 def _bom_links(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
@@ -237,7 +248,7 @@ def _bom_links(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
                'bom' AS demand_source
         FROM wu JOIN events e USING (event_id)
         JOIN cl ON upper(trim(cl.citem)) = wu.top_item
-        LEFT JOIN prodlt p ON {_eq("p.item=cl.citem")}
+        LEFT JOIN prodlt p ON p.event_id = wu.event_id AND {_eq("p.item=cl.citem")}
         WHERE cl.c_order <= e.as_of AND (cl.t_shipped IS NULL OR cl.t_shipped > e.as_of)
           AND cl.c_due BETWEEN e.as_of AND e.as_of + {window}
           AND NOT EXISTS (SELECT 1 FROM prod_to_customer t

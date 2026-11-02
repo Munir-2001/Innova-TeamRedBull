@@ -261,7 +261,8 @@ def test_pegging_exported_after_as_of_falls_back_to_as_built(copy: Path, run: Ru
 
 def test_bom_only_customer_line(run: Run) -> None:
     """A customer line whose production order is created after as_of is BOM demand: confidence
-    low, need date = customer due - the item's median production lead time."""
+    low, need date = customer due - the item's median production lead time over the on-time
+    orders completed by as_of (post-parity prodlt fix), or the default when there is none."""
     case, event = run.cases["bom_only"], run.cases["stock_short"]
     assert event["in_bom_of"] == "PD0812AA"
     key = (case["customer_line"][0], case["customer_line"][2], case["customer_line"][3])
@@ -276,8 +277,11 @@ def test_bom_only_customer_line(run: Run) -> None:
     assert created > ln["as_of"]
     (lead_time,) = run.sql(
         "SELECT CAST(median(d_original - d_plan_start) AS INT) FROM production_orders "
-        "WHERE d_original >= d_plan_start AND d_completed <= d_original + 7 AND item = 'PD0812AA'"
+        "WHERE d_original >= d_plan_start AND d_completed <= d_original + 7 AND item = 'PD0812AA' "
+        f"AND d_completed <= DATE '{ln['as_of']}'"
     )[0]
+    if lead_time is None:
+        lead_time = CFG.bom_lead_time_default
     assert ln["need_date"] == ln["customer_due"] - timedelta(days=int(lead_time))
     order = tuple(case["production_order"][:3])  # not a demand before it exists
     assert all(_order_key(x) != order for x in run.links if x["as_of"] < created)
