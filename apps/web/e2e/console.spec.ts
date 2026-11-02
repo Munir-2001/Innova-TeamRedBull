@@ -25,6 +25,10 @@ test("no console errors or warnings on any screen", async ({ page }) => {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
   }
+  // the assistant panel answers through a server action without console noise
+  await page.goto("/events/announced-22?as_of=2025-06-16");
+  await page.getByRole("button", { name: "Why this urgency?" }).click();
+  await expect(page.getByTestId("assistant-answer")).toContainText("Tools used: propose_action");
   await page.goto(`/orders?as_of=${AS_OF}`);
   await page.getByRole("grid", { name: "PO lines" }).locator("tbody tr").first().click();
   await expect(page.getByRole("dialog").getByText("Promise history")).toBeVisible();

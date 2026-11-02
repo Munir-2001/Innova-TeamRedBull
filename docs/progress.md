@@ -171,3 +171,9 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 - **Delay event** (`/events/[key]`): summary (arrival parts, delay, link confidence; p_late and reasons when predicted), mode switch, impact tree (levels, as-built/BOM, MRP pegging badges, cover base → new, new completion, customer due and slack, "late by N days" in red), proposal with the trace as "why", draft (draft only, copy; hidden when link by hand), Accept / Edit / Reject (server action, audit row) and the decision log.
 - **API**: `GET /ui/events/{key}/decisions` added (contract doc updated).
 - Assistant panel: next part of #12.
+
+## Assistant panel, rule-based (2 Nov 2026, #12 second part)
+- **API**: `POST /ui/events/{key}/assistant?as_of&mode` (`api/assistant.py`, package `assistant/`): keyword router en/it → fixed tools through the registry (why → `propose_action`; what if → `expected_arrival`, `impact` with arrivals, `propose_action`; which customers → `impact`) → it/en template → numbers validator (shared with the future LLM loop). No LLM. Contract in `docs/ui-api-contract.md`.
+- **UI**: "Assistant" panel on the event detail: Why this urgency? / What if it arrives on… (date + optional qty) / Which customers are late? / free text; answer, facts, "Tools used" with inputs. Server action adds the token.
+- `make test`: lint clean, pytest 908 (97 %), Vitest 210, Playwright 27 passed (4 screenshot tests skipped as usual).
+- **Next:** the LLM loop (silver Mac model check first), reusing `assistant/validate.check` and this path as its fallback.

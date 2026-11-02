@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Panel } from "@/components/data/panel";
+import { AssistantPanel } from "@/components/events/assistant-panel";
 import { ActionBadge, LinkByHandBadge, SourceBadge, UrgencyBadge } from "@/components/events/event-badges";
 import { DecisionPanel } from "@/components/events/decision-panel";
 import { DraftBox } from "@/components/events/draft-box";
@@ -247,6 +248,9 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
           </Panel>
           <Panel title="Draft to the supplier">
             <DraftSection item={item} />
+          </Panel>
+          <Panel title="Assistant">
+            <AssistantPanel key={`assistant-${key}-${asOf}-${mode}`} eventKey={key} asOf={asOf} mode={mode} defaultDate={item.arrival.d_original} />
           </Panel>
           <Panel title="Decision">
             <DecisionPanel key={`${key}-${asOf}-${mode}`} eventKey={key} asOf={asOf} mode={mode} />
