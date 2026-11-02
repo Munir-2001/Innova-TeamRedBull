@@ -311,6 +311,12 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--out", required=True, help="jsonl file to write")
     ev.set_defaults(func=_eval_cases)
 
+    from innova_agent.evidence.cli import add_parser as add_evidence
+    from innova_agent.labels.cli import add_parser as add_label_score
+
+    add_label_score(sub)
+    add_evidence(sub)
+
     worker = sub.add_parser("worker", help="run the job worker")
     worker.set_defaults(func=_worker)
     return parser
