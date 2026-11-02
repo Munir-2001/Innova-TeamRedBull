@@ -1,0 +1,345 @@
+"""Nightly step 2: LLM extraction of new emails (synthetic mbox, scripted provider, no LLM)."""
+
+import json
+import logging
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import httpx
+import pytest
+
+from innova_agent.fixtures.chain_world import ChainConfig
+from innova_agent.fixtures.chain_writer import write_contract
+from innova_agent.llm.provider import FAKE_READING, FakeProvider, OllamaProvider
+from innova_agent.llm.scripted import ScriptedExtractor
+from innova_agent.nightly.config import ExtractConfig, MailboxConfig
+from innova_agent.nightly.extract import build_extractor, run_extract
+from innova_agent.nightly.llm_v3 import SCHEMA, SYSTEM
+from innova_agent.nightly.mailbox import MailboxError, iter_messages, parse_message
+from innova_agent.nightly.store import ExtractionStore
+from tests.nightly_helpers import (
+    OWN_DOMAIN,
+    FakeMail,
+    OpenLine,
+    at,
+    by_subject,
+    line,
+    mail_bytes,
+    open_po_line,
+    reading,
+    write_mbox,
+)
+
+SENT = date(2025, 6, 10)
+AS_OF = date(2025, 6, 12)
+SECRET_BODY = "Gentili, la merce slitta: nuova data 30/06/2025."
+
+
+@pytest.fixture(scope="module")
+def package(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("synthetic")
+    write_contract(ChainConfig(), out)
+    return out
+
+
+@pytest.fixture(scope="module")
+def po(package: Path) -> OpenLine:
+    return open_po_line(package, SENT)
+
+
+def _mails(po: OpenLine) -> list[FakeMail]:
+    order = f"{po.a[2:]}/{po.n}"
+    return [
+        FakeMail("<m1@supplier-a.example.test>", "Ufficio <sales@supplier-a.example.test>",
+                 "Ritardo ordine", f"{SECRET_BODY} Ordine {order}, {po.item}, {po.qty:.0f} pz.", at(SENT)),
+        FakeMail("<m2@supplier-b.example.test>", "sales@supplier-b.example.test",
+                 "Solo articolo", f"Articolo {po.item} pronto domani.", at(SENT, 10)),
+        FakeMail("<m3@supplier-c.example.test>", "sales@supplier-c.example.test",
+                 "Grazie", "Ricevuto, grazie.", at(SENT, 11)),
+        FakeMail("<m4@innova.example>", f"buyer@{OWN_DOMAIN}", "Sollecito",
+                 "Quando arriva?", at(SENT - timedelta(days=1))),
+        FakeMail("<m5@supplier-a.example.test>", "sales@supplier-a.example.test",
+                 "Re: Sollecito", "Arriva venerdì.", at(SENT, 12), in_reply_to="<m4@innova.example>"),
+        FakeMail("<m6@supplier-a.example.test>", "sales@supplier-a.example.test",
+                 "Futuro", "Dopo la data di oggi.", at(AS_OF + timedelta(days=3))),
+    ]  # fmt: skip
+
+
+def _readings(po: OpenLine) -> dict[str, dict[str, Any]]:
+    order = f"{po.a[2:]}/{po.n}"
+    return {
+        "Ritardo ordine": reading(
+            lines=[line(order_number=order, item_code=po.item, quantity=po.qty, new_date="2025-06-30")]
+        ),
+        "Solo articolo": reading(
+            "shipping_notice", [line(item_code=po.item.lower(), new_date="2025-06-11")]
+        ),
+        "Grazie": reading("acknowledgement"),
+        "Re: Sollecito": reading("new_delivery_date", [line(item_code="ZZ999", new_date="2025-06-13")]),
+    }
+
+
+def _cfg(mbox: Path, **extra: Any) -> ExtractConfig:
+    return ExtractConfig.model_validate(
+        {"mailbox": {"kind": "mbox", "path": str(mbox)}, "own_domains": [OWN_DOMAIN], **extra}
+    )
+
+
+def _run(cfg: ExtractConfig, store: Path, package: Path | None, provider: Any) -> dict[str, int]:
+    return run_extract(cfg, store_path=store, package_dir=package, as_of=AS_OF, provider=provider).counts
+
+
+def _rows(store: Path, sql: str) -> list[tuple[Any, ...]]:
+    with duckdb.connect(str(store), read_only=True) as con:
+        return con.execute(sql).fetchall()
+
+
+def test_reads_new_emails_and_links_them(
+    package: Path, po: OpenLine, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po))
+    provider = ScriptedExtractor([by_subject(_readings(po))] * 10)
+    store = tmp_path / "store.duckdb"
+    caplog.set_level(logging.INFO)
+
+    counts = _run(_cfg(mbox), store, package, provider)
+
+    assert counts["messages"] == 6 and counts["read_ok"] == 4
+    assert counts["own_domain"] == 1 and counts["after_as_of"] == 1
+    assert counts["lines"] == 3 and counts["usable_events"] == 1 and counts["package_linked"] == 1
+    event = _rows(store, "SELECT message_id, a, s, n, r, match_level, match_confidence, new_date, "
+                         "date_status, qty_scope, usable FROM delay_events_v")  # fmt: skip
+    assert event == [
+        ("<m1@supplier-a.example.test>", po.a, po.s, po.n, po.r, "llm_order", "high",
+         date(2025, 6, 30), "explicit", "line", True),
+    ]  # fmt: skip
+    item_only = _rows(store, "SELECT item, match_level, date_status, usable FROM extract_lines "
+                             "WHERE message_id = '<m2@supplier-b.example.test>'")  # fmt: skip
+    assert item_only[0][0] == po.item and item_only[0][1].startswith("item_")
+    assert item_only[0][2] == "relative_ok"
+    unknown = _rows(store, "SELECT match_level FROM extract_lines WHERE message_id LIKE '<m5%'")
+    assert unknown == [("none:item_not_in_catalogue",)]
+    picked = _rows(store, "SELECT count(*) FILTER (WHERE picked), count(*) FROM link_candidates")
+    assert picked[0][0] == 2 and picked[0][1] >= 2
+    # the reply carries its thread (the Innova mail) as context, labelled, most recent first
+    reply = next(p for p in provider.seen if "Subject: Re: Sollecito" in p)
+    assert "--- Earlier messages in the thread" in reply and "from Innova] Quando arriva?" in reply
+    assert all("Subject: Sollecito" not in p for p in provider.seen)  # own mail never read
+    # logs carry counts only: no body, subject or sender
+    assert SECRET_BODY not in caplog.text and "Ritardo" not in caplog.text
+    assert "supplier-a" not in caplog.text
+
+
+def test_resume_after_an_injected_failure(package: Path, po: OpenLine, tmp_path: Path) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po))
+    store = tmp_path / "store.duckdb"
+    answer = by_subject(_readings(po))
+    failing = ScriptedExtractor([answer, RuntimeError("model down"), answer, answer])
+
+    first = _run(_cfg(mbox), store, package, failing)
+
+    assert first["read_ok"] == 3 and first["failed"] == 1 and first["failed_provider_error"] == 1
+    failed = _rows(store, "SELECT message_id, attempt, error FROM extract_runs WHERE status = 'failed'")
+    assert failed == [("<m2@supplier-b.example.test>", 1, "provider_error:RuntimeError")]
+
+    retry = ScriptedExtractor([answer] * 5)
+    second = _run(_cfg(mbox), store, package, retry)
+
+    assert second["read_ok"] == 1 and second["already_done"] == 3
+    assert len(retry.seen) == 1 and "Subject: Solo articolo" in retry.seen[0]
+    attempts = _rows(store, "SELECT attempt, status FROM extract_runs "
+                            "WHERE message_id = '<m2@supplier-b.example.test>' ORDER BY attempt")  # fmt: skip
+    assert attempts == [(1, "failed"), (2, "ok")]
+
+
+def test_resume_after_a_crash_mid_run(package: Path, po: OpenLine, tmp_path: Path) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po))
+    store = tmp_path / "store.duckdb"
+    answer = by_subject(_readings(po))
+    crashing = ScriptedExtractor([answer, answer, KeyboardInterrupt()])
+
+    with pytest.raises(KeyboardInterrupt):
+        _run(_cfg(mbox), store, package, crashing)
+
+    assert _rows(store, "SELECT count(*) FROM extract_runs") == [(2,)]
+    resumed = ScriptedExtractor([answer] * 5)
+    counts = _run(_cfg(mbox), store, package, resumed)
+    assert counts["already_done"] == 2 and counts["read_ok"] == 2 and len(resumed.seen) == 2
+    assert _rows(store, "SELECT count(DISTINCT message_id), count(*) FROM extract_runs") == [(4, 4)]
+
+
+def _snapshot(store: Path) -> dict[str, list[tuple[Any, ...]]]:
+    return {
+        t: _rows(store, f"SELECT * EXCLUDE (seconds) FROM {t} ORDER BY ALL")
+        if t == "extract_runs"
+        else _rows(store, f"SELECT * FROM {t} ORDER BY ALL")
+        for t in ("extract_runs", "extract_lines", "link_candidates")
+    }
+
+
+def test_the_store_is_insert_only(package: Path, po: OpenLine, tmp_path: Path) -> None:
+    mails = _mails(po)
+    store = tmp_path / "store.duckdb"
+    answer = by_subject(_readings(po))
+    _run(_cfg(write_mbox(tmp_path / "in.mbox", mails[:3])), store, package, ScriptedExtractor([answer] * 5))
+    before = _snapshot(store)
+
+    _run(_cfg(write_mbox(tmp_path / "in.mbox", mails)), store, package, ScriptedExtractor([answer] * 5))
+
+    after = _snapshot(store)
+    for table, rows in before.items():
+        assert set(rows) <= set(after[table]), table  # every earlier row is still there, unchanged
+        assert len(after[table]) >= len(rows)
+    with ExtractionStore(store) as s:
+        run = {"run_id": "x", "message_id": "<m1@supplier-a.example.test>", "attempt": 1, "status": "ok"}
+        with pytest.raises(duckdb.ConstraintException):
+            s.insert_reading(run, [], [])
+        assert not hasattr(s, "update") and not hasattr(s, "delete")
+
+
+def test_a_failed_insert_rolls_back_the_whole_email(tmp_path: Path) -> None:
+    with ExtractionStore(tmp_path / "s.duckdb") as s:
+        run = {"run_id": "x", "message_id": "<a>", "attempt": 1, "status": "ok"}
+        bad_line = {"run_id": "x", "message_id": "<a>", "line_no": None, "usable": False}
+        with pytest.raises(duckdb.ConstraintException):
+            s.insert_reading(run, [bad_line], [])
+        assert s.counts()["extract_runs"] == 0
+
+
+def test_failures_stop_after_max_attempts(po: OpenLine, tmp_path: Path) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po)[:1])
+    store = tmp_path / "store.duckdb"
+    cfg = _cfg(mbox, max_attempts=2)
+    for _ in range(2):
+        assert _run(cfg, store, None, ScriptedExtractor(["not json"]))["failed_invalid_json"] == 1
+
+    third = _run(cfg, store, None, ScriptedExtractor([]))
+
+    assert third["max_attempts"] == 1 and third.get("read_ok", 0) == 0
+
+
+def test_invalid_output_is_recorded_without_values(po: OpenLine, tmp_path: Path) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po)[:1])
+    store = tmp_path / "store.duckdb"
+    bad = {**reading(), "event_type": "secret-value", "confidence": "sure"}
+
+    _run(_cfg(mbox), store, None, ScriptedExtractor([bad]))
+
+    (error,) = _rows(store, "SELECT error FROM extract_runs")[0]
+    assert error.startswith("invalid_output:") and "event_type/literal_error" in error
+    assert "secret-value" not in error
+
+
+def test_without_a_package_lines_are_kept_unlinked(po: OpenLine, tmp_path: Path) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po)[:1])
+    store = tmp_path / "store.duckdb"
+
+    counts = _run(_cfg(mbox), store, tmp_path / "missing", ScriptedExtractor([by_subject(_readings(po))]))
+
+    assert counts["package_linked"] == 0 and counts["usable_events"] == 0
+    assert _rows(store, "SELECT match_level, usable FROM extract_lines") == [
+        ("none:item_never_on_a_po", False)
+    ]
+
+
+def test_since_limit_and_system_prompt_file(po: OpenLine, tmp_path: Path) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po))
+    prompt_file = tmp_path / "system.txt"
+    prompt_file.write_text("SYSTEM PROMPT FROM SILVER", encoding="utf-8")
+    seen: list[str] = []
+
+    class Spy(ScriptedExtractor):
+        def extract_json(self, system: str, user: str, schema: dict[str, Any], timeout_s: float) -> str:
+            seen.append(system)
+            return super().extract_json(system, user, schema, timeout_s)
+
+    cfg = _cfg(mbox, since="2025-06-10", limit=2, system_prompt_file=str(prompt_file))
+    counts = _run(cfg, tmp_path / "s.duckdb", None, Spy([]))
+
+    assert counts["read_ok"] == 2 and seen == ["SYSTEM PROMPT FROM SILVER"] * 2
+    early = _cfg(mbox, since="2025-06-11")
+    assert _run(early, tmp_path / "s2.duckdb", None, Spy([]))["before_since"] == 4
+
+
+def test_messages_without_id_or_date(tmp_path: Path) -> None:
+    no_id = FakeMail("", "a@supplier.example.test", "S", "<b>Data</b> 30/06/2025", at(SENT), html=True)
+    raw = mail_bytes(no_id)
+    parsed = parse_message(raw)
+    assert parsed.message_id.startswith("sha256:") and parsed.message_id == parse_message(raw).message_id
+    assert "Data" in parsed.body and "<b>" not in parsed.body and "x()" not in parsed.body
+    assert parsed.sender_domain == "supplier.example.test" and parsed.thread_id == parsed.message_id
+    undated = parse_message(b"Message-ID: <u@x>\nFrom: nobody\nSubject: s\n\nbody\n")
+    assert undated.sent_at is None and undated.sender_domain == ""
+    naive = parse_message(b"Message-ID: <n@x>\nDate: Tue, 10 Jun 2025 09:00:00 -0000\n\nbody\n")
+    assert naive.sent_at is not None and naive.sent_at.tzinfo is not None
+    bad_date = parse_message(b"Message-ID: <d@x>\nDate: not a date\n\nbody\n")
+    assert bad_date.sent_at is None
+
+    mbox = tmp_path / "in.mbox"
+    mbox.write_bytes(b"From x\n" + b"Message-ID: <u@x>\nSubject: s\n\nbody\n")
+    counts = _run(_cfg(mbox), tmp_path / "s.duckdb", None, ScriptedExtractor([]))
+    assert counts["failed_missing_date"] == 1
+
+
+def test_maildir_source(po: OpenLine, tmp_path: Path) -> None:
+    root = tmp_path / "Maildir"
+    for sub in ("cur", "new", "tmp"):
+        (root / sub).mkdir(parents=True)
+    for i, mail in enumerate(_mails(po)[:2]):
+        (root / "new" / f"{i}.eml").write_bytes(mail_bytes(mail))
+
+    messages = list(iter_messages(MailboxConfig(kind="maildir", path=root)))
+
+    assert [m.subject for m in messages] == ["Ritardo ordine", "Solo articolo"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "path", "message"),
+    [
+        ("mbox", "missing.mbox", "mbox file not found"),
+        ("maildir", "missing", "maildir folder not found"),
+        ("imap", None, "not implemented"),
+        ("graph", None, "not implemented"),
+    ],
+)
+def test_unavailable_mailboxes(kind: str, path: str | None, message: str, tmp_path: Path) -> None:
+    cfg = MailboxConfig(kind=kind, path=tmp_path / path if path else None)  # type: ignore[arg-type]
+    with pytest.raises(MailboxError, match=message):
+        list(iter_messages(cfg))
+
+
+def test_file_mailboxes_need_a_path() -> None:
+    with pytest.raises(ValueError, match="needs a path"):
+        MailboxConfig(kind="mbox")
+
+
+def test_provider_choice() -> None:
+    fake = build_extractor(_cfg(Path("x")))
+    assert isinstance(fake, FakeProvider)
+    assert json.loads(fake.extract_json(SYSTEM, "u", SCHEMA, 1)) == FAKE_READING
+    ollama = build_extractor(_cfg(Path("x"), provider="ollama", model="m:1"))
+    assert isinstance(ollama, OllamaProvider) and ollama.model == "m:1"
+
+
+def test_ollama_extract_json_posts_the_schema(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: dict[str, Any] = {}
+
+    class Resp:
+        def raise_for_status(self) -> None: ...
+
+        def json(self) -> dict[str, Any]:
+            return {"message": {"content": '{"ok": 1}'}}
+
+    def post(url: str, json: dict[str, Any], timeout: float) -> Resp:
+        sent.update(url=url, body=json, timeout=timeout)
+        return Resp()
+
+    monkeypatch.setattr(httpx, "post", post)
+    out = OllamaProvider("http://x/", "m:1", 5).extract_json("sys", "user", SCHEMA, 7)
+
+    assert out == '{"ok": 1}' and sent["url"] == "http://x/api/chat" and sent["timeout"] == 7
+    body = sent["body"]
+    assert body["format"] == SCHEMA and body["options"] == {"temperature": 0, "num_ctx": 6144}
+    assert [m["role"] for m in body["messages"]] == ["system", "user"] and body["stream"] is False
