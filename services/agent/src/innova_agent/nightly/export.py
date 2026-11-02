@@ -29,6 +29,9 @@ from innova_agent.nightly.sqlguard import check_select, view_query
 
 Rows = tuple[list[str], Sequence[Sequence[Any]]]
 Fetch = Callable[[str], Rows]
+# The SQL goes to the driver as written, with no parameter list: a `%` (LIKE) is never a
+# placeholder (psycopg would read it as one when an empty parameter tuple is passed).
+RAW_SQL = {"no_parameters": True}
 
 
 class ExportError(ValueError):
@@ -73,7 +76,7 @@ def open_source(cfg: SourceConfig) -> Iterator[Fetch]:
     try:
         with engine.connect() as conn:
             for stmt in statements:
-                conn.exec_driver_sql(stmt)
+                conn.exec_driver_sql(stmt, execution_options=RAW_SQL)
             try:
                 yield _sqlalchemy_fetch(conn)
             finally:
@@ -101,7 +104,7 @@ def _duckdb_source(database: str) -> Iterator[Fetch]:
 
 def _sqlalchemy_fetch(conn: Connection) -> Fetch:
     def fetch(sql: str) -> Rows:
-        result = conn.exec_driver_sql(check_select(sql))
+        result = conn.exec_driver_sql(check_select(sql), execution_options=RAW_SQL)
         return list(result.keys()), result.fetchall()
 
     return fetch
