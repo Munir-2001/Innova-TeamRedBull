@@ -57,4 +57,10 @@ class AssistantAnswer(Strict):
     as_of: dt.date
     key: str
     estimated: bool = Field(description="true for a predicted item or a what-if: our estimate")
-    source: Literal["rules"] = "rules"
+    source: Literal["rules", "llm"] = Field(
+        default="rules", description="'llm' = the model loop answered; 'rules' = the templates"
+    )
+    fallback_reason: str | None = Field(
+        default=None, description="why the model loop fell back to the rules (null otherwise)"
+    )
+    model: str | None = Field(default=None, description="the model tried (null in rules mode)")

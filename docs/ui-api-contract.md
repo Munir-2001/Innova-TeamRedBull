@@ -236,11 +236,19 @@ is another PO line on another day), and replay never shows a later decision. Rea
 key → 404; database down → 503. Added for the event detail's decision log (#12).
 
 ### `POST /ui/events/{key}/assistant?as_of&mode`
-The assistant panel of the event detail (docs/agent-plan.md §4 flow 3), **rule-based**: a keyword
-router (English and Italian) picks the kind, the tools run through the registry, a template
-renders the answer, and a validator checks that every number of the text comes from a tool
-output. No LLM runs. Read-only: nothing is written, nothing is sent; the only log is the
+The assistant panel of the event detail (docs/agent-plan.md §4 flow 3), **rule-based by
+default**: a keyword router (English and Italian) picks the kind, the tools run through the
+registry, a template renders the answer, and a validator checks that every number of the text
+comes from a tool output. Read-only: nothing is written, nothing is sent; the only log is the
 registry's tool traces (hashes).
+
+**Model loop (optional).** With `ASSISTANT_MODE=llm` **and** `LLM_PROVIDER=ollama` (default
+`ASSISTANT_MODE=rules`: no LLM runs), the model answers instead (`assistant/llm_loop.py`): it sees
+only the read-only tools (`read_email`, `find_po_line`, `expected_arrival`, `stock_and_supply`,
+`impact`, `supplier_history`, `propose_action`), at most 6 tool calls in 30 s, each through the
+registry; its text must pass the same numbers check over all its tool outputs and the day's item
+outputs. Any failure returns the rule-based answer with `fallback_reason`. A body with `what_if`
+always takes the rules. Real qwen2.5:14b check: run on silver when GPU free.
 
 Body `{ question: string /* 1..500, trimmed */, what_if?: { date: "YYYY-MM-DD", qty?: number /* > 0 */, fraction?: number /* (0, 1] */ } }`
 (`qty` and `fraction` not both). `what_if` forces the kind `what_if` and overrides the date and
@@ -257,7 +265,12 @@ type AssistantAnswer = {
   facts: Record<string, string | number | null>; // the key numbers shown, by name
   as_of: string; key: string;
   estimated: boolean;                 // predicted item, shifted arrival, or a what-if
-  source: "rules";
+  source: "rules" | "llm";            // "llm" = the model loop answered (facts is then {} and
+                                      // tools_called is the model's own calls)
+  fallback_reason: string | null;     // why the model's answer was not used: timeout |
+                                      // provider_error | too_many_tools | forbidden_tool |
+                                      // unknown_tool | bad_args | empty_answer | numbers_check
+  model: string | null;               // the model tried (null in rules mode)
 };
 ```
 

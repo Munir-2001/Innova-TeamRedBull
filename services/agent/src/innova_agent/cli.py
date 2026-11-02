@@ -232,6 +232,39 @@ def _eval_cases(args: argparse.Namespace) -> int:
     return 0
 
 
+def _eval_assistant(args: argparse.Namespace) -> int:
+    from innova_agent.assistant import evals
+    from innova_agent.assistant.llm_loop import LoopLimits
+    from innova_agent.contract.reader import ContractError
+    from innova_agent.data.contract_data import ContractData
+    from innova_agent.llm.provider import ChatProvider, OllamaProvider
+    from innova_agent.pipeline.options import PipelineOptions
+
+    settings = get_settings()
+    provider_for: evals.ProviderFor = evals.scripted_provider
+    if args.provider == "ollama":
+        if settings.llm_provider != "ollama":
+            print("eval assistant refused: LLM_PROVIDER is not ollama", file=sys.stderr)
+            return 2
+        ollama = OllamaProvider(settings.ollama_url, settings.llm_model, settings.llm_timeout_s)
+
+        def provider_for(*_: object) -> ChatProvider:
+            return ollama
+
+    cases = evals.load_cases(Path(args.cases).expanduser())
+    data_dir = Path(args.data_dir or settings.data_dir).expanduser()
+    try:
+        data = ContractData(data_dir)
+    except ContractError as exc:
+        print(f"eval assistant failed: {exc}", file=sys.stderr)
+        return 1
+    limits, options = LoopLimits.from_settings(settings), PipelineOptions.from_settings(settings)
+    with data:
+        results = evals.run_eval(data, cases, provider_for, limits, options)
+    print(evals.report(results, args.provider), end="")
+    return 0
+
+
 def _worker(_args: argparse.Namespace) -> int:
     from innova_agent.worker import run_forever
 
@@ -310,6 +343,20 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--data-dir", help="synthetic data folder (default: DATA_DIR)")
     ev.add_argument("--out", required=True, help="jsonl file to write")
     ev.set_defaults(func=_eval_cases)
+
+    ea = sub.add_parser(
+        "eval-assistant",
+        help="run the assistant model loop on the tool-use eval cases (aggregates only)",
+    )
+    ea.add_argument("--data-dir", help="synthetic data folder (default: DATA_DIR)")
+    ea.add_argument("--cases", required=True, help="jsonl of cases (evals/assistant_tools.jsonl)")
+    ea.add_argument(
+        "--provider",
+        choices=["scripted", "ollama"],
+        default="scripted",
+        help="scripted (deterministic, no LLM) or ollama (refused unless LLM_PROVIDER=ollama)",
+    )
+    ea.set_defaults(func=_eval_assistant)
 
     from innova_agent.evidence.cli import add_parser as add_evidence
     from innova_agent.labels.cli import add_parser as add_label_score

@@ -126,6 +126,7 @@ test.describe("Today and the delay event detail (impact events)", () => {
     await page.getByRole("button", { name: "Why this urgency?" }).click();
     await expect(answer).toContainText("Urgency High");
     await expect(answer).toContainText("Tools used: propose_action");
+    await expect(page.getByTestId("assistant-source")).toHaveText("Answered by the rules");
     await expect(page.getByText("Answers come from the engine's tools; nothing is sent.")).toBeVisible();
 
     // what if it arrives on its original date: no customer line late any more

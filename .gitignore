@@ -29,6 +29,8 @@
 !/results/*.json
 # The synthetic pipeline eval cases (seed 7, written by `make eval-cases`). Only this file.
 !/evals/delay_cases.jsonl
+# The assistant tool-use eval cases (hand-written on the synthetic anchor day). Only this file.
+!/evals/assistant_tools.jsonl
 **/var/
 /data/
 services/agent/var/

@@ -14,7 +14,8 @@ export DATA_DIR := $(abspath $(DATA_DIR))
 COMPOSE := docker compose
 
 .PHONY: help setup env dev down logs db-up migrate seed-synthetic contract-check create-admin \
-        test test-agent test-web test-e2e lint import replay screenshots impact-run impact-compare eval-cases
+        test test-agent test-web test-e2e lint import replay screenshots impact-run impact-compare eval-cases \
+        eval-assistant
 
 help: ## Show targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -101,6 +102,9 @@ impact-compare: ## Compare two impact runs: make impact-compare OURS=<dir> REF=<
 
 eval-cases: ## Write the 20 pipeline eval cases of the synthetic package in DATA_DIR to evals/delay_cases.jsonl
 	cd $(AGENT) && uv run innova-agent eval-cases --data-dir "$(DATA_DIR)" --out ../../evals/delay_cases.jsonl
+
+eval-assistant: ## Assistant tool-use evals on DATA_DIR, scripted model (PROVIDER=ollama only on silver, GPU free)
+	cd $(AGENT) && uv run innova-agent eval-assistant --data-dir "$(DATA_DIR)" --cases ../../evals/assistant_tools.jsonl --provider $(or $(PROVIDER),scripted)
 
 import: db-up ## Load reference data from DATA_DIR (read-only) into Postgres, with row counts
 	cd $(AGENT) && uv run alembic upgrade head && uv run innova-agent import --data-dir "$(DATA_DIR)"

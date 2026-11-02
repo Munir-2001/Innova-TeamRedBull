@@ -247,6 +247,9 @@ export const AssistantAnswer = z.object({
   as_of: isoDate,
   key: z.string(),
   estimated: z.boolean(),
-  source: z.literal("rules"),
+  /** "llm" = the model loop answered; "rules" = the templates (default, or the model's fallback). */
+  source: z.enum(["rules", "llm"]),
+  fallback_reason: z.string().nullable().default(null),
+  model: z.string().nullable().default(null),
 });
 export type AssistantAnswer = z.infer<typeof AssistantAnswer>;
