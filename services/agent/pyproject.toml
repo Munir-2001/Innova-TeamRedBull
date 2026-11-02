@@ -17,6 +17,8 @@ dependencies = [
     "argon2-cffi>=23.1",
     "holidays>=0.60",
     "pytz>=2026.5",
+    "openpyxl>=3.1.5",
+    "pyyaml>=6.0",
 ]
 
 [project.scripts]
@@ -29,6 +31,8 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "types-pytz>=2026.5.0.20261006",
+    "types-openpyxl>=3.1.5.20261017",
+    "types-pyyaml>=6.0.12.20261030",
 ]
 
 [build-system]
