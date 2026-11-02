@@ -19,6 +19,7 @@ import {
   Today,
 } from "@/lib/api/schemas";
 import {
+  AssistantAnswer,
   DecisionResponse,
   DecisionsResponse,
   EventDetail,
@@ -27,6 +28,7 @@ import {
   LinksResponse,
   type ArrivalMode,
   type PlannerAction,
+  type WhatIfInput,
 } from "@/lib/api/events";
 
 const TIMEOUT_MS = 10_000;
@@ -127,4 +129,6 @@ export const api = {
   eventDecisions: (asOf: string, key: string) => get(`/ui/events/${enc(key)}/decisions`, DecisionsResponse, { as_of: asOf }),
   eventDecide: (asOf: string, key: string, mode: ArrivalMode, body: { planner_action: PlannerAction; reason: string; actor: string }) =>
     post(`/ui/events/${enc(key)}/decision`, DecisionResponse, body, { as_of: asOf, mode }),
+  eventAssistant: (asOf: string, key: string, mode: ArrivalMode, body: { question: string; what_if?: WhatIfInput }) =>
+    post(`/ui/events/${enc(key)}/assistant`, AssistantAnswer, body, { as_of: asOf, mode }),
 };

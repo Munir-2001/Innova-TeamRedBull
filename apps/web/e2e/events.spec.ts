@@ -114,6 +114,40 @@ test.describe("Today and the delay event detail (impact events)", () => {
     await expect(page.getByRole("button", { name: "Copy" })).toHaveCount(0);
   });
 
+  test("the assistant answers why, what if and which customers from the tools", async ({ page }) => {
+    await signIn(page, "planner");
+    await page.goto(`/?as_of=${ANCHOR}&source=announced`);
+    const first = page.getByRole("list", { name: "Today's items" }).getByRole("link").first();
+    await expect(first).toContainText("High");
+    await first.click();
+    await expect(page).toHaveURL(/\/events\/announced-\d+/);
+    const answer = page.getByTestId("assistant-answer");
+
+    await page.getByRole("button", { name: "Why this urgency?" }).click();
+    await expect(answer).toContainText("Urgency High");
+    await expect(answer).toContainText("Tools used: propose_action");
+    await expect(page.getByText("Answers come from the engine's tools; nothing is sent.")).toBeVisible();
+
+    // what if it arrives on its original date: no customer line late any more
+    const original = await page.getByLabel("Arrival date").inputValue();
+    expect(original).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    await page.getByLabel("Arrival date").fill(original);
+    await page.getByRole("button", { name: "What if it arrives on…" }).click();
+    await expect(answer).toContainText(new RegExp(`What if [\\d.]+ on ${original}`));
+    await expect(answer).toContainText("After: 0 demands hit, 0 customer lines late");
+    await expect(answer.getByRole("definition").filter({ hasText: /^accept$/ })).toBeVisible();
+    await expect(answer).toContainText("Tools used: expected_arrival, impact, propose_action");
+
+    await page.getByRole("button", { name: "Which customers are late?" }).click();
+    await expect(answer).toContainText(/Customer lines late: \d+/);
+    await expect(answer).toContainText(/- customer \d+, line \d+\/\d+\/\d+, due \d{4}-\d{2}-\d{2}, slack -\d+ days/);
+
+    // free text, in Italian
+    await page.getByLabel("Question").fill("Perché è alta?");
+    await page.getByRole("button", { name: "Ask", exact: true }).click();
+    await expect(answer).toContainText("Urgenza alta (High)");
+  });
+
   test("a controller can read an item but not decide", async ({ page }) => {
     await signIn(page, "controller");
     await page.goto(`/?as_of=${ANCHOR}&source=announced`);

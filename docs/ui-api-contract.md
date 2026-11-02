@@ -234,3 +234,43 @@ first (≤ 200): the `audit_log` rows with `entity_type = "delay_event"`, `actio
 is part of the filter because a predicted event id is a rank of that day's risk list (the same id
 is another PO line on another day), and replay never shows a later decision. Read-only; unknown
 key → 404; database down → 503. Added for the event detail's decision log (#12).
+
+### `POST /ui/events/{key}/assistant?as_of&mode`
+The assistant panel of the event detail (docs/agent-plan.md §4 flow 3), **rule-based**: a keyword
+router (English and Italian) picks the kind, the tools run through the registry, a template
+renders the answer, and a validator checks that every number of the text comes from a tool
+output. No LLM runs. Read-only: nothing is written, nothing is sent; the only log is the
+registry's tool traces (hashes).
+
+Body `{ question: string /* 1..500, trimmed */, what_if?: { date: "YYYY-MM-DD", qty?: number /* > 0 */, fraction?: number /* (0, 1] */ } }`
+(`qty` and `fraction` not both). `what_if` forces the kind `what_if` and overrides the date and
+share read from the question.
+
+```ts
+type AssistantAnswer = {
+  kind: "why" | "what_if" | "customers" | "unknown";
+  text: string;                       // plain text, lines separated by "\n"
+  language: "it" | "en";              // from the question's words, default en
+  tools_called: { name: string; input: Record<string, unknown> }[]; // a tool output passed as
+                                      // input is shown by reference ("output of impact (day's run)")
+  numbers_ok: boolean;                // every number-bearing token of `text` is in a tool output
+  facts: Record<string, string | number | null>; // the key numbers shown, by name
+  as_of: string; key: string;
+  estimated: boolean;                 // predicted item, shifted arrival, or a what-if
+  source: "rules";
+};
+```
+
+| kind | tools | answer |
+|---|---|---|
+| `why` (why / perché / motivo) | `propose_action` on the day's impact, supply, supplier history | urgency, action, the engine's reason and trace, customer lines late, worst margin, max delay, priority |
+| `what_if` (what if / e se / se arriva / cosa succede) | `expected_arrival` (current), `impact` with `arrivals` (mode `announced`: the dates are taken as given), `propose_action` on that impact | now vs after: demands hit, customer lines late, worst margin, action, urgency |
+| `customers` (which customers / who / quali clienti / chi) | `impact` (current) | the late customer lines (hit and slack < 0, one per line, worst slack), most late first, at most 10, then "and N more" |
+| `unknown` | none | the three question types |
+
+What-if parsing: a date (`2025-07-10`, `10/07/2025`, `10 Jul`, `10 luglio`, `July 10`, a weekday =
+the next one after as_of, `today/oggi`, `tomorrow/domani`; no year = the next one on or after
+as_of) and an optional share (`half`/`metà`, `30%`, `20 pcs`/`20 pezzi`). The share goes on that
+date and the rest stays at the current expected arrival; no share = the whole quantity. No date →
+the answer asks for one and calls no tool. A predicted item gets its pseudo-event back
+(`assistant/context.py`). Unknown key → 404; bad body or as_of → 422; package missing → 503.

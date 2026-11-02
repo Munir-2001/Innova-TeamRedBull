@@ -224,3 +224,29 @@ export const DecisionsResponse = z.object({
   event_id: z.number().int(),
   items: z.array(DecisionEntry),
 });
+
+// ---------------------------------------------------------------- assistant panel
+export const ASSISTANT_KINDS = ["why", "what_if", "customers", "unknown"] as const;
+export const AssistantKind = z.enum(ASSISTANT_KINDS);
+export type AssistantKind = z.infer<typeof AssistantKind>;
+
+export const WhatIfInput = z.object({
+  date: isoDate,
+  qty: z.number().positive().optional(),
+  fraction: z.number().positive().max(1).optional(),
+});
+export type WhatIfInput = z.infer<typeof WhatIfInput>;
+
+export const AssistantAnswer = z.object({
+  kind: AssistantKind,
+  text: z.string(),
+  language: z.enum(["it", "en"]),
+  tools_called: z.array(z.object({ name: z.string(), input: z.record(z.string(), z.unknown()) })),
+  numbers_ok: z.boolean(),
+  facts: z.record(z.string(), z.union([z.string(), z.number(), z.null()])),
+  as_of: isoDate,
+  key: z.string(),
+  estimated: z.boolean(),
+  source: z.literal("rules"),
+});
+export type AssistantAnswer = z.infer<typeof AssistantAnswer>;

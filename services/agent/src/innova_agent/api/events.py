@@ -64,6 +64,11 @@ _data: dict[DataKey, ContractData] = {}
 _runs: OrderedDict[tuple[date, PipelineOptions], DailyRun] = OrderedDict()
 
 
+def lock() -> threading.RLock:
+    """The lock that guards the package's DuckDB connection (held while tools read it)."""
+    return _lock
+
+
 def clear_caches() -> None:
     """Drop every cached package and run (tests; a new data version does it by itself)."""
     with _lock:
