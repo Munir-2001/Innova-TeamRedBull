@@ -13,6 +13,7 @@ import {
 } from "@/lib/api/events";
 import { questionError } from "@/lib/assistant";
 import { resolveAsOf, todayInRome } from "@/lib/asof";
+import { canResetDemo } from "@/lib/demo";
 import { decisionError, isEventKey } from "@/lib/events";
 import { requireAccess } from "@/lib/session";
 
@@ -89,5 +90,26 @@ export async function askAssistant(input: {
     if (status === 404) return { ok: false, error: "This item is not in the day's list any more" };
     if (status === 422) return { ok: false, error: "The assistant could not read this question" };
     return { ok: false, error: "The assistant is unavailable — try again" };
+  }
+}
+
+export type DemoResetResult = { ok: true; anchor: string; hidden: number } | { ok: false; error: string };
+
+/**
+ * Reset the demo (synthetic package only): the agent appends one marker to the audit log that
+ * hides the demo cases' decisions (nothing is deleted); the page then goes back to the anchor day.
+ */
+export async function resetDemo(): Promise<DemoResetResult> {
+  const user = await requireAccess("/");
+  if (!canResetDemo(user.role)) return { ok: false, error: "Only planners and admins can reset the demo" };
+  try {
+    const out = await api.demoReset(user.email);
+    revalidatePath("/");
+    revalidatePath("/events/[key]", "page");
+    return { ok: true, anchor: out.anchor, hidden: out.hidden };
+  } catch (error) {
+    const status = error instanceof AgentError ? error.status : 0;
+    if (status === 409) return { ok: false, error: "Reset works only on the synthetic demo data" };
+    return { ok: false, error: "Could not reset — try again" };
   }
 }

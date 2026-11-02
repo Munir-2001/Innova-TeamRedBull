@@ -14,6 +14,7 @@ import { api, NotFoundError } from "@/lib/api/client";
 import type { DecisionEntry, EventDetail } from "@/lib/api/events";
 import { withAsOf } from "@/lib/asof";
 import { formatDay, formatLongDay, formatTime } from "@/lib/dates";
+import { isDemoParam, withDemo } from "@/lib/demo";
 import {
   anyPlannerActionLabel,
   anyProposalLabel,
@@ -190,7 +191,8 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
   await requireAccess("/events");
   const { key } = await params;
   if (!isEventKey(key)) notFound();
-  const { mode } = parseTodayFilters(await searchParams);
+  const raw = await searchParams;
+  const { mode } = parseTodayFilters(raw);
   const { asOf, today } = await getAsOf();
   const notFoundOn404 = (error: unknown): never => {
     if (error instanceof NotFoundError) notFound();
@@ -202,7 +204,7 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
     api.eventDecisions(asOf, key).catch(notFoundOn404),
   ]);
   const tree = buildImpactTree(links.items);
-  const back = withAsOf(mode === "announced" ? "/" : `/?mode=${mode}`, asOf, today);
+  const back = withDemo(withAsOf(mode === "announced" ? "/" : `/?mode=${mode}`, asOf, today), isDemoParam(raw));
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">

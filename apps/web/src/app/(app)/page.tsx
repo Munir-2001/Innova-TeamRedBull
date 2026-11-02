@@ -1,15 +1,18 @@
 import { CalendarOffIcon, InboxIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { EmptyState } from "@/components/data/empty-state";
 import { PageIntro } from "@/components/data/page-intro";
+import { DemoPanel } from "@/components/events/demo-panel";
 import { TodayList } from "@/components/events/today-list";
 import { FilterChips, type ChipDef } from "@/components/table/filter-chips";
 import { AgentError, api } from "@/lib/api/client";
-import { URGENCIES } from "@/lib/api/events";
+import { URGENCIES, type DemoCasesResponse } from "@/lib/api/events";
 import { withAsOf } from "@/lib/asof";
 import { formatGreetingDate, formatLongDay } from "@/lib/dates";
+import { canResetDemo, demoTodayHref, inWindow, isDemoParam, replayWindow } from "@/lib/demo";
 import { filterByUrgency, MODE_LABEL, parseTodayFilters } from "@/lib/events";
 import { getAsOf } from "@/lib/request-context";
 import { requireAccess } from "@/lib/session";
@@ -46,9 +49,10 @@ function plural(n: number, one: string, many: string): string {
 }
 
 export default async function TodayPage({ searchParams }: PageProps<"/">) {
-  await requireAccess("/");
+  const user = await requireAccess("/");
   const { asOf, today } = await getAsOf();
-  const filters = parseTodayFilters(await searchParams);
+  const raw = await searchParams;
+  const filters = parseTodayFilters(raw);
   const greeting = formatGreetingDate(asOf);
 
   const meta = await api.eventsMeta().catch((error: unknown) => {
@@ -58,6 +62,19 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   if (!meta) {
     return <EmptyState icon={<CalendarOffIcon className="size-4" />} title="Impact data unavailable" description="The contract package is missing or invalid on the agent. Ask for a new export." />;
   }
+
+  // Demo mode: ?demo=1 on a synthetic package only; the replay day stays inside the window.
+  const replayDays = replayWindow(meta.export_date, today);
+  const demo = isDemoParam(raw) && meta.synthetic && replayDays !== null;
+  let demoCases: DemoCasesResponse | null = null;
+  if (demo) {
+    demoCases = await api.demoCases().catch((error: unknown) => {
+      if (error instanceof AgentError) return null;
+      throw error;
+    });
+    if (!inWindow(asOf, replayDays)) redirect(demoTodayHref(demoCases?.anchor ?? replayDays.end));
+  }
+
   if (asOf > meta.export_date) {
     return (
       <EmptyState
@@ -69,6 +86,11 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
         <Link href={withAsOf("/", meta.export_date, today)} className="text-sm font-medium underline underline-offset-4">
           View {formatLongDay(meta.export_date)}
         </Link>
+        {meta.synthetic && replayDays ? (
+          <Link href="/?demo=1" className="text-sm font-medium underline underline-offset-4">
+            Start the demo
+          </Link>
+        ) : null}
       </EmptyState>
     );
   }
@@ -80,6 +102,15 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
 
   return (
     <div className="flex flex-col gap-6">
+      {demo ? (
+        <DemoPanel
+          asOf={asOf}
+          window={replayDays}
+          cases={demoCases?.cases ?? []}
+          canReset={canResetDemo(user.role)}
+          exitHref={withAsOf("/", asOf, today)}
+        />
+      ) : null}
       <PageIntro
         sentence={
           <>
@@ -103,6 +134,11 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
       <section aria-label="Today's items" className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-2.5">
           <FilterChips chips={CHIPS} />
+          {meta.synthetic && !demo && replayDays ? (
+            <Link href={`/?demo=1&as_of=${inWindow(asOf, replayDays) ? asOf : replayDays.end}`} className="text-xs font-medium underline underline-offset-4">
+              Demo mode
+            </Link>
+          ) : null}
           <span className="text-xs text-muted-foreground max-md:hidden">
             Ranked by urgency, worst margin, priority · <kbd className="font-mono">j</kbd>/<kbd className="font-mono">k</kbd> move,{" "}
             <kbd className="font-mono">Enter</kbd> opens
