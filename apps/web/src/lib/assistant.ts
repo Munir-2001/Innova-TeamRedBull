@@ -1,5 +1,5 @@
 /** Pure helpers of the assistant panel on the delay event (rule-based answers from the tools). */
-import type { WhatIfInput } from "@/lib/api/events";
+import type { AssistantAnswer, WhatIfInput } from "@/lib/api/events";
 import { anyProposalLabel } from "@/lib/events";
 
 export const QUESTION_MAX = 500;
@@ -70,4 +70,28 @@ export function factValue(key: string, value: string | number | null): string {
 /** A tool's input on one line (nested tool outputs are already shown by reference). */
 export function toolInputText(input: Record<string, unknown>): string {
   return JSON.stringify(input);
+}
+
+const FALLBACK_TEXT: Record<string, string> = {
+  timeout: "the model took too long",
+  provider_error: "the model could not be reached",
+  too_many_tools: "the model asked for too many tools",
+  forbidden_tool: "the model asked for a tool it may not use",
+  unknown_tool: "the model asked for an unknown tool",
+  bad_args: "the model sent invalid tool arguments",
+  empty_answer: "the model gave no answer",
+  numbers_check: "a number of the model's answer was not in the tool outputs",
+};
+
+/** Who answered: the model (with its name) or the rules. */
+export function answerSource(answer: Pick<AssistantAnswer, "source" | "model">): string {
+  if (answer.source === "llm") return answer.model ? `Answered by the model (${answer.model})` : "Answered by the model";
+  return "Answered by the rules";
+}
+
+/** The note shown when the model's answer was replaced by the rules' one, else null. */
+export function fallbackNote(reason: string | null): string | null {
+  if (!reason) return null;
+  const why = Object.hasOwn(FALLBACK_TEXT, reason) ? FALLBACK_TEXT[reason] : reason.replaceAll("_", " ");
+  return `The model's answer was not used (${why}); this is the rule-based answer.`;
 }

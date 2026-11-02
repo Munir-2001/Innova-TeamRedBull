@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { AssistantAnswer, WhatIfInput } from "@/lib/api/events";
-import { buildWhatIf, factLabel, factValue, QUESTION_MAX, questionError, SUGGESTIONS, toolInputText } from "@/lib/assistant";
+import {
+  answerSource,
+  buildWhatIf,
+  factLabel,
+  factValue,
+  fallbackNote,
+  QUESTION_MAX,
+  questionError,
+  SUGGESTIONS,
+  toolInputText,
+} from "@/lib/assistant";
 
 describe("questionError", () => {
   it.each([
@@ -84,5 +94,48 @@ describe("facts and tools", () => {
       source: "rules",
     });
     expect(parsed.tools_called[0].name).toBe("propose_action");
+    // older agents send no fallback_reason / model
+    expect(parsed.fallback_reason).toBeNull();
+    expect(parsed.model).toBeNull();
+  });
+
+  it("parses a model answer and a fallback", () => {
+    const base = {
+      kind: "customers",
+      text: "From the tools: 1 line late",
+      language: "en",
+      tools_called: [{ name: "impact", input: { event_id: 22 } }],
+      numbers_ok: true,
+      facts: {},
+      as_of: "2025-06-16",
+      key: "announced-22",
+      estimated: false,
+    };
+    const llm = AssistantAnswer.parse({ ...base, source: "llm", fallback_reason: null, model: "qwen2.5:14b" });
+    expect(llm.source).toBe("llm");
+    const fb = AssistantAnswer.parse({ ...base, source: "rules", fallback_reason: "numbers_check", model: "qwen2.5:14b" });
+    expect(fb.fallback_reason).toBe("numbers_check");
+    expect(() => AssistantAnswer.parse({ ...base, source: "other" })).toThrow();
+  });
+});
+
+describe("answer source and fallback note", () => {
+  it.each([
+    [{ source: "llm", model: "qwen2.5:14b" }, "Answered by the model (qwen2.5:14b)"],
+    [{ source: "llm", model: null }, "Answered by the model"],
+    [{ source: "rules", model: null }, "Answered by the rules"],
+    [{ source: "rules", model: "qwen2.5:14b" }, "Answered by the rules"],
+  ] as const)("%j -> %s", (answer, expected) => {
+    expect(answerSource(answer)).toBe(expected);
+  });
+
+  it.each([
+    [null, null],
+    ["", null],
+    ["numbers_check", "The model's answer was not used (a number of the model's answer was not in the tool outputs); this is the rule-based answer."],
+    ["timeout", "The model's answer was not used (the model took too long); this is the rule-based answer."],
+    ["something_new", "The model's answer was not used (something new); this is the rule-based answer."],
+  ])("%j -> %j", (reason, expected) => {
+    expect(fallbackNote(reason)).toBe(expected);
   });
 });

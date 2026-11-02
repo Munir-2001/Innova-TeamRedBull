@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -26,6 +27,16 @@ class Settings(BaseSettings):
         description="'fake' (no LLM calls) or 'ollama' (only when the GPU is free).",
     )
     health_probe_timeout_s: float = 2.0
+    assistant_mode: Literal["rules", "llm"] = Field(
+        default="rules",
+        description="'rules' (default) or 'llm' (the model loop; only with LLM_PROVIDER=ollama).",
+    )
+    assistant_llm_timeout_s: float = Field(
+        default=30.0, gt=0, description="Wall-clock budget of one LLM assistant answer."
+    )
+    assistant_llm_max_tools: int = Field(
+        default=6, ge=1, description="Tool calls allowed per LLM assistant answer."
+    )
     internal_api_token: SecretStr = Field(
         default=SecretStr(""),
         description="Shared secret between web and agent for internal endpoints (auth verify).",

@@ -1,7 +1,14 @@
-"""LLM provider interface. The LLM only extracts fields and rephrases drafts; it never decides."""
+"""LLM provider interface. The LLM only extracts fields, rephrases drafts and, in the assistant
+loop, picks read-only tools and words their answer; it never decides.
 
+Two protocols: `LLMProvider` (status, rephrase) and `ChatProvider` (`chat` with tools, for the
+assistant loop). `FakeProvider` and `OllamaProvider` implement both; `llm/scripted.py` holds the
+scripted chat provider of the tests and evals.
+"""
+
+import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import httpx
 
@@ -15,6 +22,38 @@ class ProviderStatus:
     model: str
     model_available: bool
     detail: str = ""
+
+
+Message = dict[str, Any]
+"""One chat message in the Ollama / OpenAI shape: `role`, `content`, and `tool_calls` (assistant)
+or `tool_name` (tool)."""
+
+
+@dataclass(frozen=True)
+class ToolRequest:
+    """One tool call asked by the model. `arguments` is None when the model sent arguments that are
+    not a JSON object (the loop treats that as invalid arguments)."""
+
+    name: str
+    arguments: dict[str, Any] | None
+
+
+@dataclass(frozen=True)
+class ChatReply:
+    """The model's turn: tool calls to run, or (no tool calls) the final text."""
+
+    content: str = ""
+    tool_calls: tuple[ToolRequest, ...] = ()
+
+
+class ChatProvider(Protocol):
+    model: str
+
+    def chat(
+        self, messages: list[Message], tools: list[dict[str, Any]], timeout_s: float
+    ) -> ChatReply:
+        """One model turn on `messages` with `tools` (function format), within `timeout_s`."""
+        ...
 
 
 class LLMProvider(Protocol):
@@ -42,6 +81,12 @@ class FakeProvider:
             else ("Hello,", "Good morning,")
         )
         return text.replace(*greeting, 1)
+
+    def chat(
+        self, messages: list[Message], tools: list[dict[str, Any]], timeout_s: float
+    ) -> ChatReply:
+        """Safe default: no tool call and no text, so the assistant loop falls back to the rules."""
+        return ChatReply()
 
 
 class OllamaProvider:
@@ -78,6 +123,48 @@ class OllamaProvider:
         )
         response.raise_for_status()
         return str(response.json().get("response", "")).strip()
+
+    def chat(
+        self, messages: list[Message], tools: list[dict[str, Any]], timeout_s: float
+    ) -> ChatReply:
+        """One /api/chat call (stream off). Errors (HTTP, timeout, bad JSON) propagate: the
+        assistant loop turns them into a fallback to the rules."""
+        response = httpx.post(
+            f"{self.base_url}/api/chat",
+            json={
+                "model": self.model,
+                "messages": messages,
+                "tools": tools,
+                "stream": False,
+                "options": {"temperature": 0},
+            },
+            timeout=timeout_s,
+        )
+        response.raise_for_status()
+        message = response.json().get("message") or {}
+        calls = tuple(_tool_request(c) for c in message.get("tool_calls") or ())
+        return ChatReply(content=str(message.get("content") or "").strip(), tool_calls=calls)
+
+
+def _tool_request(raw: Any) -> ToolRequest:
+    """Ollama sends `arguments` as an object; OpenAI-style servers as a JSON string."""
+    function = raw.get("function", {}) if isinstance(raw, dict) else {}
+    name = str(function.get("name", ""))
+    args = function.get("arguments", {})
+    if isinstance(args, str):
+        try:
+            args = json.loads(args) if args.strip() else {}
+        except ValueError:
+            return ToolRequest(name, None)
+    return ToolRequest(name, args if isinstance(args, dict) else None)
+
+
+def tool_schema(name: str, description: str, parameters: dict[str, Any]) -> dict[str, Any]:
+    """One tool in the Ollama / OpenAI function format."""
+    return {
+        "type": "function",
+        "function": {"name": name, "description": description, "parameters": parameters},
+    }
 
 
 def build_provider(settings: "Settings") -> LLMProvider:

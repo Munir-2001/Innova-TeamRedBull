@@ -7,16 +7,31 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { ArrivalMode, AssistantAnswer, WhatIfInput } from "@/lib/api/events";
-import { buildWhatIf, factLabel, factValue, QUESTION_MAX, questionError, SUGGESTIONS, toolInputText } from "@/lib/assistant";
+import {
+  answerSource,
+  buildWhatIf,
+  factLabel,
+  factValue,
+  fallbackNote,
+  QUESTION_MAX,
+  questionError,
+  SUGGESTIONS,
+  toolInputText,
+} from "@/lib/assistant";
 
 import { askAssistant } from "@/app/(app)/events/actions";
 
 function Answer({ answer }: { answer: AssistantAnswer }) {
   const facts = Object.entries(answer.facts);
   const tools = answer.tools_called.map((t) => t.name);
+  const fallback = fallbackNote(answer.fallback_reason);
   return (
     <div className="flex flex-col gap-3" data-testid="assistant-answer">
       <p className="text-sm whitespace-pre-line">{answer.text}</p>
+      <p className="text-xs text-muted-foreground" data-testid="assistant-source">
+        {answerSource(answer)}
+      </p>
+      {fallback ? <p className="text-xs text-muted-foreground">{fallback}</p> : null}
       {answer.estimated && answer.tools_called.length ? <p className="text-xs text-muted-foreground">Our estimate, not a supplier or MRP date.</p> : null}
       {!answer.numbers_ok ? (
         <p role="alert" className="text-xs text-destructive">
