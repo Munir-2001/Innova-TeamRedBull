@@ -90,7 +90,8 @@ def _first(run: DailyRun, source: str) -> str:
 
 # ---------------------------------------------------------------- auth, as_of, data
 def test_every_endpoint_requires_the_internal_token(client: TestClient) -> None:
-    for path in ("/ui/events", "/ui/events/x", "/ui/events/x/links", "/ui/events-meta"):
+    paths = ("/ui/events", "/ui/events/x", "/ui/events/x/links", "/ui/events/x/decisions")
+    for path in (*paths, "/ui/events-meta"):
         assert client.get(path).status_code == 401, path
     assert client.post("/ui/events/x/decision", json={}).status_code == 401
 
@@ -236,6 +237,61 @@ def test_decision_refusals(clean_db: str, client: TestClient, anchor_run: DailyR
         "/ui/events/announced-999999/decision", headers=HEADERS, params=params, json=ok
     )
     assert unknown.status_code == 404
+
+
+def _decide(client: TestClient, key: str, action: str, reason: str, as_of: str = ANCHOR) -> Any:
+    response = client.post(
+        f"/ui/events/{key}/decision",
+        headers=HEADERS,
+        params={"as_of": as_of},
+        json={"planner_action": action, "reason": reason, "actor": "planner-test"},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_decisions_read_back_oldest_first(
+    clean_db: str, client: TestClient, anchor_run: DailyRun
+) -> None:
+    item = next(i for i in anchor_run.items if i.source == "announced")
+    url = f"/ui/events/{item.key}/decisions"
+    before = len(get(client, url)["items"])  # the audit log is append-only: earlier tests stay
+    first = _decide(client, item.key, "accept", "covered by stock")
+    second = _decide(client, item.key, "reject", "wrong line")
+    body = get(client, url)
+    assert body["key"] == item.key and body["event_id"] == item.event_id
+    assert body["as_of"] == ANCHOR
+    new = body["items"][before:]
+    assert [d["id"] for d in new] == [first["entry_id"], second["entry_id"]]
+    assert [d["planner_action"] for d in new] == ["accept", "reject"]
+    assert new[0]["reason"] == "covered by stock"
+    assert new[0]["proposal"] == item.proposal.action
+    assert new[0]["actor"] == "planner-test"
+    assert set(new[0]) == {"id", "at", "actor", "planner_action", "reason", "proposal"}
+
+
+def test_decisions_are_scoped_to_the_day(
+    clean_db: str, client: TestClient, anchor_run: DailyRun
+) -> None:
+    """A predicted id is a rank of the day's list: another day's decision on the same id is
+    another PO line, and is not shown."""
+    key = _first(anchor_run, "predicted")
+    later = (date.fromisoformat(ANCHOR) + timedelta(days=7)).isoformat()
+    later_keys = {c["key"] for c in get(client, "/ui/events", as_of=later)["items"]}
+    assert key in later_keys
+    url = f"/ui/events/{key}/decisions"
+    on_anchor = get(client, url)["items"]
+    on_later = len(get(client, url, as_of=later)["items"])
+    _decide(client, key, "accept", "", as_of=later)
+    assert get(client, url)["items"] == on_anchor
+    assert len(get(client, url, as_of=later)["items"]) == on_later + 1
+
+
+def test_decisions_of_an_unknown_key_is_404(clean_db: str, client: TestClient) -> None:
+    response = client.get(
+        "/ui/events/announced-999999/decisions", headers=HEADERS, params={"as_of": ANCHOR}
+    )
+    assert response.status_code == 404
 
 
 # ---------------------------------------------------------------- cache

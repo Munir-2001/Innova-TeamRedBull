@@ -226,3 +226,11 @@ Body `{ planner_action: "accept" | "edit" | "reject", reason: string /* ≤ 500 
 `audit_log` row (`action = "decision_logged"`, `entity_id` = event id, details
 `{proposal, planner_action, reason, as_of}`); the proposal recorded is the item's action.
 Sends nothing and writes nothing else. Unknown key → 404; invalid body → 422.
+
+### `GET /ui/events/{key}/decisions?as_of&mode`
+`{ as_of, key, event_id, items: { id, at, actor, planner_action, reason, proposal }[] }`, oldest
+first (≤ 200): the `audit_log` rows with `entity_type = "delay_event"`, `action =
+"decision_logged"`, `entity_id` = the item's event id **and** `details.as_of` = `as_of`. The day
+is part of the filter because a predicted event id is a rank of that day's risk list (the same id
+is another PO line on another day), and replay never shows a later decision. Read-only; unknown
+key → 404; database down → 503. Added for the event detail's decision log (#12).

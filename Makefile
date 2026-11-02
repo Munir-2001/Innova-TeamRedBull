@@ -74,14 +74,18 @@ test-agent: db-up ## pytest (unit + Postgres integration), coverage >= 80%
 test-web: ## Vitest unit tests, coverage >= 80%
 	cd $(WEB) && pnpm test
 
+# The e2e/screenshot data dir must hold the analytics store AND the current contract package
+# (with risk_scores, for the predicted items of Today); an older seed is regenerated (synthetic only).
+E2E_SEEDED = test -f "$(AGENT)/var/synthetic/innova_analytics.duckdb" -a -f "$(AGENT)/var/synthetic/contract/risk_scores.parquet"
+
 test-e2e: db-up ## Playwright: auth, roles and every screen against a real agent API (synthetic data)
-	@test -f "$(AGENT)/var/synthetic/innova_analytics.duckdb" || $(MAKE) seed-synthetic DATA_DIR=$(AGENT)/var/synthetic
+	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(AGENT)/var/synthetic
 	cd $(WEB) && pnpm test:e2e
 
 test: lint test-agent test-web test-e2e ## Everything a phase must pass
 
 screenshots: db-up ## Light/dark screenshots of the main screens (synthetic data) into docs/screenshots
-	@test -f "$(AGENT)/var/synthetic/innova_analytics.duckdb" || $(MAKE) seed-synthetic DATA_DIR=$(AGENT)/var/synthetic
+	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(AGENT)/var/synthetic
 	cd $(WEB) && SCREENSHOTS=1 pnpm exec playwright test e2e/screenshots.spec.ts
 
 contract-check: ## Validate the data-contract package in DATA_DIR/contract (docs/data-contract.md)

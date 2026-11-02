@@ -18,6 +18,16 @@ import {
   SuppliersPage,
   Today,
 } from "@/lib/api/schemas";
+import {
+  DecisionResponse,
+  DecisionsResponse,
+  EventDetail,
+  EventsMeta,
+  EventsResponse,
+  LinksResponse,
+  type ArrivalMode,
+  type PlannerAction,
+} from "@/lib/api/events";
 
 const TIMEOUT_MS = 10_000;
 const QueueResult = z.object({ id: z.number(), status: z.string() });
@@ -68,9 +78,9 @@ async function get<T extends z.ZodType>(path: string, schema: T, params: Params 
   return schema.parse(await response.json());
 }
 
-async function post<T extends z.ZodType>(path: string, schema: T, body: unknown): Promise<z.infer<T>> {
+async function post<T extends z.ZodType>(path: string, schema: T, body: unknown, params: Params = {}): Promise<z.infer<T>> {
   const { baseUrl, token } = agentConfig();
-  const response = await fetch(`${baseUrl}${path}`, {
+  const response = await fetch(`${baseUrl}${path}${buildQuery(params)}`, {
     method: "POST",
     headers: { "X-Internal-Token": token, "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -107,4 +117,14 @@ export const api = {
   supplier: (asOf: string, account: string) => get(`/suppliers/${enc(account)}`, SupplierDetail, { as_of: asOf }),
   search: (asOf: string, q: string) => get("/search", SearchResult, { as_of: asOf, q }),
   settings: (asOf: string) => get("/settings/overview", SettingsOverview, { as_of: asOf }),
+  // impact events (#11): the day's announced and predicted items
+  eventsMeta: () => get("/ui/events-meta", EventsMeta),
+  events: (asOf: string, mode: ArrivalMode, source: string) =>
+    get("/ui/events", EventsResponse, { as_of: asOf, mode, source, limit: 1000 }),
+  event: (asOf: string, key: string, mode: ArrivalMode) => get(`/ui/events/${enc(key)}`, EventDetail, { as_of: asOf, mode }),
+  eventLinks: (asOf: string, key: string, mode: ArrivalMode) =>
+    get(`/ui/events/${enc(key)}/links`, LinksResponse, { as_of: asOf, mode }),
+  eventDecisions: (asOf: string, key: string) => get(`/ui/events/${enc(key)}/decisions`, DecisionsResponse, { as_of: asOf }),
+  eventDecide: (asOf: string, key: string, mode: ArrivalMode, body: { planner_action: PlannerAction; reason: string; actor: string }) =>
+    post(`/ui/events/${enc(key)}/decision`, DecisionResponse, body, { as_of: asOf, mode }),
 };

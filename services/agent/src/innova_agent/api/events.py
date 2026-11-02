@@ -18,12 +18,15 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from innova_agent.api.deps import SessionDep, require_internal_token
 from innova_agent.api.events_schemas import (
+    DecisionEntry,
     DecisionRequest,
     DecisionResponse,
+    DecisionsResponse,
     EventCard,
     EventsMeta,
     EventsResponse,
@@ -36,12 +39,18 @@ from innova_agent.config import Settings, get_settings
 from innova_agent.contract.reader import ContractError
 from innova_agent.data.contract_data import ContractData, open_data
 from innova_agent.llm.provider import build_provider
+from innova_agent.models import AuditLog
 from innova_agent.pipeline.models import DailyRun, DayItem
 from innova_agent.pipeline.options import PipelineOptions
 from innova_agent.pipeline.run import run_daily_triage
 from innova_agent.readmodel.store import signature
 from innova_agent.tools import registry
-from innova_agent.tools.context import AuditDecisionLog, ToolContext
+from innova_agent.tools.context import (
+    DECISION_ACTION,
+    DECISION_ENTITY,
+    AuditDecisionLog,
+    ToolContext,
+)
 from innova_agent.tools.models import ArrivalMode, LogDecisionOutput
 
 router = APIRouter(tags=["events"], dependencies=[Depends(require_internal_token)])
@@ -200,4 +209,47 @@ def event_decision(
         logged_at=logged.logged_at,
         event_id=logged.event_id,
         proposal=item.proposal.action,
+    )
+
+
+MAX_DECISIONS = 200
+
+
+@router.get("/ui/events/{key}/decisions", response_model=DecisionsResponse)
+def event_decisions(key: str, run: RunDep, session: SessionDep) -> DecisionsResponse:
+    """The decisions logged on this item of this day, oldest first (audit log, read-only).
+
+    Filtered on the day as well as the event id: predicted ids are ranks of the day's risk list,
+    so the same id is another PO line on another day; and replay never shows a later decision.
+    """
+    item = item_of(run, key)
+    try:
+        rows = session.scalars(
+            select(AuditLog)
+            .where(
+                AuditLog.entity_type == DECISION_ENTITY,
+                AuditLog.action == DECISION_ACTION,
+                AuditLog.entity_id == str(item.event_id),
+                AuditLog.details["as_of"].astext == run.as_of.isoformat(),
+            )
+            .order_by(AuditLog.id)
+            .limit(MAX_DECISIONS)
+        ).all()
+    except SQLAlchemyError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
+    return DecisionsResponse(
+        as_of=run.as_of,
+        key=item.key,
+        event_id=item.event_id,
+        items=tuple(
+            DecisionEntry(
+                id=row.id,
+                at=row.at,
+                actor=row.actor,
+                planner_action=str(row.details.get("planner_action", "")),
+                reason=str(row.details.get("reason", "")),
+                proposal=str(row.details.get("proposal", "")),
+            )
+            for row in rows
+        ),
     )

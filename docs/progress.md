@@ -165,3 +165,9 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 - **API (#11)**: `GET /ui/events-meta`, `GET /ui/events`, `GET /ui/events/{key}`, `GET /ui/events/{key}/links`, `POST /ui/events/{key}/decision` (audit row only). Shapes in `docs/ui-api-contract.md` "Impact events (#11)".
 - `make test`: lint clean, pytest 703 (97 %), Vitest 165, Playwright 19.
 - **Next:** dashboard on these endpoints (#12): Today with the announced / predicted mark, event detail with the impact tree, accept / edit / reject, assistant panel.
+
+## Dashboard: Today and the delay event detail (2 Nov 2026, #12 first part)
+- **Today** (`/`): the day's announced and predicted items from `GET /ui/events`, ranked as the API returns; source / mode / urgency filters in the URL; summary from `summary`; Predicted rows always say "our estimate" with p_late; link-by-hand mark; j/k + Enter.
+- **Delay event** (`/events/[key]`): summary (arrival parts, delay, link confidence; p_late and reasons when predicted), mode switch, impact tree (levels, as-built/BOM, MRP pegging badges, cover base → new, new completion, customer due and slack, "late by N days" in red), proposal with the trace as "why", draft (draft only, copy; hidden when link by hand), Accept / Edit / Reject (server action, audit row) and the decision log.
+- **API**: `GET /ui/events/{key}/decisions` added (contract doc updated).
+- Assistant panel: next part of #12.
