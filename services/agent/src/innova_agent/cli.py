@@ -15,6 +15,8 @@ log = logging.getLogger("innova_agent.cli")
 
 
 def _seed_synthetic(args: argparse.Namespace) -> int:
+    if args.scale == "real":
+        return _seed_real(args)
     from innova_agent.fixtures.chain_world import ChainConfig
     from innova_agent.fixtures.chain_writer import write_contract
     from innova_agent.fixtures.scenario import GeneratorConfig
@@ -28,6 +30,48 @@ def _seed_synthetic(args: argparse.Namespace) -> int:
     log.info("synthetic dataset written", extra={"out_dir": str(out_dir), "counts": counts})
     _world, contract = write_contract(ChainConfig(seed=args.chain_seed), out_dir)
     log.info("synthetic contract package written", extra={"counts": contract})
+    return 0
+
+
+def _seed_real(args: argparse.Namespace) -> int:
+    """The real-scale contract package only (no analytics store): for `make bench`."""
+    from innova_agent.fixtures.chain_scale import ScaleConfig, write_scaled_contract
+
+    out_dir = Path(args.out or get_settings().data_dir)
+    cfg = ScaleConfig(seed=args.chain_seed, factor=args.scale_factor)
+    counts = write_scaled_contract(cfg, out_dir)
+    print(f"wrote {out_dir / 'contract'}: " + ", ".join(f"{k} {v:,}" for k, v in counts.items()))
+    return 0
+
+
+def _bench(args: argparse.Namespace) -> int:
+    import json
+    from datetime import date
+
+    from innova_agent.bench import BenchConfig, render, run_bench
+    from innova_agent.contract.reader import ContractError, check_package
+
+    data_dir = Path(args.data_dir or get_settings().data_dir).expanduser()
+    out_dir = Path(args.out).expanduser()
+    if _is_inside(out_dir, data_dir):
+        print("bench refused: --out must be outside the data dir (read-only)", file=sys.stderr)
+        return 1
+    try:
+        package = check_package(data_dir)
+    except ContractError as exc:
+        print(f"bench failed: {exc}", file=sys.stderr)
+        return 1
+    day = date.fromisoformat(args.day) if args.day else None
+    try:
+        result = run_bench(BenchConfig(data_dir, day, args.repeat))
+    except RuntimeError as exc:
+        print(f"bench failed: {exc}", file=sys.stderr)
+        return 1
+    text = render(result, package.row_counts)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "bench.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    (out_dir / "bench.md").write_text(text, encoding="utf-8")
+    print(text, end="")
     return 0
 
 
@@ -283,7 +327,25 @@ def build_parser() -> argparse.ArgumentParser:
     seed.add_argument("--lines", type=int, default=500)
     seed.add_argument("--emails", type=int, default=2000)
     seed.add_argument("--chain-seed", type=int, default=7, help="seed of the contract package")
+    seed.add_argument(
+        "--scale",
+        choices=["small", "real"],
+        default="small",
+        help="small = the test package (default); real = Innova's size, contract package only",
+    )
+    seed.add_argument(
+        "--scale-factor", type=float, default=1.0, help="with --scale real: fraction of real size"
+    )
     seed.set_defaults(func=_seed_synthetic)
+
+    bench = sub.add_parser(
+        "bench", help="time the impact run, the daily run and the API on a package (aggregates)"
+    )
+    bench.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
+    bench.add_argument("--out", required=True, help="folder for bench.json and bench.md")
+    bench.add_argument("--day", help="busy day YYYY-MM-DD (default: the day with most events)")
+    bench.add_argument("--repeat", type=int, default=20, help="warm requests per endpoint")
+    bench.set_defaults(func=_bench)
 
     user = sub.add_parser(
         "create-user", help="create an app user (password from prompt or INNOVA_NEW_USER_PASSWORD)"

@@ -181,11 +181,29 @@ def event_detail(key: str, run: RunDep) -> DayItem:
     return item_of(run, key)
 
 
+MAX_LINKS_PAGE = 5000
+
+
 @router.get("/ui/events/{key}/links", response_model=LinksResponse)
-def event_links(key: str, run: RunDep, mode: ArrivalMode = "announced") -> LinksResponse:
+def event_links(
+    key: str,
+    run: RunDep,
+    mode: ArrivalMode = "announced",
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int | None, Query(ge=1, le=MAX_LINKS_PAGE)] = None,
+) -> LinksResponse:
+    """The item's impact links in engine order; optional paging (`offset`, `limit`), all of
+    them by default. `total` counts them before paging."""
     item = item_of(run, key)
+    links = item.impact.links
+    end = None if limit is None else offset + limit
     return LinksResponse(
-        as_of=run.as_of, mode=mode, key=item.key, event_id=item.event_id, items=item.impact.links
+        as_of=run.as_of,
+        mode=mode,
+        key=item.key,
+        event_id=item.event_id,
+        items=links[offset:end],
+        total=len(links),
     )
 
 

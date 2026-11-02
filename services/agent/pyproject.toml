@@ -61,6 +61,8 @@ ignore = ["S101"]
 # always bound parameters.
 "src/innova_agent/readmodel/store.py" = ["S608"]
 "src/innova_agent/fixtures/**" = ["S311"]  # seeded RNG for synthetic data, not security
+# The real-scale generator interpolates only its own constants and counts into SQL.
+"src/innova_agent/fixtures/chain_scale*.py" = ["S311", "S608"]
 
 [tool.mypy]
 python_version = "3.12"

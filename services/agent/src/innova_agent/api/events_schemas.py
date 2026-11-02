@@ -107,6 +107,7 @@ class LinksResponse(Out):
     key: str
     event_id: int
     items: tuple[ImpactLink, ...]
+    total: int = 0  # links of the event before paging (`offset` / `limit`)
 
 
 class DecisionRequest(Out):
