@@ -157,3 +157,11 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 - **Eval cases**: `evals/delay_cases.jsonl` (20: 15 named, 5 new; two on package copies), `innova-agent eval-cases` / `make eval-cases` (refuses a non-synthetic package).
 - **Tests**: `tests/test_pipeline.py` (parity with `run_reference` on every event day in both modes, fixed order and traces, predicted selection rules, ranking table, drafts, as_of, determinism) and `tests/test_pipeline_cases.py` (each case reproduced on the regenerated package, defining properties, CLI regeneration equals the file).
 - Engine logic untouched (silver's parity re-run pending).
+
+## Parity fixes, risk_scores sets, pipelines and API (2 Nov 2026, #10, #3, #11)
+- `6c5970f` **parity fixes (#10)**: `need_item` in the `impact-compare` link key; deterministic tie-break `(need_date, level, pa, ps, pn, pr, ca, cn, cr)`, supplies `(date, qty)`; other open PO lines keep their full qty (as the reference). Silver re-runs against `impact_v0b*`.
+- `5ae8718` **risk_scores (#3)**: `scored_by` + `model_version`; key includes `scored_by`; the app reads `tuned_train_only` by default; settings `RISK_SCORED_BY`, `RISK_TOP_K`, `RISK_P_MIN`, `RISK_SELECTION`.
+- `73d1974` **pipeline (#11)**: `run_daily_triage(as_of)`: announced emails of the day and predicted-late lines through the same tool chain in the fixed order, ranked by urgency, worst margin, priority; `evals/delay_cases.jsonl` (20 cases, `make eval-cases`).
+- **API (#11)**: `GET /ui/events-meta`, `GET /ui/events`, `GET /ui/events/{key}`, `GET /ui/events/{key}/links`, `POST /ui/events/{key}/decision` (audit row only). Shapes in `docs/ui-api-contract.md` "Impact events (#11)".
+- `make test`: lint clean, pytest 703 (97 %), Vitest 165, Playwright 19.
+- **Next:** dashboard on these endpoints (#12): Today with the announced / predicted mark, event detail with the impact tree, accept / edit / reject, assistant panel.

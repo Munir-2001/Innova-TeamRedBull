@@ -1,0 +1,255 @@
+"""Impact-events API (#11) over the synthetic contract package: auth and as_of rules, the cards
+equal the daily run, filters, modes, detail and links, no truth column and no email text, the
+decision write (one audit row) and the run cache. Assertions on counts, keys and dates only."""
+
+from collections.abc import Iterator
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+
+from innova_agent import db
+from innova_agent.api import events as events_api
+from innova_agent.api.main import create_app
+from innova_agent.data.contract_data import ContractData
+from innova_agent.fixtures.chain_world import ChainConfig
+from innova_agent.fixtures.chain_writer import write_contract
+from innova_agent.models import AuditLog
+from innova_agent.pipeline.models import DailyRun
+from innova_agent.pipeline.run import run_daily_triage
+from innova_agent.tools.context import DECISION_ACTION
+from tests.conftest import TEST_TOKEN
+
+ANCHOR = "2025-06-16"
+HEADERS = {"X-Internal-Token": TEST_TOKEN}
+CARD_FIELDS = ("urgency", "priority", "worst_slack", "short_qty")
+
+
+@pytest.fixture(scope="session")
+def package_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("events-contract")
+    write_contract(ChainConfig(), out)
+    return out
+
+
+@pytest.fixture(scope="session")
+def anchor_run(package_dir: Path) -> DailyRun:
+    with ContractData(package_dir) as data:
+        return run_daily_triage(data, date.fromisoformat(ANCHOR))
+
+
+def _client(data_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
+    monkeypatch.setenv("LLM_PROVIDER", "fake")
+    from tests.conftest import _clear_caches
+
+    _clear_caches()
+    events_api.clear_caches()
+    yield TestClient(create_app())
+    events_api.clear_caches()
+
+
+@pytest.fixture
+def client(package_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    yield from _client(package_dir, monkeypatch)
+
+
+def get(client: TestClient, path: str, as_of: str | None = ANCHOR, **params: Any) -> Any:
+    query = {**params, **({"as_of": as_of} if as_of else {})}
+    response = client.get(path, headers=HEADERS, params=query)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _paths(value: Any, path: tuple[str, ...] = ()) -> list[tuple[str, ...]]:
+    """Every key of a JSON value, with the keys above it."""
+    if isinstance(value, dict):
+        out = []
+        for k, inner in value.items():
+            out += [(*path, k), *_paths(inner, (*path, k))]
+        return out
+    if isinstance(value, list):
+        return [p for inner in value for p in _paths(inner, path)]
+    return []
+
+
+def assert_clean(payload: Any) -> None:
+    """No truth column at any depth; the only `body` is our own draft (never an email text)."""
+    paths = _paths(payload)
+    assert not [p for p in paths if p[-1].startswith("t_")]
+    assert all("draft" in p[:-1] for p in paths if p[-1] == "body")
+    assert not [p for p in paths if p[-1] in ("email_body", "body_text", "subject_raw")]
+
+
+def _first(run: DailyRun, source: str) -> str:
+    return next(i.key for i in run.items if i.source == source)
+
+
+# ---------------------------------------------------------------- auth, as_of, data
+def test_every_endpoint_requires_the_internal_token(client: TestClient) -> None:
+    for path in ("/ui/events", "/ui/events/x", "/ui/events/x/links", "/ui/events-meta"):
+        assert client.get(path).status_code == 401, path
+    assert client.post("/ui/events/x/decision", json={}).status_code == 401
+
+
+def test_as_of_in_the_future_or_after_the_export_is_refused(client: TestClient) -> None:
+    future = (date.today() + timedelta(days=1)).isoformat()
+    after_export = (ChainConfig().export_date + timedelta(days=1)).isoformat()
+    for as_of in (future, after_export):
+        response = client.get("/ui/events", headers=HEADERS, params={"as_of": as_of})
+        assert response.status_code == 422, as_of
+
+
+def test_no_contract_package_is_503(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for c in _client(tmp_path, monkeypatch):
+        response = c.get("/ui/events", headers=HEADERS, params={"as_of": ANCHOR})
+        assert response.status_code == 503
+        assert response.json()["detail"] == "contract package unavailable"
+
+
+def test_meta(client: TestClient) -> None:
+    meta = get(client, "/ui/events-meta", as_of=None)
+    assert meta["export_date"] == ChainConfig().export_date.isoformat()
+    assert meta["synthetic"] is True and "delay_events" in meta["tables"]
+    assert meta["risk"] == {"scored_by": "tuned_train_only", "selection": "top_k=50"}
+
+
+# ---------------------------------------------------------------- the list equals the run
+def test_cards_equal_the_daily_run(client: TestClient, anchor_run: DailyRun) -> None:
+    body = get(client, "/ui/events")
+    assert len(body["items"]) == len(anchor_run.items)
+    assert [c["key"] for c in body["items"]] == [i.key for i in anchor_run.items]
+    assert {c["source"] for c in body["items"]} == {"announced", "predicted"}
+    assert body["summary"] == anchor_run.summary.model_dump(mode="json")
+    for card, item in zip(body["items"], anchor_run.items, strict=True):
+        assert card["urgency"] == item.urgency and card["action"] == item.proposal.action
+        assert card["priority"] == item.priority and card["worst_slack"] == item.margin
+        assert card["short_qty"] == item.impact.summary.short_qty
+        assert card["estimated"] is (item.source == "predicted" or item.arrival.estimated)
+        assert (card["p_late"] is None) is (item.source == "announced")
+    assert_clean(body)
+
+
+def test_source_filter_and_limit(client: TestClient, anchor_run: DailyRun) -> None:
+    predicted = get(client, "/ui/events", source="predicted")["items"]
+    expected = [i.key for i in anchor_run.items if i.source == "predicted"]
+    assert [c["key"] for c in predicted] == expected
+    assert [c["key"] for c in get(client, "/ui/events", limit=3)["items"]] == [
+        i.key for i in anchor_run.items[:3]
+    ]
+    bad = client.get("/ui/events", headers=HEADERS, params={"as_of": ANCHOR, "source": "x"})
+    assert bad.status_code == 422
+
+
+def test_with_slip_never_arrives_earlier(client: TestClient) -> None:
+    announced = {c["key"]: c for c in get(client, "/ui/events")["items"]}
+    slipped = {c["key"]: c for c in get(client, "/ui/events", mode="with_slip")["items"]}
+    assert set(announced) == set(slipped)
+    for key, card in announced.items():
+        assert slipped[key]["new_arrival"] >= card["new_arrival"], key
+    assert any(slipped[k]["delay_days"] != c["delay_days"] for k, c in announced.items())
+
+
+# ---------------------------------------------------------------- detail and links
+@pytest.mark.parametrize("source", ["announced", "predicted"])
+def test_detail_and_links(client: TestClient, anchor_run: DailyRun, source: str) -> None:
+    key = _first(anchor_run, source)
+    item = next(i for i in anchor_run.items if i.key == key)
+    detail = get(client, f"/ui/events/{key}")
+    assert detail["key"] == key and detail["source"] == source
+    assert tuple(detail["tools_called"]) == item.tools_called
+    assert detail == item.model_dump(mode="json")
+    links = get(client, f"/ui/events/{key}/links")
+    assert links["event_id"] == item.event_id
+    assert links["items"] == [link.model_dump(mode="json") for link in item.impact.links]
+    assert_clean(detail)
+    assert_clean(links)
+
+
+def test_unknown_key_is_404(client: TestClient) -> None:
+    for path in ("/ui/events/announced-999999", "/ui/events/announced-999999/links"):
+        response = client.get(path, headers=HEADERS, params={"as_of": ANCHOR})
+        assert response.status_code == 404, path
+
+
+def test_a_day_before_the_email_has_none_of_its_events(
+    client: TestClient, anchor_run: DailyRun
+) -> None:
+    announced = {i.key for i in anchor_run.items if i.source == "announced"}
+    before = (date.fromisoformat(ANCHOR) - timedelta(days=1)).isoformat()
+    keys = {c["key"] for c in get(client, "/ui/events", as_of=before)["items"]}
+    assert announced and not announced & keys
+
+
+# ---------------------------------------------------------------- decision
+def _decisions(event_id: int) -> int:
+    with db.session_scope() as session:
+        return (
+            session.scalar(
+                select(func.count())
+                .select_from(AuditLog)
+                .where(AuditLog.action == DECISION_ACTION, AuditLog.entity_id == str(event_id))
+            )
+            or 0
+        )
+
+
+def test_decision_writes_one_audit_row(
+    clean_db: str, client: TestClient, anchor_run: DailyRun
+) -> None:
+    item = next(i for i in anchor_run.items if i.source == "announced")
+    before = _decisions(item.event_id)
+    response = client.post(
+        f"/ui/events/{item.key}/decision",
+        headers=HEADERS,
+        params={"as_of": ANCHOR},
+        json={"planner_action": "accept", "reason": "ok", "actor": "planner-test"},
+    )
+    assert response.status_code == 200, response.text
+    out = response.json()
+    assert out["event_id"] == item.event_id and out["proposal"] == item.proposal.action
+    assert _decisions(item.event_id) == before + 1
+    with db.session_scope() as session:
+        row = session.scalars(
+            select(AuditLog)
+            .where(AuditLog.action == DECISION_ACTION, AuditLog.entity_id == str(item.event_id))
+            .order_by(AuditLog.id.desc())
+        ).first()
+        assert row is not None and row.id == out["entry_id"]
+        assert set(row.details) == {"proposal", "planner_action", "reason", "as_of"}
+        assert row.details["as_of"] == ANCHOR
+
+
+def test_decision_refusals(clean_db: str, client: TestClient, anchor_run: DailyRun) -> None:
+    key = _first(anchor_run, "predicted")
+    bad = {"planner_action": "send", "reason": "", "actor": "planner-test"}
+    url = f"/ui/events/{key}/decision"
+    params = {"as_of": ANCHOR}
+    assert client.post(url, headers=HEADERS, params=params, json=bad).status_code == 422
+    long = {"planner_action": "edit", "reason": "x" * 501, "actor": "planner-test"}
+    assert client.post(url, headers=HEADERS, params=params, json=long).status_code == 422
+    ok = {"planner_action": "reject", "reason": "", "actor": "planner-test"}
+    unknown = client.post(
+        "/ui/events/announced-999999/decision", headers=HEADERS, params=params, json=ok
+    )
+    assert unknown.status_code == 404
+
+
+# ---------------------------------------------------------------- cache
+def test_same_day_runs_once(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[date] = []
+
+    def counted(*args: Any, **kwargs: Any) -> DailyRun:
+        calls.append(args[1])
+        return run_daily_triage(*args, **kwargs)
+
+    monkeypatch.setattr(events_api, "run_daily_triage", counted)
+    first = get(client, "/ui/events")
+    second = get(client, "/ui/events", source="announced")
+    get(client, f"/ui/events/{first['items'][0]['key']}")
+    assert len(calls) == 1 and second["summary"] == first["summary"]
+    get(client, "/ui/events", mode="with_slip")
+    assert len(calls) == 2

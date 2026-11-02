@@ -143,3 +143,86 @@ type SupplierRow = SupplierRef & {
 `{ thresholds: { no_confirmation_wd: 3, no_reply_wd: 2, need_date_near_wd: 5, overdue_no_news_days: 5, high_risk_score: 70, max_per_supplier_week: 3 },
    preview_last_week: Record<trigger, number>, do_not_chase: SupplierRef[], holidays: string[] /* current year */,
    users: { id, email, display_name, role, is_active }[] }`
+
+## Impact events (#11)
+
+The day's items of the daily run (`pipeline.run.run_daily_triage`): **announced** delays (a
+supplier email of `as_of`) and **predicted**-late PO lines (the week's `risk_scores` list), both
+pushed through the same tool chain and ranked by urgency, then worst slack, then priority.
+Module `services/agent/src/innova_agent/api/events.py`; internal token required.
+
+Rules:
+- `as_of` defaults to today, is never in the future and never after the package's
+  `export_date` (the data ends there): both → 422. Missing or invalid contract package → 503.
+- Predicted items are **our estimate** (`estimated: true`, `p_late` set). Announced and
+  predicted are never mixed in one number: each card is one item of one source.
+- `mode=announced` (default) uses the supplier's date (+ ship days); `with_slip` adds the
+  supplier's p80 re-slip known at `as_of` (never earlier than announced).
+- Accounts and codes only, no names; no truth column (`t_*`); no email text. The only `body`
+  is our own draft (draft only, never sent).
+
+```ts
+type Source = "announced" | "predicted";
+type Urgency = "High" | "Medium" | "Low";
+type Proposal = "accept" | "ask_partial" | "chase_and_reconfirm_customers" | "chase";
+type PoLineRef = { a: string; s: string; n: string; r: string };
+
+type RunSummary = {
+  as_of: string; announced: number; predicted: number; link_by_hand: number;
+  by_urgency: Record<Urgency, number>; by_proposal: Record<Proposal, number>;
+  risk_scoring_date: string | null;   // the Monday the predicted list came from
+  risk_selection: string;             // "top_k=50" | "p_min=0.6"
+};
+
+type EventCard = {
+  key: string;                        // "announced-<event_id>" | "predicted-<event_id>"
+  source: Source; event_id: number; as_of: string;
+  po_line: PoLineRef; order_code: string /* display only */; item: string | null;
+  supplier: string;                   // supplier account
+  urgency: Urgency; action: Proposal; reason: string; priority: number;
+  worst_slack: number | null;         // days; null = no customer line late
+  customer_lines_hit: number; customers_hit: number; prod_orders_hit: number;
+  short_qty: number; partial_qty: number | null; partial_by: string | null;
+  link_by_hand: boolean;              // email → PO link needs a planner check
+  drafted: boolean;
+  new_arrival: string | null;         // last arrival date of the delayed line
+  d_original: string | null; delay_days: number | null;
+  p_late: number | null; expected_slip_days: number | null; top_reasons: string[] | null;  // predicted only
+  estimated: boolean;                 // predicted, or the arrival was shifted
+};
+
+type ImpactLink = {
+  level: number; need_item: string | null; demand_source: "as_built" | "bom";
+  pa: string | null; ps: string | null; pn: string | null; pr: string | null;
+  prod_code: string | null; prod_item: string | null; qty_needed: number | null;
+  need_date: string | null; cover_base: string | null; cover_new: string | null; delay_days: number;
+  d_plan_start: string | null; d_plan_end: string | null; new_completion: string | null;
+  ca: string | null; cn: string | null; cr: string | null; customer: string | null;
+  customer_due: string | null;
+  customer_link_source: "mrp" | "as_built" | "none" | "bom" | "already_shipped" | null;
+  customer_slack: number | null; hit: boolean; confidence: "high" | "medium" | "low" | null;
+};
+```
+
+### `GET /ui/events-meta`
+`{ export_date, synthetic: boolean, tables: string[], risk: { scored_by, selection } }` — the
+as_of picker is bounded by `export_date` and today.
+
+### `GET /ui/events?as_of&source=all|announced|predicted&mode=announced|with_slip&limit=200`
+`{ as_of, mode, summary: RunSummary, items: EventCard[] }`, in the run's ranking (`limit` ≤ 1000;
+`summary` counts the whole day, before `source`/`limit`).
+
+### `GET /ui/events/{key}?as_of&mode`
+The full `DayItem` of the run (`pipeline/models.py`): `key, source, event_id, as_of, event,
+predicted, link_confidence, link_by_hand, arrival, supply, impact, supplier, proposal, draft,
+tools_called` (tool names in call order). 404 when `key` is not in that day's run.
+
+### `GET /ui/events/{key}/links?as_of&mode`
+`{ as_of, mode, key, event_id, items: ImpactLink[] }` — the impact tree of the detail screen.
+
+### `POST /ui/events/{key}/decision?as_of&mode`
+Body `{ planner_action: "accept" | "edit" | "reject", reason: string /* ≤ 500 */, actor: string }`
+→ `{ entry_id, logged_at, event_id, proposal }`. Calls the `log_decision` tool: one append-only
+`audit_log` row (`action = "decision_logged"`, `entity_id` = event id, details
+`{proposal, planner_action, reason, as_of}`); the proposal recorded is the item's action.
+Sends nothing and writes nothing else. Unknown key → 404; invalid body → 422.
