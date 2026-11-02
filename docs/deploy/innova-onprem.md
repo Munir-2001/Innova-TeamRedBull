@@ -6,7 +6,7 @@ What Innova IT needs to run the supplier-delay tool on its own premises. The too
 - No email is sent without a planner's click.
 - Nothing is written to the ERP or to Cyberplan.
 
-Status, 2 Nov 2026: the app stack runs today with `make dev`. The nightly job (§5) is built from parts that exist, but they run as separate scripts on the project Mac; joining them into one scheduled job is deployment work, marked *to do* below.
+Status, 2 Nov 2026: the app stack runs today with `make dev`. The nightly job (§5) is one CLI job in this repo (`make nightly`, #23), tested on synthetic data. Silver tests it on real data next; the remaining deployment work is marked *to do* below.
 
 ---
 
@@ -72,17 +72,23 @@ Everything we need is **read** access. We never need write access to an Innova s
 
 ## 5. Nightly job
 
-The job runs once a night (suggested 02:00, after the ERP's own batch), as one scheduled task (cron or a systemd timer) on the app machine.
+The job runs once a night (suggested 02:00, after the ERP's own batch), as one scheduled task (cron or a systemd timer) on the app machine:
 
-| Step | What it does | Where the code is today |
+```
+make nightly CONFIG=/etc/innova/nightly.yaml      # = innova-agent nightly --config …
+```
+
+Steps 1–3 are one CLI job in this repo (`innova_agent/nightly/`, #23). `docs/nightly.md` covers what each step reads and writes, the config (`config/nightly.example.yaml`) and the differences from silver's scripts. They are tested on synthetic data; silver tests them on real data before go-live. Point the app's `DATA_DIR` at `<output_root>/current`.
+
+| Step | What it does | Where the code is |
 |---|---|---|
-| 1. Read new data | Export the read-only views into the contract package; run `make contract-check` | The export runs on the project Mac. *To do:* point it at the views |
-| 2. LLM on new emails | Extract delay events (type, new date, quantities, PO references) from the day's emails with `qwen2.5:14b`; link them to PO lines | Runs on the project Mac today (the wave 2 extraction). *To do:* make it incremental, new emails only |
-| 3. Risk scores | Score the open PO lines on Mondays (`risk_scores`, the honest model) | Runs on the project Mac today (#3). *To do:* schedule it weekly |
-| 4. Impact chain | `run_daily_triage(as_of=today)`: announced and predicted items through the engine; results ready for Today | In this repo (#11) |
+| 1. Read new data (`export`) | Exports the read-only views (one view or SELECT per contract table) into a new contract package and runs the contract check. The connection is read-only (Postgres `SET TRANSACTION READ ONLY`, DuckDB `read_only`), and only single SELECT/WITH statements pass | `nightly/export.py`. *To do:* IT's view names in the config |
+| 2. LLM on new emails (`extract`) | Reads only the emails not yet read (by message-id) with `qwen2.5:14b`, silver's v3 prompt and schema. Writes delay-event lines and PO-line candidates insert-only to the extraction store; resumable | `nightly/extract.py`. Mbox and maildir today. *To do:* the IMAP / Graph `Mail.Read` reader (stub) |
+| 3. Risk scores (`score`) | Scores the open PO lines as of Monday with silver's saved model (xgboost + isotonic calibrator) into `risk_scores` (`tuned_train_only`), once per week, idempotent | `nightly/score.py`. *To do:* silver's model card |
+| 4. Impact chain | `run_daily_triage(as_of=today)`: announced and predicted items go through the engine; results ready for Today | In this repo (#11) |
 
-- If a step fails, the job stops and keeps yesterday's package, so the app shows yesterday's view.
-- The job writes its counts to the job log (rows read, events found, items ranked), never contents.
+- **Package swap.** Each night writes a new package folder. `current` is switched to it (atomic symlink) only when every step passed. If a step fails, the job stops and keeps yesterday's package, so the app shows yesterday's view.
+- **Log.** The job writes one JSON line per step to `<output_root>/logs/nightly.jsonl`: status, seconds and counts (rows read, emails read, events found, lines scored). Never contents.
 - The LLM runs only in step 2 and in the planner's assistant panel. Both are optional: without the LLM, emails need manual entry and the panel uses its rule-based answers.
 
 ## 6. Users and roles
