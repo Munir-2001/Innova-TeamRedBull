@@ -1,9 +1,10 @@
 """LLM provider interface. The LLM only extracts fields, rephrases drafts and, in the assistant
 loop, picks read-only tools and words their answer; it never decides.
 
-Two protocols: `LLMProvider` (status, rephrase) and `ChatProvider` (`chat` with tools, for the
-assistant loop). `FakeProvider` and `OllamaProvider` implement both; `llm/scripted.py` holds the
-scripted chat provider of the tests and evals.
+Three protocols: `LLMProvider` (status, rephrase), `ChatProvider` (`chat` with tools, for the
+assistant loop) and `JsonExtractor` (`extract_json`: one reading constrained by a JSON schema, for
+the nightly email extraction). `FakeProvider` and `OllamaProvider` implement all three;
+`llm/scripted.py` holds the scripted providers of the tests and evals.
 """
 
 import json
@@ -56,6 +57,29 @@ class ChatProvider(Protocol):
         ...
 
 
+class JsonExtractor(Protocol):
+    model: str
+
+    def extract_json(self, system: str, user: str, schema: dict[str, Any], timeout_s: float) -> str:
+        """The model's raw JSON text for `user` under `system`, constrained to `schema`."""
+        ...
+
+
+# What `FakeProvider.extract_json` answers: a valid v3 reading with no facts (nothing invented).
+FAKE_READING: dict[str, Any] = {
+    "event_type": "other",
+    "sender_role": "unknown",
+    "affects_delivery": False,
+    "reason_category": "none",
+    "reason_summary": "fake provider: no reading",
+    "order_numbers": [],
+    "supplier_refs": [],
+    "lines": [],
+    "proposed_date": None,
+    "confidence": "low",
+}
+
+
 class LLMProvider(Protocol):
     model: str
 
@@ -87,6 +111,10 @@ class FakeProvider:
     ) -> ChatReply:
         """Safe default: no tool call and no text, so the assistant loop falls back to the rules."""
         return ChatReply()
+
+    def extract_json(self, system: str, user: str, schema: dict[str, Any], timeout_s: float) -> str:
+        """Safe default: a valid reading with no facts, so no delay event is ever invented."""
+        return json.dumps(FAKE_READING)
 
 
 class OllamaProvider:
@@ -144,6 +172,28 @@ class OllamaProvider:
         message = response.json().get("message") or {}
         calls = tuple(_tool_request(c) for c in message.get("tool_calls") or ())
         return ChatReply(content=str(message.get("content") or "").strip(), tool_calls=calls)
+
+    def extract_json(self, system: str, user: str, schema: dict[str, Any], timeout_s: float) -> str:
+        """One /api/chat call with `format` = the schema, as silver's llm_v3.py `ask()`:
+        temperature 0, num_ctx 6144, keep_alive 1h. Errors propagate; the caller records them."""
+        response = httpx.post(
+            f"{self.base_url}/api/chat",
+            json={
+                "model": self.model,
+                "stream": False,
+                "format": schema,
+                "keep_alive": "1h",
+                "options": {"temperature": 0, "num_ctx": 6144},
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+            },
+            timeout=timeout_s,
+        )
+        response.raise_for_status()
+        message = response.json().get("message") or {}
+        return str(message.get("content") or "")
 
 
 def _tool_request(raw: Any) -> ToolRequest:
