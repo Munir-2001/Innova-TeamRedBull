@@ -481,23 +481,27 @@ Keys and links: delay_events (a, s, n, r) -> po_lines; po_lines.item = productio
 | Table | Status | Until then |
 |---|---|---|
 | stock_projection (item, warehouse, day, on_hand, safety_stock) | blocked (Innova) | **stock-unknown mode**: free stock = 0, results flagged `stock_unknown` |
-| risk_scores (as_of, a, s, n, r, p_late, expected_slip_days, top_reasons) | **shape agreed (31 Oct, #3), see B6**; as_of model built on silver (PR-AUC 0.67); synthetic scores in the generator; silver's export pending | optional table: absent = email delays only |
+| risk_scores (as_of, a, s, n, r, scored_by, p_late, expected_slip_days, top_reasons, model_version) | **shape agreed (31 Oct, columns `scored_by` / `model_version` added 2 Nov, #3), see B6**; risk model v2 built on silver (1 Nov, PR-AUC 0.674); synthetic scores in the generator; silver's export in the contract format pending | optional table: absent = email delays only |
 | ship-to-arrival days | reference engine uses ship date + 3 days | constant 3 days, as the reference |
 | T terms per product family (arrival → production end, production end → shipment) | silver computes and ships a small table (answers 30 Oct, item 4); shape to agree | not used in Phase 0 (margin = the reference engine's slack) |
 | supplier p80 re-slip as of a date (risk arrival mode) | inside build_impact_v0.py on silver | the app recomputes it from delay_events known before as_of |
 
-## B6. risk_scores (agreed 31 Oct 2026, #3)
-Silver's weekly supplier risk list (`docs/silver/2026-10-31/docs/plan-risk-through-chain-2026-10-31.md`): open PO lines are scored every Monday; the predicted-late lines go through the same impact chain as announced delays (#11, after parity). File `contract/risk_scores.parquet`, key `(as_of, a, s, n, r)`, link `(a, s, n, r) -> po_lines`.
+## B6. risk_scores (agreed 31 Oct 2026, columns added 2 Nov, #3)
+Silver's weekly supplier risk list (`docs/silver/2026-10-31/docs/plan-risk-through-chain-2026-10-31.md`): open PO lines are scored every Monday; the predicted-late lines go through the same impact chain as announced delays (#11, after parity). File `contract/risk_scores.parquet`, key `(as_of, a, s, n, r, scored_by)` (the same line and week is scored once per set), link `(a, s, n, r) -> po_lines`.
 
 | column | type | rule | meaning |
 |---|---|---|---|
-| as_of | DATE | key | scoring date (a Monday on silver). The score is known from that day on: a view as of `d` reads the latest `as_of <= d` |
+| as_of | DATE | key | scoring date (a Monday on silver). The score is known from that day on: a view as of `d` reads the latest `as_of <= d` within the set it reads |
 | a, s, n, r | VARCHAR | key | PO line key, as in `po_lines` |
+| scored_by | VARCHAR | key, required | the score set: `tuned_train_only` or `v2_final_in_sample` (below) |
 | p_late | DOUBLE | required, in [0, 1] | probability the line is received more than 7 days after `d_original` |
 | expected_slip_days | DOUBLE | | expected days late (null allowed) |
 | top_reasons | VARCHAR | | up to three feature names, most important first, joined with `;` (null allowed) |
+| model_version | VARCHAR | required | the model that produced the row (silver's export: `risk_v2_2026-11-01`; synthetic: `risk_v2_synthetic`) |
 
-- **Optional until silver exports it; absent table = email delays only.** No `model_version` column yet: silver's message listed five fields; it is added when silver's export defines it.
-- **Synthetic scores.** The generator scores every open PO line (`d_order <= monday`, not fully received on or before it) on every Monday from the first Monday on or after the start date to the export date: `p_late` = 0.10 + 0.55 × supplier late rate + 0.25 × (received > 7 days late, hindsight) + noise in ±0.08, clipped to [0.01, 0.99]; `expected_slip_days = round(p_late × 21, 1)`; `top_reasons` = three names drawn from a fixed vocabulary. Each row has its own seeded rng, so the other tables are unchanged. One named case, `risk_predicted` (`truth/chain_cases.json`), is a line with no delay email, open at the anchor Monday and feeding a demand, forced to `p_late = 0.85`.
+- **Two sets (`scored_by`).** `tuned_train_only` is the **honest set**: the model tuned on training data only, scored on the weeks outside it (Apr–Dec 2025 on silver). It is what a replay may use without hindsight, so **the app reads it by default** (`ChainData.risk_scores(as_of, scored_by=HONEST_SET)`, setting `risk_scored_by`) for the 2025 replay and the demo. `v2_final_in_sample` is the final v2 model on every week, in sample: more rows, optimistic scores; for comparison only.
+- **Real export (2 Nov).** Silver's risk model v2 (1 Nov) exports both sets with `model_version = 'risk_v2_2026-11-01'`: weekly snapshots on Mondays, about 1,800 open lines per week, mean `p_late` about 0.28, median `expected_slip_days` about 4. Honest-set quality on Apr–Dec 2025: PR-AUC 0.674, ROC-AUC 0.815, top-50 precision 73.8 %, days-late MAE 10.4 days. The predicted-late list is the top 50 per week (`risk_top_k`) or `p_late >= 0.6` (`risk_p_min`).
+- **Optional until silver exports it; absent table = email delays only.**
+- **Synthetic scores.** The generator scores every open PO line (`d_order <= monday`, not fully received on or before it) on every Monday from the first Monday on or after the start date to the export date: `p_late` = 0.10 + 0.55 × supplier late rate + 0.25 × (received > 7 days late, hindsight) + noise in ±0.08, clipped to [0.01, 0.99]; `expected_slip_days = round(p_late × 14, 1)`; `top_reasons` = three names drawn from a fixed vocabulary. The `v2_final_in_sample` set holds every Monday; the `tuned_train_only` set only the Mondays from 1 April of the start year on (the honest window), with the same draw plus its own noise in ±0.05 (seeded separately), so the two sets differ a little. `model_version = risk_v2_synthetic`. Each row has its own seeded rng, so the other tables are unchanged. One named case, `risk_predicted` (`truth/chain_cases.json`), is a line with no delay email, open at the anchor Monday and feeding a demand, forced to `p_late = 0.85` in both sets.
 
 **Real data never comes to this laptop.** Silver runs the app's engine on its own contract-format export.

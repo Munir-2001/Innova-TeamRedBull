@@ -529,6 +529,7 @@ def test_risk_scores_empty_without_the_table(copy: Path) -> None:
     with ContractData(copy) as adapter:
         assert "risk_scores" not in adapter.tables
         assert adapter.risk_scores(adapter.export_date) == []
+        assert adapter.risk_scores(adapter.export_date, "v2_final_in_sample") == []
 
 
 # ---------------------------------------------------------------- 11. context manager

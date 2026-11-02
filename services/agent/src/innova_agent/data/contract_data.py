@@ -17,7 +17,7 @@ import pyarrow as pa
 
 from innova_agent.contract import schema as cs
 from innova_agent.contract.reader import ContractPackage, open_contract
-from innova_agent.data.base import AsOfError, PoLineKey, Row, norm, norm_key
+from innova_agent.data.base import HONEST_SET, AsOfError, PoLineKey, Row, norm, norm_key
 from innova_agent.reference.impact import Arrival, History
 from innova_agent.reference.links import build_events, build_links, other_supply
 from innova_agent.reference.schema import EngineConfig
@@ -210,14 +210,16 @@ class ContractData:
         value = rows[0][0] if rows else None
         return float(value) if value is not None else None
 
-    def risk_scores(self, as_of: date) -> list[Row]:
+    def risk_scores(self, as_of: date, scored_by: str = HONEST_SET) -> list[Row]:
         if "risk_scores" not in self._package.tables:
             return []
         return self._rows(
             """SELECT * FROM risk_scores
-               WHERE as_of = (SELECT max(as_of) FROM risk_scores WHERE as_of <= ?)
+               WHERE scored_by = ?
+                 AND as_of = (SELECT max(as_of) FROM risk_scores
+                              WHERE scored_by = ? AND as_of <= ?)
                ORDER BY p_late DESC, a, s, n, r""",
-            [as_of],
+            [scored_by, scored_by, as_of],
         )
 
 

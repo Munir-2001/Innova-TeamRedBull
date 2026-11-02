@@ -356,13 +356,17 @@ STOCK_PROJECTION = TableSpec(
     optional=True,
 )
 
-# App side (contract Part B6, agreed with silver on 31 Oct, #3): the weekly supplier risk list.
-# One row per scored open PO line and scoring date. `as_of` = scoring date (a Monday on silver;
-# the score is known from that day on). `p_late` in [0, 1] = probability the line is received
-# more than 7 days after `d_original`. `expected_slip_days` = expected days late (may be null).
-# `top_reasons` = up to three feature names, most important first, joined with ';' (null
-# allowed). No `model_version` yet: silver's message listed five fields; add it when silver's
-# export defines it. Absent table = email delays only.
+# App side (contract Part B6, agreed with silver on 31 Oct, columns added 2 Nov, #3): the weekly
+# supplier risk list. One row per scored open PO line, scoring date and score set. `as_of` =
+# scoring date (a Monday on silver; the score is known from that day on). `p_late` in [0, 1] =
+# probability the line is received more than 7 days after `d_original`. `expected_slip_days` =
+# expected days late (may be null). `top_reasons` = up to three feature names, most important
+# first, joined with ';' (null allowed). `scored_by` = the score set: `tuned_train_only` is the
+# honest set (scored only on weeks outside its training data; the 2025 replay/demo default),
+# `v2_final_in_sample` is the final model on every week, in sample. `model_version` = the model
+# that produced the row (silver's export: 'risk_v2_2026-11-01'). Absent table = email delays only.
+RISK_SCORED_BY = frozenset({"tuned_train_only", "v2_final_in_sample"})
+
 RISK_SCORES = TableSpec(
     name="risk_scores",
     columns=(
@@ -371,9 +375,12 @@ RISK_SCORES = TableSpec(
         ("p_late", F64),
         ("expected_slip_days", F64),
         ("top_reasons", STR),
+        ("scored_by", STR),
+        ("model_version", STR),
     ),
-    key=("as_of", *PO_KEY),
-    required=("p_late",),
+    key=("as_of", *PO_KEY, "scored_by"),
+    required=("p_late", "scored_by", "model_version"),
+    enums={"scored_by": RISK_SCORED_BY},
     optional=True,
 )
 

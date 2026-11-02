@@ -86,6 +86,37 @@ def test_risk_scores_p_late_required(copy: Path) -> None:
     assert any(p.startswith("risk_scores.p_late:") for p in err.value.problems), err.value.problems
 
 
+def _null_one_model_version(t: pa.Table) -> pa.Table:
+    i = t.schema.get_field_index("model_version")
+    values = [None, *t.column("model_version").to_pylist()[1:]]
+    return t.set_column(i, "model_version", pa.array(values, pa.string()))
+
+
+def test_risk_scores_model_version_required(copy: Path) -> None:
+    _rewrite(copy, "risk_scores", _null_one_model_version)
+    with pytest.raises(ContractError) as err:
+        check_package(copy)
+    assert any(p.startswith("risk_scores.model_version:") for p in err.value.problems), (
+        err.value.problems
+    )
+
+
+def _unknown_scored_by(t: pa.Table) -> pa.Table:
+    i = t.schema.get_field_index("scored_by")
+    values = ["v9_guess", *t.column("scored_by").to_pylist()[1:]]
+    return t.set_column(i, "scored_by", pa.array(values, pa.string()))
+
+
+def test_risk_scores_scored_by_is_an_enum(copy: Path) -> None:
+    _rewrite(copy, "risk_scores", _unknown_scored_by)
+    with pytest.raises(ContractError) as err:
+        check_package(copy)
+    assert any(
+        p.startswith("risk_scores.scored_by: unknown values ['v9_guess']")
+        for p in err.value.problems
+    ), err.value.problems
+
+
 def _drop_column(t: pa.Table) -> pa.Table:
     return t.drop_columns(["qty_used"])
 

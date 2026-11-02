@@ -19,7 +19,10 @@ APPROVERS = ("128", "154", "145", "0")
 LATE_DAYS = 7  # late = received more than 7 days after d_original (what p_late predicts)
 RISK_BASE, RISK_LATE_RATE_W, RISK_LATE_END_W, RISK_NOISE = 0.10, 0.55, 0.25, 0.08
 RISK_P_MIN, RISK_P_MAX = 0.01, 0.99
-RISK_SLIP_DAYS = 21.0  # expected_slip_days = p_late × this
+RISK_SLIP_DAYS = 14.0  # expected_slip_days = p_late × this (median ~4 at mean p ~0.28, as silver)
+RISK_HONEST_NOISE = 0.05  # the honest set differs from the in-sample set by this much noise
+RISK_MODEL_VERSION = "risk_v2_synthetic"
+RISK_HONEST_SET, RISK_IN_SAMPLE_SET = "tuned_train_only", "v2_final_in_sample"
 RISK_DEFAULT_LATE_RATE = 0.2
 RISK_REASONS = (
     "supplier_late_rate_180",
@@ -425,17 +428,25 @@ def is_open_on(line: PoLine, day: date) -> bool:
     return line.d_order <= day and (rec is None or rec > day)
 
 
+def honest_from(w: World) -> date:
+    """First day of the honest replay window: the honest set is scored from April on."""
+    return date(w.cfg.start.year, 4, 1)
+
+
 def risk_rows(w: World) -> list[Row]:
-    """Synthetic weekly risk scores: one row per (Monday, open PO line).
+    """Synthetic weekly risk scores: one row per (Monday, open PO line, score set).
 
     A toy model with a hindsight signal (fine for synthetic data): the supplier's late rate,
     whether the line really ends up late, and noise. Each row draws from its own rng seeded by
     the world seed, the key and the date, so the world's shared rng is untouched and every other
-    table stays the same. The `risk_predicted` case row is forced to `RISK_PREDICTED_P`.
+    table stays the same. Two sets, as silver's export: `v2_final_in_sample` on every Monday and
+    the honest `tuned_train_only` only from `honest_from` (Apr–Dec), with its own small noise so
+    the sets differ. The `risk_predicted` case row is forced to `RISK_PREDICTED_P` in both.
     """
     late_rate = {s.account: s.late_rate for s in w.suppliers}
     case = w.cases.get("risk_predicted")
     case_key = tuple(str(case[c]) for c in cs.PO_KEY) if case else None
+    honest_start = honest_from(w)
     rows: list[Row] = []
     for monday in mondays(w):
         for line in sorted(w.po_lines, key=lambda ln: ln.key):
@@ -451,22 +462,35 @@ def risk_rows(w: World) -> list[Row]:
                 + RISK_LATE_END_W * late_end
                 + rng.uniform(-RISK_NOISE, RISK_NOISE)
             )
-            p_late = round(min(RISK_P_MAX, max(RISK_P_MIN, raw)), 3)
-            if case is not None and line.key == case_key and monday == case["as_of"]:
-                p_late = RISK_PREDICTED_P
-            rows.append(
-                {
-                    "as_of": monday,
-                    "a": a,
-                    "s": s,
-                    "n": n,
-                    "r": r,
-                    "p_late": p_late,
-                    "expected_slip_days": round(p_late * RISK_SLIP_DAYS, 1),
-                    "top_reasons": ";".join(rng.sample(RISK_REASONS, RISK_TOP_REASONS)),
-                }
-            )
+            reasons = ";".join(rng.sample(RISK_REASONS, RISK_TOP_REASONS))
+            forced = case is not None and line.key == case_key and monday == case["as_of"]
+            sets = [(RISK_IN_SAMPLE_SET, raw)]
+            if monday >= honest_start:
+                rng2 = random.Random(f"{w.cfg.seed}:honest:{a}:{s}:{n}:{r}:{monday.isoformat()}")
+                sets.append(
+                    (RISK_HONEST_SET, raw + rng2.uniform(-RISK_HONEST_NOISE, RISK_HONEST_NOISE))
+                )
+            for scored_by, value in sets:
+                p_late = RISK_PREDICTED_P if forced else _clip_p(value)
+                rows.append(
+                    {
+                        "as_of": monday,
+                        "a": a,
+                        "s": s,
+                        "n": n,
+                        "r": r,
+                        "p_late": p_late,
+                        "expected_slip_days": round(p_late * RISK_SLIP_DAYS, 1),
+                        "top_reasons": reasons,
+                        "scored_by": scored_by,
+                        "model_version": RISK_MODEL_VERSION,
+                    }
+                )
     return rows
+
+
+def _clip_p(raw: float) -> float:
+    return round(min(RISK_P_MAX, max(RISK_P_MIN, raw)), 3)
 
 
 def build_contract_tables(w: World) -> dict[str, list[Row]]:

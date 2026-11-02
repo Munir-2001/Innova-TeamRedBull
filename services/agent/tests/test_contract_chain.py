@@ -9,7 +9,15 @@ import pytest
 
 from innova_agent.contract import schema as cs
 from innova_agent.fixtures.catalog import INTERMEDIARY_ACCOUNT
-from innova_agent.fixtures.chain_tables import RISK_REASONS, build_contract_tables
+from innova_agent.fixtures.chain_tables import (
+    RISK_HONEST_SET,
+    RISK_IN_SAMPLE_SET,
+    RISK_MODEL_VERSION,
+    RISK_REASONS,
+    RISK_SLIP_DAYS,
+    build_contract_tables,
+    honest_from,
+)
 from innova_agent.fixtures.chain_world import ChainConfig, World, build_world
 
 CFG = ChainConfig()
@@ -299,12 +307,15 @@ def test_background_events_include_on_time_and_imperfect_dates(tables: dict[str,
 
 
 def test_risk_scores_rows(world: World, tables: dict[str, Rows]) -> None:
-    """Weekly Monday scores on open PO lines only; the `risk_predicted` case has no email."""
+    """Weekly Monday scores on open PO lines only, in two sets; the `risk_predicted` case has
+    no email and is forced in both sets."""
     rows = tables["risk_scores"]
     lines = {_key(r): r for r in tables["po_lines"]}
-    assert 200 < len(rows) < 20000
-    assert len(rows) < 52 * len(lines)
-    assert len({(r["as_of"], *_key(r)) for r in rows}) == len(rows)
+    assert 200 < len(rows) < 40000
+    assert len(rows) < 2 * 52 * len(lines)
+    assert len({(r["as_of"], *_key(r), r["scored_by"]) for r in rows}) == len(rows)
+    assert {r["scored_by"] for r in rows} == {RISK_HONEST_SET, RISK_IN_SAMPLE_SET}
+    assert {r["model_version"] for r in rows} == {RISK_MODEL_VERSION}
     for r in rows:
         as_of = r["as_of"]
         assert isinstance(as_of, date) and as_of.weekday() == 0
@@ -314,13 +325,29 @@ def test_risk_scores_rows(world: World, tables: dict[str, Rows]) -> None:
         assert line["d_received"] is None or line["d_received"] > as_of  # type: ignore[operator]
         p = float(str(r["p_late"]))
         assert 0.01 <= p <= 0.99
-        assert r["expected_slip_days"] == round(p * 21, 1)
+        assert r["expected_slip_days"] == round(p * RISK_SLIP_DAYS, 1)
         reasons = str(r["top_reasons"]).split(";")
         assert 1 <= len(reasons) <= 3 and set(reasons) <= set(RISK_REASONS)
+    # the honest set only from April; the in-sample set on every Monday
+    honest = [r for r in rows if r["scored_by"] == RISK_HONEST_SET]
+    in_sample = [r for r in rows if r["scored_by"] == RISK_IN_SAMPLE_SET]
+    assert honest and in_sample and len(honest) < len(in_sample)
+    assert min(r["as_of"] for r in honest) >= honest_from(world)  # type: ignore[type-var]
+    assert min(r["as_of"] for r in in_sample) < honest_from(world)  # type: ignore[operator]
+    weeks_honest = {r["as_of"] for r in honest}
+    weeks_in_sample = {r["as_of"] for r in in_sample}
+    assert weeks_honest == {d for d in weeks_in_sample if d >= honest_from(world)}  # type: ignore[operator]
+    # the same (Monday, line) is in both sets from April on, with a slightly different score
+    honest_by = {(r["as_of"], *_key(r)): r for r in honest}
+    in_sample_by = {(r["as_of"], *_key(r)): r for r in in_sample}
+    assert set(honest_by) == {k for k in in_sample_by if k[0] >= honest_from(world)}  # type: ignore[operator]
+    assert any(honest_by[k]["p_late"] != in_sample_by[k]["p_late"] for k in honest_by)
+    assert all(honest_by[k]["top_reasons"] == in_sample_by[k]["top_reasons"] for k in honest_by)
     case = world.cases["risk_predicted"]
     key = tuple(str(case[c]) for c in cs.PO_KEY)
     hit = [r for r in rows if r["as_of"] == case["as_of"] and _key(r) == key]
-    assert len(hit) == 1 and hit[0]["p_late"] == 0.85
+    assert {r["scored_by"] for r in hit} == {RISK_HONEST_SET, RISK_IN_SAMPLE_SET}
+    assert all(r["p_late"] == 0.85 for r in hit)
     assert case["as_of"] == CFG.anchor
     assert key not in {_key(e) for e in tables["delay_events"]}
     assert key in set(world.supplied_by.values())  # it feeds at least one demand
