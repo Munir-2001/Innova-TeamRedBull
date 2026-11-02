@@ -33,7 +33,7 @@ Join keys and compared columns (every shared column is compared; columns missing
 | table | join key | compared |
 |---|---|---|
 | `impact_events` | `event_id` | `as_of`, `item` (alignment check), `demands`, `demands_hit`, `prod_orders_hit`, `customer_lines_hit`, `customers_hit`, `short_qty`, `worst_slack`, `earliest_due_hit`, `max_delay_days`, `proposal`, `reason`, `partial_qty`, `partial_by`, `priority` |
-| `impact_links` | `event_id, level, demand_source, pa, ps, pn, ca, cn, cr` | `need_item`, `pr`, `prod_code`, `prod_item`, `qty_needed`, `need_date`, `cover_base`, `cover_new`, `delay_days`, `d_plan_start`, `d_plan_end`, `new_completion`, `customer`, `customer_due`, `customer_link_source`, `customer_slack`, `hit`, `confidence`, `t_prod_completed`, `t_customer_shipped` |
+| `impact_links` | `event_id, level, demand_source, need_item, pa, ps, pn, ca, cn, cr` | `pr`, `prod_code`, `prod_item`, `qty_needed`, `need_date`, `cover_base`, `cover_new`, `delay_days`, `d_plan_start`, `d_plan_end`, `new_completion`, `customer`, `customer_due`, `customer_link_source`, `customer_slack`, `hit`, `confidence`, `t_prod_completed`, `t_customer_shipped` |
 
 TIMESTAMP columns are cast to DATE and integers to BIGINT before comparing; floats compare with abs 1e-6 / rel 1e-9. `event_id` must be built the same way on both sides: `row_number() over (order by sent_date, email_id, line_no, a, n, r)` on the frozen 816 events (the alignment section counts events whose `as_of` or `item` differ on the same id; a non-zero count means the ids are shifted, not that the engine differs).
 
@@ -46,7 +46,7 @@ Targets from the reference (silver, 816 events): announced 314 events hit produc
 
 ## Expected residual differences (documented in `docs/decisions.md`)
 
-- Tie-breaks: demands with the same need date are ordered by physical row order in the reference and by all link columns in the port; with partial cover their cover dates can swap. The report's "events with tied need dates" counts where this can happen.
+- Tie-breaks: since 2 Nov both sides order demands with the same need date by `(need_date, level, pa, ps, pn, pr, ca, cn, cr)` (nulls last) and supplies by `(date, qty)`; silver's re-run with this rule is `impact_v0b*`. Compare against that run: the older `impact_v0` can still differ where the report's "events with tied need dates" is non-zero.
 - Code normalisation: every join uses `upper(trim())` here; the reference only on BOM joins. Different event or link counts point there.
 - Anything else is a port defect: send the two compare files and the event ids, and the app side fixes it.
 

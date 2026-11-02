@@ -21,7 +21,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 TABLES = ("impact_links", "impact_events")
-LINK_KEY = ("event_id", "level", "demand_source", "pa", "ps", "pn", "ca", "cn", "cr")
+# need_item is in the key since 2 Nov (#10): without it the level-2 rows of one parent order
+# needing two different children were paired crosswise on the real data.
+LINK_KEY = ("event_id", "level", "demand_source", "need_item", "pa", "ps", "pn", "ca", "cn", "cr")
 EVENT_KEY = ("event_id",)
 ALIGNMENT_COLUMNS = ("as_of", "item")  # same event_id, another event: the ids are misaligned
 ABS_TOLERANCE = 1e-6

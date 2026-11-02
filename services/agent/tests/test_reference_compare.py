@@ -13,7 +13,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from innova_agent import cli
-from innova_agent.reference.compare import compare_runs, load_outputs
+from innova_agent.reference.compare import LINK_KEY, compare_runs, load_outputs
 from innova_agent.reference.schema import (
     IMPACT_EVENT_COLUMNS,
     IMPACT_LINK_COLUMNS,
@@ -201,8 +201,8 @@ def test_every_shared_column_is_compared(tmp_path: Path) -> None:
     event_columns = set(_column_rows(_section(report, EVENTS_SECTION)))
     link_columns = set(_column_rows(_section(report, LINKS_SECTION)))
     assert event_columns == {name for name, _ in IMPACT_EVENT_COLUMNS} - {"event_id"}
-    link_key = {"event_id", "level", "demand_source", "pa", "ps", "pn", "ca", "cn", "cr"}
-    assert link_columns == {name for name, _ in IMPACT_LINK_COLUMNS} - link_key
+    assert "need_item" in LINK_KEY  # 2 Nov (#10)
+    assert link_columns == {name for name, _ in IMPACT_LINK_COLUMNS} - set(LINK_KEY)
     for name in ("reason", "need_date", "confidence", "cover_new", "prod_code", "customer"):
         assert name in event_columns | link_columns
 
@@ -368,3 +368,25 @@ def test_cli_refuses_an_out_dir_under_the_data_dir(
         code = cli.main(["impact-run", "--data-dir", str(data), "--out", str(out)])
         assert code == 1 and "impact run refused" in capsys.readouterr().err
     assert list(data.iterdir()) == []
+
+
+def test_level2_rows_of_one_parent_are_joined_on_need_item(tmp_path: Path) -> None:
+    """2 Nov (#10): a parent order needing two children gives two level-2 rows that differ only
+    in need_item (and their numbers). With need_item in the key they pair one to one, so
+    identical runs are PARITY; crosswise pairing would count delay_days differences."""
+    links = _impact_links()
+    second = {
+        **links.slice(1, 1).to_pylist()[0],
+        "need_item": OTHER_ITEM,
+        "delay_days": 9,
+        "customer_slack": -4.0,
+    }
+    links = pa.concat_tables([links, _table(IMPACT_LINK_COLUMNS, [second])])
+    ours = _write_parquet(tmp_path / "ours", links, _impact_events())
+    reference = _write_parquet(tmp_path / "ref", links, _impact_events())
+
+    report = compare_runs(ours, reference)
+
+    assert "- joined rows: 4; only in ours: 0; only in reference: 0" in report
+    assert "- delay_days differs: 0 rows" in report
+    assert report.rstrip().endswith("Verdict: PARITY")
