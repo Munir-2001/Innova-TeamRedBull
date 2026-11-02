@@ -43,6 +43,14 @@ class Settings(BaseSettings):
     )
     log_level: str = "INFO"
     worker_poll_interval_s: float = 2.0
+    risk_scored_by: str = Field(
+        default="tuned_train_only",
+        description="risk_scores set the app reads: the honest replay set by default",
+    )
+    risk_top_k: int = Field(default=50, description="Predicted-late PO lines taken per week.")
+    risk_p_min: float = Field(
+        default=0.6, description="Alternative threshold on p_late for predicted-late lines."
+    )
 
 
 @lru_cache

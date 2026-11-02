@@ -373,7 +373,7 @@ File `contract/stock_projection.parquet` (optional: may be absent). Key: (snapsh
 
 ## risk_scores
 
-File `contract/risk_scores.parquet` (optional: may be absent). Key: (as_of, a, s, n, r).
+File `contract/risk_scores.parquet` (optional: may be absent). Key: (as_of, a, s, n, r, scored_by).
 
 | column | type | rule | allowed values |
 |---|---|---|---|
@@ -385,3 +385,5 @@ File `contract/risk_scores.parquet` (optional: may be absent). Key: (as_of, a, s
 | p_late | DOUBLE | required |  |
 | expected_slip_days | DOUBLE |  |  |
 | top_reasons | VARCHAR |  |  |
+| scored_by | VARCHAR | key | tuned_train_only, v2_final_in_sample |
+| model_version | VARCHAR | required |  |

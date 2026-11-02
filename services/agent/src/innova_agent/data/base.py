@@ -26,6 +26,10 @@ from innova_agent.reference.schema import EngineConfig
 Row = dict[str, Any]
 PoLineKey = tuple[str, str, str, str]  # (a, s, n, r)
 
+HONEST_SET = "tuned_train_only"
+"""The `risk_scores` set the app reads by default (`docs/data-contract.md` B6): scored only on
+weeks outside the model's training data, so the 2025 replay/demo sees no in-sample scores."""
+
 TRUTH_COLUMNS = frozenset({"t_po_received", "t_prod_completed", "t_customer_shipped"})
 """Backtest-only columns (`docs/data-contract.md` B4). The engine carries them for the backtest
 report; a tool output never holds them."""
@@ -114,9 +118,10 @@ class ChainData(Protocol):
         table, no snapshot, or the item is not in it)."""
         ...
 
-    def risk_scores(self, as_of: date) -> list[Row]:
-        """`risk_scores` rows of the latest scoring date on or before `as_of`; empty when the
-        table is absent (`docs/data-contract.md` B5)."""
+    def risk_scores(self, as_of: date, scored_by: str = HONEST_SET) -> list[Row]:
+        """`risk_scores` rows of the set `scored_by` (default: the honest set) at the latest
+        scoring date on or before `as_of` within that set; empty when the table is absent or
+        the set has no scoring date yet (`docs/data-contract.md` B6)."""
         ...
 
     def close(self) -> None: ...
