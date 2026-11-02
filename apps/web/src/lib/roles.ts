@@ -15,6 +15,7 @@ const ALL: readonly Role[] = ROLES;
 export const ROUTE_ROLES: Readonly<Record<string, readonly Role[]>> = {
   "/": ALL,
   "/orders": ALL,
+  "/events": ALL, // delay event detail, opened from Today
   "/followups": ALL,
   "/inbox": ALL,
   "/suppliers": ALL,

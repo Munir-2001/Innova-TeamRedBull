@@ -132,3 +132,21 @@ class EventsMeta(Out):
     synthetic: bool
     tables: tuple[str, ...]
     risk: RiskMeta
+
+
+class DecisionEntry(Out):
+    """One `decision_logged` row of the audit log (append-only)."""
+
+    id: int
+    at: datetime
+    actor: str
+    planner_action: str
+    reason: str
+    proposal: str
+
+
+class DecisionsResponse(Out):
+    as_of: date
+    key: str
+    event_id: int
+    items: tuple[DecisionEntry, ...] = Field(description="oldest first")

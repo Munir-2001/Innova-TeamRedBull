@@ -7,6 +7,9 @@ import { AS_OF, signIn } from "./helpers";
 /** Run with SCREENSHOTS=1 (make screenshots). Synthetic data only. */
 const OUT = path.resolve(__dirname, "../../../docs/screenshots", process.env.SCREENSHOT_SET ?? "phase-0.5");
 
+/** The synthetic anchor day of the impact-events package (announced + predicted items). */
+const EVENTS_AS_OF = "2025-06-16";
+
 test.skip(!process.env.SCREENSHOTS, "screenshots run only with SCREENSHOTS=1");
 
 for (const theme of ["light", "dark"] as const) {
@@ -20,9 +23,13 @@ for (const theme of ["light", "dark"] as const) {
         await page.screenshot({ path: path.join(OUT, `${name}-${theme}.png`) });
       };
 
-      await page.goto(`/?as_of=${AS_OF}`);
-      await expect(page.getByRole("heading", { name: "Approve now" })).toBeVisible();
+      await page.goto(`/?as_of=${EVENTS_AS_OF}`);
+      await expect(page.getByRole("list", { name: "Today's items" })).toBeVisible();
       await shot("today");
+
+      await page.goto(`/events/announced-22?as_of=${EVENTS_AS_OF}`);
+      await expect(page.getByRole("list", { name: "Impact tree" })).toBeVisible();
+      await shot("delay-event");
 
       await page.goto(`/orders?as_of=${AS_OF}`);
       const rows = page.getByRole("grid", { name: "PO lines" }).locator("tbody tr");
@@ -47,8 +54,8 @@ test.describe("narrow widths", () => {
     test(`today at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await signIn(page, "planner");
-      await page.goto(`/?as_of=${AS_OF}`);
-      await expect(page.getByRole("heading", { name: "Approve now" })).toBeVisible();
+      await page.goto(`/?as_of=${EVENTS_AS_OF}`);
+      await expect(page.getByRole("list", { name: "Today's items" })).toBeVisible();
       await page.waitForLoadState("networkidle");
       await page.screenshot({ path: path.join(OUT, `today-${width}.png`), fullPage: width === 390 });
     });

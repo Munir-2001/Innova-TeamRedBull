@@ -8,14 +8,15 @@ test.describe("screens on synthetic data (replay)", () => {
   test("Today answers the morning question and shows the replay band", async ({ page }) => {
     await page.goto(`/?as_of=${AS_OF}`);
     await expect(page.getByRole("status")).toContainText("Viewing 30 Jun 2025 as it looked then");
-    await expect(page.getByText(/follow-ups? to approve/)).toBeVisible();
-    for (const label of ["To approve", "Waiting on supplier", "Waiting on us", "At risk · next 10 wd"]) {
-      await expect(page.getByText(label, { exact: true })).toBeVisible();
+    await expect(page.getByText(/delays? announced, \d+ lines? predicted late/)).toBeVisible();
+    for (const label of ["Announced", "Predicted", "High", "Medium", "Low", "Link by hand"]) {
+      await expect(page.locator("dt", { hasText: new RegExp(`^${label}$`, "i") })).toBeVisible();
     }
-    await expect(page.getByRole("heading", { name: "Approve now" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Waiting on supplier, oldest first" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Today's items" })).toBeVisible();
     await page.getByRole("link", { name: "Back to today" }).click();
     await expect(page.getByText("as it looked then")).toHaveCount(0);
+    // the synthetic export ends before today: Today says so instead of showing an empty day
+    await expect(page.getByText(/The data ends on/)).toBeVisible();
   });
 
   test("Orders at risk: table, filters, keyboard and detail sheet", async ({ page }) => {

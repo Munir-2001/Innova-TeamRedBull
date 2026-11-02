@@ -25,6 +25,7 @@ export function isActive(pathname: string, href: string): boolean {
 const EXTRA_TITLES: ReadonlyArray<readonly [string, string]> = [
   ["/dev/ui", "Components"],
   ["/forbidden", "No access"],
+  ["/events", "Delay event"],
 ];
 
 export function titleFor(pathname: string): string {
