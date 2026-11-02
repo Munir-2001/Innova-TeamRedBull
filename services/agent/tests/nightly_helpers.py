@@ -37,7 +37,9 @@ def build_erp_source(data_dir: Path, path: Path) -> Path:
     with duckdb.connect(str(path)) as con:
         for spec in cs.TABLES:
             parquet = data_dir / cs.CONTRACT_DIR / spec.file
-            con.execute(f"CREATE TABLE src_{spec.name} AS SELECT * FROM read_parquet(?)", [str(parquet)])
+            con.execute(
+                f"CREATE TABLE src_{spec.name} AS SELECT * FROM read_parquet(?)", [str(parquet)]
+            )
             con.execute(f"CREATE VIEW {view_name(spec.name)} AS SELECT * FROM src_{spec.name}")
     return path
 
@@ -78,14 +80,19 @@ def mail_bytes(mail: FakeMail) -> bytes:
         msg["In-Reply-To"] = mail.in_reply_to
         msg["References"] = mail.in_reply_to
     if mail.html:
-        msg.set_content(f"<html><body><p>{mail.body}</p><script>x()</script></body></html>", subtype="html")
+        msg.set_content(
+            f"<html><body><p>{mail.body}</p><script>x()</script></body></html>", subtype="html"
+        )
     else:
         msg.set_content(mail.body)
     return msg.as_bytes()
 
 
 def write_mbox(path: Path, mails: list[FakeMail]) -> Path:
-    chunks = [b"From sender@example.test Mon Jun 16 09:00:00 2025\n" + mail_bytes(m) + b"\n" for m in mails]
+    chunks = [
+        b"From sender@example.test Mon Jun 16 09:00:00 2025\n" + mail_bytes(m) + b"\n"
+        for m in mails
+    ]
     path.write_bytes(b"".join(chunks))
     return path
 
@@ -136,7 +143,9 @@ def line(**fields: Any) -> dict[str, Any]:
     return {**base, **fields}
 
 
-def reading(event_type: str = "delay_notice", lines: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def reading(
+    event_type: str = "delay_notice", lines: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     return {
         **FAKE_READING,
         "event_type": event_type,
@@ -191,7 +200,13 @@ def train_card(
     x = np.vstack(x_parts)
     types = ["c" if f == "supplier_group" else "q" for f in FEATURES]
     params = {"max_depth": 2, "eta": 0.3, "tree_method": "hist", "seed": 1, "nthread": 1}
-    dm = xgb.DMatrix(x, label=np.array(y_late), feature_names=list(FEATURES), feature_types=types, enable_categorical=True)
+    dm = xgb.DMatrix(
+        x,
+        label=np.array(y_late),
+        feature_names=list(FEATURES),
+        feature_types=types,
+        enable_categorical=True,
+    )
     booster = xgb.train({**params, "objective": "binary:logistic"}, dm, num_boost_round=8)
     booster.save_model(folder / "risk_booster.json")
     iso = IsotonicRegression(out_of_bounds="clip").fit(booster.predict(dm), np.array(y_late))

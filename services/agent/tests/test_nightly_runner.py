@@ -1,0 +1,342 @@
+"""The nightly runner: steps in order, JSON-lines log, stop on failure, atomic `current` swap."""
+
+import json
+import os
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import pyarrow.parquet as pq
+import pytest
+import yaml
+
+from innova_agent.cli import main
+from innova_agent.contract import schema as cs
+from innova_agent.contract.reader import check_package
+from innova_agent.fixtures.chain_world import ChainConfig
+from innova_agent.fixtures.chain_writer import write_contract
+from innova_agent.llm.scripted import ScriptedExtractor
+from innova_agent.nightly.config import (
+    NightlyConfig,
+    NightlyConfigError,
+    load_config,
+    parse_steps,
+)
+from innova_agent.nightly.runner import (
+    NightlyError,
+    describe_error,
+    prune_packages,
+    run_nightly,
+    swap_current,
+)
+from innova_agent.nightly.sqlguard import UnsafeSqlError
+from tests.nightly_helpers import (
+    OWN_DOMAIN,
+    FakeMail,
+    at,
+    build_erp_source,
+    export_section,
+    train_card,
+    view_name,
+    write_mbox,
+)
+
+AS_OF = date(2025, 6, 16)
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+@pytest.fixture(scope="module")
+def original(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("synthetic")
+    write_contract(ChainConfig(), out)
+    return out
+
+
+@pytest.fixture(scope="module")
+def source(original: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return build_erp_source(original, tmp_path_factory.mktemp("erp") / "erp.duckdb")
+
+
+@pytest.fixture(scope="module")
+def card(original: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return train_card(original, tmp_path_factory.mktemp("model"))
+
+
+def _config(tmp_path: Path, source: Path, card: Path, **overrides: Any) -> Path:
+    mbox = write_mbox(
+        tmp_path / "in.mbox",
+        [
+            FakeMail(
+                "<r1@supplier.example.test>",
+                "s@supplier.example.test",
+                "Ritardo",
+                "Nuova data 30/06/2025",
+                at(AS_OF),
+            )
+        ],
+    )
+    raw: dict[str, Any] = {
+        "output_root": "out",  # relative: resolved against the config folder
+        "export": export_section(source, skip=("risk_scores",)),
+        "extract": {"mailbox": {"kind": "mbox", "path": mbox.name}, "own_domains": [OWN_DOMAIN]},
+        "score": {"model_card": str(card)},
+        **overrides,
+    }
+    path = tmp_path / "nightly.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    return path
+
+
+def _log(cfg: NightlyConfig) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in cfg.log_path.read_text("utf-8").splitlines()]
+
+
+def test_full_run_through_the_cli(
+    source: Path, card: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = _config(tmp_path, source, card)
+
+    code = main(["nightly", "--config", str(path), "--as-of", AS_OF.isoformat()])
+
+    out = capsys.readouterr().out
+    assert code == 0, out
+    cfg = load_config(path)
+    current = cfg.current
+    assert current.is_symlink() and not os.path.isabs(os.readlink(current))
+    package = check_package(current)
+    assert package.row_counts["risk_scores"] > 0
+    assert "nightly ok" in out and "score:" in out
+    steps = [(r["step"], r["status"]) for r in _log(cfg)]
+    assert steps == [
+        ("package", "ok"),
+        ("extract", "ok"),
+        ("score", "ok"),
+        ("swap", "ok"),
+        ("run", "ok"),
+    ]
+    extract = next(r for r in _log(cfg) if r["step"] == "extract")
+    assert extract["counts"]["read_ok"] == 1 and isinstance(extract["seconds"], float)
+    assert (cfg.output_root / "extraction" / "extract.duckdb").is_file()
+    assert "Ritardo" not in cfg.log_path.read_text("utf-8")
+
+
+def test_a_failed_step_keeps_the_previous_package(source: Path, card: Path, tmp_path: Path) -> None:
+    path = _config(tmp_path, source, card)
+    cfg = load_config(path)
+    assert run_nightly(cfg, ("export",), AS_OF).ok
+    before = os.readlink(cfg.current)
+    broken = export_section(source, skip=("risk_scores",))
+    broken["tables"]["bom_header"] = {"sql": f"SELECT db_coddb FROM {view_name('bom_header')}"}
+    bad = cfg.model_copy(
+        update={
+            "export": NightlyConfig.model_validate({"output_root": "x", "export": broken}).export
+        }
+    )
+
+    outcome = run_nightly(bad, ("export", "extract", "score"), AS_OF)
+
+    assert not outcome.ok and outcome.failed_step == "package"
+    assert outcome.error is not None and "bom_header: the query lacks columns" in outcome.error
+    assert os.readlink(cfg.current) == before
+    assert sorted(p.name for p in cfg.packages_dir.iterdir()) == [Path(before).name]
+    last = _log(cfg)[-2:]
+    assert [(r["step"], r["status"]) for r in last] == [("package", "failed"), ("run", "failed")]
+    assert "extract" not in outcome.steps  # stopped at the first failure
+
+
+def test_score_only_builds_a_new_package_from_current(
+    source: Path, card: Path, tmp_path: Path
+) -> None:
+    cfg = load_config(_config(tmp_path, source, card))
+    first = run_nightly(cfg, ("export",), AS_OF)
+    assert first.ok and first.steps["package"]["risk_carried"] == 0
+    old = cfg.current.resolve()
+
+    second = run_nightly(cfg, ("score",), AS_OF)
+
+    assert (
+        second.ok
+        and second.package is not None
+        and cfg.current.resolve() == second.package.resolve()
+    )
+    assert not (old / "contract" / cs.RISK_SCORES.file).exists()  # yesterday's package untouched
+    assert check_package(second.package).row_counts["risk_scores"] > 0
+    third = run_nightly(cfg, ("export",), AS_OF)  # the weekly scores survive the next export
+    assert third.steps["package"]["risk_carried"] == second.steps["score"]["risk_rows"]
+
+
+def test_score_without_any_package_fails(card: Path, source: Path, tmp_path: Path) -> None:
+    cfg = load_config(_config(tmp_path, source, card))
+
+    outcome = run_nightly(cfg, ("score",), AS_OF)
+
+    assert (
+        not outcome.ok
+        and outcome.error is not None
+        and "run the export step first" in outcome.error
+    )
+    assert not cfg.current.exists()
+
+
+def test_extract_only_links_against_current(source: Path, card: Path, tmp_path: Path) -> None:
+    cfg = load_config(_config(tmp_path, source, card))
+    run_nightly(cfg, ("export",), AS_OF)
+    packages = sorted(cfg.packages_dir.iterdir())
+
+    outcome = run_nightly(cfg, ("extract",), AS_OF, extractor=ScriptedExtractor([]))
+
+    assert (
+        outcome.ok and outcome.package is None and outcome.steps["extract"]["package_linked"] == 1
+    )
+    assert sorted(cfg.packages_dir.iterdir()) == packages
+
+
+def test_a_real_folder_named_current_is_never_replaced(
+    source: Path, card: Path, tmp_path: Path
+) -> None:
+    cfg = load_config(_config(tmp_path, source, card))
+    (cfg.current / "contract").mkdir(parents=True)
+
+    with pytest.raises(NightlyError, match="not a symlink"):
+        run_nightly(cfg, ("export",), AS_OF)
+    with pytest.raises(NightlyError):
+        swap_current(cfg, tmp_path)
+
+
+def test_old_packages_are_pruned_but_never_current(
+    source: Path, card: Path, tmp_path: Path
+) -> None:
+    cfg = load_config(_config(tmp_path, source, card, keep_packages=2))
+    for name in ("2025-01-01_a", "2025-01-02_b", "2025-01-03_c"):
+        (cfg.packages_dir / name).mkdir(parents=True)
+    swap_current(cfg, cfg.packages_dir / "2025-01-01_a")
+
+    assert prune_packages(cfg) == 0  # the oldest is current
+    assert run_nightly(cfg, ("export",), AS_OF).ok
+    left = sorted(p.name for p in cfg.packages_dir.iterdir())
+    assert len(left) == 2 and cfg.current.resolve().name == left[-1]
+
+
+def test_steps_need_their_config_section(tmp_path: Path) -> None:
+    cfg = NightlyConfig(output_root=tmp_path)
+    with pytest.raises(NightlyConfigError, match="no section"):
+        run_nightly(cfg, ("export",), AS_OF)
+
+
+@pytest.mark.parametrize(
+    ("text", "steps"),
+    [
+        (None, ("export", "extract", "score")),
+        ("score,export", ("export", "score")),
+        (" extract ", ("extract",)),
+    ],
+)
+def test_parse_steps(text: str | None, steps: tuple[str, ...]) -> None:
+    assert parse_steps(text) == steps
+
+
+@pytest.mark.parametrize("text", ["publish", "export,send", ","])
+def test_unknown_steps_are_refused(text: str) -> None:
+    with pytest.raises(NightlyConfigError, match="unknown steps"):
+        parse_steps(text)
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("- a list", "YAML mapping"),
+        ("output_root: [unclosed", "cannot read config"),
+        ("output_root: /x\nexport_typo: {}", "invalid config: export_typo"),
+        (
+            "output_root: /x\nextract: {mailbox: {kind: pop3}}",
+            "invalid config: extract.mailbox.kind",
+        ),
+        (
+            "output_root: /x\nexport: {source: {url: u}, tables: {po_lines: {}}}",
+            "exactly one of view or sql",
+        ),
+    ],
+)
+def test_bad_configs_are_refused(tmp_path: Path, content: str, message: str) -> None:
+    path = tmp_path / "n.yaml"
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(NightlyConfigError, match=message):
+        load_config(path)
+
+
+def test_missing_config_file_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(NightlyConfigError, match="cannot read config"):
+        load_config(tmp_path / "missing.yaml")
+
+
+def test_paths_resolve_against_the_config_folder(tmp_path: Path) -> None:
+    path = tmp_path / "n.yaml"
+    path.write_text(
+        "output_root: data\nlog_file: ~/nightly.jsonl\n"
+        "extract: {mailbox: {kind: mbox, path: in.mbox}, store: s.duckdb}\n"
+        "score: {model_card: model/card.json}\n",
+        encoding="utf-8",
+    )
+    cfg = load_config(path)
+    assert cfg.output_root == tmp_path / "data"
+    assert cfg.log_path == Path("~/nightly.jsonl").expanduser()
+    assert cfg.extract is not None and cfg.extract.mailbox.path == tmp_path / "in.mbox"
+    assert cfg.store_path == tmp_path / "s.duckdb"
+    assert cfg.score is not None and cfg.score.model_card == tmp_path / "model" / "card.json"
+
+
+def test_the_example_config_is_valid() -> None:
+    cfg = load_config(REPO_ROOT / "config" / "nightly.example.yaml")
+    assert cfg.export is not None and set(cfg.export.tables) >= {
+        t.name for t in cs.TABLES if not t.optional
+    }
+    assert cfg.extract is not None and cfg.extract.provider == "fake"
+    assert cfg.score is not None and cfg.score.scored_by == "tuned_train_only"
+
+
+def test_error_details_are_withheld_unless_safe() -> None:
+    assert describe_error(UnsafeSqlError("more than one statement")).endswith(
+        "more than one statement"
+    )
+    assert describe_error(RuntimeError("value C100107A")) == "RuntimeError (details withheld)"
+
+
+def test_cli_refuses_a_bad_config(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["nightly", "--config", str(tmp_path / "missing.yaml")]) == 2
+    assert "nightly refused" in capsys.readouterr().err
+
+
+def test_cli_reports_a_failed_run(
+    source: Path, card: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = _config(tmp_path, source, card)
+
+    code = main(
+        ["nightly", "--config", str(path), "--steps", "score", "--as-of", AS_OF.isoformat()]
+    )
+
+    assert code == 1 and "previous package kept" in capsys.readouterr().err
+
+
+def test_cli_extract_only_reports_no_package(
+    source: Path, card: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = _config(tmp_path, source, card)
+
+    code = main(
+        ["nightly", "--config", str(path), "--steps", "extract", "--as-of", AS_OF.isoformat()]
+    )
+
+    assert code == 0 and "no package" in capsys.readouterr().out
+
+
+def test_risk_table_is_carried_as_is(
+    source: Path, card: Path, original: Path, tmp_path: Path
+) -> None:
+    cfg = load_config(_config(tmp_path, source, card))
+    assert run_nightly(cfg, ("export", "score"), AS_OF).ok
+    scored = pq.read_table(cfg.current / "contract" / cs.RISK_SCORES.file)
+
+    assert run_nightly(cfg, ("export",), date(2025, 6, 17)).ok
+
+    assert pq.read_table(cfg.current / "contract" / cs.RISK_SCORES.file).equals(scored)

@@ -422,9 +422,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     from innova_agent.evidence.cli import add_parser as add_evidence
     from innova_agent.labels.cli import add_parser as add_label_score
+    from innova_agent.nightly.cli import add_parser as add_nightly
 
     add_label_score(sub)
     add_evidence(sub)
+    add_nightly(sub)
 
     worker = sub.add_parser("worker", help="run the job worker")
     worker.set_defaults(func=_worker)

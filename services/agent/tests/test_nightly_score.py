@@ -59,7 +59,11 @@ def test_scores_the_open_lines_of_the_week(original: Path, card: Path, package: 
     after = _scores(package)
     week = _week(after)
     assert not result.skipped and result.as_of == MONDAY
-    assert result.counts == {"scored": len(open_keys), "replaced": len(_week(before)), "risk_rows": len(after)}
+    assert result.counts == {
+        "scored": len(open_keys),
+        "replaced": len(_week(before)),
+        "risk_rows": len(after),
+    }
     assert [(r["a"], r["s"], r["n"], r["r"]) for r in week] == sorted(open_keys)
     assert all(0.0 <= r["p_late"] <= 1.0 for r in week)
     assert all(r["expected_slip_days"] is not None and r["expected_slip_days"] >= 0 for r in week)
@@ -69,7 +73,9 @@ def test_scores_the_open_lines_of_the_week(original: Path, card: Path, package: 
         assert len(reasons) <= 3 and set(reasons) <= set(FEATURES)
     assert any(r["top_reasons"] for r in week)
     untouched = [r for r in before if not (r["as_of"] == MONDAY and r["scored_by"] == HONEST)]
-    assert [r for r in after if not (r["as_of"] == MONDAY and r["scored_by"] == HONEST)] == untouched
+    assert [
+        r for r in after if not (r["as_of"] == MONDAY and r["scored_by"] == HONEST)
+    ] == untouched
     assert check_package(package).row_counts["risk_scores"] == len(after)
 
 
@@ -105,7 +111,9 @@ def test_a_week_without_scores_is_caught_up(card: Path, package: Path) -> None:
     assert {r["model_version"] for r in rows} == {"override"}
 
 
-def test_without_a_regressor_slip_days_stay_null(original: Path, package: Path, tmp_path: Path) -> None:
+def test_without_a_regressor_slip_days_stay_null(
+    original: Path, package: Path, tmp_path: Path
+) -> None:
     plain = train_card(original, tmp_path / "plain", regressor=False)
 
     run_score(ScoreConfig(model_card=plain), package, MONDAY)
@@ -118,7 +126,9 @@ def test_live_week_uses_the_current_receipts(card: Path, package: Path) -> None:
 
     result = run_score(ScoreConfig(model_card=card, include_overdue=True), package, live_monday)
 
-    assert result.counts["scored"] == len(build_features(package, live_monday, include_overdue=True, live=True).keys)
+    assert result.counts["scored"] == len(
+        build_features(package, live_monday, include_overdue=True, live=True).keys
+    )
     assert result.counts["scored"] > 0
 
 
@@ -165,7 +175,9 @@ def _card_with(card: Path, tmp_path: Path, **changes: Any) -> Path:
         ({"booster": "missing.json"}, "model file missing"),
     ],
 )
-def test_bad_cards_are_refused(card: Path, tmp_path: Path, changes: dict[str, Any], message: str) -> None:
+def test_bad_cards_are_refused(
+    card: Path, tmp_path: Path, changes: dict[str, Any], message: str
+) -> None:
     with pytest.raises(ScoreError, match=message):
         load_card(_card_with(card, tmp_path, **changes))
 
@@ -195,7 +207,9 @@ def test_scored_by_must_be_a_contract_set(card: Path) -> None:
         ScoreConfig(model_card=card, scored_by="my_set")
 
 
-def test_missing_xgboost_is_reported(card: Path, package: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_missing_xgboost_is_reported(
+    card: Path, package: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setitem(sys.modules, "xgboost", None)
     with pytest.raises(ScoreError, match="uv sync --extra risk"):
         run_score(ScoreConfig(model_card=card), package, MONDAY)
