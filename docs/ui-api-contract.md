@@ -232,8 +232,30 @@ Sends nothing and writes nothing else. Unknown key → 404; invalid body → 422
 first (≤ 200): the `audit_log` rows with `entity_type = "delay_event"`, `action =
 "decision_logged"`, `entity_id` = the item's event id **and** `details.as_of` = `as_of`. The day
 is part of the filter because a predicted event id is a rank of that day's risk list (the same id
-is another PO line on another day), and replay never shows a later decision. Read-only; unknown
-key → 404; database down → 503. Added for the event detail's decision log (#12).
+is another PO line on another day), and replay never shows a later decision. On a synthetic
+package, decisions before the latest demo reset naming the item and day are hidden (see `POST
+/ui/demo/reset`). Read-only; unknown key → 404; database down → 503. Added for the event
+detail's decision log (#12).
+
+### `GET /ui/demo-cases` (demo mode, synthetic package only)
+`{ anchor, window_start, window_end, cases: { role, label, key, event_id, as_of, source, urgency,
+action, customer_lines_hit }[] }`. The replay window is 2025, cut at the package's `export_date`
+and today; `anchor` (the demo's default replay day) is the window's busiest day of announced
+delay emails (ties: earliest). Cases are **derived, not hard-coded** (`innova_agent/demo.py`):
+the days are scanned busiest first (≤ 10), each role takes the first matching item of the day's
+ranking not taken by an earlier role, in this order: `announced` (announced, drafted, not link
+by hand), `predicted`, `high_customer_impact` (High with the most customer lines late), `accept`
+(proposal accept, no demand hit). A role with no match is left out. `label` is one line saying
+what the case shows. Cached per opened package. Real package → 409; no 2025 day → 409.
+
+### `POST /ui/demo/reset` (demo mode, synthetic package only)
+Body `{ actor: string /* 1..100 */ }` → `{ entry_id, logged_at, anchor, keys: string[], hidden }`.
+Appends **one** `audit_log` row (`entity_type = "demo"`, `action = "demo_reset"`, `entity_id =
+"synthetic"`, details `{anchor, cases: {key, event_id, as_of}[]}`); nothing is deleted or
+updated. From then on, `GET /ui/events/{key}/decisions` hides, **on a synthetic package only**,
+the decisions on an item of a day logged before the latest marker naming that item and day.
+`hidden` = how many decisions this reset hid. The UI then returns to `anchor`. Real package →
+409 (nothing written); database down → 503.
 
 ### `POST /ui/events/{key}/assistant?as_of&mode`
 The assistant panel of the event detail (docs/agent-plan.md §4 flow 3), **rule-based by

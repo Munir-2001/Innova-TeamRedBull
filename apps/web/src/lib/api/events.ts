@@ -253,3 +253,38 @@ export const AssistantAnswer = z.object({
   model: z.string().nullable().default(null),
 });
 export type AssistantAnswer = z.infer<typeof AssistantAnswer>;
+
+// ---------------------------------------------------------------- demo mode (synthetic package only)
+export const DEMO_ROLES = ["announced", "predicted", "high_customer_impact", "accept"] as const;
+export const DemoRole = z.enum(DEMO_ROLES);
+export type DemoRole = z.infer<typeof DemoRole>;
+
+export const DemoCase = z.object({
+  role: DemoRole,
+  label: z.string(),
+  key: z.string(),
+  event_id: z.number().int(),
+  as_of: isoDate,
+  source: Source,
+  urgency: Urgency,
+  action: Proposal,
+  customer_lines_hit: z.number().int(),
+});
+export type DemoCase = z.infer<typeof DemoCase>;
+
+export const DemoCasesResponse = z.object({
+  anchor: isoDate,
+  window_start: isoDate,
+  window_end: isoDate,
+  cases: z.array(DemoCase),
+});
+export type DemoCasesResponse = z.infer<typeof DemoCasesResponse>;
+
+export const DemoResetResponse = z.object({
+  entry_id: z.number().int(),
+  logged_at: z.string(),
+  anchor: isoDate,
+  keys: z.array(z.string()),
+  hidden: z.number().int(),
+});
+export type DemoResetResponse = z.infer<typeof DemoResetResponse>;

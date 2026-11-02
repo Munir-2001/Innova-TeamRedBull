@@ -38,6 +38,7 @@ from innova_agent.api.ui import as_of_param
 from innova_agent.config import Settings, get_settings
 from innova_agent.contract.reader import ContractError
 from innova_agent.data.contract_data import ContractData, open_data
+from innova_agent.demo import latest_reset_id
 from innova_agent.llm.provider import build_provider
 from innova_agent.models import AuditLog
 from innova_agent.pipeline.models import DailyRun, DayItem
@@ -221,14 +222,17 @@ MAX_DECISIONS = 200
 
 
 @router.get("/ui/events/{key}/decisions", response_model=DecisionsResponse)
-def event_decisions(key: str, run: RunDep, session: SessionDep) -> DecisionsResponse:
+def event_decisions(key: str, run: RunDep, data: DataDep, session: SessionDep) -> DecisionsResponse:
     """The decisions logged on this item of this day, oldest first (audit log, read-only).
 
     Filtered on the day as well as the event id: predicted ids are ranks of the day's risk list,
     so the same id is another PO line on another day; and replay never shows a later decision.
+    On the synthetic package, decisions before the latest demo reset naming the item are hidden
+    (`innova_agent.demo`; the rows stay in the append-only log).
     """
     item = item_of(run, key)
     try:
+        after = latest_reset_id(session, item.event_id, run.as_of) if data.synthetic else 0
         rows = session.scalars(
             select(AuditLog)
             .where(
@@ -236,6 +240,7 @@ def event_decisions(key: str, run: RunDep, session: SessionDep) -> DecisionsResp
                 AuditLog.action == DECISION_ACTION,
                 AuditLog.entity_id == str(item.event_id),
                 AuditLog.details["as_of"].astext == run.as_of.isoformat(),
+                AuditLog.id > after,
             )
             .order_by(AuditLog.id)
             .limit(MAX_DECISIONS)
