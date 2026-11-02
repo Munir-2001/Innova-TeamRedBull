@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" font-family="Geist, Inter, -apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+  <title>Innova supplier follow-up: how a supplier delay becomes a planner decision</title>
+  <desc>Supplier email to delay event to PO line to production orders to customer lines to proposal to planner. The weekly risk model is a second input. The silver Mac holds the real data and exports a contract package; the app reads it read-only.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#525252"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/>
+    </marker>
+    <style>
+      .zone { fill: #fafafa; stroke: #e5e5e5; stroke-width: 1.5; }
+      .zone-label { font-size: 13px; font-weight: 600; fill: #737373; letter-spacing: .06em; }
+      .box { fill: #ffffff; stroke: #d4d4d4; stroke-width: 1.5; }
+      .box-key { fill: #ffffff; stroke: #171717; stroke-width: 2; }
+      .box-risk { fill: #eff6ff; stroke: #2563eb; stroke-width: 1.5; }
+      .box-human { fill: #171717; stroke: #171717; }
+      .t { font-size: 15px; font-weight: 600; fill: #171717; }
+      .s { font-size: 12px; fill: #525252; }
+      .tw { font-size: 15px; font-weight: 600; fill: #ffffff; }
+      .sw { font-size: 12px; fill: #d4d4d4; }
+      .link { stroke: #525252; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+      .link-risk { stroke: #2563eb; stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; marker-end: url(#arrow-blue); }
+      .note { font-size: 12px; fill: #525252; }
+      .pill { fill: #f5f5f5; stroke: #e5e5e5; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="640" fill="#ffffff"/>
+  <text x="40" y="44" font-size="20" font-weight="700" fill="#171717">A supplier announced a delay. Does it hurt anyone, whom, by how much, and what should I do?</text>
+
+  <!-- Silver Mac zone -->
+  <rect class="zone" x="40" y="80" width="300" height="500" rx="12"/>
+  <text class="zone-label" x="60" y="108">SILVER MAC · REAL DATA STAYS HERE</text>
+
+  <rect class="box" x="60" y="128" width="260" height="70" rx="8"/>
+  <text class="t" x="76" y="156">Supplier emails</text>
+  <text class="s" x="76" y="178">purchasing mailbox, read-only</text>
+
+  <rect class="box" x="60" y="222" width="260" height="70" rx="8"/>
+  <text class="t" x="76" y="250">Local LLM extraction</text>
+  <text class="s" x="76" y="272">qwen2.5:14b: type, new date, qty, PO</text>
+
+  <rect class="box" x="60" y="316" width="260" height="70" rx="8"/>
+  <text class="t" x="76" y="344">ERP + Cyberplan exports</text>
+  <text class="s" x="76" y="366">POs, production, customers, BOM, pegging</text>
+
+  <rect class="box-risk" x="60" y="410" width="260" height="70" rx="8"/>
+  <text class="t" x="76" y="438">Risk model (weekly)</text>
+  <text class="s" x="76" y="460">p_late per open PO line, honest set</text>
+
+  <rect class="box-key" x="60" y="504" width="260" height="56" rx="8"/>
+  <text class="t" x="76" y="528">Contract package</text>
+  <text class="s" x="76" y="548">delay_events + risk_scores + ERP tables</text>
+
+  <path class="link" d="M190,198 L190,220"/>
+  <path class="link" d="M190,292 L190,314"/>
+  <path class="link" d="M190,386 L190,408"/>
+  <path class="link" d="M190,480 L190,502"/>
+
+  <!-- App zone -->
+  <rect class="zone" x="370" y="80" width="790" height="500" rx="12"/>
+  <text class="zone-label" x="390" y="108">THE APP · DETERMINISTIC ENGINE, READ-ONLY INPUT</text>
+
+  <!-- Chain row -->
+  <rect class="box-key" x="390" y="140" width="130" height="82" rx="8"/>
+  <text class="t" x="404" y="168">Delay event</text>
+  <text class="s" x="404" y="190">new date, qty,</text>
+  <text class="s" x="404" y="206">partial split</text>
+
+  <rect class="box-key" x="545" y="140" width="130" height="82" rx="8"/>
+  <text class="t" x="559" y="168">PO line</text>
+  <text class="s" x="559" y="190">+ other open</text>
+  <text class="s" x="559" y="206">supply of item</text>
+
+  <rect class="box-key" x="700" y="140" width="140" height="82" rx="8"/>
+  <text class="t" x="714" y="168">Production</text>
+  <text class="s" x="714" y="190">orders short,</text>
+  <text class="s" x="714" y="206">levels 1 and 2</text>
+
+  <rect class="box-key" x="865" y="140" width="130" height="82" rx="8"/>
+  <text class="t" x="879" y="168">Customers</text>
+  <text class="s" x="879" y="190">lines late,</text>
+  <text class="s" x="879" y="206">margin in days</text>
+
+  <rect class="box-key" x="1020" y="140" width="120" height="82" rx="8"/>
+  <text class="t" x="1034" y="168">Proposal</text>
+  <text class="s" x="1034" y="190">accept / chase /</text>
+  <text class="s" x="1034" y="206">ask partial</text>
+
+  <path class="link" d="M520,181 L543,181"/>
+  <path class="link" d="M675,181 L698,181"/>
+  <path class="link" d="M840,181 L863,181"/>
+  <path class="link" d="M995,181 L1018,181"/>
+
+  <text class="note" x="390" y="326">Only the extra shortage vs the no-delay baseline counts · stable dates only · nothing after as_of is read</text>
+
+  <!-- Inputs into the chain -->
+  <path class="link" d="M320,518 H350 V181 H388"/>
+  <path class="link-risk" d="M320,546 H362 V272 H455 V224"/>
+  <rect class="pill" x="480" y="250" width="330" height="44" rx="22"/>
+  <text class="s" x="498" y="268" fill="#2563eb" font-weight="600">second input: predicted-late lines (risk model)</text>
+  <text class="s" x="498" y="285">same chain, marked "predicted": our estimate</text>
+
+  <!-- Planner row -->
+  <rect class="box" x="390" y="380" width="230" height="86" rx="8"/>
+  <text class="t" x="406" y="408">Today</text>
+  <text class="s" x="406" y="430">announced + predicted, ranked</text>
+  <text class="s" x="406" y="448">by urgency, margin, priority</text>
+
+  <rect class="box" x="645" y="380" width="230" height="86" rx="8"/>
+  <text class="t" x="661" y="408">Event detail + assistant</text>
+  <text class="s" x="661" y="430">impact tree, why / what if /</text>
+  <text class="s" x="661" y="448">which customers; numbers checked</text>
+
+  <rect class="box-human" x="900" y="380" width="240" height="86" rx="8"/>
+  <text class="tw" x="916" y="408">Planner decides</text>
+  <text class="sw" x="916" y="430">accept / edit / reject, approve</text>
+  <text class="sw" x="916" y="448">the draft; logged, append-only</text>
+
+  <path class="link" d="M1080,222 V362 H505 V378"/>
+  <path class="link" d="M620,423 L643,423"/>
+  <path class="link" d="M875,423 L898,423"/>
+
+  <!-- Guarantees -->
+  <rect class="pill" x="390" y="500" width="750" height="56" rx="10"/>
+  <text class="s" x="408" y="523">The tool only advises: no email is sent without a click · no ERP or Cyberplan date is changed · on-prem, no cloud</text>
+  <text class="s" x="408" y="543">The LLM only extracts and drafts; the engine decides, with table-driven tests · this laptop: code and synthetic data only</text>
+
+  <text class="note" x="40" y="612">Silver Mac shares schemas, value ranges and aggregate reports, never rows. The engine code written in the app is run on real history on the silver Mac (parity on 816 events).</text>
+</svg>

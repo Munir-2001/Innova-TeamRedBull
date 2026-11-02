@@ -31,6 +31,17 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.getByRole("list", { name: "Impact tree" })).toBeVisible();
       await shot("delay-event");
 
+      await page.getByRole("button", { name: "Why this urgency?" }).click();
+      await expect(page.getByTestId("assistant-source")).toHaveText("Answered by the rules");
+      // the panel alone: the page around it is the event detail shot above
+      const panel = page.getByRole("button", { name: "Why this urgency?" }).locator("xpath=../..");
+      await page.waitForLoadState("networkidle");
+      await panel.screenshot({ path: path.join(OUT, `assistant-${theme}.png`) });
+
+      await page.goto(`/?as_of=${EVENTS_AS_OF}&demo=1`);
+      await expect(page.getByRole("list", { name: "Today's items" })).toBeVisible();
+      await shot("today-demo");
+
       await page.goto(`/orders?as_of=${AS_OF}`);
       const rows = page.getByRole("grid", { name: "PO lines" }).locator("tbody tr");
       await expect(rows.first()).toBeVisible();
