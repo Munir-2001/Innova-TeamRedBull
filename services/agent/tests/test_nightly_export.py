@@ -195,6 +195,16 @@ def test_sqlite_source_is_query_only(tmp_path: Path, monkeypatch: pytest.MonkeyP
         assert con.execute("SELECT count(*) FROM v").fetchone() == (1,)
 
 
+def test_percent_signs_reach_the_driver_unchanged(tmp_path: Path) -> None:
+    db = tmp_path / "erp.sqlite"
+    with sqlite3.connect(db) as con:
+        con.execute("CREATE TABLE v (a TEXT)")
+        con.executemany("INSERT INTO v VALUES (?)", [("x%y",), ("xy",)])
+
+    with open_source(SourceConfig(url=f"sqlite:///{db}")) as fetch:
+        assert fetch("SELECT a FROM v WHERE a LIKE '%!%%' ESCAPE '!'") == (["a"], [("x%y",)])
+
+
 def test_the_guard_runs_on_every_source_query(tmp_path: Path) -> None:
     db = tmp_path / "erp.sqlite"
     sqlite3.connect(db).close()
