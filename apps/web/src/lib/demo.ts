@@ -3,6 +3,7 @@ import type { DemoCase, DemoRole } from "@/lib/api/events";
 import { AS_OF_PARAM } from "@/lib/asof";
 import { formatDate } from "@/lib/format";
 import type { T } from "@/lib/i18n/translate";
+import { can } from "@/lib/roles";
 
 export const DEMO_PARAM = "demo";
 export const WINDOW_START = "2025-01-01";
@@ -63,11 +64,9 @@ export function demoRoleLabel(role: DemoRole, t: T): string {
   return t(`demoRole.${role}`);
 }
 
-/** Who may reset the demo: the roles that can log decisions. */
-export const DEMO_RESETTERS: ReadonlySet<string> = new Set(["planner", "admin"]);
-
-export function canResetDemo(role: string): boolean {
-  return DEMO_RESETTERS.has(role);
+/** Who may reset the demo: the capability `reset_demo` (planner/buyer, mrp_controller, admin). */
+export function canResetDemo(user: { capabilities: readonly string[] }): boolean {
+  return can(user, "reset_demo");
 }
 
 /** One line after a reset: what it hid and where it went back to. */

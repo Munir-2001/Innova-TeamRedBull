@@ -18,19 +18,28 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from innova_agent.api import access
 from innova_agent.api.deps import SessionDep, require_internal_token
-from innova_agent.api.events import DataDep, RunDep
+from innova_agent.api.events import DataDep, RunDep, ScopeDep, day_run
 from innova_agent.api.events_schemas import SourceFilter
+from innova_agent.config import Settings, get_settings
+from innova_agent.data.contract_data import ContractData
 from innova_agent.demo import latest_reset_id
 from innova_agent.exports.labels import ROME, Lang
 from innova_agent.exports.render import to_csv, to_pdf
 from innova_agent.exports.tables import Decision, Table, decisions_table, today_table
 from innova_agent.models import AuditLog
 from innova_agent.pipeline.models import DailyRun, DayItem
+from innova_agent.pipeline.options import PipelineOptions
+from innova_agent.roles import Capability
+from innova_agent.scoping import Scope, scoped_run
 from innova_agent.tools.context import DECISION_ACTION, DECISION_ENTITY
 from innova_agent.tools.models import ArrivalMode, Urgency
 
-router = APIRouter(tags=["exports"], dependencies=[Depends(require_internal_token)])
+router = APIRouter(
+    tags=["exports"],
+    dependencies=[Depends(require_internal_token), Depends(access.require(Capability.EXPORT))],
+)
 
 Format = Literal["csv", "pdf"]
 MAX_RANGE_DAYS = 366
@@ -133,10 +142,36 @@ def _parse_decision(row: AuditLog) -> Decision | None:
     )
 
 
+def in_scope(
+    decisions: list[Decision], data: ContractData, settings: Settings, scope: Scope | None
+) -> list[Decision]:
+    """The decisions on items the caller may see: per day, the ids of that day's scoped run
+    (predicted ids are ranks of the day's list, so the day matters). No scope: all of them."""
+    if scope is None:
+        return decisions
+    options = PipelineOptions.from_settings(settings)
+    allowed: dict[str, set[int]] = {}
+    for day in sorted({d.as_of for d in decisions}):
+        try:
+            as_of = date.fromisoformat(day)
+        except ValueError:
+            allowed[day] = set()
+            continue
+        if as_of > data.export_date:
+            allowed[day] = set()
+            continue
+        run = scoped_run(day_run(data, as_of, options, settings), scope)
+        allowed[day] = {i.event_id for i in run.items}
+    return [d for d in decisions if d.event_id in allowed[d.as_of]]
+
+
 @router.get("/ui/exports/decisions.{fmt}")
 def export_decisions(
     fmt: Format,
     session: SessionDep,
+    data: DataDep,
+    scope: ScopeDep,
+    settings: Annotated[Settings, Depends(get_settings)],
     start: date,
     end: date,
     lang: Lang = "it",
@@ -159,7 +194,8 @@ def export_decisions(
         ).all()
     except SQLAlchemyError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
-    decisions = [d for d in (_parse_decision(r) for r in rows) if d is not None]
+    parsed = [d for d in (_parse_decision(r) for r in rows) if d is not None]
+    decisions = in_scope(parsed, data, settings, scope)
     table = decisions_table(decisions, lang, start, end)
     name = f"{NAME['decisions'][lang]}-{start.isoformat()}-{end.isoformat()}"
     return _file(table, fmt, lang, name)

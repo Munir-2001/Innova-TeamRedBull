@@ -11,6 +11,8 @@ x-agent-env: &agent-env
   INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?set INTERNAL_API_TOKEN in .env}
   LLM_PROVIDER: ${LLM_PROVIDER:-fake}
   OUTBOX_DIR: /outbox
+  ROLE_MODEL: ${ROLE_MODEL:-legacy}
+  PLANNER_SCOPING: ${PLANNER_SCOPING:-off}
 
 # The API and worker connect as innova_app (SELECT/INSERT only on audit_log); migrate as owner.
 x-app-db: &app-db

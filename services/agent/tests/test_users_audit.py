@@ -32,7 +32,8 @@ def test_create_user_hashes_password_and_audits(clean_db: str) -> None:
                 AuditLog.entity_id == str(user_id), AuditLog.action == "user.create"
             )
         ).all()
-        assert len(entries) == 1 and entries[0].details == {"role": "planner"}
+        # stored under the v2 name (migration 0006); ROLE_MODEL=legacy reads it back as planner
+        assert len(entries) == 1 and entries[0].details == {"role": "buyer"}
 
 
 @pytest.mark.parametrize(
@@ -58,7 +59,8 @@ def test_verify_credentials(clean_db: str) -> None:
     _make_user(role=Role.CONTROLLER)
     with session_scope() as s:
         ok = users.verify_credentials(s, " PLANNER@innova.example ", PASSWORD)
-        assert ok is not None and ok.role is Role.CONTROLLER
+        # the stored (v2) name; the API names it in the running role model (test_roles.py)
+        assert ok is not None and ok.role is Role.MRP_CONTROLLER
         assert users.verify_credentials(s, "planner@innova.example", "wrong password!") is None
         assert users.verify_credentials(s, "nobody@innova.example", PASSWORD) is None
 

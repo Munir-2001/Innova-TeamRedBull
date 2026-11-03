@@ -72,6 +72,9 @@ export const en = {
   "role.planner": "planner",
   "role.controller": "controller",
   "role.admin": "admin",
+  "role.buyer": "buyer",
+  "role.mrp_controller": "MRP controller",
+  "role.sales": "sales",
 
   "margin.noCustomerLate": "no customer late",
   "margin.lateBy": "late by {days}",
@@ -153,6 +156,9 @@ export const it: AreaMessages<typeof en> = {
   "role.planner": "pianificatore",
   "role.controller": "controller MRP",
   "role.admin": "amministratore",
+  "role.buyer": "buyer",
+  "role.mrp_controller": "controller MRP",
+  "role.sales": "commerciale",
 
   "margin.noCustomerLate": "nessun cliente in ritardo",
   "margin.lateBy": "in ritardo di {days}",

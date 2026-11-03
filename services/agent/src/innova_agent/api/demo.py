@@ -15,8 +15,9 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from innova_agent import demo
+from innova_agent.api import access
 from innova_agent.api.deps import SessionDep, require_internal_token
-from innova_agent.api.events import DataDep, day_run
+from innova_agent.api.events import DataDep, ScopeDep, day_run
 from innova_agent.api.events_schemas import Out
 from innova_agent.api.localize import Localized, demo_label_text
 from innova_agent.config import Settings, get_settings
@@ -24,6 +25,8 @@ from innova_agent.data.contract_data import ContractData
 from innova_agent.models import AuditLog
 from innova_agent.pipeline.models import DailyRun, Source
 from innova_agent.pipeline.options import PipelineOptions
+from innova_agent.roles import Capability
+from innova_agent.scoping import Scope, scoped_run
 from innova_agent.tools.context import DECISION_ACTION, DECISION_ENTITY
 from innova_agent.tools.models import Proposal, Urgency
 
@@ -32,7 +35,8 @@ router = APIRouter(tags=["demo"], dependencies=[Depends(require_internal_token)]
 NOT_SYNTHETIC = "demo mode is only for the synthetic package"
 
 _lock = threading.Lock()
-_cache: dict[str, tuple[ContractData, demo.DemoPlan]] = {}
+_cache: dict[tuple[str, Scope | None], tuple[ContractData, demo.DemoPlan]] = {}
+MAX_PLANS = 16
 
 
 class DemoCaseOut(Out):
@@ -76,14 +80,15 @@ def synthetic_data(data: DataDep) -> ContractData:
 SyntheticDep = Annotated[ContractData, Depends(synthetic_data)]
 
 
-def demo_plan(data: ContractData, settings: Settings) -> demo.DemoPlan:
-    """The package's demo plan, computed once per opened package (and per day)."""
+def demo_plan(data: ContractData, settings: Settings, scope: Scope | None = None) -> demo.DemoPlan:
+    """The package's demo plan, computed once per opened package, day and planner scope (a
+    scoped buyer's cases come from their own suppliers' items)."""
     today = date.today()
-    key = today.isoformat()
+    key = (today.isoformat(), scope)
     options = PipelineOptions.from_settings(settings)
 
     def run_of(day: date) -> DailyRun:
-        return day_run(data, day, options, settings)
+        return scoped_run(day_run(data, day, options, settings), scope)
 
     with _lock:
         cached = _cache.get(key)
@@ -93,7 +98,8 @@ def demo_plan(data: ContractData, settings: Settings) -> demo.DemoPlan:
             found = demo.plan(data.events(), data.export_date, today, run_of)
         except demo.DemoError as exc:
             raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
-        _cache.clear()
+        if any(d is not data for d, _ in _cache.values()) or len(_cache) >= MAX_PLANS:
+            _cache.clear()
         _cache[key] = (data, found)
         return found
 
@@ -121,9 +127,9 @@ def _out(case: demo.DemoCase) -> DemoCaseOut:
 
 @router.get("/ui/demo-cases", response_model=DemoCasesResponse)
 def demo_cases(
-    data: SyntheticDep, settings: Annotated[Settings, Depends(get_settings)]
+    data: SyntheticDep, settings: Annotated[Settings, Depends(get_settings)], scope: ScopeDep
 ) -> DemoCasesResponse:
-    found = demo_plan(data, settings)
+    found = demo_plan(data, settings, scope)
     return DemoCasesResponse(
         anchor=found.anchor,
         window_start=found.window_start,
@@ -147,15 +153,20 @@ def _shown_decisions(session: SessionDep, case: demo.DemoCase) -> int:
     return int(count or 0)
 
 
-@router.post("/ui/demo/reset", response_model=DemoResetResponse)
+@router.post(
+    "/ui/demo/reset",
+    response_model=DemoResetResponse,
+    dependencies=[Depends(access.require(Capability.RESET_DEMO))],
+)
 def demo_reset(
     body: DemoResetRequest,
     data: SyntheticDep,
     session: SessionDep,
     settings: Annotated[Settings, Depends(get_settings)],
+    scope: ScopeDep,
 ) -> DemoResetResponse:
     """Hide the demo cases' decisions with one appended marker row (nothing deleted)."""
-    found = demo_plan(data, settings)
+    found = demo_plan(data, settings, scope)
     try:
         hidden = sum(_shown_decisions(session, c) for c in found.cases)  # before the marker
         row = demo.record_reset(session, body.actor, found)

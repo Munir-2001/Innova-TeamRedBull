@@ -86,11 +86,9 @@ describe("labels and roles", () => {
     expect(demoRoleLabel("high_customer_impact", IT)).toBe("Alta, clienti in ritardo");
   });
 
-  it("only planners and admins reset", () => {
-    expect(canResetDemo("planner")).toBe(true);
-    expect(canResetDemo("admin")).toBe(true);
-    expect(canResetDemo("controller")).toBe(false);
-    expect(canResetDemo("sales")).toBe(false);
+  it("only users with the reset_demo capability reset", () => {
+    expect(canResetDemo({ capabilities: ["reset_demo", "export"] })).toBe(true);
+    expect(canResetDemo({ capabilities: ["export", "view_customers"] })).toBe(false);
   });
 
   it("says what a reset did", () => {

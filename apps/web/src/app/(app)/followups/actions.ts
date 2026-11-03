@@ -4,15 +4,15 @@ import { revalidatePath } from "next/cache";
 
 import { AgentError, api } from "@/lib/api/client";
 import { getT } from "@/lib/i18n/server";
+import { can } from "@/lib/roles";
 import { requireAccess } from "@/lib/session";
 
-/** Who may decide on a follow-up. Controllers read; planners and admins approve. */
-const DECIDERS = new Set(["planner", "admin"]);
+/** Who may decide on a follow-up: the capability `approve_drafts` (controllers and sales read). */
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
 async function decider(): Promise<string> {
   const user = await requireAccess("/followups");
-  if (!DECIDERS.has(user.role)) throw new AgentError("only planners and admins can decide", 403);
+  if (!can(user, "approve_drafts")) throw new AgentError("only planners and admins can decide", 403);
   return user.email;
 }
 

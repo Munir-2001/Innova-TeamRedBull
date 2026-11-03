@@ -65,6 +65,16 @@ class Settings(BaseSettings):
     risk_selection: str = Field(
         default="top_k", description="How predicted-late lines are chosen: top_k or p_min."
     )
+    role_model: Literal["legacy", "v2"] = Field(
+        default="legacy",
+        description="Role names and permissions: 'legacy' (planner/controller/admin) or 'v2' "
+        "(buyer/mrp_controller/sales/admin); see innova_agent.roles.",
+    )
+    planner_scoping: Literal["off", "on"] = Field(
+        default="off",
+        description="'on': a buyer sees only the events and items of the suppliers assigned to "
+        "them (planner_assignment); everyone else sees all.",
+    )
 
 
 @lru_cache

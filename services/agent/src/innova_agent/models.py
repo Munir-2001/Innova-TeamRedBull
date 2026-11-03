@@ -18,9 +18,14 @@ class Base(DeclarativeBase):
 
 
 class Role(StrEnum):
+    """Both role models (`innova_agent.roles`); the database keeps the v2 names (migration 0006)."""
+
     PLANNER = "planner"
     CONTROLLER = "controller"
     ADMIN = "admin"
+    BUYER = "buyer"
+    MRP_CONTROLLER = "mrp_controller"
+    SALES = "sales"
 
 
 class JobStatus(StrEnum):

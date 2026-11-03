@@ -43,7 +43,10 @@ export default async function SettingsPage() {
             <ThresholdsForm thresholds={settings.thresholds} preview={settings.preview_last_week} />
           </div>
         </Panel>
-        <Panel title={t("settings.users")}>
+        <Panel
+          title={t("settings.users")}
+          action={{ label: t("assign.link"), href: "/settings/assignments" }}
+        >
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-muted-foreground">

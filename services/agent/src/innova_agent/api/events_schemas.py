@@ -109,11 +109,21 @@ class EventDetail(DayItem):
         return cls(**fields, text=event_text(item))
 
 
+class ScopeInfo(Out):
+    """Planner scoping of the caller (PLANNER_SCOPING=on, a scoped role): what limits the view."""
+
+    suppliers: int = Field(description="supplier accounts assigned")
+    buyer_codes: int = Field(description="buyer codes assigned (item_master.ar_codappr)")
+
+
 class EventsResponse(Out):
     as_of: date
     mode: ArrivalMode
-    summary: RunSummary
+    summary: RunSummary = Field(description="counts of the items the caller may see")
     items: tuple[EventCard, ...]
+    scope: ScopeInfo | None = Field(
+        default=None, description="null: every supplier; else the caller's assignment"
+    )
 
 
 class LinksResponse(Out):

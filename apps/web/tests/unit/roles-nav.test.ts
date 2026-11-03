@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { makeT } from "@/lib/i18n/translate";
 import { NAV_ITEMS, isActive, navFor, titleFor } from "@/lib/nav";
-import { canAccess, isRole } from "@/lib/roles";
+import { can, canAccess, isRole } from "@/lib/roles";
 
 describe("roles", () => {
-  it("recognises only the three roles", () => {
-    expect(isRole("admin")).toBe(true);
+  it("recognises the roles of both role models", () => {
+    for (const role of ["planner", "controller", "admin", "buyer", "mrp_controller", "sales"]) expect(isRole(role)).toBe(true);
     expect(isRole("superuser")).toBe(false);
     expect(isRole(undefined)).toBe(false);
   });
@@ -15,6 +15,21 @@ describe("roles", () => {
     expect(canAccess("/settings", "admin")).toBe(true);
     expect(canAccess("/settings", "planner")).toBe(false);
     expect(canAccess("/orders", "controller")).toBe(true);
+  });
+
+  it("keeps sales out of the supplier mail screens only", () => {
+    expect(canAccess("/followups", "sales")).toBe(false);
+    expect(canAccess("/inbox", "sales")).toBe(false);
+    expect(canAccess("/customers", "sales")).toBe(true);
+    expect(canAccess("/events/announced-1", "sales")).toBe(true);
+    expect(canAccess("/followups", "buyer")).toBe(true);
+    expect(canAccess("/settings/assignments", "admin")).toBe(true);
+    expect(canAccess("/settings/assignments", "mrp_controller")).toBe(false);
+  });
+
+  it("checks actions by capability, not by role name", () => {
+    expect(can({ capabilities: ["act_on_events"] }, "act_on_events")).toBe(true);
+    expect(can({ capabilities: ["export"] }, "act_on_events")).toBe(false);
   });
 
   it("denies routes that are not in the role table", () => {

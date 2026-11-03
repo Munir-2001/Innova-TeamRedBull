@@ -3,6 +3,9 @@ import "server-only";
 import type { Locale } from "@/lib/i18n/config";
 import { z } from "zod";
 
+import { agentConfig } from "@/lib/api/config";
+import { userHeader } from "@/lib/api/user-header";
+
 import {
   CustomerDeliveriesPage,
   EmailBody,
@@ -11,6 +14,8 @@ import {
   InboxPage,
   LineDetail,
   LinesPage,
+  AssignedUser,
+  Assignments,
   PlannersPage,
   Meta,
   SearchResult,
@@ -51,16 +56,9 @@ export class AgentError extends Error {
 
 export class NotFoundError extends AgentError {}
 
-type Params = Record<string, string | number | readonly string[] | undefined | null>;
+export { agentConfig } from "@/lib/api/config";
 
-export function agentConfig(): { baseUrl: string; token: string } {
-  const baseUrl = process.env.AGENT_API_URL;
-  const token = process.env.INTERNAL_API_TOKEN;
-  if (!baseUrl || !token) {
-    throw new Error("AGENT_API_URL and INTERNAL_API_TOKEN must be set");
-  }
-  return { baseUrl: baseUrl.replace(/\/$/, ""), token };
-}
+type Params = Record<string, string | number | readonly string[] | undefined | null>;
 
 export function buildQuery(params: Params): string {
   const qs = new URLSearchParams();
@@ -76,7 +74,7 @@ export function buildQuery(params: Params): string {
 async function get<T extends z.ZodType>(path: string, schema: T, params: Params = {}): Promise<z.infer<T>> {
   const { baseUrl, token } = agentConfig();
   const response = await fetch(`${baseUrl}${path}${buildQuery(params)}`, {
-    headers: { "X-Internal-Token": token },
+    headers: { "X-Internal-Token": token, ...(await userHeader()) },
     cache: "no-store",
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -85,11 +83,11 @@ async function get<T extends z.ZodType>(path: string, schema: T, params: Params 
   return schema.parse(await response.json());
 }
 
-async function post<T extends z.ZodType>(path: string, schema: T, body: unknown, params: Params = {}): Promise<z.infer<T>> {
+async function send<T extends z.ZodType>(method: "POST" | "PUT", path: string, schema: T, body: unknown, params: Params = {}): Promise<z.infer<T>> {
   const { baseUrl, token } = agentConfig();
   const response = await fetch(`${baseUrl}${path}${buildQuery(params)}`, {
-    method: "POST",
-    headers: { "X-Internal-Token": token, "Content-Type": "application/json" },
+    method,
+    headers: { "X-Internal-Token": token, "Content-Type": "application/json", ...(await userHeader()) },
     body: JSON.stringify(body),
     cache: "no-store",
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -97,6 +95,10 @@ async function post<T extends z.ZodType>(path: string, schema: T, body: unknown,
   if (response.status === 404) throw new NotFoundError(`${path} not found`, 404);
   if (!response.ok) throw new AgentError(`agent ${path} failed with status ${response.status}`, response.status);
   return schema.parse(await response.json());
+}
+
+function post<T extends z.ZodType>(path: string, schema: T, body: unknown, params: Params = {}): Promise<z.infer<T>> {
+  return send("POST", path, schema, body, params);
 }
 
 const enc = encodeURIComponent;
@@ -142,6 +144,10 @@ export const api = {
     get(`/ui/events/${enc(key)}/draft`, SupplierDraft, { as_of: asOf, mode, lang }),
   eventDraftUse: (asOf: string, key: string, mode: ArrivalMode, body: { kind: "draft_copied" | "draft_opened"; language: Locale; actor: string }) =>
     post(`/ui/events/${enc(key)}/draft-use`, DraftUseResponse, body, { as_of: asOf, mode }),
+  // supplier assignments (#12, admin only: the agent checks manage_users)
+  assignments: () => get("/ui/admin/assignments", Assignments),
+  setAssignments: (userId: number, body: { suppliers: string[]; buyer_codes: string[] }) =>
+    send("PUT", `/ui/admin/assignments/${userId}`, AssignedUser, body),
   eventAssistant: (asOf: string, key: string, mode: ArrivalMode, body: { question: string; what_if?: WhatIfInput; lang?: Locale }) =>
     post(`/ui/events/${enc(key)}/assistant`, AssistantAnswer, body, { as_of: asOf, mode }),
 };

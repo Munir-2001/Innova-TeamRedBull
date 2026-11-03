@@ -21,6 +21,7 @@ from innova_agent.readmodel import schemas as s
 from innova_agent.readmodel.config import RulesConfig
 from innova_agent.readmodel.service import ReadService
 from innova_agent.readmodel.store import DataStore, DataUnavailableError, signature
+from innova_agent.roles import effective_role
 
 router = APIRouter(tags=["ui"], dependencies=[Depends(require_internal_token)])
 
@@ -189,7 +190,10 @@ def search(
 
 @router.get("/settings/overview", response_model=s.SettingsOverview)
 def settings_overview(
-    service: ServiceDep, as_of: AsOfDep, session: SessionDep
+    service: ServiceDep,
+    as_of: AsOfDep,
+    session: SessionDep,
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> s.SettingsOverview:
     try:
         users = [
@@ -197,7 +201,7 @@ def settings_overview(
                 id=u.id,
                 email=u.email,
                 display_name=u.display_name,
-                role=u.role.value,
+                role=effective_role(u.role, settings.role_model).value,
                 is_active=u.is_active,
             )
             for u in session.scalars(select(User).order_by(User.id))
