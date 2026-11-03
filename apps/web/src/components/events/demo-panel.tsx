@@ -18,6 +18,7 @@ import {
   resetMessage,
   type ReplayWindow,
 } from "@/lib/demo";
+import { localized } from "@/lib/events";
 import { formatDate } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 
@@ -82,17 +83,16 @@ export function DemoPanel({
             <li key={c.role} className="bg-card">
               <Link
                 href={demoCaseHref(c)}
+                title={t("demo.caseTitle", { key: c.key, date: formatDate(c.as_of) })}
                 className="flex h-full flex-col gap-1.5 px-5 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
               >
                 <span className="field-label">{demoRoleLabel(c.role, t)}</span>
-                <span className="text-sm">{c.label}</span>
+                <span className="text-sm">{localized(c.label_text, t)}</span>
                 <span className="flex flex-wrap items-center gap-1.5">
                   <UrgencyBadge urgency={c.urgency} />
                   <ActionBadge action={c.action} />
                 </span>
-                <span className="text-xs text-muted-foreground">
-                  <span className="font-mono">{c.key}</span> · {formatDate(c.as_of)}
-                </span>
+                <span className="text-xs text-muted-foreground">{formatDate(c.as_of)}</span>
               </Link>
             </li>
           ))}

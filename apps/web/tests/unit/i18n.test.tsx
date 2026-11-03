@@ -6,7 +6,7 @@ import { DEFAULT_LOCALE, isLocale, resolveLocale } from "@/lib/i18n/config";
 import { dayPickerLocale } from "@/lib/i18n/day-picker";
 import { en } from "@/lib/i18n/en";
 import { it as itMessages } from "@/lib/i18n/it";
-import { hasMessage, makeT, translate } from "@/lib/i18n/translate";
+import { hasMessage, makeT, pluralForm, translate, translatePlural } from "@/lib/i18n/translate";
 
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
@@ -80,6 +80,31 @@ function Probe() {
     </span>
   );
 }
+
+describe("plurals (Intl.PluralRules)", () => {
+  it.each([
+    ["it", 0, "other"],
+    ["it", 1, "one"],
+    ["it", 2, "other"],
+    ["it", 1.5, "other"],
+    ["it", 1_000_000, "other"], // CLDR "many" folds onto the dictionary's other form
+    ["en", 0, "other"],
+    ["en", 1, "one"],
+    ["en", 7, "other"],
+  ] as const)("%s %d -> %s", (locale, n, form) => {
+    expect(pluralForm(locale, n)).toBe(form);
+  });
+
+  it("t.n and translatePlural pick the form and fill n", () => {
+    expect(makeT("it").n("event.demands", 1)).toBe("1 fabbisogno");
+    expect(makeT("it").n("event.demands", 2)).toBe("2 fabbisogni");
+    expect(makeT("en").n("event.demands", 1)).toBe("1 demand");
+    expect(makeT("en").n("today.customerLinesLate", 1)).toBe("customer line late");
+    expect(makeT("it").n("today.customerLinesLate", 3)).toBe("righe cliente in ritardo");
+    expect(translatePlural("it", "unit.days", 1)).toBe("1 giorno");
+    expect(translatePlural("en", "unit.days", 0)).toBe("0 days");
+  });
+});
 
 describe("LocaleProvider", () => {
   it("renders Italian without a provider and English inside an EN provider", () => {

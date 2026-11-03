@@ -200,7 +200,7 @@ function TodayRow({ card: c, mode }: { card: EventCard; mode: ArrivalMode }) {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span>
               <span className={cn("tabular-nums", c.customer_lines_hit > 0 && "font-medium text-late")}>{c.customer_lines_hit}</span>{" "}
-              {t(c.customer_lines_hit === 1 ? "today.customerLinesLate.one" : "today.customerLinesLate.other")}
+              {t.n("today.customerLinesLate", c.customer_lines_hit)}
             </span>
             <span>
               {t("today.worstMargin")}{" "}

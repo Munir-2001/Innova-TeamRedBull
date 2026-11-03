@@ -215,7 +215,11 @@ as_of picker is bounded by `export_date` and today.
 ### `GET /ui/events/{key}?as_of&mode`
 The full `DayItem` of the run (`pipeline/models.py`): `key, source, event_id, as_of, event,
 predicted, link_confidence, link_by_hand, arrival, supply, impact, supplier, proposal, draft,
-tools_called` (tool names in call order). 404 when `key` is not in that day's run.
+tools_called` (tool names in call order), unchanged, plus `text` (3 Nov, #12): `{ reason:
+Localized, trace: Localized[], top_reasons: Localized[] | null }` with `Localized = { it, en }`,
+the display text of `proposal.reason`, `proposal.trace` and `predicted.top_reasons`
+(`api/localize.py`; presentation only, the machine strings stay byte-identical; an unknown
+string passes through in both languages). 404 when `key` is not in that day's run.
 
 ### `GET /ui/events/{key}/links?as_of&mode[&offset&limit]`
 `{ as_of, mode, key, event_id, items: ImpactLink[], total }` — the impact tree of the detail
@@ -241,8 +245,9 @@ package, decisions before the latest demo reset naming the item and day are hidd
 detail's decision log (#12).
 
 ### `GET /ui/demo-cases` (demo mode, synthetic package only)
-`{ anchor, window_start, window_end, cases: { role, label, key, event_id, as_of, source, urgency,
-action, customer_lines_hit }[] }`. The replay window is 2025, cut at the package's `export_date`
+`{ anchor, window_start, window_end, cases: { role, label, label_text: { it, en }, key, event_id,
+as_of, source, urgency, action, customer_lines_hit }[] }` (`label_text` added 3 Nov: `label` in
+both languages, plural fixed). The replay window is 2025, cut at the package's `export_date`
 and today; `anchor` (the demo's default replay day) is the window's busiest day of announced
 delay emails (ties: earliest). Cases are **derived, not hard-coded** (`innova_agent/demo.py`):
 the days are scanned busiest first (≤ 10), each role takes the first matching item of the day's

@@ -10,6 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from innova_agent.api.localize import EventText, event_text
 from innova_agent.pipeline.models import DayItem, RunSummary, Source
 from innova_agent.tools._common import order_code
 from innova_agent.tools.models import (
@@ -92,6 +93,20 @@ class EventCard(Out):
             top_reasons=predicted.top_reasons if predicted else None,
             estimated=item.source == "predicted" or arrival.estimated,
         )
+
+
+class EventDetail(DayItem):
+    """The run's `DayItem`, unchanged, plus `text`: the display text of its English strings."""
+
+    text: EventText = Field(
+        description="reason, trace and top_reasons in it/en (presentation only; the machine "
+        "fields are unchanged)"
+    )
+
+    @classmethod
+    def of(cls, item: DayItem) -> "EventDetail":
+        fields = {name: getattr(item, name) for name in DayItem.model_fields}
+        return cls(**fields, text=event_text(item))
 
 
 class EventsResponse(Out):

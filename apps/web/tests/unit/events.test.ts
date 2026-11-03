@@ -6,13 +6,16 @@ import {
   anyProposalLabel,
   buildImpactTree,
   countNodes,
+  confidenceLabel,
   customerCode,
+  demandSourceLabel,
   decisionError,
   eventHref,
   filterByUrgency,
   groupByUrgency,
   splitBySource,
   isEventKey,
+  localized,
   marginText,
   parseTodayFilters,
   poLineCode,
@@ -119,9 +122,9 @@ describe("source badge", () => {
   });
 
   it("predicted always says our estimate, with p_late when known", () => {
-    expect(sourceBadge({ source: "predicted", p_late: 0.589 }, EN)).toEqual({ label: "Predicted", detail: "p_late 59% · our estimate" });
+    expect(sourceBadge({ source: "predicted", p_late: 0.589 }, EN)).toEqual({ label: "Predicted", detail: "Late probability 59% · our estimate" });
     expect(sourceBadge({ source: "predicted", p_late: null }, EN)).toEqual({ label: "Predicted", detail: "our estimate" });
-    expect(sourceBadge({ source: "predicted", p_late: 0.589 }, IT)).toEqual({ label: "Previsto", detail: "p_late 59% · nostra stima" });
+    expect(sourceBadge({ source: "predicted", p_late: 0.589 }, IT)).toEqual({ label: "Previsto", detail: "Probabilità di ritardo 59% · nostra stima" });
   });
 });
 
@@ -207,6 +210,17 @@ describe("filters", () => {
       { urgency: "Low", items: [items[1]] },
     ]);
     expect(groupByUrgency([])).toEqual([]);
+  });
+
+  it("labels the link confidence, the demand source and the agent's display text per language", () => {
+    expect(confidenceLabel("high", IT)).toBe("alta");
+    expect(confidenceLabel("low", EN)).toBe("low");
+    expect(demandSourceLabel("as_built", IT)).toBe("da distinta montata");
+    expect(demandSourceLabel("as_built", EN)).toBe("as built");
+    expect(demandSourceLabel("bom", IT)).toBe("da distinta base");
+    const text = { it: "1 riga cliente andrebbe in ritardo.", en: "1 customer line would ship late." };
+    expect(localized(text, IT)).toBe(text.it);
+    expect(localized(text, EN)).toBe(text.en);
   });
 
   it("event keys and links", () => {

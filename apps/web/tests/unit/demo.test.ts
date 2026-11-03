@@ -104,6 +104,7 @@ describe("demo schemas", () => {
   const demoCase = {
     role: "accept",
     label: "Accept: the delay hits no demand",
+    label_text: { it: "Accetta: il ritardo non colpisce alcun fabbisogno", en: "Accept: the delay hits no demand" },
     key: "announced-25",
     event_id: 25,
     as_of: "2025-06-16",

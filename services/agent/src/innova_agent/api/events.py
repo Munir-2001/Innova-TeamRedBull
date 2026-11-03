@@ -28,6 +28,7 @@ from innova_agent.api.events_schemas import (
     DecisionResponse,
     DecisionsResponse,
     EventCard,
+    EventDetail,
     EventsMeta,
     EventsResponse,
     LinksResponse,
@@ -176,9 +177,10 @@ def events(
     )
 
 
-@router.get("/ui/events/{key}", response_model=DayItem)
-def event_detail(key: str, run: RunDep) -> DayItem:
-    return item_of(run, key)
+@router.get("/ui/events/{key}", response_model=EventDetail)
+def event_detail(key: str, run: RunDep) -> EventDetail:
+    """The run's item, unchanged, plus `text` (it/en display text of its English strings)."""
+    return EventDetail.of(item_of(run, key))
 
 
 MAX_LINKS_PAGE = 5000

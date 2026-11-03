@@ -47,6 +47,16 @@ test.describe("Italian UI by default, English on the toggle", () => {
     await expect(fieldValue(page, "Data originale")).toHaveText(/^\d{2}\/\d{2}\/\d{4}$/);
     await expect(fieldValue(page, "Priorità")).toHaveText(/^\d+(\.\d{3})*,\d{2}$/);
 
+    // the agent's English text is shown in Italian (the API keeps the machine strings)
+    const proposal = page.getByRole("region", { name: "Proposta" });
+    await expect(proposal).toContainText("1 riga cliente andrebbe in ritardo.");
+    await expect(proposal).toContainText("1 riga cliente in ritardo → Alta");
+    await expect(proposal).toContainText("azione dalla proposta di riferimento: sollecita + riconferma");
+    await expect(proposal).not.toContainText("would ship late");
+    await expect(fieldValue(page, "Affidabilità del legame")).toHaveText("alta");
+    await expect(page.getByRole("list", { name: "Albero di impatto" }).getByText("da distinta montata").first()).toBeVisible();
+    await expect(page.getByText("as-built")).toHaveCount(0);
+
     // the assistant answers in Italian when asked from the Italian UI
     await page.getByRole("button", { name: "Perché questa urgenza?" }).click();
     await expect(page.getByTestId("assistant-source")).toHaveText("Risposta delle regole");
@@ -65,6 +75,7 @@ test.describe("Italian UI by default, English on the toggle", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.getByRole("list", { name: "Impact tree" })).toBeVisible();
     await expect(fieldValue(page, "Priority")).toHaveText(/^\d+(,\d{3})*\.\d{2}$/);
+    await expect(page.getByRole("region", { name: "Proposal" })).toContainText("1 customer line would ship late.");
     expect((await page.context().cookies()).find((c) => c.name === "innova_lang")?.value).toBe("en");
 
     await page.reload();
