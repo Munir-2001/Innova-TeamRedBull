@@ -55,12 +55,30 @@ class DataMeta:
     synthetic: bool
 
 
+# Every file DataStore reads. `signature` stats only these: it runs on every API request, and
+# DATA_DIR may hold many unrelated files (mbox exports, older parquet copies, ...).
+DATA_FILES = (
+    ANALYTICS_DB,
+    f"{ANALYTICS_DB}.wal",
+    *EMAIL_FILES.values(),
+    PREDICTIONS_FILE,
+    REFERENCE_SUPPLIERS,
+    REFERENCE_ITEMS,
+    MANIFEST,
+)
+
+
 def signature(data_dir: Path) -> tuple[tuple[str, float], ...]:
-    """Changes whenever any data file is replaced, so caches can be dropped."""
-    if not data_dir.exists():
-        return ()
-    files = [p for p in data_dir.rglob("*") if p.suffix in (".duckdb", ".parquet", ".json")]
-    return tuple(sorted((str(p.relative_to(data_dir)), p.stat().st_mtime) for p in files))
+    """Changes whenever a data file is added, replaced or removed, so caches can be dropped.
+    A missing file counts as mtime -1; a file vanishing mid-replacement never raises."""
+    stamps = []
+    for rel in DATA_FILES:
+        try:
+            mtime = (data_dir / rel).stat().st_mtime
+        except OSError:
+            mtime = -1.0
+        stamps.append((rel, mtime))
+    return tuple(stamps)
 
 
 class DataStore:
