@@ -3,6 +3,7 @@
 import logging
 import time
 from collections import deque
+from collections.abc import Callable
 from threading import Lock
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -32,10 +33,16 @@ class AttemptLimiter:
     """
 
     def __init__(
-        self, per_key: int, global_max: int, window_s: float, max_keys: int = MAX_TRACKED_KEYS
+        self,
+        per_key: int,
+        global_max: int,
+        window_s: float,
+        max_keys: int = MAX_TRACKED_KEYS,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.per_key, self.global_max, self.window_s = per_key, global_max, window_s
         self.max_keys = max_keys
+        self._clock = clock
         self._by_key: dict[str, deque[float]] = {}
         self._global: deque[float] = deque()
         self._lock = Lock()
@@ -54,7 +61,7 @@ class AttemptLimiter:
 
     def try_acquire(self, key: str) -> bool:
         with self._lock:
-            now = time.monotonic()
+            now = self._clock()
             self._prune(self._global, now)
             q = self._by_key.get(key)
             if q is not None:

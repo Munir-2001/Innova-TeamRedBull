@@ -44,6 +44,12 @@ Row = dict[str, Any]
 CONFIDENCE_RANK = "CASE confidence WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END"
 
 
+def _sql_str(value: object) -> str:
+    """A single-quoted SQL string literal (paths cannot be bound as parameters in ATTACH or
+    read_parquet), so a DATA_DIR such as /Users/o'neil/data still works."""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 class DataUnavailableError(RuntimeError):
     """DATA_DIR is missing or incomplete."""
 
@@ -55,12 +61,30 @@ class DataMeta:
     synthetic: bool
 
 
+# Every file DataStore reads. `signature` stats only these: it runs on every API request, and
+# DATA_DIR may hold many unrelated files (mbox exports, older parquet copies, ...).
+DATA_FILES = (
+    ANALYTICS_DB,
+    f"{ANALYTICS_DB}.wal",
+    *EMAIL_FILES.values(),
+    PREDICTIONS_FILE,
+    REFERENCE_SUPPLIERS,
+    REFERENCE_ITEMS,
+    MANIFEST,
+)
+
+
 def signature(data_dir: Path) -> tuple[tuple[str, float], ...]:
-    """Changes whenever any data file is replaced, so caches can be dropped."""
-    if not data_dir.exists():
-        return ()
-    files = [p for p in data_dir.rglob("*") if p.suffix in (".duckdb", ".parquet", ".json")]
-    return tuple(sorted((str(p.relative_to(data_dir)), p.stat().st_mtime) for p in files))
+    """Changes whenever a data file is added, replaced or removed, so caches can be dropped.
+    A missing file counts as mtime -1; a file vanishing mid-replacement never raises."""
+    stamps = []
+    for rel in DATA_FILES:
+        try:
+            mtime = (data_dir / rel).stat().st_mtime
+        except OSError:
+            mtime = -1.0
+        stamps.append((rel, mtime))
+    return tuple(stamps)
 
 
 class DataStore:
@@ -74,7 +98,7 @@ class DataStore:
         self._con = duckdb.connect(":memory:")
         self._lock = threading.Lock()
         self._con.execute("SET TimeZone = 'Europe/Rome'")
-        self._con.execute(f"ATTACH '{data_dir / ANALYTICS_DB}' AS a (READ_ONLY)")
+        self._con.execute(f"ATTACH {_sql_str(data_dir / ANALYTICS_DB)} AS a (READ_ONLY)")
         self._create_views()
         self._materialise()
         self.meta = self._meta()
@@ -83,7 +107,7 @@ class DataStore:
 
     # -- setup ----------------------------------------------------------------------------
     def _parquet(self, rel: str) -> str:
-        return f"read_parquet('{self.data_dir / rel}', union_by_name = true)"
+        return f"read_parquet({_sql_str(self.data_dir / rel)}, union_by_name = true)"
 
     def _create_views(self) -> None:
         con = self._con
@@ -363,13 +387,14 @@ class DataStore:
         return [dict(zip(keys, row, strict=True)) for row in rows]
 
     def search_keys(self, q: str, as_of: date, limit: int) -> list[str]:
-        pattern = f"%{q.lower()}%"
+        pattern = _like_pattern(q)
         names = [k for k, v in self.supplier_names.items() if q.lower() in v.lower()]
         rows = self.query(
-            """SELECT key FROM lines
+            r"""SELECT key FROM lines
                WHERE d_order <= $as_of AND (
-                   lower(order_code) LIKE $p OR lower(item) LIKE $p OR supplier LIKE $p
-                   OR (substr(a, 3) || '/' || lpad(n, 5, '0') || '·' || r) LIKE $p
+                   lower(order_code) LIKE $p ESCAPE '\' OR lower(item) LIKE $p ESCAPE '\'
+                   OR supplier LIKE $p ESCAPE '\'
+                   OR (substr(a, 3) || '/' || lpad(n, 5, '0') || '·' || r) LIKE $p ESCAPE '\'
                    OR supplier IN (SELECT unnest($names::VARCHAR[])))
                ORDER BY d_order DESC LIMIT $limit""",
             {"as_of": as_of, "p": pattern, "names": names, "limit": limit},
@@ -386,11 +411,11 @@ class DataStore:
         return sorted(groups.items())
 
     def items(self, q: str, limit: int) -> list[str]:
-        pattern = f"%{q.lower()}%"
+        pattern = _like_pattern(q)
         described = [k for k, v in self.item_descriptions.items() if q.lower() in v.lower()]
         rows = self.query(
-            """SELECT DISTINCT item FROM lines
-               WHERE lower(item) LIKE $p OR item IN (SELECT unnest($d::VARCHAR[]))
+            r"""SELECT DISTINCT item FROM lines
+               WHERE lower(item) LIKE $p ESCAPE '\' OR item IN (SELECT unnest($d::VARCHAR[]))
                ORDER BY item LIMIT $limit""",
             {"p": pattern, "d": described, "limit": limit},
         )
@@ -450,3 +475,9 @@ def _facts(row: tuple[Any, ...], emails: tuple[EmailFact, ...]) -> LineFacts:
         supplier_late_rate=None if late_rate is None else float(late_rate),
         supplier_received=int(n_received),
     )
+
+
+def _like_pattern(q: str) -> str:
+    r"""Case-folded `%q%` with LIKE wildcards in `q` escaped (pair with ESCAPE '\')."""
+    escaped = q.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"

@@ -7,6 +7,7 @@ import { agentConfig } from "@/lib/api/config";
 import { userHeader } from "@/lib/api/user-header";
 
 import {
+  Counts,
   CustomerDeliveriesPage,
   EmailBody,
   FollowUpsPage,
@@ -107,6 +108,7 @@ export const api = {
   meta: () => get("/ui/meta", Meta),
   health: () => get("/health", Health),
   today: (asOf: string) => get("/today", Today, { as_of: asOf }),
+  counts: (asOf: string) => get("/counts", Counts, { as_of: asOf }),
   lines: (asOf: string, filters: Params = {}) => get("/lines", LinesPage, { as_of: asOf, ...filters }),
   line: (asOf: string, key: string) => get(`/lines/${enc(key)}`, LineDetail, { as_of: asOf }),
   email: (asOf: string, id: number) => get(`/emails/${id}`, EmailBody, { as_of: asOf }),

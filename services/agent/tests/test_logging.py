@@ -39,3 +39,12 @@ def test_string_extras_are_scrubbed() -> None:
     record = logging.LogRecord("x", logging.INFO, __file__, 1, "m", None, None)
     record.sender = "ordini@alfa.example"
     assert json.loads(JsonFormatter().format(record))["sender"] == "<email>"
+
+
+def test_json_formatter_scrubs_nested_extras() -> None:
+    record = logging.LogRecord("x", logging.INFO, __file__, 1, "done", None, None)
+    record.details = {"to": ["a@b.example", {"cc": "c@d.example"}], "n": 3}
+    record.path = __import__("pathlib").Path("/data/x@y.example")
+    payload = json.loads(JsonFormatter().format(record))
+    assert payload["details"] == {"to": ["<email>", {"cc": "<email>"}], "n": 3}
+    assert "x@y.example" not in payload["path"]

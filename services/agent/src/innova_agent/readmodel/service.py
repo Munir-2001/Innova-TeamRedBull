@@ -2,7 +2,7 @@
 domain rules. Per-as_of results are cached; a new data version gets a new service."""
 
 import threading
-from collections import OrderedDict
+from collections import OrderedDict, defaultdict
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 from typing import Any, TypeVar
@@ -72,22 +72,44 @@ T = TypeVar("T")
 
 
 class _LruCache:
+    """LRU cache whose concurrent misses on one key build the value once: the layout and the
+    page of one navigation ask for the same as_of in parallel, and every build is a full
+    DuckDB load serialised on the store's connection."""
+
     def __init__(self, size: int) -> None:
         self.size = size
         self._data: OrderedDict[tuple[object, ...], object] = OrderedDict()
         self._lock = threading.Lock()
+        self._building: dict[tuple[object, ...], threading.Lock] = {}
+
+    def _hit(self, key: tuple[object, ...]) -> tuple[bool, object]:
+        if key in self._data:
+            self._data.move_to_end(key)
+            return True, self._data[key]
+        return False, None
 
     def get(self, key: tuple[object, ...], build: Callable[[], T]) -> T:
         with self._lock:
-            if key in self._data:
-                self._data.move_to_end(key)
-                return self._data[key]  # type: ignore[return-value]
-        value = build()
-        with self._lock:
-            self._data[key] = value
-            while len(self._data) > self.size:
-                self._data.popitem(last=False)
-        return value
+            found, value = self._hit(key)
+            if found:
+                return value  # type: ignore[return-value]
+            key_lock = self._building.setdefault(key, threading.Lock())
+        with key_lock:
+            with self._lock:
+                found, value = self._hit(key)
+            if found:
+                return value  # type: ignore[return-value]
+            try:
+                built = build()
+                with self._lock:
+                    self._data[key] = built
+                    while len(self._data) > self.size:
+                        self._data.popitem(last=False)
+            finally:
+                with self._lock:
+                    if self._building.get(key) is key_lock:
+                        del self._building[key]
+        return built
 
 
 def _midnight(day: date) -> datetime:
@@ -207,8 +229,13 @@ class ReadService:
             return OUTBOUND_SUMMARY.get(event or "", summary)
         return summary
 
-    def _thread(self, view: LineView) -> list[s.ThreadEmail]:
-        emails = [e for e in view.facts.emails if e.direction != "other"][-THREAD_CONTEXT:]
+    def _thread(self, view: LineView, until: datetime | None = None) -> list[s.ThreadEmail]:
+        """The last THREAD_CONTEXT emails of the line, optionally only those sent by `until`."""
+        emails = [
+            e
+            for e in view.facts.emails
+            if e.direction != "other" and (until is None or e.sent_at <= until)
+        ][-THREAD_CONTEXT:]
         return [
             s.ThreadEmail(
                 email_id=e.email_id,
@@ -277,13 +304,23 @@ class ReadService:
     ) -> s.LinesResponse:
         horizon = self.cfg.horizon_wd if horizon_wd is None else horizon_wd
         if scope == "all":
-            views = self.all_views(as_of)
+            # all_views skips the downstream join (it is costly over every line); reuse the
+            # open views, which carry it, so an open line shows the same counts in every scope.
+            with_downstream = {v.facts.key: v for v in self.open_views(as_of)}
+            views = [with_downstream.get(v.facts.key, v) for v in self.all_views(as_of)]
         else:
             views = self.open_views(as_of)
             if scope == "at_risk":
                 views = [v for v in views if is_at_risk(v, horizon, self.cfg)]
         views = self._filter(views, suppliers, group, states, risk_min, q)
-        views.sort(key=lambda v: (v.facts.need_date, -(v.gap_wd or -10_000), v.facts.key))
+        # Biggest gap first within a need date; no promise sorts last (a gap of 0 is a gap).
+        views.sort(
+            key=lambda v: (
+                v.facts.need_date,
+                -(v.gap_wd if v.gap_wd is not None else -10_000),
+                v.facts.key,
+            )
+        )
         page = views[offset : offset + limit]
         return s.LinesResponse(as_of=as_of, total=len(views), items=[self.row(v) for v in page])
 
@@ -451,7 +488,7 @@ class ReadService:
                     body=row["body"] or "",
                     facts=self._facts(view),
                     created_on=row["sent_on"],
-                    thread=[t for t in self._thread(view) if t.sent_at <= row["sent_at"]],
+                    thread=self._thread(view, until=row["sent_at"]),
                 )
             )
         return items
@@ -462,7 +499,7 @@ class ReadService:
     def _inbox_items(self, as_of: date) -> list[s.InboxItem]:
         items = []
         for view in self.open_views(as_of):
-            if view.thread_state != "waiting_on_innova" or view.thread_since is None:
+            if not self._waits_on_us(view) or view.thread_since is None:
                 continue
             waiting = [
                 e
@@ -492,12 +529,25 @@ class ReadService:
             )
         return sorted(items, key=lambda i: (i.since, i.line.key))
 
+    @staticmethod
+    def _waits_on_us(view: LineView) -> bool:
+        """Same rule as `_inbox_items`, without building the items (and their reply drafts)."""
+        return view.thread_state == "waiting_on_innova" and view.thread_since is not None
+
+    def counts(self, as_of: date) -> s.CountsResponse:
+        """Sidebar badges: one as_of, instead of the eight weeks of KPIs `/today` computes."""
+        return s.CountsResponse(
+            as_of=as_of,
+            followups=len(self.candidates(as_of)),
+            inbox=sum(self._waits_on_us(v) for v in self.open_views(as_of)),
+        )
+
     def _kpi_values(self, as_of: date) -> dict[str, int]:
         views = self.open_views(as_of)
         return {
             "to_approve": len(self.candidates(as_of)),
             "waiting_on_supplier": sum(v.thread_state == "waiting_on_supplier" for v in views),
-            "waiting_on_us": len(self._inbox_items(as_of)),
+            "waiting_on_us": sum(self._waits_on_us(v) for v in views),
             "at_risk": sum(is_at_risk(v, self.cfg.horizon_wd, self.cfg) for v in views),
         }
 
@@ -571,7 +621,9 @@ class ReadService:
 
     def _supplier_rows(self, as_of: date) -> list[s.SupplierRow]:
         stats = supplier_stats.compute(self.all_views(as_of))
-        open_views = self.open_views(as_of)
+        open_by_supplier: dict[str, list[LineView]] = defaultdict(list)
+        for view in self.open_views(as_of):
+            open_by_supplier[view.facts.supplier].append(view)
         affected: dict[str, set[str]] = {}
         for delivery in self.customer_deliveries(as_of).items:
             for line in delivery.lines:
@@ -579,7 +631,7 @@ class ReadService:
         rows = []
         for account, group in self.store.suppliers():
             st = stats.get(account)
-            mine = [v for v in open_views if v.facts.supplier == account]
+            mine = open_by_supplier.get(account, [])
             rows.append(
                 s.SupplierRow(
                     **self.supplier_ref(account, group).model_dump(),

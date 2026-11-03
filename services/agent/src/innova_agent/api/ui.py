@@ -22,6 +22,7 @@ from innova_agent.readmodel.config import RulesConfig
 from innova_agent.readmodel.service import ReadService
 from innova_agent.readmodel.store import DataStore, DataUnavailableError, signature
 from innova_agent.roles import effective_role
+from innova_agent.workdays import today_in_rome
 
 router = APIRouter(tags=["ui"], dependencies=[Depends(require_internal_token)])
 
@@ -54,7 +55,7 @@ def get_service(settings: Annotated[Settings, Depends(get_settings)]) -> ReadSer
 
 
 def as_of_param(as_of: Annotated[date | None, Query()] = None) -> date:
-    today = date.today()
+    today = today_in_rome()
     if as_of is None:
         return today
     if as_of > today:
@@ -70,13 +71,18 @@ AsOfDep = Annotated[date, Depends(as_of_param)]
 def meta(
     service: ServiceDep, settings: Annotated[Settings, Depends(get_settings)]
 ) -> s.MetaResponse:
-    found = service.meta(date.today())
+    found = service.meta(today_in_rome())
     return found.model_copy(update={"demo_real_data": settings.demo_real_data})
 
 
 @router.get("/today", response_model=s.TodayResponse)
 def today(service: ServiceDep, as_of: AsOfDep) -> s.TodayResponse:
     return service.today(as_of)
+
+
+@router.get("/counts", response_model=s.CountsResponse)
+def counts(service: ServiceDep, as_of: AsOfDep) -> s.CountsResponse:
+    return service.counts(as_of)
 
 
 @router.get("/lines", response_model=s.LinesResponse)
