@@ -36,6 +36,8 @@ make create-admin EMAIL=you@example.com NAME="Your Name"
 
 ## Repo map
 
+Every file explained: [`docs/repo-map.md`](docs/repo-map.md).
+
 ```
 apps/web/                 Next.js app: Today, event detail, assistant, exports (Italian / English),
                           plus the v1 screens (docs/architecture.md)
