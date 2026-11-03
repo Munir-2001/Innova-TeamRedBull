@@ -313,7 +313,14 @@ class ReadService:
             if scope == "at_risk":
                 views = [v for v in views if is_at_risk(v, horizon, self.cfg)]
         views = self._filter(views, suppliers, group, states, risk_min, q)
-        views.sort(key=lambda v: (v.facts.need_date, -(v.gap_wd or -10_000), v.facts.key))
+        # Biggest gap first within a need date; no promise sorts last (a gap of 0 is a gap).
+        views.sort(
+            key=lambda v: (
+                v.facts.need_date,
+                -(v.gap_wd if v.gap_wd is not None else -10_000),
+                v.facts.key,
+            )
+        )
         page = views[offset : offset + limit]
         return s.LinesResponse(as_of=as_of, total=len(views), items=[self.row(v) for v in page])
 
