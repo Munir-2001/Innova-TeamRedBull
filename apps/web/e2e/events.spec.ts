@@ -42,6 +42,9 @@ test.describe("Today and the delay event detail (impact events)", () => {
     await expect(predicted).toHaveCount(0);
     await expect(rows.filter({ hasText: "our estimate" })).toHaveCount(0);
     await expect(rows.first()).toContainText("chase + reconfirm");
+    // #12: the one-line reason under the proposal and the supplier's late share on the row
+    await expect(rows.first().getByTestId("reason-line")).toHaveText(/^Needed by production order .+ customer margin −\d+ days? \(incl\. \d+ d to ship\)\.$/);
+    await expect(rows.getByTestId("supplier-late").first()).toHaveText(/^late \d+%$/);
 
     await page.getByRole("group", { name: "Source" }).getByRole("button", { name: "Predicted" }).click();
     await expect(emails).toHaveCount(0);
@@ -129,6 +132,11 @@ test.describe("Today and the delay event detail (impact events)", () => {
     await expect(tree.getByText("L1").first()).toBeVisible();
     await expect(tree.getByText("MRP pegging").first()).toBeVisible();
     await expect(tree.getByTestId("customer-line").filter({ hasText: /late by \d+ days?/ }).first()).toBeVisible();
+    // #7: the margin includes T2, named next to it; #12: the supplier card, no email text by default
+    await expect(tree.getByTestId("customer-line").filter({ hasText: /incl\. \d+ days? to ship \(median\)/ }).first()).toBeVisible();
+    await expect(page.getByTestId("supplier-card")).toContainText("Lines > 7 days late");
+    await expect(page.getByTestId("supplier-card")).toContainText("Usual re-slip (p80)");
+    await expect(page.getByTestId("email-text")).toHaveCount(0);
 
     await expect(page.getByText("Draft only — never sent")).toBeVisible();
     await expect(page.getByRole("button", { name: "Copy" })).toBeVisible();

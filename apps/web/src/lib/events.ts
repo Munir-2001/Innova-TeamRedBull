@@ -12,7 +12,7 @@ import {
   type Source,
   type Urgency,
 } from "@/lib/api/events";
-import { formatDayCount, formatPercent, formatSignedDays } from "@/lib/format";
+import { formatDayCount, formatNumber, formatPercent, formatSignedDays } from "@/lib/format";
 import { hasMessage, type T } from "@/lib/i18n/translate";
 import type { Tone } from "@/lib/state";
 
@@ -81,6 +81,28 @@ export function slackText(slack: number | null, t: T): { text: string; late: boo
   if (slack === null) return { text: "—", late: false };
   if (slack < 0) return { text: t("margin.lateBy", { days: formatDayCount(Math.abs(slack), t.locale) }), late: true };
   return { text: t("margin.margin", { days: formatSignedDays(slack, t.locale) }), late: false };
+}
+
+/**
+ * The supplier chip of a Today row: "ritardi 28%" / "late 28%", the share of the supplier's
+ * received lines that arrived more than 7 days late (supplier_history). Null without history.
+ */
+export function supplierLateChip(
+  card: Pick<EventCard, "supplier_late_share" | "supplier_lines">,
+  t: T,
+): { text: string; title: string } | null {
+  if (card.supplier_late_share === null || card.supplier_lines <= 0) return null;
+  const pct = formatPercent(card.supplier_late_share, t.locale);
+  return {
+    text: t("supplier.lateChip", { pct }),
+    title: t("supplier.lateChipTitle", { pct, n: formatNumber(card.supplier_lines, t.locale) }),
+  };
+}
+
+/** "incl. 2 d to ship (median)": the T2 a link's margin includes; null when none. */
+export function t2Text(link: Pick<ImpactLink, "t2_days" | "t2_source">, t: T): string | null {
+  if (link.t2_days <= 0 || link.t2_source === "none") return null;
+  return t("tree.t2", { days: formatDayCount(link.t2_days, t.locale), source: t(`tree.t2.${link.t2_source}`) });
 }
 
 /** Worst margin of a card: null means no customer line is late. */
