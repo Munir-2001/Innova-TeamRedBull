@@ -16,6 +16,7 @@ from innova_agent.api.main import create_app
 from innova_agent.fixtures.export import TRUTH_DB
 from innova_agent.fixtures.scenario import GeneratorConfig
 from innova_agent.fixtures.writer import write_dataset
+from innova_agent.workdays import today_in_rome
 from tests.conftest import TEST_TOKEN
 
 AS_OF = "2025-06-30"
@@ -182,7 +183,7 @@ def test_not_found(client: TestClient, path: str, code: int) -> None:
 
 
 def test_future_as_of_is_rejected(client: TestClient) -> None:
-    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+    tomorrow = (today_in_rome() + timedelta(days=1)).isoformat()
     assert client.get("/lines", headers=HEADERS, params={"as_of": tomorrow}).status_code == 422
 
 
