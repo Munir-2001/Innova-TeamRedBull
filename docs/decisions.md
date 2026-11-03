@@ -485,3 +485,31 @@ First parity run (`cf18eb1`, real 816 events): announced 315 / 294 vs 314 / 293,
 ## results/ stays in the repo (3 Nov 2026)
 
 Question: `results/` (aggregates from the real export: supplier accounts, item codes; no names, text or prices) conflicts with the synthetic-only rule. Decision (Munir): keep it in the private repo as the agreed exception, no history rewrite. README and CONTRIBUTING label it; nothing else real may be added.
+
+## Repo cleanup part B: unused v1 code (2026-11-03)
+
+Question: which v1 code (the follow-up tracker of phases 1–4, 26–27 Oct) can go? Owner's rule: delete what is truly unused; move what is parked but planned to `legacy/` with a note; git history keeps everything; `results/` and `pipeline/export_results.py` stay. Usage was mapped with an `ast` import graph of `innova_agent` (with tests), vulture, knip on the web, and a grep of the routes the web calls.
+
+| Candidate | Who uses it today | Decision |
+|---|---|---|
+| `engine/rules.py`, `guards.py`, `priority.py` (v1 trigger rules) | `readmodel/service.py`: line states, the Follow-ups preview, the `/counts` badges; `api/ui.rules_config` | keep (v1) |
+| `engine/run.py`, `innova-agent replay`, `make replay` | writes `follow_up` rows for the Follow-ups queue; the e2e global setup runs it | keep (v1) |
+| `engine/backtest.py`, `innova-agent backtest`, `make backtest` | nothing (it replayed the v1 triggers; the impact backtest runs on silver) | **delete**; its last report moves to `docs/archive/backtest-2025.md` |
+| `importer/`, `innova-agent import`, `make import` | `run.py` fills `po_line_ref`, which `follow_up` references; `sources.py` is read by `readmodel/store.py`; e2e global setup | keep (v1) |
+| `readmodel/` (incl. `supplier_stats.py`) | `api/ui.py` (Orders, Customers, Follow-ups, Inbox, Suppliers, Settings, search, line sheet, `/counts`, supplier-KPI CSV), `api/events.py` (DataStore), the v1 engine | keep (v1) |
+| `queue.py`, `api/queue.py` | Follow-ups approve / edit / reject / undo (`e2e/approvals.spec.ts`) | keep (v1) |
+| `drafting.py` | `tools/draft_supplier_email.py` (engine tool), readmodel, engine run | keep |
+| `planners.py` | `api/access.py`, `api/admin.py` (scoping), `/lines?planner=`, `/planners` | keep |
+| `worker.py`, `innova-agent worker`, compose `agent-worker` | nothing: it only ever ran a `noop` handler | **delete** |
+| `jobs.py` | `/health` (last import) | keep, slimmed to `last_succeeded` (queue mechanics deleted with the worker) |
+| `GET /today` (+ `ReadService.today`, `TodayResponse`/`Kpis`; web `api.today`, `getToday`, `Today` schema) | nothing: Today reads `/ui/events` | **delete** |
+| Other `api/ui.py` routes (`/ui/meta`, `/counts`, `/lines`, `/lines/{key}`, `/emails/{id}`, `/followups`, `/inbox`, `/suppliers*`, `/planners`, `/customer-deliveries`, `/search`, `/settings/overview`) | web screens, sidebar badges, search | keep |
+| Web `orders`, `orders/[key]`, `customers` | final screens 3 and 4 of CLAUDE.md | keep |
+| Web `followups`, `inbox` | sidebar (with badges) | keep in place, documented as v1 / parked |
+| Web `suppliers`, `suppliers/[account]` | sidebar; supplier-KPI CSV | keep in place, documented as parked (scorecard) |
+| Web `settings`, `settings/assignments` | sidebar (admin); planner scoping | keep |
+| Web `dev/ui` | not in the sidebar, hidden in production; asked for by `docs/ui-design-brief.md`; e2e | keep (dev tool) |
+| Web `components/layout/coming-soon.tsx`; `components/ui/` avatar, scroll-area, select, separator, switch, tabs; `@fontsource/ibm-plex-*` | nothing (knip) | **delete** |
+
+**Moved to `legacy/`: nothing.** Every parked screen (Follow-ups, Inbox, Suppliers, Settings) is still in the sidebar and shares `readmodel/` with final screens (Orders, Customers) and the `/counts` badges, so moving it would break navigation or the final screens. Following the brief, they stay in place and are documented as v1 in `docs/architecture.md`. No `legacy/` folder was created, since an empty one with only a README would add a place to look without holding anything.
+
