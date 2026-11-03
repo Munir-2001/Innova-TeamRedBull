@@ -336,7 +336,6 @@ def build_parser() -> argparse.ArgumentParser:
     imp.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
     imp.set_defaults(func=_import)
 
-
     rp = sub.add_parser("replay", help="run the engine for one as_of date and persist candidates")
     rp.add_argument("--as-of", required=True)
     rp.add_argument("--data-dir", help="data folder (default: DATA_DIR)")

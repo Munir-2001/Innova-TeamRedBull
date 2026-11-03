@@ -75,11 +75,6 @@ def meta(
     return found.model_copy(update={"demo_real_data": settings.demo_real_data})
 
 
-@router.get("/today", response_model=s.TodayResponse)
-def today(service: ServiceDep, as_of: AsOfDep) -> s.TodayResponse:
-    return service.today(as_of)
-
-
 @router.get("/counts", response_model=s.CountsResponse)
 def counts(service: ServiceDep, as_of: AsOfDep) -> s.CountsResponse:
     return service.counts(as_of)
