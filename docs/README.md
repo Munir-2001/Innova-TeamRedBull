@@ -7,6 +7,7 @@ Start with **[team-guide.md](team-guide.md)**: each step from email to decision,
 | Doc | What it answers |
 |---|---|
 | [architecture.md](architecture.md) | How the pieces fit; the file, test and command for each pipeline step |
+| [repo-map.md](repo-map.md) | Every folder and file in the repo, one line each, with folder and data-flow diagrams |
 | [handoff-2026-10-30.md](handoff-2026-10-30.md) | Data rules and the reference engine (§2, §3); wins over anything older |
 | [agent-plan.md](agent-plan.md) | The approved build plan: engine, tools, pipelines, dashboard, assistant |
 | [spec.md](spec.md) | The original domain rules (states, triggers, guards, drafting) |
