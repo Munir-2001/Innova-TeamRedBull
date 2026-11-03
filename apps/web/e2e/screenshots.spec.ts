@@ -13,7 +13,7 @@ import { PASSWORD, USERS } from "./users";
  */
 const LANG = process.env.LANG_UI ?? (process.env.LANG === "en" ? "en" : "it");
 
-const SET = process.env.SCREENSHOT_SET ?? "phase-0.5";
+const SET = process.env.SCREENSHOT_SET ?? "presentation";
 const OUT = path.resolve(__dirname, "../../../docs/screenshots", LANG === "en" ? SET : `${SET}-it`);
 
 /** The few names the spec waits on, per language. */
