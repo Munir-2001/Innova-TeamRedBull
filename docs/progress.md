@@ -63,7 +63,7 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 ## Phase 2 — state + trigger engine (overnight run)
 - **Demo:**
   - `make replay AS_OF=2025-06-30` → 506 follow-ups to approve on the real data (a rerun adds 0)
-  - `make backtest` → `docs/backtest-2025.md`
+  - `make backtest` → `docs/backtest-2025.md` (target removed 3 Nov 2026; the report is in `docs/archive/`)
 - **Gate 2:** all trigger and guard tests pass (table-driven); the backtest runs end to end in ~22 s; numbers documented, not tuned.
 
 ## Phase 3 — drafts + approvals, no sending (overnight run)

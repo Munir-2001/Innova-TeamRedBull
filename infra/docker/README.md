@@ -93,7 +93,6 @@ Both commands can be re-run safely. The export ends on 31 Dec 2025, so pick a pa
 | `make down` | Stop everything; your database is kept |
 | `make logs` | Follow the logs of all containers |
 | `make test` | Lint, type checks, backend, unit and browser tests (needs uv and pnpm) |
-| `make backtest` | Replay the follow-up engine over Apr–Dec 2025 (aggregates only) |
 
 ## 8. Turning on the real AI drafting (optional)
 
