@@ -104,6 +104,7 @@ def export_today(
     run: RunDep,
     data: DataDep,
     session: SessionDep,
+    settings: Annotated[Settings, Depends(get_settings)],
     mode: ArrivalMode = "announced",
     source: SourceFilter = "all",
     urgency: Annotated[list[Urgency] | None, Query()] = None,
@@ -116,7 +117,8 @@ def export_today(
         and (not urgency or i.proposal.urgency in urgency)
     ]
     try:
-        decisions = latest_decisions(session, run, items, data.synthetic)
+        demo_mode = data.synthetic or settings.demo_real_data
+        decisions = latest_decisions(session, run, items, demo_mode)
     except SQLAlchemyError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
     table = today_table(items, decisions, lang, run.as_of, mode, source)

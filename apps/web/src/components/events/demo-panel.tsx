@@ -9,7 +9,7 @@ import { ActionBadge, UrgencyBadge } from "@/components/events/event-badges";
 import { ReplayDayPicker } from "@/components/events/replay-day-picker";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import type { DemoCase } from "@/lib/api/events";
+import type { DemoCase, DemoRole } from "@/lib/api/events";
 import {
   demoCaseHref,
   demoRoleLabel,
@@ -24,17 +24,23 @@ import { useT } from "@/lib/i18n/client";
 
 import { resetDemo } from "@/app/(app)/events/actions";
 
-/** Demo mode on Today (synthetic package only): replay day, the demo cases and the reset. */
+/** Demo mode on Today (synthetic package, or real with DEMO_REAL_DATA): replay day, the demo cases and the reset. */
 export function DemoPanel({
   asOf,
   window,
   cases,
+  missing = [],
+  realData = false,
   canReset,
   exitHref,
 }: {
   asOf: string;
   window: ReplayWindow;
   cases: DemoCase[];
+  /** roles with no case on the scanned days */
+  missing?: DemoRole[];
+  /** the package is real (DEMO_REAL_DATA=true on the silver Mac) */
+  realData?: boolean;
   canReset: boolean;
   exitHref: string;
 }) {
@@ -61,6 +67,9 @@ export function DemoPanel({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
         <div className="flex min-w-0 items-center gap-2">
           <Badge variant="secondary">{t("demo.label")}</Badge>
+          <Badge variant="outline" data-testid="demo-data-badge">
+            {realData ? t("top.real") : t("top.synthetic")}
+          </Badge>
           <h2 className="text-sm font-semibold" data-testid="replay-label">
             {replayLabel(asOf, t)}
           </h2>
@@ -100,13 +109,18 @@ export function DemoPanel({
       ) : (
         <p className="px-5 py-3 text-sm text-muted-foreground">{t("demo.noCases")}</p>
       )}
+      {missing.length ? (
+        <p className="border-t px-5 py-2.5 text-sm text-muted-foreground" data-testid="demo-missing">
+          {t("demo.missing", { roles: missing.map((r) => demoRoleLabel(r, t)).join(", ") })}
+        </p>
+      ) : null}
       {message ? (
         <p role={message.ok ? "status" : "alert"} className={message.ok ? "border-t px-5 py-2.5 text-sm text-muted-foreground" : "border-t px-5 py-2.5 text-sm text-destructive"}>
           {message.text}
         </p>
       ) : null}
       <p className="border-t px-5 py-2.5 text-xs text-muted-foreground">
-        {t("demo.note")}
+        {realData ? t("demo.noteReal") : t("demo.note")}
       </p>
     </section>
   );

@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       counts={{ asOf, values: { followups: todayData.kpis.to_approve.value, inbox: todayData.kpis.waiting_on_us.value } }}
       user={{ name: user.name, role: user.role }}
       today={today}
-      meta={{ dataStart: meta.data_start, dataEnd: meta.data_end, synthetic: meta.synthetic }}
+      meta={{ dataStart: meta.data_start, dataEnd: meta.data_end, synthetic: meta.synthetic, realData: !meta.synthetic && meta.demo_real_data }}
       sidebarCollapsed={cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed"}
       signOutAction={signOutAction}
     >

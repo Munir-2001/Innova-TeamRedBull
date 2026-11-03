@@ -16,6 +16,8 @@ test.describe("Demo mode (synthetic package)", () => {
     await expect(page).toHaveURL(new RegExp(`demo=1&as_of=${ANCHOR}`));
     const demo = page.getByRole("region", { name: "Demo" });
     await expect(demo.getByTestId("replay-label")).toHaveText("Replay: 16/06/2025 — our estimates on history");
+    await expect(demo.getByTestId("demo-data-badge")).toHaveText("Synthetic data");
+    await expect(demo.getByTestId("demo-missing")).toHaveCount(0);
     const cases = demo.getByRole("list", { name: "Demo cases" }).getByRole("link");
     await expect(cases).toHaveCount(4);
     for (const [i, role] of ROLES.entries()) await expect(cases.nth(i)).toContainText(role);

@@ -9,7 +9,11 @@ earlier role took. A role with no match is left out.
 **Demo reset** never deletes or changes an audit row (the app's DB role may only SELECT/INSERT
 on `audit_log`). It appends one marker row naming the demo cases (`event_id` + `as_of`); the
 decision log hides decisions on an item logged before the latest marker that names it, and only
-when the package is synthetic.
+in demo mode (a synthetic package, or a real one with DEMO_REAL_DATA=true).
+
+**Real data (DEMO_REAL_DATA=true, the silver Mac).** The same rules on a real package; the anchor
+may be set with DEMO_ANCHOR_DAY. Case labels and logs carry counts and event keys only, never a
+name.
 """
 
 from collections import Counter
@@ -55,6 +59,12 @@ class DemoPlan:
     window_start: date
     window_end: date
     cases: tuple[DemoCase, ...]
+
+    @property
+    def missing(self) -> tuple[Role, ...]:
+        """The roles with no case on the scanned days (the panel says so)."""
+        found = {c.role for c in self.cases}
+        return tuple(r for r in ROLE_ORDER if r not in found)
 
 
 def replay_window(export_date: date, today: date) -> tuple[date, date]:
@@ -147,12 +157,22 @@ def pick_cases(days: list[date], run_of: Callable[[date], DailyRun]) -> tuple[De
 
 
 def plan(
-    events: Iterable[Row], export_date: date, today: date, run_of: Callable[[date], DailyRun]
+    events: Iterable[Row],
+    export_date: date,
+    today: date,
+    run_of: Callable[[date], DailyRun],
+    anchor: date | None = None,
 ) -> DemoPlan:
+    """The demo plan. `anchor` (DEMO_ANCHOR_DAY) is the first day, scanned first; it must be in
+    the replay window. Without it the anchor is the busiest day (or the window's end)."""
     start, end = replay_window(export_date, today)
     days = candidate_days(events, start, end)
-    anchor = days[0] if days else end
-    return DemoPlan(anchor, start, end, pick_cases(days, run_of))
+    if anchor is not None:
+        if not start <= anchor <= end:
+            raise DemoError("the demo anchor day is outside the replay window")
+        days = [anchor, *(d for d in days if d != anchor)]
+    first = days[0] if days else end
+    return DemoPlan(first, start, end, pick_cases(days, run_of))
 
 
 # ---- reset marker ----------------------------------------------------------------------------

@@ -44,6 +44,8 @@ Open `/?demo=1` as a planner. The demo panel lists four cases, each picked from 
 
 Accept one case, then press **Reset demo**. This hides the demo cases' decisions; the audit log keeps every row. Use **Change day** to replay any 2025 day.
 
+**On real data (silver).** The same path runs on Innova's real package on the silver Mac with `DEMO_REAL_DATA=true` (agent env; optional `DEMO_ANCHOR_DAY`), exact commands in `docs/demo.md`. The cases are picked by the same rules from the real events, so their keys and numbers differ from the list above; the top bar and the panel say **Dati reali**, and a role with no match on the scanned days is named in the panel. Never show names on screen recordings.
+
 ## What to say, and what not to say
 
 - **Say:**

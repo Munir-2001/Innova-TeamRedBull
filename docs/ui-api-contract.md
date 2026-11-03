@@ -251,7 +251,8 @@ type ImpactLink = {
 ```
 
 ### `GET /ui/events-meta`
-`{ export_date, synthetic: boolean, tables: string[], risk: { scored_by, selection } }` — the
+`{ export_date, synthetic: boolean, demo_available: boolean /* synthetic, or DEMO_REAL_DATA */,
+tables: string[], risk: { scored_by, selection } }` — the
 as_of picker is bounded by `export_date` and today.
 
 ### `GET /ui/events?as_of&source=all|announced|predicted&mode=announced|with_slip&limit=200`
@@ -290,7 +291,7 @@ package, decisions before the latest demo reset naming the item and day are hidd
 /ui/demo/reset`). Read-only; unknown key → 404; database down → 503. Added for the event
 detail's decision log (#12).
 
-### `GET /ui/demo-cases` (demo mode, synthetic package only)
+### `GET /ui/demo-cases` (demo mode: synthetic package, or DEMO_REAL_DATA=true)
 `{ anchor, window_start, window_end, cases: { role, label, label_text: { it, en }, key, event_id,
 as_of, source, urgency, action, customer_lines_hit }[] }` (`label_text` added 3 Nov: `label` in
 both languages, plural fixed). The replay window is 2025, cut at the package's `export_date`
@@ -300,9 +301,13 @@ the days are scanned busiest first (≤ 10), each role takes the first matching 
 ranking not taken by an earlier role, in this order: `announced` (announced, drafted, not link
 by hand), `predicted`, `high_customer_impact` (High with the most customer lines late), `accept`
 (proposal accept, no demand hit). A role with no match is left out. `label` is one line saying
-what the case shows. Cached per opened package. Real package → 409; no 2025 day → 409.
+what the case shows. Cached per opened package. Real package → 409 unless
+`DEMO_REAL_DATA=true` (agent env only, 3 Nov); no 2025 day → 409. Added 3 Nov: `missing:
+Role[]` (roles with no case on the scanned days; the panel says so), `real_data: boolean`;
+`DEMO_ANCHOR_DAY` (env, optional) sets `anchor` and is scanned first (outside the window → 409).
+With planner scoping on, the cases come from the caller's visible items.
 
-### `POST /ui/demo/reset` (demo mode, synthetic package only)
+### `POST /ui/demo/reset` (demo mode: synthetic package, or DEMO_REAL_DATA=true)
 Body `{ actor: string /* 1..100 */ }` → `{ entry_id, logged_at, anchor, keys: string[], hidden }`.
 Appends **one** `audit_log` row (`entity_type = "demo"`, `action = "demo_reset"`, `entity_id =
 "synthetic"`, details `{anchor, cases: {key, event_id, as_of}[]}`); nothing is deleted or

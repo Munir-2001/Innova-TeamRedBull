@@ -325,6 +325,7 @@ class MetaResponse(BaseModel):
     data_end: date
     synthetic: bool
     need_date_source: Literal["d_original"]
+    demo_real_data: bool = False  # DEMO_REAL_DATA=true: the UI shows "Dati reali"
 
 
 class Thresholds(BaseModel):

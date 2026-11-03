@@ -14,7 +14,7 @@ import { useShell } from "./shell-context";
 export function TopBar({ nav, signOutAction }: { nav: readonly NavItem[]; signOutAction: () => Promise<void> }) {
   const t = useT();
   const pathname = usePathname();
-  const { setPaletteOpen, synthetic } = useShell();
+  const { setPaletteOpen, synthetic, realData } = useShell();
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b sm:gap-3 bg-background/80 px-4 backdrop-blur-md supports-[backdrop-filter]:bg-background/70 md:px-6">
       <MobileNav items={nav} signOutAction={signOutAction} />
@@ -26,6 +26,14 @@ export function TopBar({ nav, signOutAction }: { nav: readonly NavItem[]; signOu
             title={t("top.syntheticTitle")}
           >
             {t("top.synthetic")}
+          </span>
+        ) : realData ? (
+          <span
+            className="inline-flex h-5 items-center rounded-full border px-2 text-[0.6875rem] font-medium text-muted-foreground max-md:hidden"
+            title={t("top.realTitle")}
+            data-testid="real-data-badge"
+          >
+            {t("top.real")}
           </span>
         ) : null}
       </div>

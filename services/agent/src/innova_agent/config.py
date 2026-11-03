@@ -1,10 +1,11 @@
 """Runtime settings, read from the environment (and `.env` in development)."""
 
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -70,11 +71,24 @@ class Settings(BaseSettings):
         description="Role names and permissions: 'legacy' (planner/controller/admin) or 'v2' "
         "(buyer/mrp_controller/sales/admin); see innova_agent.roles.",
     )
+    demo_real_data: bool = Field(
+        default=False,
+        description="Demo mode also on a non-synthetic package (the silver Mac); env only.",
+    )
+    demo_anchor_day: date | None = Field(
+        default=None, description="The demo's first replay day; unset = the busiest 2025 day."
+    )
     planner_scoping: Literal["off", "on"] = Field(
         default="off",
         description="'on': a buyer sees only the events and items of the suppliers assigned to "
         "them (planner_assignment); everyone else sees all.",
     )
+
+    @field_validator("demo_anchor_day", mode="before")
+    @classmethod
+    def _empty_anchor_is_none(cls, value: object) -> object:
+        """`DEMO_ANCHOR_DAY=` (empty, as compose passes an unset variable) means unset."""
+        return None if isinstance(value, str) and not value.strip() else value
 
 
 @lru_cache

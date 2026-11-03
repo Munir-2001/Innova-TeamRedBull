@@ -88,6 +88,7 @@ export const EventsResponse = z.object({
 export type EventsResponse = z.infer<typeof EventsResponse>;
 
 export const EventsMeta = z.object({
+  demo_available: z.boolean().default(false),
   export_date: isoDate,
   synthetic: z.boolean(),
   tables: z.array(z.string()),
@@ -308,6 +309,8 @@ export const DemoCase = z.object({
 export type DemoCase = z.infer<typeof DemoCase>;
 
 export const DemoCasesResponse = z.object({
+  missing: z.array(DemoRole).default([]),
+  real_data: z.boolean().default(false),
   anchor: isoDate,
   window_start: isoDate,
   window_end: isoDate,

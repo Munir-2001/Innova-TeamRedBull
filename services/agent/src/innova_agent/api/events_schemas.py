@@ -156,6 +156,9 @@ class RiskMeta(Out):
 class EventsMeta(Out):
     export_date: date
     synthetic: bool
+    demo_available: bool = Field(
+        default=False, description="demo mode: synthetic package, or DEMO_REAL_DATA=true"
+    )
     tables: tuple[str, ...]
     risk: RiskMeta
 

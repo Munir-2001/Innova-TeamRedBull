@@ -67,8 +67,11 @@ AsOfDep = Annotated[date, Depends(as_of_param)]
 
 
 @router.get("/ui/meta", response_model=s.MetaResponse)
-def meta(service: ServiceDep) -> s.MetaResponse:
-    return service.meta(date.today())
+def meta(
+    service: ServiceDep, settings: Annotated[Settings, Depends(get_settings)]
+) -> s.MetaResponse:
+    found = service.meta(date.today())
+    return found.model_copy(update={"demo_real_data": settings.demo_real_data})
 
 
 @router.get("/today", response_model=s.TodayResponse)
