@@ -76,8 +76,8 @@ test-web: ## Vitest unit tests, coverage >= 80%
 	cd $(WEB) && pnpm test
 
 # The e2e/screenshot data dir must hold the analytics store AND the current contract package
-# (with risk_scores, for the predicted items of Today); an older seed is regenerated (synthetic only).
-E2E_SEEDED = test -f "$(AGENT)/var/synthetic/innova_analytics.duckdb" -a -f "$(AGENT)/var/synthetic/contract/risk_scores.parquet"
+# (with risk_scores for the predicted items and time_terms for the margin); an older seed is regenerated (synthetic only).
+E2E_SEEDED = test -f "$(AGENT)/var/synthetic/innova_analytics.duckdb" -a -f "$(AGENT)/var/synthetic/contract/risk_scores.parquet" -a -f "$(AGENT)/var/synthetic/contract/time_terms.parquet"
 
 test-e2e: db-up ## Playwright: auth, roles and every screen against a real agent API (synthetic data)
 	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(AGENT)/var/synthetic
