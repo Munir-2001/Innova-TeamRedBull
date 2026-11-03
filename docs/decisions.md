@@ -170,7 +170,7 @@
   - impact = 1 + 0.5 per customer line (≤ 4) + 0.25 per production order (≤ 4)
   - urgency = ×1 to ×2 as the earliest affected customer due date comes within 10 wd
 - **Persistence.** `follow_up` table. A partial unique index enforces one open follow-up per line. `make replay AS_OF=…` is idempotent.
-- **Backtest, Apr–Dec 2025** (`docs/backtest-2025.md`):
+- **Backtest, Apr–Dec 2025** (`docs/archive/backtest-2025.md`):
   - 18,027 follow-ups in 189 wd (95 per day)
   - recall 21.2 % of later-late lines
   - median first follow-up 1 wd *after* the need date
