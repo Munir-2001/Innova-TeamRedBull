@@ -205,7 +205,8 @@ Rules:
 - `mode=announced` (default) uses the supplier's date (+ ship days); `with_slip` adds the
   supplier's p80 re-slip known at `as_of` (never earlier than announced).
 - Accounts and codes only, no names; no truth column (`t_*`); no email text. The only `body`
-  is our own draft (draft only, never sent).
+  is our own draft (draft only, never sent), and the separate, optional `GET .../email-text`
+  (off by default, below).
 
 ```ts
 type Source = "announced" | "predicted";
@@ -235,6 +236,12 @@ type EventCard = {
   d_original: string | null; delay_days: number | null;
   p_late: number | null; expected_slip_days: number | null; top_reasons: string[] | null;  // predicted only
   estimated: boolean;                 // predicted, or the arrival was shifted
+  // 3 Nov, #12 (presentation only; the engine's `reason` is unchanged)
+  reason_line: Localized | null;      // one-line reason from the worst link, margin incl. T2; null = nothing hit
+  supplier_late_share: number | null; // supplier_history: share of received lines > 7 days late
+  supplier_p80_slip_days: number | null; // supplier_history: usual re-slip (p80 days)
+  supplier_lines: number;             // received lines behind the late share (0 = no history)
+  supplier_poor: boolean;             // late share >= the poor-supplier threshold (0.5, propose_action)
 };
 
 type ImpactLink = {
@@ -246,12 +253,25 @@ type ImpactLink = {
   ca: string | null; cn: string | null; cr: string | null; customer: string | null;
   customer_due: string | null;
   customer_link_source: "mrp" | "as_built" | "none" | "bom" | "already_shipped" | null;
-  customer_slack: number | null; hit: boolean; confidence: "high" | "medium" | "low" | null;
+  customer_slack: number | null;      // customer margin incl. T2: due - (new completion + t2_days)
+  hit: boolean; confidence: "high" | "medium" | "low" | null;
+  t2_days: number;                    // 3 Nov, #7: T2 (production end -> shipment) in the margin
+  t2_source: "median" | "p80" | "none"; // MARGIN_T2 and the produced item's family; none = 0
 };
 ```
 
+**One-line reason** (`reason_line`, `api/localize.py`): built from the worst link (the most
+negative customer margin among the hit links, ties by the earliest need date; else, no customer
+late, the earliest hit need date), e.g. IT "Serve all'ordine di produzione H202500020364 /1 il
+02/07/2025, arriva il 09/07/2025, margine cliente −3 giorni (spedizione 2 gg inclusa)." / EN
+"Needed by production order H202500020364 /1 on 02/07/2025, arrives 09/07/2025, customer margin
+−3 days (incl. 2 d to ship)." BOM demand names the customer line ("Serve alla riga cliente R… (da
+distinta)"). The arrival is the last announced part; dates dd/mm/yyyy; the margin part is left
+out when the link has no customer slack.
+
 ### `GET /ui/events-meta`
 `{ export_date, synthetic: boolean, demo_available: boolean /* synthetic, or DEMO_REAL_DATA */,
+show_email_text: boolean /* SHOW_EMAIL_TEXT and an email_bodies table */,
 tables: string[], risk: { scored_by, selection } }` — the
 as_of picker is bounded by `export_date` and today.
 
@@ -263,7 +283,8 @@ as_of picker is bounded by `export_date` and today.
 The full `DayItem` of the run (`pipeline/models.py`): `key, source, event_id, as_of, event,
 predicted, link_confidence, link_by_hand, arrival, supply, impact, supplier, proposal, draft,
 tools_called` (tool names in call order), unchanged, plus `text` (3 Nov, #12): `{ reason:
-Localized, trace: Localized[], top_reasons: Localized[] | null }` with `Localized = { it, en }`,
+Localized, reason_line: Localized | null, trace: Localized[], top_reasons: Localized[] | null }`
+with `Localized = { it, en }` (`reason_line` as on the card),
 the display text of `proposal.reason`, `proposal.trace` and `predicted.top_reasons`
 (`api/localize.py`; presentation only, the machine strings stay byte-identical; an unknown
 string passes through in both languages). 404 when `key` is not in that day's run.
@@ -273,6 +294,14 @@ string passes through in both languages). 404 when `key` is not in that day's ru
 screen, in engine order. Optional paging (2 Nov, docs/perf.md): `offset` (≥ 0, default 0) and
 `limit` (1–5000, default: all); `total` = the event's links before paging. Without the two
 parameters the answer is unchanged (every link), so the web needs no change.
+
+### `GET /ui/events/{key}/email-text?as_of&mode` (3 Nov, #12; off by default)
+`{ key, email_id, body }`: the text of the item's email from the optional contract table
+`email_bodies` (Part B9), read-only. **404 unless `SHOW_EMAIL_TEXT=true`** (agent setting,
+default false), the item is announced and a body exists. The web asks for it only when
+`events-meta.show_email_text` is true and shows it in a collapsed "Testo dell'email" card on the
+detail. Never logged, never in the cards, the detail, the links, the exports, the assistant or
+the drafts.
 
 ### `POST /ui/events/{key}/decision?as_of&mode`
 Body `{ planner_action: "accept" | "edit" | "reject", reason: string /* ≤ 500 */, actor: string }`
