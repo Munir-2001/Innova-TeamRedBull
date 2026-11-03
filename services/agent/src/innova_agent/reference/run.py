@@ -30,6 +30,7 @@ from innova_agent.reference.links import (
     link_checks,
     other_supply,
 )
+from innova_agent.reference.margin import NO_TERMS, MarginTerms, load_margin_terms
 from innova_agent.reference.schema import (
     IMPACT_EVENT_COLUMNS,
     IMPACT_LINK_COLUMNS,
@@ -83,9 +84,10 @@ def run_reference(
         other = other_supply(con, events)
         checks = tuple(link_checks(con, events, links))
         history = _reslip_history(con) if cfg.arrival == "risk" else None
+        margin = load_margin_terms(con, package.tables) if cfg.margin_t2 != "off" else NO_TERMS
     finally:
         con.close()
-    impact_links, impact_events = _impact_all(events, links, other, cfg, history)
+    impact_links, impact_events = _impact_all(events, links, other, cfg, history, margin)
     problems = tuple(check_invariants(events, links, impact_links, impact_events))
     backtest = _backtest(impact_links, impact_events)
     result = RunResult(
@@ -132,6 +134,7 @@ def _impact_all(
     other: pa.Table,
     cfg: EngineConfig,
     history: tuple[History, ...] | None,
+    margin: MarginTerms = NO_TERMS,
 ) -> tuple[pa.Table, pa.Table]:
     links_by = _group(links.to_pylist())
     other_by = _group(other.to_pylist())
@@ -143,7 +146,12 @@ def _impact_all(
         if history is not None:
             slip = reslip(history, event["po_supplier"], event["as_of"])
         out_links, out_event = impact_event(
-            event, links_by.get(event_id, []), _arrivals(other_by.get(event_id, [])), cfg, slip
+            event,
+            links_by.get(event_id, []),
+            _arrivals(other_by.get(event_id, [])),
+            cfg,
+            slip,
+            margin,
         )
         link_rows.extend(out_links)
         event_rows.append(out_event)
@@ -295,6 +303,8 @@ def render_report(result: RunResult, package: ContractPackage, cfg: EngineConfig
         "# Reference impact run",
         "",
         f"- arrival mode: {cfg.arrival}",
+        f"- margin T2: {cfg.margin_t2}"
+        + (" (reference slack, parity)" if cfg.margin_t2 == "off" else ""),
         f"- contract version: {package.manifest.get('contract_version')} ({kind})",
         f"- export date: {package.manifest.get('export_date')}",
         f"- run date: {date.today().isoformat()}",
