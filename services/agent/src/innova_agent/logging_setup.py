@@ -20,6 +20,19 @@ def scrub(text: str) -> str:
     return _EMAIL_RE.sub("<email>", text)
 
 
+def _scrub_value(value: Any) -> Any:
+    """Scrub strings at any depth, so an address inside a dict/list extra is masked too."""
+    if isinstance(value, str):
+        return scrub(value)
+    if isinstance(value, dict):
+        return {k: _scrub_value(v) for k, v in value.items()}
+    if isinstance(value, list | tuple | set | frozenset):
+        return [_scrub_value(v) for v in value]
+    if isinstance(value, int | float | bool) or value is None:
+        return value
+    return scrub(str(value))  # json.dumps would str() it anyway
+
+
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
@@ -28,11 +41,7 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "msg": scrub(record.getMessage()),
         }
-        extras = {
-            k: scrub(v) if isinstance(v, str) else v
-            for k, v in record.__dict__.items()
-            if k not in _RESERVED
-        }
+        extras = {k: _scrub_value(v) for k, v in record.__dict__.items() if k not in _RESERVED}
         payload.update(extras)
         if record.exc_info:
             payload["exc"] = scrub(self.formatException(record.exc_info))
