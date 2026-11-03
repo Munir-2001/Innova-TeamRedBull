@@ -37,12 +37,20 @@ export const en = {
 
   "source.announced": "Announced",
   "source.predicted": "Predicted",
+  "source.pLate": "Late probability {p}",
+
+  "confidence.high": "high",
+  "confidence.medium": "medium",
+  "confidence.low": "low",
+
+  "demandSource.as_built": "as built",
+  "demandSource.bom": "BOM",
 
   "mode.announced": "Announced",
   "mode.with_slip": "With slip",
 
   "linkSource.mrp": "MRP pegging",
-  "linkSource.as_built": "as-built",
+  "linkSource.as_built": "as built",
   "linkSource.bom": "BOM",
   "linkSource.none": "no customer link",
   "linkSource.already_shipped": "already shipped",
@@ -110,12 +118,20 @@ export const it: AreaMessages<typeof en> = {
 
   "source.announced": "Annunciato",
   "source.predicted": "Previsto",
+  "source.pLate": "Probabilità di ritardo {p}",
+
+  "confidence.high": "alta",
+  "confidence.medium": "media",
+  "confidence.low": "bassa",
+
+  "demandSource.as_built": "da distinta montata",
+  "demandSource.bom": "da distinta base",
 
   "mode.announced": "Annunciata",
   "mode.with_slip": "Con slittamento",
 
   "linkSource.mrp": "pegging MRP",
-  "linkSource.as_built": "as-built",
+  "linkSource.as_built": "da distinta montata",
   "linkSource.bom": "distinta base",
   "linkSource.none": "nessun legame cliente",
   "linkSource.already_shipped": "già spedito",

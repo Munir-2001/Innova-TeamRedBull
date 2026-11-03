@@ -18,6 +18,7 @@ from innova_agent import demo
 from innova_agent.api.deps import SessionDep, require_internal_token
 from innova_agent.api.events import DataDep, day_run
 from innova_agent.api.events_schemas import Out
+from innova_agent.api.localize import Localized, demo_label_text
 from innova_agent.config import Settings, get_settings
 from innova_agent.data.contract_data import ContractData
 from innova_agent.models import AuditLog
@@ -37,6 +38,7 @@ _cache: dict[str, tuple[ContractData, demo.DemoPlan]] = {}
 class DemoCaseOut(Out):
     role: demo.Role
     label: str = Field(description="one line: what the case shows")
+    label_text: Localized = Field(description="`label` in it/en (presentation only)")
     key: str
     event_id: int
     as_of: date
@@ -106,6 +108,7 @@ def _out(case: demo.DemoCase) -> DemoCaseOut:
     return DemoCaseOut(
         role=case.role,
         label=case.label,
+        label_text=demo_label_text(case.role, item.impact.summary.customer_lines_hit),
         key=item.key,
         event_id=item.event_id,
         as_of=item.as_of,

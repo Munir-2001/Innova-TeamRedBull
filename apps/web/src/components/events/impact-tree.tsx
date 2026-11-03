@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import type { ImpactLink } from "@/lib/api/events";
-import { buildImpactTree, customerCode, slackText, type ImpactNode } from "@/lib/events";
+import { buildImpactTree, customerCode, demandSourceLabel, slackText, type ImpactNode } from "@/lib/events";
 import { formatDate, formatNumber, formatSignedDays } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
 import type { T } from "@/lib/i18n/translate";
@@ -51,7 +51,7 @@ function Node({ node, t }: { node: ImpactNode; t: T }) {
           <span className="font-mono font-medium">{l.prod_code ?? t("tree.bomDemand")}</span>
           {l.prod_item ? <span className="font-mono text-muted-foreground">{l.prod_item}</span> : null}
           <Badge variant="outline" className="font-normal text-muted-foreground">
-            {t(l.demand_source === "as_built" ? "linkSource.as_built" : "linkSource.bom")}
+            {demandSourceLabel(l.demand_source, t)}
           </Badge>
           {l.hit ? null : <span className="text-xs text-muted-foreground">{t("tree.notHit")}</span>}
         </div>

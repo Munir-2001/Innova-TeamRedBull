@@ -3,6 +3,10 @@ import { z } from "zod";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
+/** Display text in both UI languages, written by the agent next to an English machine string. */
+export const Localized = z.object({ it: z.string(), en: z.string() });
+export type Localized = z.infer<typeof Localized>;
+
 export const SOURCES = ["announced", "predicted"] as const;
 export const Source = z.enum(SOURCES);
 export type Source = z.infer<typeof Source>;
@@ -187,6 +191,12 @@ export const EventDetail = z.object({
     priority: z.number(),
     trace: z.array(z.string()),
   }),
+  /** it/en display text of `proposal.reason`, `proposal.trace` and `predicted.top_reasons`. */
+  text: z.object({
+    reason: Localized,
+    trace: z.array(Localized),
+    top_reasons: z.array(Localized).nullable(),
+  }),
   draft: z
     .object({
       drafted: z.boolean(),
@@ -283,6 +293,7 @@ export type DemoRole = z.infer<typeof DemoRole>;
 export const DemoCase = z.object({
   role: DemoRole,
   label: z.string(),
+  label_text: Localized,
   key: z.string(),
   event_id: z.number().int(),
   as_of: isoDate,

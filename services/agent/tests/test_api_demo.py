@@ -219,6 +219,10 @@ def test_demo_cases_on_the_synthetic_package(client: TestClient, anchor_run: Dai
         c.item.key for c in demo.pick_cases([ANCHOR], lambda _: anchor_run)
     ]
     assert all(c["label"] for c in body["cases"])
+    # the machine label is unchanged; label_text adds it/en (the English one fixes the plural)
+    picked = demo.pick_cases([ANCHOR], lambda _: anchor_run)
+    assert [c["label"] for c in body["cases"]] == [c.label for c in picked]
+    assert all(c["label_text"]["it"] and c["label_text"]["it"] != c["label"] for c in body["cases"])
 
 
 def test_each_demo_case_still_has_its_role_in_the_day_list(client: TestClient) -> None:

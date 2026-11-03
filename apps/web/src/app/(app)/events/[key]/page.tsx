@@ -22,8 +22,10 @@ import {
   anyPlannerActionLabel,
   anyProposalLabel,
   buildImpactTree,
+  confidenceLabel,
   countNodes,
   isEventKey,
+  localized,
   marginText,
   modeLabel,
   parseTodayFilters,
@@ -116,13 +118,13 @@ function Facts({ item, t }: { item: EventDetail; t: T }) {
           {arrival.delay_days === null ? "—" : formatSignedDays(arrival.delay_days, t.locale)}
         </span>
       </Fact>
-      <Fact label={t("event.linkConfidence")}>{item.link_confidence}</Fact>
+      <Fact label={t("event.linkConfidence")}>{confidenceLabel(item.link_confidence, t)}</Fact>
       {predicted ? (
         <>
           <Fact label={t("event.pLate")}>{formatPercent(predicted.p_late, t.locale)}</Fact>
           <Fact label={t("event.expectedSlip")}>{predicted.expected_slip_days === null ? "—" : formatSignedDays(predicted.expected_slip_days, t.locale)}</Fact>
           <Fact label={t("event.scoredOn")}>{formatDate(predicted.as_of)} · {t("event.rank", { n: predicted.rank })}</Fact>
-          <Fact label={t("event.topReasons")}>{predicted.top_reasons.length ? predicted.top_reasons.join(", ") : "—"}</Fact>
+          <Fact label={t("event.topReasons")}>{item.text.top_reasons?.length ? item.text.top_reasons.map((r) => localized(r, t)).join(", ") : "—"}</Fact>
         </>
       ) : null}
     </dl>
@@ -156,7 +158,7 @@ function ProposalCard({
           <UrgencyBadge urgency={p.urgency} />
         </div>
         <p className="text-xl font-semibold tracking-tight first-letter:uppercase">{proposalLabel(p.action, t)}</p>
-        <p className="text-sm">{p.reason}</p>
+        <p className="text-sm">{localized(item.text.reason, t)}</p>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
           <Field label={t("event.customerLinesLate")}>
             <span className={cn(s.customer_lines_hit > 0 && "font-medium text-late")}>{s.customer_lines_hit}</span>
@@ -178,8 +180,8 @@ function ProposalCard({
           <div className="flex flex-col gap-1">
             <span className="field-label">{t("event.why")}</span>
             <ul className="flex list-disc flex-col gap-0.5 pl-5 text-xs text-muted-foreground">
-              {p.trace.map((line, i) => (
-                <li key={i}>{line}</li>
+              {item.text.trace.map((line, i) => (
+                <li key={i}>{localized(line, t)}</li>
               ))}
             </ul>
           </div>
@@ -320,7 +322,7 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
           <section className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs">
             <div className="flex h-12 items-center justify-between border-b px-5">
               <h2 className="text-sm font-semibold">{t("event.impact")}</h2>
-              <span className="text-xs text-muted-foreground">{t("event.demands", { n: countNodes(tree) })}</span>
+              <span className="text-xs text-muted-foreground">{t.n("event.demands", countNodes(tree))}</span>
             </div>
             <ImpactTree links={links.items} />
           </section>

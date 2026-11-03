@@ -190,7 +190,7 @@ test.describe("Today and the delay event detail (impact events)", () => {
     await todayRows(page).first().click();
     await expect(page).toHaveURL(/\/events\/predicted-\d+/);
     await expect(page.getByText("every date and number here is our estimate")).toBeVisible();
-    await expect(page.getByText("p_late (our estimate)")).toBeVisible();
+    await expect(page.getByText("Late probability (our estimate)")).toBeVisible();
     await expect(page.getByText("Predicted arrival")).toBeVisible();
     await expect(page.getByRole("list", { name: "Impact tree" })).toBeVisible();
   });

@@ -6,6 +6,7 @@ import {
   type CustomerLinkSource,
   type EventCard,
   type ImpactLink,
+  type Localized,
   type PlannerAction,
   type Proposal,
   type Source,
@@ -52,13 +53,26 @@ export function linkSourceLabel(source: CustomerLinkSource, t: T): string {
   return t(`linkSource.${source}`);
 }
 
+export function confidenceLabel(confidence: "high" | "medium" | "low", t: T): string {
+  return t(`confidence.${confidence}`);
+}
+
+export function demandSourceLabel(source: ImpactLink["demand_source"], t: T): string {
+  return t(`demandSource.${source}`);
+}
+
+/** The agent's display text in the UI language (the English machine string stays in the API). */
+export function localized(text: Localized, t: T): string {
+  return text[t.locale];
+}
+
 export const URGENCY_TONE: Record<Urgency, Tone> = { High: "late", Medium: "risk", Low: "idle" };
 
 /** Source badge text: announced is the supplier's date; predicted is always our estimate. */
 export function sourceBadge(card: Pick<EventCard, "source" | "p_late">, t: T): { label: string; detail: string | null } {
   if (card.source === "announced") return { label: sourceLabel("announced", t), detail: null };
   const estimate = t("common.ourEstimate");
-  const p = card.p_late === null ? null : `p_late ${formatPercent(card.p_late, t.locale)}`;
+  const p = card.p_late === null ? null : t("source.pLate", { p: formatPercent(card.p_late, t.locale) });
   return { label: sourceLabel("predicted", t), detail: p ? `${p} · ${estimate}` : estimate };
 }
 

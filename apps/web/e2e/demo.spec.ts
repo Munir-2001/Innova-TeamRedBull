@@ -19,6 +19,10 @@ test.describe("Demo mode (synthetic package)", () => {
     const cases = demo.getByRole("list", { name: "Demo cases" }).getByRole("link");
     await expect(cases).toHaveCount(4);
     for (const [i, role] of ROLES.entries()) await expect(cases.nth(i)).toContainText(role);
+    // event keys live in the tooltip, not in the visible text; labels come from label_text
+    await expect(cases.first()).toHaveAttribute("title", /^Item (announced|predicted)-\d+ of \d{2}\/\d{2}\/\d{4}$/);
+    for (let i = 0; i < 4; i += 1) await expect(cases.nth(i)).not.toContainText(/(announced|predicted)-\d+/);
+    await expect(cases.nth(2)).toContainText(/High: \d+ customer lines? late/);
 
     // pick another replay day: Today shows that day's run, demo mode stays on
     await demo.getByRole("button", { name: /Change day/ }).click();

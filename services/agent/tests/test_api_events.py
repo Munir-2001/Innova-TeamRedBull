@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 
 from innova_agent import db
 from innova_agent.api import events as events_api
+from innova_agent.api.localize import reason_text, trace_text
 from innova_agent.api.main import create_app
 from innova_agent.data.contract_data import ContractData
 from innova_agent.fixtures.chain_world import ChainConfig
@@ -162,7 +163,18 @@ def test_detail_and_links(client: TestClient, anchor_run: DailyRun, source: str)
     detail = get(client, f"/ui/events/{key}")
     assert detail["key"] == key and detail["source"] == source
     assert tuple(detail["tools_called"]) == item.tools_called
+    # the machine fields are byte-identical to the run's item; `text` only adds display text
+    text = detail.pop("text")
     assert detail == item.model_dump(mode="json")
+    assert text["reason"] == reason_text(item.proposal.reason).model_dump()
+    assert text["trace"] == [trace_text(line).model_dump() for line in item.proposal.trace]
+    assert text["reason"]["it"] != item.proposal.reason  # a known template: really translated
+    assert all(t["it"] != line for t, line in zip(text["trace"], item.proposal.trace, strict=True))
+    if source == "predicted":
+        assert item.predicted is not None
+        assert [r["en"] for r in text["top_reasons"]] != list(item.predicted.top_reasons)
+    else:
+        assert text["top_reasons"] is None
     links = get(client, f"/ui/events/{key}/links")
     assert links["event_id"] == item.event_id
     assert links["items"] == [link.model_dump(mode="json") for link in item.impact.links]

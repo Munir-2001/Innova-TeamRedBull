@@ -4,7 +4,7 @@
  * - numbers use the UI language's separators: Italian 1.234,5, English 1,234.5.
  */
 import { INTL_LOCALE, type Locale } from "@/lib/i18n/config";
-import { translate } from "@/lib/i18n/translate";
+import { translate, translatePlural } from "@/lib/i18n/translate";
 import { parseDate, workingDaysBetween } from "@/lib/workdays";
 
 const ROME = "Europe/Rome";
@@ -49,8 +49,7 @@ export function formatSignedDays(days: number, locale: Locale): string {
 
 /** "3 days" / "1 giorno" with the locale's decimals. */
 export function formatDayCount(days: number, locale: Locale): string {
-  const key = days === 1 ? "unit.days.one" : "unit.days.other";
-  return translate(locale, key, { n: formatNumber(days, locale, { maxDigits: 1 }) });
+  return translatePlural(locale, "unit.days", days, { n: formatNumber(days, locale, { maxDigits: 1 }) });
 }
 
 // ---------------------------------------------------------------- dates
