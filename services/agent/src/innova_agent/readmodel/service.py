@@ -229,8 +229,13 @@ class ReadService:
             return OUTBOUND_SUMMARY.get(event or "", summary)
         return summary
 
-    def _thread(self, view: LineView) -> list[s.ThreadEmail]:
-        emails = [e for e in view.facts.emails if e.direction != "other"][-THREAD_CONTEXT:]
+    def _thread(self, view: LineView, until: datetime | None = None) -> list[s.ThreadEmail]:
+        """The last THREAD_CONTEXT emails of the line, optionally only those sent by `until`."""
+        emails = [
+            e
+            for e in view.facts.emails
+            if e.direction != "other" and (until is None or e.sent_at <= until)
+        ][-THREAD_CONTEXT:]
         return [
             s.ThreadEmail(
                 email_id=e.email_id,
@@ -473,7 +478,7 @@ class ReadService:
                     body=row["body"] or "",
                     facts=self._facts(view),
                     created_on=row["sent_on"],
-                    thread=[t for t in self._thread(view) if t.sent_at <= row["sent_at"]],
+                    thread=self._thread(view, until=row["sent_at"]),
                 )
             )
         return items
