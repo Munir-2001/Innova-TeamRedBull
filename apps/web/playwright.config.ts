@@ -48,6 +48,7 @@ export default defineConfig({
       env: {
         DATABASE_URL: databaseUrl,
         DATA_DIR: dataDir,
+        MACHINE: "laptop", // e2e data is synthetic: it must open under the real-data lock
         INTERNAL_API_TOKEN: E2E_TOKEN,
         OLLAMA_URL: "http://127.0.0.1:9",
         LOG_LEVEL: "WARNING",
