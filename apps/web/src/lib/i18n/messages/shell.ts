@@ -31,6 +31,8 @@ export const en = {
   "title.signIn": "Sign in",
 
   "top.synthetic": "Synthetic data",
+  "top.real": "Real data",
+  "top.realTitle": "Real Innova data in demo mode (DEMO_REAL_DATA)",
   "top.syntheticTitle": "Synthetic demo data",
   "top.search": "Search PO, item, supplier",
 
@@ -114,6 +116,8 @@ export const it: AreaMessages<typeof en> = {
   "title.signIn": "Accedi",
 
   "top.synthetic": "Dati sintetici",
+  "top.real": "Dati reali",
+  "top.realTitle": "Dati reali Innova in modalità demo (DEMO_REAL_DATA)",
   "top.syntheticTitle": "Dati dimostrativi sintetici",
   "top.search": "Cerca OdA, articolo, fornitore",
 

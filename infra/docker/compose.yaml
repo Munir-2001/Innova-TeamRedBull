@@ -13,6 +13,8 @@ x-agent-env: &agent-env
   OUTBOX_DIR: /outbox
   ROLE_MODEL: ${ROLE_MODEL:-legacy}
   PLANNER_SCOPING: ${PLANNER_SCOPING:-off}
+  DEMO_REAL_DATA: ${DEMO_REAL_DATA:-false}
+  DEMO_ANCHOR_DAY: ${DEMO_ANCHOR_DAY:-}
 
 # The API and worker connect as innova_app (SELECT/INSERT only on audit_log); migrate as owner.
 x-app-db: &app-db

@@ -177,6 +177,7 @@ def events_meta(data: DataDep, settings: Annotated[Settings, Depends(get_setting
     return EventsMeta(
         export_date=data.export_date,
         synthetic=data.synthetic,
+        demo_available=data.synthetic or settings.demo_real_data,
         tables=data.tables,
         risk=RiskMeta(scored_by=options.risk_scored_by, selection=options.risk_selection_text),
     )
@@ -271,17 +272,25 @@ MAX_DECISIONS = 200
 
 
 @router.get("/ui/events/{key}/decisions", response_model=DecisionsResponse)
-def event_decisions(key: str, run: RunDep, data: DataDep, session: SessionDep) -> DecisionsResponse:
+def event_decisions(
+    key: str,
+    run: RunDep,
+    data: DataDep,
+    session: SessionDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DecisionsResponse:
     """The decisions logged on this item of this day, oldest first (audit log, read-only).
 
     Filtered on the day as well as the event id: predicted ids are ranks of the day's risk list,
     so the same id is another PO line on another day; and replay never shows a later decision.
-    On the synthetic package, decisions before the latest demo reset naming the item are hidden
+    In demo mode (synthetic package, or DEMO_REAL_DATA=true), decisions before the latest demo
+    reset naming the item are hidden
     (`innova_agent.demo`; the rows stay in the append-only log).
     """
     item = item_of(run, key)
     try:
-        after = latest_reset_id(session, item.event_id, run.as_of) if data.synthetic else 0
+        demo_mode = data.synthetic or settings.demo_real_data
+        after = latest_reset_id(session, item.event_id, run.as_of) if demo_mode else 0
         rows = session.scalars(
             select(AuditLog)
             .where(

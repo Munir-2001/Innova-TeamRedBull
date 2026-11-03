@@ -69,9 +69,10 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
     return <EmptyState icon={<CalendarOffIcon className="size-4" />} title={t("today.unavailable")} description={t("today.unavailableHint")} />;
   }
 
-  // Demo mode: ?demo=1 on a synthetic package only; the replay day stays inside the window.
+  // Demo mode: ?demo=1 on a synthetic package, or a real one with DEMO_REAL_DATA=true (agent env);
+  // the replay day stays inside the window.
   const replayDays = replayWindow(meta.export_date, today);
-  const demo = isDemoParam(raw) && meta.synthetic && replayDays !== null;
+  const demo = isDemoParam(raw) && meta.demo_available && replayDays !== null;
   let demoCases: DemoCasesResponse | null = null;
   if (demo) {
     demoCases = await api.demoCases().catch((error: unknown) => {
@@ -92,7 +93,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
         <Link href={withAsOf("/", meta.export_date, today)} className="text-sm font-medium underline underline-offset-4">
           {t("today.view", { date: formatDate(meta.export_date) })}
         </Link>
-        {meta.synthetic && replayDays ? (
+        {meta.demo_available && replayDays ? (
           <Link href="/?demo=1" className="text-sm font-medium underline underline-offset-4">
             {t("today.startDemo")}
           </Link>
@@ -113,6 +114,8 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
           asOf={asOf}
           window={replayDays}
           cases={demoCases?.cases ?? []}
+          missing={demoCases?.missing ?? []}
+          realData={!meta.synthetic}
           canReset={canResetDemo(user)}
           exitHref={withAsOf("/", asOf, today)}
         />
@@ -157,7 +160,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
             <FilterChips chips={chips(t)} />
             <ExportMenu asOf={asOf} today={today} mode={filters.mode} source={filters.source} urgency={filters.urgency} />
           </div>
-          {meta.synthetic && !demo && replayDays ? (
+          {meta.demo_available && !demo && replayDays ? (
             <Link href={`/?demo=1&as_of=${inWindow(asOf, replayDays) ? asOf : replayDays.end}`} className="text-xs font-medium underline underline-offset-4">
               {t("today.demoMode")}
             </Link>

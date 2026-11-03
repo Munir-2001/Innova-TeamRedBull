@@ -131,6 +131,7 @@ export const Meta = z.object({
   data_start: isoDate,
   data_end: isoDate,
   synthetic: z.boolean(),
+  demo_real_data: z.boolean().default(false),
   need_date_source: z.string(),
 });
 export type Meta = z.infer<typeof Meta>;

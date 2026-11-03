@@ -2,9 +2,11 @@
 
 `GET /ui/demo-cases` derives the cases from the day runs (`innova_agent.demo`), cached per
 opened package. `POST /ui/demo/reset` appends one marker row to the audit log (never a delete);
-the decision log then hides the demo cases' earlier decisions. Both refuse a real package (409).
+the decision log then hides the demo cases' earlier decisions. Both refuse a real package (409)
+unless `DEMO_REAL_DATA=true` (env only; the silver Mac). Logs: counts and event keys only.
 """
 
+import logging
 import threading
 from datetime import date, datetime
 from typing import Annotated
@@ -30,9 +32,10 @@ from innova_agent.scoping import Scope, scoped_run
 from innova_agent.tools.context import DECISION_ACTION, DECISION_ENTITY
 from innova_agent.tools.models import Proposal, Urgency
 
+log = logging.getLogger(__name__)
 router = APIRouter(tags=["demo"], dependencies=[Depends(require_internal_token)])
 
-NOT_SYNTHETIC = "demo mode is only for the synthetic package"
+NOT_SYNTHETIC = "demo mode is only for the synthetic package (DEMO_REAL_DATA is off)"
 
 _lock = threading.Lock()
 _cache: dict[tuple[str, Scope | None], tuple[ContractData, demo.DemoPlan]] = {}
@@ -57,6 +60,10 @@ class DemoCasesResponse(Out):
     window_start: date
     window_end: date
     cases: tuple[DemoCaseOut, ...]
+    missing: tuple[demo.Role, ...] = Field(
+        default=(), description="roles with no case on the scanned days (the panel says so)"
+    )
+    real_data: bool = Field(default=False, description="the package is not synthetic")
 
 
 class DemoResetRequest(Out):
@@ -71,8 +78,15 @@ class DemoResetResponse(Out):
     hidden: int = Field(description="decisions logged on them before this reset")
 
 
-def synthetic_data(data: DataDep) -> ContractData:
-    if not data.synthetic:
+def demo_allowed(data: ContractData, settings: Settings) -> bool:
+    """Demo mode: a synthetic package, or a real one with DEMO_REAL_DATA=true."""
+    return data.synthetic or settings.demo_real_data
+
+
+def synthetic_data(
+    data: DataDep, settings: Annotated[Settings, Depends(get_settings)]
+) -> ContractData:
+    if not demo_allowed(data, settings):
         raise HTTPException(status.HTTP_409_CONFLICT, NOT_SYNTHETIC)
     return data
 
@@ -95,12 +109,24 @@ def demo_plan(data: ContractData, settings: Settings, scope: Scope | None = None
         if cached is not None and cached[0] is data:
             return cached[1]
         try:
-            found = demo.plan(data.events(), data.export_date, today, run_of)
+            found = demo.plan(
+                data.events(), data.export_date, today, run_of, settings.demo_anchor_day
+            )
         except demo.DemoError as exc:
             raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
         if any(d is not data for d, _ in _cache.values()) or len(_cache) >= MAX_PLANS:
             _cache.clear()
         _cache[key] = (data, found)
+        log.info(
+            "demo plan",
+            extra={
+                "real_data": not data.synthetic,
+                "anchor": found.anchor.isoformat(),
+                "cases": len(found.cases),
+                "keys": [c.item.key for c in found.cases],
+                "missing": list(found.missing),
+            },
+        )
         return found
 
 
@@ -135,6 +161,8 @@ def demo_cases(
         window_start=found.window_start,
         window_end=found.window_end,
         cases=tuple(_out(c) for c in found.cases),
+        missing=found.missing,
+        real_data=not data.synthetic,
     )
 
 

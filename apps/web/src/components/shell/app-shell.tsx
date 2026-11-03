@@ -22,7 +22,7 @@ export async function AppShell({
   counts: { asOf: string; values: Partial<Record<NavKey, number>> };
   user: { name: string; role: string };
   today: string;
-  meta: { dataStart: string; dataEnd: string; synthetic: boolean };
+  meta: { dataStart: string; dataEnd: string; synthetic: boolean; realData?: boolean };
   sidebarCollapsed: boolean;
   signOutAction: () => Promise<void>;
   children: React.ReactNode;
