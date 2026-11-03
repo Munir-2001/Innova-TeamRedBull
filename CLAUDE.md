@@ -186,7 +186,7 @@ Rule: if an element does not show an engine output or lead to a planner decision
   - Postgres 16 = operational DB (follow-ups, approvals, drafts, audit, users)
   - DuckDB/Parquet in `DATA_DIR` = read-only input
 - **Docker:** `infra/docker/compose.yaml`; the root `docker-compose.yml` includes it.
-- **Makefile:** `dev`, `test`, `seed-synthetic`, `import`, `replay`, `backtest`.
+- **Makefile:** `dev`, `test`, `seed-synthetic`, `import`, `replay`, `impact-run`, `nightly` (`make help` lists all).
 - **Tests:** pytest (agent), Vitest + Playwright (web). `make test` must pass before any task is done.
 
 ## Conventions

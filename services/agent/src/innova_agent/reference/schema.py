@@ -13,6 +13,12 @@ import pyarrow as pa
 from innova_agent.contract.schema import BOOL, DATE, F64, I32, I64, STR
 
 ArrivalMode = Literal["announced", "risk"]
+MarginT2 = Literal["median", "p80", "off"]
+"""Which T2 time term the customer margin subtracts (`reference.margin`); `off` = the reference
+slack exactly (parity mode)."""
+T2Source = Literal["median", "p80", "none"]
+MARGIN_T2_MODES: tuple[MarginT2, ...] = ("median", "p80", "off")
+T2_SOURCES: tuple[T2Source, ...] = ("median", "p80", "none")
 
 PROPOSALS = ("accept", "ask_partial", "chase_and_reconfirm_customers", "chase")
 DEMAND_SOURCES = ("as_built", "bom")
@@ -38,6 +44,10 @@ class EngineConfig:
     ship_days: int = 3  # date_kind = ship: arrival = new date + ship days
     cover_horizon_days: int = 150  # uncovered demand counts as covered at as_of + this
     reslip_min_events: int = 3  # risk mode: supplier p80 needs this many earlier events, else all
+    # post-parity (#7): customer margin minus T2 (production end -> shipment) of the produced
+    # item's family; `off` (the default here) = the reference slack. The app sets it from the
+    # MARGIN_T2 setting (default median).
+    margin_t2: MarginT2 = "off"
 
 
 def _cols(spec: str, kind: pa.DataType) -> list[tuple[str, pa.DataType]]:
@@ -89,7 +99,8 @@ LINK_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     ("need_before_new_date", BOOL),
 )
 
-# impact_links: the reference's `keep` list.
+# impact_links: the reference's `keep` list, plus the post-parity T2 columns at the end (#7):
+# `t2_days` subtracted from the customer margin and its `t2_source` (median / p80 / none).
 IMPACT_LINK_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     ("event_id", I64),
     ("as_of", DATE),
@@ -106,6 +117,8 @@ IMPACT_LINK_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     ("hit", BOOL),
     ("confidence", STR),
     *_cols("t_prod_completed t_customer_shipped", DATE),
+    ("t2_days", I64),
+    ("t2_source", STR),
 )
 
 IMPACT_EVENT_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (

@@ -54,7 +54,6 @@ class Settings(BaseSettings):
         default=None, description="Rule thresholds JSON (default: services/agent/config/rules.json)"
     )
     log_level: str = "INFO"
-    worker_poll_interval_s: float = 2.0
     risk_scored_by: str = Field(
         default="tuned_train_only",
         description="risk_scores set the app reads: the honest replay set by default",
@@ -82,6 +81,17 @@ class Settings(BaseSettings):
         default="off",
         description="'on': a buyer sees only the events and items of the suppliers assigned to "
         "them (planner_assignment); everyone else sees all.",
+    )
+
+    margin_t2: Literal["median", "p80", "off"] = Field(
+        default="median",
+        description="Customer margin minus T2 (production end -> shipment) of the produced "
+        "item's family (time_terms): 'median', 'p80', or 'off' (= the reference slack, parity).",
+    )
+    show_email_text: bool = Field(
+        default=False,
+        description="Show the email text (optional email_bodies table) in the event detail; "
+        "on-prem / demo only. Never logged, never exported.",
     )
 
     @field_validator("demo_anchor_day", mode="before")

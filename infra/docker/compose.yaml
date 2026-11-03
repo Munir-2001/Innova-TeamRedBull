@@ -1,4 +1,4 @@
-# Innova Supplier Follow-up — full stack: Postgres, migrations, agent API, agent worker, web.
+# Innova Supplier Follow-up — full stack: Postgres, migrations, agent API, web.
 # Ollama (optional) runs on the host. Setup guide: infra/docker/README.md
 # Relative paths below are relative to THIS folder; set DATA_DIR in .env to an ABSOLUTE path.
 name: innova-followup
@@ -15,8 +15,10 @@ x-agent-env: &agent-env
   PLANNER_SCOPING: ${PLANNER_SCOPING:-off}
   DEMO_REAL_DATA: ${DEMO_REAL_DATA:-false}
   DEMO_ANCHOR_DAY: ${DEMO_ANCHOR_DAY:-}
+  MARGIN_T2: ${MARGIN_T2:-median}
+  SHOW_EMAIL_TEXT: ${SHOW_EMAIL_TEXT:-false}
 
-# The API and worker connect as innova_app (SELECT/INSERT only on audit_log); migrate as owner.
+# The API connects as innova_app (SELECT/INSERT only on audit_log); migrate as owner.
 x-app-db: &app-db
   DATABASE_URL: postgresql+psycopg://innova_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-innova}
 
@@ -78,20 +80,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
-
-  agent-worker:
-    <<: *hardened
-    build: ../../services/agent
-    environment:
-      <<: [*app-db, *agent-env]  # first map wins: the app-role URL
-    command: ["innova-agent", "worker"]
-    volumes:
-      - ${DATA_DIR:-../../services/agent/var/synthetic}:/data:ro
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
 
   web:
     <<: *hardened

@@ -33,7 +33,6 @@ Start with **[team-guide.md](team-guide.md)**: each step from email to decision,
 ## Background
 
 - [phase0-plan.md](phase0-plan.md): how the reference engine was ported and checked for parity.
-- [backtest-2025.md](backtest-2025.md): output of the v1 trigger backtest (`make backtest`).
 - [ui-design-brief.md](ui-design-brief.md), [ui-guide/](ui-guide/): the UI brief and guide.
 
 ## Do not edit

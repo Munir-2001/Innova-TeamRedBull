@@ -74,6 +74,13 @@ export const EventCard = z.object({
   expected_slip_days: z.number().nullable(),
   top_reasons: z.array(z.string()).nullable(),
   estimated: z.boolean(),
+  /** it/en one-line reason of the proposal (worst link, margin incl. T2); null when nothing is hit */
+  reason_line: Localized.nullable().default(null),
+  /** supplier reliability from the supplier_history tool: share of received lines > 7 days late */
+  supplier_late_share: z.number().nullable().default(null),
+  supplier_p80_slip_days: z.number().nullable().default(null),
+  supplier_lines: z.number().int().default(0),
+  supplier_poor: z.boolean().default(false),
 });
 export type EventCard = z.infer<typeof EventCard>;
 
@@ -93,6 +100,8 @@ export const EventsMeta = z.object({
   synthetic: z.boolean(),
   tables: z.array(z.string()),
   risk: z.object({ scored_by: z.string(), selection: z.string() }),
+  /** SHOW_EMAIL_TEXT on and an email_bodies table in the package (#12) */
+  show_email_text: z.boolean().default(false),
 });
 export type EventsMeta = z.infer<typeof EventsMeta>;
 
@@ -123,6 +132,9 @@ export const ImpactLink = z.object({
   customer_slack: z.number().nullable(),
   hit: z.boolean(),
   confidence: z.enum(["high", "medium", "low"]).nullable(),
+  /** T2 (production end -> shipment) subtracted from customer_slack, and where it came from (#7) */
+  t2_days: z.number().int().default(0),
+  t2_source: z.enum(["median", "p80", "none"]).default("none"),
 });
 export type ImpactLink = z.infer<typeof ImpactLink>;
 
@@ -165,6 +177,19 @@ export const EventDetail = z.object({
     .nullable(),
   link_confidence: z.enum(["high", "medium", "low"]),
   link_by_hand: z.boolean(),
+  /** the supplier_history tool output: lateness on lines received before as_of */
+  supplier: z
+    .object({
+      as_of: isoDate,
+      supplier: z.string(),
+      n_lines: z.number().int(),
+      late_share: z.number().nullable(),
+      mean_days_late: z.number().nullable(),
+      p80_reslip_days: z.number().nullable(),
+      n_reslip_events: z.number().int(),
+    })
+    .nullable()
+    .default(null),
   arrival: z.object({
     mode: ArrivalMode,
     d_original: isoDate.nullable(),
@@ -197,6 +222,8 @@ export const EventDetail = z.object({
   /** it/en display text of `proposal.reason`, `proposal.trace` and `predicted.top_reasons`. */
   text: z.object({
     reason: Localized,
+    /** the proposal's one-line reason (worst link, margin incl. T2); null when nothing is hit */
+    reason_line: Localized.nullable().default(null),
     trace: z.array(Localized),
     top_reasons: z.array(Localized).nullable(),
   }),
@@ -212,6 +239,10 @@ export const EventDetail = z.object({
     .nullable(),
 });
 export type EventDetail = z.infer<typeof EventDetail>;
+
+/** The email's text (optional email_bodies table), only when SHOW_EMAIL_TEXT is on. */
+export const EmailText = z.object({ key: z.string(), email_id: z.string(), body: z.string() });
+export type EmailText = z.infer<typeof EmailText>;
 
 export const DecisionResponse = z.object({
   entry_id: z.number().int(),

@@ -12,6 +12,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from innova_agent.reference.allocate import allocate
+from innova_agent.reference.margin import NO_TERMS, MarginTerms, apply_t2
 from innova_agent.reference.schema import IMPACT_EVENT_COLUMNS, IMPACT_LINK_COLUMNS, EngineConfig
 
 Row = dict[str, Any]
@@ -26,7 +27,9 @@ CHASE_REASON = "Production would be delayed but customer dates still hold."
 SKIP_SLACK_SOURCES = ("already_shipped", "none")
 _LINK_KEYS = tuple(c for c, _ in IMPACT_LINK_COLUMNS)
 _EVENT_KEYS = tuple(c for c, _ in IMPACT_EVENT_COLUMNS)
-_PASSTHROUGH = tuple(k for k in _LINK_KEYS if k not in {"event_id", "delay_days", "hit"})
+_PASSTHROUGH = tuple(
+    k for k in _LINK_KEYS if k not in {"event_id", "delay_days", "hit", "t2_days", "t2_source"}
+)
 
 
 @dataclass(frozen=True)
@@ -104,10 +107,12 @@ def impact_event(
     other: list[Arrival],
     cfg: EngineConfig,
     slip: Reslip | None = None,
+    margin: MarginTerms = NO_TERMS,
 ) -> tuple[list[Row], Row]:
     """One event -> (impact_link rows, impact_event row). `other` = the item's other open PO
     lines (arrival, qty); `links` = the event's supply_demand_links rows; `slip` = the
-    supplier's re-slip known at as_of (risk mode), see `reslip`."""
+    supplier's re-slip known at as_of (risk mode), see `reslip`; `margin` = the families and
+    T2 terms the post-parity margin step reads (`cfg.margin_t2`, see `reference.margin`)."""
     event_id, as_of = event["event_id"], event["as_of"]
     if not links:
         return [], _no_demand_row(event)
@@ -116,7 +121,7 @@ def impact_event(
     horizon_end = as_of + timedelta(days=cfg.cover_horizon_days)
     d1 = _level1(links, other + delayed, other + base, horizon_end)
     rows = d1 + _propagate(links, d1)
-    out_links = [_link_row(event_id, r) for r in rows]
+    out_links = [_link_row(event_id, r, cfg, margin) for r in rows]
     proposal = _proposal(d1, out_links, event_qty(event), new_arr)
     return out_links, _event_row(event, out_links, d1, proposal)
 
@@ -211,11 +216,14 @@ def _customer_slack(row: Row) -> int | None:
     return int((due - nc).days)
 
 
-def _link_row(event_id: Any, row: Row) -> Row:
+def _link_row(event_id: Any, row: Row, cfg: EngineConfig, margin: MarginTerms) -> Row:
     out: Row = {k: row.get(k) for k in _PASSTHROUGH}
     out["event_id"] = event_id
     out["delay_days"] = int(row["delay_days"])
-    out["customer_slack"] = _customer_slack(row)
+    # post-parity (#7): the reference slack minus T2; `margin_t2 = off` leaves it unchanged
+    out["customer_slack"], out["t2_days"], out["t2_source"] = apply_t2(
+        _customer_slack(row), row, cfg.margin_t2, margin
+    )
     out["hit"] = row["delay_days"] > 0
     return {k: out[k] for k in _LINK_KEYS}
 

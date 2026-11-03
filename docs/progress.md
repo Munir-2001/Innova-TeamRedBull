@@ -5,7 +5,7 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 ## Phase 0 — skeleton (2026-10-26) ✅
 
 **What works**
-- `make env && make setup && make dev` builds and starts postgres, migrate (Alembic), agent-api, agent-worker and web; all containers healthy. Web on :3000, API docs on :8000/docs.
+- `make env && make setup && make dev` builds and starts postgres, migrate (Alembic), agent-api, agent-worker (removed 3 Nov) and web; all containers healthy. Web on :3000, API docs on :8000/docs.
 - `GET /health` reports DB, Ollama (reachable + whether the configured model is pulled) and the last successful import job.
 - Login with roles (planner / controller / admin), empty app shell with the seven spec screens as placeholders, Settings restricted to admins, sign-out. `make create-admin EMAIL=… NAME=…` creates the first user.
 - Append-only `audit_log` (DB trigger), Postgres job queue + worker, JSON logs with email scrubbing.
@@ -63,7 +63,7 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 ## Phase 2 — state + trigger engine (overnight run)
 - **Demo:**
   - `make replay AS_OF=2025-06-30` → 506 follow-ups to approve on the real data (a rerun adds 0)
-  - `make backtest` → `docs/backtest-2025.md`
+  - `make backtest` → `docs/backtest-2025.md` (target removed 3 Nov 2026; the report is in `docs/archive/`)
 - **Gate 2:** all trigger and guard tests pass (table-driven); the backtest runs end to end in ~22 s; numbers documented, not tuned.
 
 ## Phase 3 — drafts + approvals, no sending (overnight run)
@@ -193,4 +193,7 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 - 2026-11-03, #12 role model v2 and planner scoping behind settings (`ROLE_MODEL=legacy|v2`, `PLANNER_SCOPING=off|on`, defaults unchanged): one permission table (`roles.py`, capabilities sent to the web), migration 0006 (planner → buyer, controller → mrp_controller, reversible; shared supplier assignments, buyer-code kind), scoping as a filter over the day's run in every item endpoint, exports and demo cases (out of scope = 404), admin page Settings → Supplier assignments, Today note "Solo i tuoi fornitori". e2e second pass with v2 + scoping.
 - 2026-11-03, #12 demo mode on real data behind `DEMO_REAL_DATA` (default false = 409 as before) and optional `DEMO_ANCHOR_DAY`: same data-driven cases on a real package, missing roles named in the panel, reset marker unchanged (append-only), "Dati reali" badge, logs with counts and keys only. Tested on a synthetic copy marked non-synthetic; silver instructions in `docs/demo.md`.
 - 2026-11-03: repo cleanup part C: new README, `docs/architecture.md` (system diagram + pipeline file table), `docs/README.md` index, `CONTRIBUTING.md` (branch flow); superseded docs and old screenshot sets moved to `docs/archive/`.
+- 2026-11-03: repo cleanup part B: removed the noop job worker (and its compose service), the v1 trigger backtest (`make backtest`; report archived), the v1 `GET /today` KPI endpoint and unused web components and font packages. Everything else of v1 is still used by a sidebar screen, the final screens or the e2e setup, so nothing moved to `legacy/`; the keep / delete table is in `docs/decisions.md` and the v1 parts are listed in `docs/architecture.md`.
+- 2026-11-03, #7 margin with the time terms (post-parity): customer margin = due − (new completion + T2), T2 per family of the produced item from the optional `time_terms` table and `item_master.ar_famprod` (optional column), setting `MARGIN_T2=median|p80|off` (default median; `off` = the reference slack, PARITY with main). `impact_links` gains `t2_days` / `t2_source`; invariants include T2. Synthetic effect (announced, median): late hit links 104 → 128, events with a late customer 41 → 45, 4 proposals `chase` → `ask_partial`; 14 eval cases change. Silver: export `time_terms` + `ar_famprod`, re-run (`docs/post-parity/time-terms.md`).
+- 2026-11-03, #12 screens the proposal promises: supplier reliability chip on Today ("ritardi 28%", orange from 50%, from `supplier_history`) and a supplier card on the detail (late share, mean days late, p80 re-slip, lines); the proposal's one-line reason in IT/EN from the worst link with the margin including T2 (row and detail; machine `reason` unchanged); the impact tree names the T2 next to each margin; optional email text (`email_bodies`, `SHOW_EMAIL_TEXT=false` by default, collapsed card, never logged or exported). e2e specs updated but not run here: `events.spec.ts`, `i18n.spec.ts`.
 - 2026-11-03: `docs/team-guide.md`: every step from email to decision with its input, code, output and command, plus the team checklist; linked from README and the docs index.

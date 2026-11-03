@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict
 from innova_agent.exports.labels import Lang, number, value
 from innova_agent.pipeline.models import DayItem
 from innova_agent.reference.impact import ACCEPT_REASON, CHASE_REASON
+from innova_agent.tools.models import ImpactLink
 
 LANGS: tuple[Lang, ...] = ("it", "en")
 
@@ -264,12 +265,101 @@ def demo_label_text(role: str, customer_lines_hit: int) -> Localized:
     )
 
 
+# ---------------------------------------------------------------- one-line reason (#12)
+DAYS: dict[Lang, tuple[str, str]] = {"it": ("giorno", "giorni"), "en": ("day", "days")}
+MINUS = "\u2212"
+
+
+def worst_link(links: tuple[ImpactLink, ...]) -> ImpactLink | None:
+    """The link the one-line reason speaks of: the most negative customer margin among the hit
+    links; else (no customer late) the earliest hit need date; None when nothing is hit."""
+    hit = [link for link in links if link.hit]
+    late = [ln for ln in hit if ln.customer_slack is not None and ln.customer_slack < 0]
+    if late:
+        return min(late, key=lambda ln: (ln.customer_slack or 0, ln.need_date or date.max))
+    dated = [ln for ln in hit if ln.need_date is not None]
+    return min(dated, key=lambda ln: ln.need_date or date.max) if dated else None
+
+
+def customer_code(link: ImpactLink) -> str | None:
+    """Display code of the customer line: `R` + year + 8-digit number + ` /` + line."""
+    if not (link.ca and link.cn and link.cr):
+        return None
+    n = f"{int(link.cn):08d}" if link.cn.isdigit() else link.cn
+    return f"R{link.ca}{n} /{link.cr}"
+
+
+def _signed(days: int) -> str:
+    return f"{MINUS}{abs(days)}" if days < 0 else f"+{days}" if days > 0 else "0"
+
+
+def _margin(link: ImpactLink, lang: Lang) -> str | None:
+    if link.customer_slack is None:
+        return None
+    days = int(link.customer_slack)
+    unit = DAYS[lang][0 if abs(days) == 1 else 1]
+    text = (
+        f"margine cliente {_signed(days)} {unit}"
+        if lang == "it"
+        else f"customer margin {_signed(days)} {unit}"
+    )
+    if link.t2_days > 0:
+        text += (
+            f" (spedizione {link.t2_days} gg inclusa)"
+            if lang == "it"
+            else f" (incl. {link.t2_days} d to ship)"
+        )
+    return text
+
+
+def _needed_by(link: ImpactLink, lang: Lang) -> str:
+    need = _day(link.need_date.isoformat()) if link.need_date else "?"
+    if link.demand_source == "as_built" and link.prod_code:
+        if lang == "it":
+            return f"Serve all'ordine di produzione {link.prod_code} il {need}"
+        return f"Needed by production order {link.prod_code} on {need}"
+    line = customer_code(link)
+    if line:
+        if lang == "it":
+            return f"Serve alla riga cliente {line} (da distinta) il {need}"
+        return f"Needed for customer line {line} (from the BOM) on {need}"
+    return f"Serve il {need}" if lang == "it" else f"Needed on {need}"
+
+
+def reason_line(item: DayItem) -> Localized | None:
+    """The proposal's one-line reason (presentation only, never the engine's `reason`): who needs
+    the item and when, when it arrives (the last announced part), and the customer margin
+    including T2. None when no demand is hit."""
+    arrives = max((p.on for p in item.arrival.arrivals), default=None)
+    return reason_line_of(item.impact.links, arrives)
+
+
+def reason_line_of(links: tuple[ImpactLink, ...], arrives: date | None) -> Localized | None:
+    """`reason_line` from the links and the arrival date (see there)."""
+    link = worst_link(links)
+    if link is None:
+        return None
+
+    def say(lang: Lang) -> str:
+        parts = [_needed_by(link, lang)]
+        if arrives is not None:
+            day_ = _day(arrives.isoformat())
+            parts.append(f"arriva il {day_}" if lang == "it" else f"arrives {day_}")
+        margin = _margin(link, lang)
+        if margin is not None:
+            parts.append(margin)
+        return ", ".join(parts) + "."
+
+    return _both(say)
+
+
 # ---------------------------------------------------------------- one event
 class EventText(BaseModel):
     """Display text of an event detail, next to (never instead of) the machine fields."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     reason: Localized
+    reason_line: Localized | None = None
     trace: tuple[Localized, ...]
     top_reasons: tuple[Localized, ...] | None
 
@@ -277,6 +367,7 @@ class EventText(BaseModel):
 def event_text(item: DayItem) -> EventText:
     return EventText(
         reason=reason_text(item.proposal.reason),
+        reason_line=reason_line(item),
         trace=tuple(trace_text(line) for line in item.proposal.trace),
         top_reasons=(
             tuple(risk_reason_text(r) for r in item.predicted.top_reasons)

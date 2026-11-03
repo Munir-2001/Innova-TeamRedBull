@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from innova_agent.api.localize import EventText, event_text
+from innova_agent.api.localize import EventText, Localized, event_text, reason_line
 from innova_agent.pipeline.models import DayItem, RunSummary, Source
 from innova_agent.tools._common import order_code
 from innova_agent.tools.models import (
@@ -21,6 +21,7 @@ from innova_agent.tools.models import (
     Proposal,
     Urgency,
 )
+from innova_agent.tools.propose_action import POOR_SUPPLIER_LATE_SHARE
 
 SourceFilter = Literal["all", "announced", "predicted"]
 
@@ -58,6 +59,21 @@ class EventCard(Out):
     expected_slip_days: float | None = Field(description="predicted only")
     top_reasons: tuple[str, ...] | None = Field(description="predicted only")
     estimated: bool = Field(description="true for predicted, or when the arrival was shifted")
+    reason_line: Localized | None = Field(
+        default=None,
+        description="it/en one-line reason of the proposal (worst link; margin incl. T2); "
+        "presentation only",
+    )
+    supplier_late_share: float | None = Field(
+        default=None, description="share of the supplier's received lines > 7 days late"
+    )
+    supplier_p80_slip_days: float | None = Field(
+        default=None, description="supplier's usual re-slip (p80 days)"
+    )
+    supplier_lines: int = Field(default=0, description="received lines behind the late share")
+    supplier_poor: bool = Field(
+        default=False, description="late share at or above the poor-supplier threshold"
+    )
 
     @classmethod
     def of(cls, item: DayItem) -> "EventCard":
@@ -92,6 +108,12 @@ class EventCard(Out):
             expected_slip_days=predicted.expected_slip_days if predicted else None,
             top_reasons=predicted.top_reasons if predicted else None,
             estimated=item.source == "predicted" or arrival.estimated,
+            reason_line=reason_line(item),
+            supplier_late_share=item.supplier.late_share,
+            supplier_p80_slip_days=item.supplier.p80_reslip_days,
+            supplier_lines=item.supplier.n_lines,
+            supplier_poor=item.supplier.late_share is not None
+            and item.supplier.late_share >= POOR_SUPPLIER_LATE_SHARE,
         )
 
 
@@ -153,9 +175,20 @@ class RiskMeta(Out):
     selection: str
 
 
+class EmailText(Out):
+    """The email's text (`email_bodies`), read-only; only with SHOW_EMAIL_TEXT=true."""
+
+    key: str
+    email_id: str
+    body: str
+
+
 class EventsMeta(Out):
     export_date: date
     synthetic: bool
+    show_email_text: bool = Field(
+        default=False, description="SHOW_EMAIL_TEXT and an email_bodies table in the package"
+    )
     demo_available: bool = Field(
         default=False, description="demo mode: synthetic package, or DEMO_REAL_DATA=true"
     )

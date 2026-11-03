@@ -16,11 +16,13 @@ Inputs: the real contract package `<pkg>/contract/` (`docs/contract_v3_schema.md
 ```bash
 cd services/agent
 uv run innova-agent contract-check --data-dir <pkg>                       # must print "contract OK (real)"; warnings are fine
-uv run innova-agent impact-run --data-dir <pkg> --out <out>/announced --arrival announced --aggregates-only
-uv run innova-agent impact-run --data-dir <pkg> --out <out>/risk      --arrival risk      --aggregates-only
+uv run innova-agent impact-run --data-dir <pkg> --out <out>/announced --arrival announced --margin-t2 off --aggregates-only
+uv run innova-agent impact-run --data-dir <pkg> --out <out>/risk      --arrival risk      --margin-t2 off --aggregates-only
 uv run innova-agent impact-compare --ours <out>/announced --reference <ref>/impact_v0.duckdb          > <out>/compare-announced.md
 uv run innova-agent impact-compare --ours <out>/risk      --reference <ref>/impact_v0_risk.duckdb     > <out>/compare-risk.md
 ```
+
+`--margin-t2 off` keeps the reference slack (no T2 time term, `docs/post-parity/time-terms.md`): the parity mode. Since 3 Nov the default is the setting `MARGIN_T2` (median), which subtracts T2 from the customer margin.
 
 `<out>` must be outside the package folder (the CLI refuses an output dir inside `--data-dir`). `--aggregates-only` writes only `impact_links.parquet`, `impact_events.parquet` and `report.md` (no events or links files with codes). Without it the out dir also holds row-level files: never share those.
 

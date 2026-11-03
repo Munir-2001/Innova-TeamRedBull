@@ -11,6 +11,7 @@ from typing import Any
 import pyarrow as pa
 import pytest
 
+from innova_agent.config import get_settings
 from innova_agent.contract import schema as cs
 from innova_agent.contract.reader import open_contract
 from innova_agent.data.base import HONEST_SET, norm_key
@@ -45,6 +46,7 @@ from innova_agent.tools.models import ArrivalMode, Confidence
 from tests.tools_helpers import assert_no_truth, load_cases, make_package
 
 MODES: tuple[ArrivalMode, ...] = ("announced", "with_slip")
+APP_T2 = get_settings().margin_t2  # what ContractData runs with (MARGIN_T2, default median)
 ANNOUNCED_ONLY = PipelineOptions(include_predicted=False)
 BEFORE_HONEST_SET = date(2025, 3, 10)  # the honest set starts in April
 
@@ -92,7 +94,9 @@ def _predicted(run: DailyRun) -> list[DayItem]:
 def test_announced_items_equal_the_reference_run(
     package_dir: Path, data: ContractData, mode: ArrivalMode
 ) -> None:
-    ref: RunResult = run_reference(package_dir, EngineConfig(arrival=MODE_TO_ARRIVAL[mode]))
+    ref: RunResult = run_reference(
+        package_dir, EngineConfig(arrival=MODE_TO_ARRIVAL[mode], margin_t2=APP_T2)
+    )
     ref_events = {int(e["event_id"]): e for e in ref.impact_events.to_pylist()}
     truth_free = [c for c, _ in IMPACT_LINK_COLUMNS if not c.startswith("t_")]
     ref_links: dict[int, list[tuple[Any, ...]]] = {}
