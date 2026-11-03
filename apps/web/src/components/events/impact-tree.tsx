@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import type { ImpactLink } from "@/lib/api/events";
-import { buildImpactTree, customerCode, demandSourceLabel, slackText, type ImpactNode } from "@/lib/events";
+import { buildImpactTree, customerCode, demandSourceLabel, slackText, t2Text, type ImpactNode } from "@/lib/events";
 import { formatDate, formatNumber, formatSignedDays } from "@/lib/format";
 import { getT } from "@/lib/i18n/server";
 import type { T } from "@/lib/i18n/translate";
@@ -24,6 +24,7 @@ function Fact({ label, children, className }: { label: string; children: React.R
 function CustomerLine({ link, t }: { link: ImpactLink; t: T }) {
   const code = customerCode(link.ca, link.cn, link.cr);
   const slack = slackText(link.customer_slack, t);
+  const t2 = link.customer_slack === null ? null : t2Text(link, t);
   if (!code && !link.customer_link_source) return null;
   return (
     <div data-testid="customer-line" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted/50 px-2.5 py-1.5 text-xs">
@@ -37,6 +38,7 @@ function CustomerLine({ link, t }: { link: ImpactLink; t: T }) {
       <LinkSourceBadge source={link.customer_link_source} />
       <Fact label={t("tree.due")}>{day(link.customer_due)}</Fact>
       <span className={cn("font-medium tabular-nums", slack.late ? "text-late" : "text-muted-foreground")}>{slack.text}</span>
+      {t2 ? <span className="text-muted-foreground">{t2}</span> : null}
     </div>
   );
 }

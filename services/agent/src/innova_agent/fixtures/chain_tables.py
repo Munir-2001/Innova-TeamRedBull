@@ -336,6 +336,58 @@ def moves_rows(w: World, done: dict[PoKey, date | None]) -> list[Row]:
     return rows
 
 
+# Product family (ar_famprod) of the produced items and the T2 terms per family (#7). Fan
+# products FC, kits and the sub-assembly KT (no time_terms row: T2 falls back to 0), the other
+# products HP, except two slower families. Bought components have no family. Assigned by code,
+# without the rng, so every other table is unchanged.
+FAMILY_FAN, FAMILY_KIT, FAMILY_MAIN = "FC", "KT", "HP"
+FAMILY_SLOW = {"PD0816AA": "AH", "PD0832AA": "AH", "PD0824AA": "CH"}
+TIME_TERMS = (  # family, t2 median, t2 p80, links measured: mostly 2 / 8, two slower families
+    ("HP", 2.0, 8.0, 1840),
+    ("FC", 2.0, 8.0, 610),
+    ("AH", 5.0, 14.0, 220),
+    ("CH", 11.0, 32.0, 64),
+)
+
+
+def item_family(code_: str, kind: str) -> str | None:
+    if kind == "component":
+        return None
+    if kind in ("kit", "sub"):
+        return FAMILY_KIT
+    if code_.startswith("FP"):
+        return FAMILY_FAN
+    return FAMILY_SLOW.get(code_, FAMILY_MAIN)
+
+
+def time_terms_rows() -> list[Row]:
+    return [
+        {"family": f, "t2_median_days": med, "t2_p80_days": p80, "n_links": n}
+        for f, med, p80, n in TIME_TERMS
+    ]
+
+
+EMAIL_BODY_TEMPLATE = (
+    "Buongiorno,\nvi informiamo che la consegna dell'ordine {order} (articolo {item}) "
+    "è prevista per il {day}.\nCi scusiamo per il disagio.\nCordiali saluti\nUfficio vendite"
+)
+
+
+def email_body_rows(w: World) -> list[Row]:
+    """A short fake text per email of the delay events (the first line of each email)."""
+    first: dict[str, Row] = {}
+    for event in w.events:
+        first.setdefault(str(event["email_id"]), event)
+    rows: list[Row] = []
+    for email_id, e in sorted(first.items()):
+        new_date = e.get("new_date")
+        day = new_date.strftime("%d/%m/%Y") if isinstance(new_date, date) else "?"
+        order = e.get("order_number") or e.get("order_number_raw") or "?"
+        body = EMAIL_BODY_TEMPLATE.format(order=order, item=e.get("item") or "?", day=day)
+        rows.append({"email_id": email_id, "body": body})
+    return rows
+
+
 def item_rows(w: World) -> list[Row]:
     rows: list[Row] = []
     for i, item in enumerate(sorted(w.items.values(), key=lambda x: x.code)):
@@ -350,6 +402,7 @@ def item_rows(w: World) -> list[Row]:
                 "ar_forn2": "0",
                 "ar_codappr": APPROVERS[i % len(APPROVERS)],
                 "ar_unmis": item.unit,
+                "ar_famprod": item_family(item.code, item.kind),
             }
         )
     return rows
@@ -532,5 +585,7 @@ def build_contract_tables(w: World) -> dict[str, list[Row]]:
         cs.STOCK_PROJECTION.name: stock_rows(w),
         cs.RISK_SCORES.name: risk_rows(w),
         cs.SUPPLIER_PROFILE.name: supplier_profile_rows(w),
+        cs.TIME_TERMS.name: time_terms_rows(),
+        cs.EMAIL_BODIES.name: email_body_rows(w),
     }
     return tables

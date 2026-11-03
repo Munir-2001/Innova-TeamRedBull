@@ -42,6 +42,8 @@ class TableSpec:
     required: tuple[str, ...] = ()  # never null (besides the key)
     enums: dict[str, frozenset[str]] = field(default_factory=dict)
     optional: bool = False  # the package may leave this table out
+    optional_columns: tuple[str, ...] = ()  # may be missing from the file: read as all null
+    nonnegative: tuple[str, ...] = ()  # numeric columns that must be >= 0 when not null
 
     @property
     def schema(self) -> pa.Schema:
@@ -319,10 +321,15 @@ MRP_MOVES = TableSpec(
     required=("CODE", "ITEM_CODE", "QTY", "DUEDATE", "EXPDATE"),
 )
 
+# ar_famprod (product family, artico.ar_famprod; 3 Nov 2026, #7) is optional: the time terms
+# (`time_terms`) are per family of the produced item. Missing column = no family known (T2 = 0).
 ITEM_MASTER = TableSpec(
     name="item_master",
-    columns=_cols("ar_codart ar_coddb ar_tipo ar_makebuy ar_forn ar_forn2 ar_codappr ar_unmis"),
+    columns=_cols(
+        "ar_codart ar_coddb ar_tipo ar_makebuy ar_forn ar_forn2 ar_codappr ar_unmis ar_famprod"
+    ),
     key=("ar_codart",),
+    optional_columns=("ar_famprod",),
 )
 
 BOM_HEADER = TableSpec(
@@ -399,6 +406,34 @@ SUPPLIER_PROFILE = TableSpec(
     optional=True,
 )
 
+# App side (contract Part B8, 3 Nov 2026, #7): the T2 time term per product family, production
+# completed -> customer shipped, in calendar days, measured by silver on the as-built history.
+# `family` = `item_master.ar_famprod` of the produced item. `n_links` = the links measured (null
+# allowed). Reference data, as-of agnostic. Absent table or family = T2 of 0 (reference slack).
+TIME_TERMS = TableSpec(
+    name="time_terms",
+    columns=(
+        ("family", STR),
+        *_cols("t2_median_days t2_p80_days", F64),
+        ("n_links", I64),
+    ),
+    key=("family",),
+    required=("t2_median_days", "t2_p80_days"),
+    optional=True,
+    nonnegative=("t2_median_days", "t2_p80_days", "n_links"),
+)
+
+# App side (contract Part B9, 3 Nov 2026, #12): the text of an email, for the on-prem or demo
+# run only. Read-only, shown in the event detail only with SHOW_EMAIL_TEXT=true; never logged,
+# never exported. Absent table (the default) = no text anywhere.
+EMAIL_BODIES = TableSpec(
+    name="email_bodies",
+    columns=_cols("email_id body"),
+    key=("email_id",),
+    required=("body",),
+    optional=True,
+)
+
 TABLES: tuple[TableSpec, ...] = (
     DELAY_EVENTS,
     PO_LINES,
@@ -415,6 +450,8 @@ TABLES: tuple[TableSpec, ...] = (
     STOCK_PROJECTION,
     RISK_SCORES,
     SUPPLIER_PROFILE,
+    TIME_TERMS,
+    EMAIL_BODIES,
 )
 BY_NAME = {t.name: t for t in TABLES}
 
