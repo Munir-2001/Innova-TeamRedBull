@@ -381,13 +381,14 @@ class DataStore:
         return [dict(zip(keys, row, strict=True)) for row in rows]
 
     def search_keys(self, q: str, as_of: date, limit: int) -> list[str]:
-        pattern = f"%{q.lower()}%"
+        pattern = _like_pattern(q)
         names = [k for k, v in self.supplier_names.items() if q.lower() in v.lower()]
         rows = self.query(
-            """SELECT key FROM lines
+            r"""SELECT key FROM lines
                WHERE d_order <= $as_of AND (
-                   lower(order_code) LIKE $p OR lower(item) LIKE $p OR supplier LIKE $p
-                   OR (substr(a, 3) || '/' || lpad(n, 5, '0') || '·' || r) LIKE $p
+                   lower(order_code) LIKE $p ESCAPE '\' OR lower(item) LIKE $p ESCAPE '\'
+                   OR supplier LIKE $p ESCAPE '\'
+                   OR (substr(a, 3) || '/' || lpad(n, 5, '0') || '·' || r) LIKE $p ESCAPE '\'
                    OR supplier IN (SELECT unnest($names::VARCHAR[])))
                ORDER BY d_order DESC LIMIT $limit""",
             {"as_of": as_of, "p": pattern, "names": names, "limit": limit},
@@ -404,11 +405,11 @@ class DataStore:
         return sorted(groups.items())
 
     def items(self, q: str, limit: int) -> list[str]:
-        pattern = f"%{q.lower()}%"
+        pattern = _like_pattern(q)
         described = [k for k, v in self.item_descriptions.items() if q.lower() in v.lower()]
         rows = self.query(
-            """SELECT DISTINCT item FROM lines
-               WHERE lower(item) LIKE $p OR item IN (SELECT unnest($d::VARCHAR[]))
+            r"""SELECT DISTINCT item FROM lines
+               WHERE lower(item) LIKE $p ESCAPE '\' OR item IN (SELECT unnest($d::VARCHAR[]))
                ORDER BY item LIMIT $limit""",
             {"p": pattern, "d": described, "limit": limit},
         )
@@ -468,3 +469,9 @@ def _facts(row: tuple[Any, ...], emails: tuple[EmailFact, ...]) -> LineFacts:
         supplier_late_rate=None if late_rate is None else float(late_rate),
         supplier_received=int(n_received),
     )
+
+
+def _like_pattern(q: str) -> str:
+    r"""Case-folded `%q%` with LIKE wildcards in `q` escaped (pair with ESCAPE '\')."""
+    escaped = q.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
