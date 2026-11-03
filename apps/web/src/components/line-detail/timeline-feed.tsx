@@ -10,7 +10,8 @@ import {
 import { useState } from "react";
 
 import type { Confidence, EmailBody, TimelineEntry } from "@/lib/api/schemas";
-import { formatDay, formatTime } from "@/lib/dates";
+import { formatDate, formatTime } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
 const CONFIDENCE_CLASS: Record<Confidence, string> = {
@@ -39,6 +40,7 @@ export function TimelineFeed({ entries, asOf }: { entries: TimelineEntry[]; asOf
 }
 
 function TimelineItem({ entry, asOf, last }: { entry: TimelineEntry; asOf: string; last: boolean }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState<BodyState>({ status: "idle" });
   const day = entry.at.slice(0, 10);
@@ -72,12 +74,12 @@ function TimelineItem({ entry, asOf, last }: { entry: TimelineEntry; asOf: strin
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span className="text-sm font-medium">{entry.title}</span>
           <time dateTime={entry.at} className="text-xs text-muted-foreground tabular-nums">
-            {formatDay(day, asOf)}
-            {entry.kind !== "erp" ? ` · ${formatTime(entry.at)}` : ""}
+            {formatDate(day)}
+            {entry.kind !== "erp" ? ` · ${formatTime(entry.at, t.locale)}` : ""}
           </time>
           {entry.confidence ? (
-            <span className={cn("rounded px-1.5 text-xs", CONFIDENCE_CLASS[entry.confidence])} title="Email ↔ PO link confidence">
-              link {entry.confidence}
+            <span className={cn("rounded px-1.5 text-xs", CONFIDENCE_CLASS[entry.confidence])} title={t("timeline.linkConfidence")}>
+              {t("timeline.link", { level: t(`timeline.confidence.${entry.confidence}`) })}
             </span>
           ) : null}
         </div>
@@ -90,13 +92,13 @@ function TimelineItem({ entry, asOf, last }: { entry: TimelineEntry; asOf: strin
             className="inline-flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
           >
             <ChevronDownIcon className={cn("size-3.5 transition-transform", open && "rotate-180")} />
-            {open ? "Hide email" : "Show email"}
+            {open ? t("timeline.hideEmail") : t("timeline.showEmail")}
           </button>
         ) : null}
         {open ? (
           <div className="mt-1 rounded-md border bg-muted/40 p-3 text-sm">
-            {body.status === "loading" ? <span className="text-muted-foreground">Loading…</span> : null}
-            {body.status === "error" ? <span className="text-late">Could not load this email.</span> : null}
+            {body.status === "loading" ? <span className="text-muted-foreground">{t("timeline.loading")}</span> : null}
+            {body.status === "error" ? <span className="text-late">{t("timeline.emailError")}</span> : null}
             {body.status === "ready" ? (
               <>
                 <p className="mb-2 font-medium">{body.email.subject}</p>

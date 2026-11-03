@@ -37,6 +37,10 @@ class AssistantRequest(Strict):
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=QUESTION_MAX)
     ]
     what_if: WhatIfRequest | None = None
+    lang: Language | None = Field(
+        default=None,
+        description="UI language: the answer's language when the question's is ambiguous",
+    )
 
 
 class ToolCall(Strict):

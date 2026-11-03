@@ -151,9 +151,12 @@ def classify(question: str) -> Kind:
     return "unknown"
 
 
-def language(question: str) -> Language:
-    """`it` when the question has more Italian marker words than English ones, else `en`."""
+def language(question: str, default: Language = "en") -> Language:
+    """`it` when the question has more Italian marker words than English ones, `en` when it has
+    more English ones; a tie (ambiguous, e.g. no marker word) gives `default` (the UI language)."""
     words = _WORD.findall(normalise(question))
     italian = sum(w in _ITALIAN for w in words)
     english = sum(w in _ENGLISH for w in words)
+    if italian == english:
+        return default
     return "it" if italian > english else "en"

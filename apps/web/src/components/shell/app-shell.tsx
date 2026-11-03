@@ -1,3 +1,4 @@
+import { getT } from "@/lib/i18n/server";
 import type { NavItem, NavKey } from "@/lib/nav";
 
 import { CommandPalette } from "./command-palette";
@@ -7,7 +8,7 @@ import { ShellProvider } from "./shell-context";
 import { Sidebar } from "./sidebar";
 import { TopBar } from "./top-bar";
 
-export function AppShell({
+export async function AppShell({
   nav,
   counts,
   user,
@@ -26,10 +27,11 @@ export function AppShell({
   signOutAction: () => Promise<void>;
   children: React.ReactNode;
 }) {
+  const t = await getT();
   return (
     <ShellProvider today={today} {...meta}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2">
-        Skip to content
+        {t("app.skip")}
       </a>
       <div className="flex min-h-dvh">
         <Sidebar

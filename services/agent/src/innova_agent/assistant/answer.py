@@ -208,9 +208,11 @@ def _customers(s: _Session, lang: Language) -> tuple[str, Facts]:
 
 
 # ---- entry point -------------------------------------------------------------------------------
-def _route(question: str, explicit: WhatIfRequest | None) -> tuple[Kind, Language]:
+def _route(
+    question: str, explicit: WhatIfRequest | None, default_lang: Language
+) -> tuple[Kind, Language]:
     kind: Kind = "what_if" if explicit is not None else classify(question)
-    return kind, language(question)
+    return kind, language(question, default_lang)
 
 
 def answer(
@@ -219,10 +221,12 @@ def answer(
     question: str,
     what_if: WhatIfRequest | None = None,
     as_of: date | None = None,
+    lang: Language = "en",
 ) -> AssistantAnswer:
     """The rule-based answer to `question` on `item` (see the module doc). `what_if` fields
-    override the question's date and share; `as_of` (default the item's) anchors relative dates."""
-    kind, lang = _route(question, what_if)
+    override the question's date and share; `as_of` (default the item's) anchors relative dates;
+    `lang` (the UI language) is the answer's language when the question's is ambiguous."""
+    kind, lang = _route(question, what_if, lang)
     day = as_of or item.as_of
     session = _Session(ctx, item)
     estimated = item.source == "predicted" or item.arrival.estimated

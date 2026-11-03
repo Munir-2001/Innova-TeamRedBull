@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { ArrivalMode, PlannerAction } from "@/lib/api/events";
-import { formatTime } from "@/lib/dates";
-import { decisionError, PLANNER_ACTION_LABEL, REASON_MAX } from "@/lib/events";
+import { decisionError, plannerActionLabel, REASON_MAX } from "@/lib/events";
+import { formatTime } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 
 import { decideEvent } from "@/app/(app)/events/actions";
 
@@ -21,6 +22,7 @@ const ICONS: Record<PlannerAction, React.ReactNode> = {
 
 /** Accept / Edit / Reject the proposal: one audit-log entry each, nothing sent. */
 export function DecisionPanel({ eventKey, asOf, mode }: { eventKey: string; asOf: string; mode: ArrivalMode }) {
+  const t = useT();
   const router = useRouter();
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +30,7 @@ export function DecisionPanel({ eventKey, asOf, mode }: { eventKey: string; asOf
   const [pending, startTransition] = useTransition();
 
   function decide(action: PlannerAction) {
-    const invalid = decisionError(action, reason);
+    const invalid = decisionError(action, reason, t);
     if (invalid) {
       setError(invalid);
       return;
@@ -49,13 +51,13 @@ export function DecisionPanel({ eventKey, asOf, mode }: { eventKey: string; asOf
   return (
     <div className="flex flex-col gap-3 p-5">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="decision-reason">Reason</Label>
+        <Label htmlFor="decision-reason">{t("decision.reason")}</Label>
         <Textarea
           id="decision-reason"
           value={reason}
           maxLength={REASON_MAX}
           onChange={(e) => setReason(e.target.value)}
-          placeholder="Required to edit or reject"
+          placeholder={t("decision.placeholder")}
           rows={2}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "decision-error" : undefined}
@@ -70,7 +72,7 @@ export function DecisionPanel({ eventKey, asOf, mode }: { eventKey: string; asOf
             disabled={pending}
             onClick={() => decide(action)}
           >
-            {ICONS[action]} {PLANNER_ACTION_LABEL[action]}
+            {ICONS[action]} {plannerActionLabel(action, t)}
           </Button>
         ))}
       </div>
@@ -81,10 +83,10 @@ export function DecisionPanel({ eventKey, asOf, mode }: { eventKey: string; asOf
       ) : null}
       {logged ? (
         <p role="status" className="text-sm text-muted-foreground">
-          {PLANNER_ACTION_LABEL[logged.action]} logged · entry #{logged.entryId} at {formatTime(logged.loggedAt)}
+          {t("decision.logged", { action: plannerActionLabel(logged.action, t), id: logged.entryId, time: formatTime(logged.loggedAt, t.locale) })}
         </p>
       ) : null}
-      <p className="text-xs text-muted-foreground">Logged to the audit trail only. Nothing is sent and no ERP date changes.</p>
+      <p className="text-xs text-muted-foreground">{t("decision.note")}</p>
     </div>
   );
 }

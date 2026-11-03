@@ -1,7 +1,10 @@
+"use client";
+
 import { MinusIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import Link from "next/link";
 
 import type { Kpi } from "@/lib/api/schemas";
+import { useT } from "@/lib/i18n/client";
 import { TONE_CLASS, type Tone } from "@/lib/state";
 import { cn } from "@/lib/utils";
 
@@ -24,9 +27,10 @@ export function KpiTile({
   /** Colour the count only when it carries a state (e.g. lines at risk). */
   tone?: Tone;
 }) {
+  const t = useT();
   const improving = goodWhenDown ? kpi.delta < 0 : kpi.delta > 0;
   const TrendIcon = kpi.delta === 0 ? MinusIcon : kpi.delta > 0 ? TrendingUpIcon : TrendingDownIcon;
-  const deltaText = kpi.delta === 0 ? "No change" : `${kpi.delta > 0 ? "+" : "−"}${Math.abs(kpi.delta)}`;
+  const deltaText = kpi.delta === 0 ? t("kpi.noChange") : `${kpi.delta > 0 ? "+" : "−"}${Math.abs(kpi.delta)}`;
   const body = (
     <>
       <div className="flex items-start justify-between gap-3">
@@ -50,7 +54,7 @@ export function KpiTile({
         {kpi.value}
       </span>
       <div className="flex items-end justify-between gap-3">
-        <span className="text-xs text-muted-foreground">{hint ?? "vs last week"}</span>
+        <span className="text-xs text-muted-foreground">{hint ?? t("kpi.vsLastWeek")}</span>
         <span className="max-sm:hidden">
           <Sparkline data={kpi.series} label={`${label}, last 8 weeks`} />
         </span>

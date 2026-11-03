@@ -1,5 +1,8 @@
+"use client";
+
 import type { PromisePoint } from "@/lib/api/schemas";
-import { formatDay } from "@/lib/dates";
+import { formatDate } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 import { parseDate } from "@/lib/workdays";
 
 const W = 640;
@@ -32,15 +35,16 @@ export function promiseChartModel({ orderDate, needDate, asOf, receivedOn, promi
 
 /** Order date → receipt; need date as a vertical line; each promise a dot; slips as arrows. */
 export function PromiseChart(props: PromiseChartProps) {
+  const t = useT();
   const { x, ordered, slips } = promiseChartModel(props);
   const { orderDate, needDate, asOf, receivedOn } = props;
   const latest = ordered.at(-1);
   const summary = latest
-    ? `${ordered.length} promise${ordered.length > 1 ? "s" : ""}; latest ${formatDay(latest.date)} vs need ${formatDay(needDate)}`
-    : `No supplier promise yet; need ${formatDay(needDate)}`;
+    ? t.n("chart.summary", ordered.length, { latest: formatDate(latest.date), need: formatDate(needDate) })
+    : t("chart.noPromise", { need: formatDate(needDate) });
   return (
     <figure className="flex flex-col gap-2">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full overflow-visible" role="img" aria-label={`Promise history: ${summary}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full overflow-visible" role="img" aria-label={t("chart.aria", { summary })}>
         <defs>
           <marker id="slip-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M0,0 L8,4 L0,8 z" fill="var(--late)" />
@@ -53,19 +57,19 @@ export function PromiseChart(props: PromiseChartProps) {
         <line x1={x(orderDate)} x2={x(receivedOn ?? asOf)} y1={TRACK_Y} y2={TRACK_Y} stroke="var(--rule)" strokeWidth={1} />
         <circle cx={x(orderDate)} cy={TRACK_Y} r={3} fill="var(--muted-foreground)" />
         <text x={x(orderDate)} y={TRACK_Y + 22} textAnchor="middle" className="fill-muted-foreground text-[15px]">
-          Ordered {formatDay(orderDate)}
+          {t("chart.ordered", { date: formatDate(orderDate) })}
         </text>
 
         {/* need date */}
         <line x1={x(needDate)} x2={x(needDate)} y1={14} y2={TRACK_Y + 8} stroke="var(--foreground)" strokeWidth={1} />
         <text x={x(needDate)} y={12} textAnchor="middle" className="fill-foreground text-[15px] font-medium">
-          Need {formatDay(needDate)}
+          {t("chart.need", { date: formatDate(needDate) })}
         </text>
 
         {/* as_of marker */}
         <line x1={x(asOf)} x2={x(asOf)} y1={24} y2={TRACK_Y + 8} stroke="var(--primary)" strokeWidth={1} strokeDasharray="3 3" />
         <text x={x(asOf)} y={TRACK_Y + 46} textAnchor="middle" className="fill-primary text-[15px]">
-          as of {formatDay(asOf)}
+          {t("chart.asOf", { date: formatDate(asOf) })}
         </text>
 
         {/* slips */}
@@ -101,11 +105,11 @@ export function PromiseChart(props: PromiseChartProps) {
                 stroke={color}
                 strokeWidth={1.5}
               >
-                <title>{`${p.source === "email" ? "Email" : "ERP"} promise ${formatDay(p.date)}, known ${formatDay(p.known_on)}`}</title>
+                <title>{t("chart.promiseTitle", { source: p.source === "email" ? t("chart.email") : t("chart.erp"), date: formatDate(p.date), known: formatDate(p.known_on) })}</title>
               </circle>
               {isLatest ? (
                 <text x={x(p.date)} y={TRACK_Y + 24} textAnchor="middle" className="text-[15px] font-medium" fill={color}>
-                  {formatDay(p.date)}
+                  {formatDate(p.date)}
                 </text>
               ) : (
                 // an earlier promise: its date left as a carbon impression, offset like a copy underneath
@@ -117,7 +121,7 @@ export function PromiseChart(props: PromiseChartProps) {
                   fill="var(--carbon)"
                   aria-hidden
                 >
-                  {formatDay(p.date)}
+                  {formatDate(p.date)}
                 </text>
               )}
             </g>
@@ -128,17 +132,17 @@ export function PromiseChart(props: PromiseChartProps) {
           <g>
             <circle cx={x(receivedOn)} cy={TRACK_Y} r={5} fill="var(--foreground)" />
             <text x={x(receivedOn)} y={TRACK_Y - 12} textAnchor="middle" className="fill-foreground text-[15px]">
-              Received {formatDay(receivedOn)}
+              {t("chart.received", { date: formatDate(receivedOn) })}
             </text>
           </g>
         ) : null}
       </svg>
       <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-muted-foreground" /> email promise
+          <span className="size-2 rounded-full bg-muted-foreground" /> {t("chart.emailPromise")}
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-2 rounded-full border border-muted-foreground" /> ERP date
+          <span className="size-2 rounded-full border border-muted-foreground" /> {t("chart.erpDate")}
         </span>
         <span>{summary}</span>
       </figcaption>

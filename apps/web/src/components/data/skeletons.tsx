@@ -1,4 +1,7 @@
+"use client";
+
 import { Skeleton } from "@/components/ui/skeleton";
+import { useT } from "@/lib/i18n/client";
 
 /** Skeletons share the final layout so nothing jumps when data arrives. */
 export function KpiTilesSkeleton() {
@@ -15,8 +18,9 @@ export function KpiTilesSkeleton() {
 }
 
 export function TableSkeleton({ rows = 10, columns = 8 }: { rows?: number; columns?: number }) {
+  const t = useT();
   return (
-    <div className="overflow-hidden rounded-xl border bg-card shadow-xs" aria-busy="true" aria-label="Loading">
+    <div className="overflow-hidden rounded-xl border bg-card shadow-xs" aria-busy="true" aria-label={t("loading")}>
       <div className="flex h-10 items-center gap-6 border-b px-4">
         {Array.from({ length: columns }, (_, i) => (
           <Skeleton key={i} className="h-3 w-16" />

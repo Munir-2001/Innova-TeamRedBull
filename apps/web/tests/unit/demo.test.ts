@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { DemoCasesResponse, DemoResetResponse } from "@/lib/api/events";
 import {
   canResetDemo,
-  DEMO_ROLE_LABEL,
   demoCaseHref,
+  demoRoleLabel,
   demoTodayHref,
   inWindow,
   isDemoParam,
@@ -14,6 +14,10 @@ import {
   resetMessage,
   withDemo,
 } from "@/lib/demo";
+import { makeT } from "@/lib/i18n/translate";
+
+const EN = makeT("en");
+const IT = makeT("it");
 
 describe("isDemoParam", () => {
   it.each([
@@ -72,11 +76,14 @@ describe("hrefs", () => {
 
 describe("labels and roles", () => {
   it("labels the replay as our estimates on history", () => {
-    expect(replayLabel("2025-06-16")).toBe("Replay: 16 Jun 2025 — our estimates on history");
+    expect(replayLabel("2025-06-16", EN)).toBe("Replay: 16/06/2025 — our estimates on history");
+    expect(replayLabel("2025-06-16", IT)).toBe("Replay: 16/06/2025 — nostre stime sullo storico");
   });
 
   it("has a short label per role", () => {
-    expect(Object.keys(DEMO_ROLE_LABEL)).toEqual(["announced", "predicted", "high_customer_impact", "accept"]);
+    const roles = ["announced", "predicted", "high_customer_impact", "accept"] as const;
+    expect(roles.map((r) => demoRoleLabel(r, EN))).toEqual(["Announced", "Predicted", "High, customers late", "Accept"]);
+    expect(demoRoleLabel("high_customer_impact", IT)).toBe("Alta, clienti in ritardo");
   });
 
   it("only planners and admins reset", () => {
@@ -87,8 +94,9 @@ describe("labels and roles", () => {
   });
 
   it("says what a reset did", () => {
-    expect(resetMessage(1, "2025-06-16")).toBe("Demo reset: 1 decision hidden, back to 16 Jun 2025");
-    expect(resetMessage(0, "2025-06-16")).toBe("Demo reset: 0 decisions hidden, back to 16 Jun 2025");
+    expect(resetMessage(1, "2025-06-16", EN)).toBe("Demo reset: 1 decision hidden, back to 16/06/2025");
+    expect(resetMessage(0, "2025-06-16", EN)).toBe("Demo reset: 0 decisions hidden, back to 16/06/2025");
+    expect(resetMessage(2, "2025-06-16", IT)).toBe("Demo azzerata: 2 decisioni nascoste, ritorno al 16/06/2025");
   });
 });
 

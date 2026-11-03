@@ -7,15 +7,17 @@ import { useEffect, useRef } from "react";
 import { useAsOfHref } from "@/components/shell/use-as-of-href";
 import { nextIndex } from "@/components/table/data-table";
 import type { ArrivalMode, EventCard } from "@/lib/api/events";
-import { formatDay } from "@/lib/dates";
-import { eventHref, formatDays, marginText } from "@/lib/events";
+import { eventHref, marginText, sourceLabel, urgencyLabel } from "@/lib/events";
+import { formatDate, formatSignedDays } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 import { shortcutsBlocked } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 
 import { ActionBadge, LinkByHandBadge, SourceBadge, UrgencyBadge } from "./event-badges";
 
 /** The day's items in the API's ranking. j/k move, Enter opens (the focused row is a link). */
-export function TodayList({ items, mode, asOf }: { items: EventCard[]; mode: ArrivalMode; asOf: string }) {
+export function TodayList({ items, mode }: { items: EventCard[]; mode: ArrivalMode }) {
+  const t = useT();
   const href = useAsOfHref();
   const listRef = useRef<HTMLUListElement>(null);
 
@@ -40,13 +42,13 @@ export function TodayList({ items, mode, asOf }: { items: EventCard[]; mode: Arr
   }, []);
 
   return (
-    <ul ref={listRef} aria-label="Today's items" className="flex flex-col">
+    <ul ref={listRef} aria-label={t("today.items")} className="flex flex-col">
       {items.map((c) => (
         <li key={c.key} className="border-b last:border-b-0">
           <Link
             data-row
             href={href(eventHref(c.key, mode))}
-            aria-label={`${c.urgency} · ${c.source} · ${c.order_code}`}
+            aria-label={`${urgencyLabel(c.urgency, t)} · ${sourceLabel(c.source, t)} · ${c.order_code}`}
             className="group/row grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] gap-y-1 px-5 py-3 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
           >
             <UrgencyBadge urgency={c.urgency} className="mt-0.5" />
@@ -54,7 +56,7 @@ export function TodayList({ items, mode, asOf }: { items: EventCard[]; mode: Arr
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="font-mono font-medium">{c.order_code}</span>
                 <span className="text-muted-foreground">
-                  <span className="font-mono">{c.item ?? "—"}</span> · supplier <span className="font-mono">{c.supplier}</span>
+                  <span className="font-mono">{c.item ?? "—"}</span> · {t("today.supplier")} <span className="font-mono">{c.supplier}</span>
                 </span>
                 <SourceBadge card={c} />
                 {c.link_by_hand ? <LinkByHandBadge /> : null}
@@ -62,19 +64,19 @@ export function TodayList({ items, mode, asOf }: { items: EventCard[]; mode: Arr
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 <span>
                   <span className={cn("tabular-nums", c.customer_lines_hit > 0 && "font-medium text-late")}>{c.customer_lines_hit}</span>{" "}
-                  customer {c.customer_lines_hit === 1 ? "line" : "lines"} late
+                  {t(c.customer_lines_hit === 1 ? "today.customerLinesLate.one" : "today.customerLinesLate.other")}
                 </span>
                 <span>
-                  worst margin{" "}
+                  {t("today.worstMargin")}{" "}
                   <span className={cn("tabular-nums", c.worst_slack !== null && c.worst_slack < 0 && "font-medium text-late")}>
-                    {marginText(c.worst_slack)}
+                    {marginText(c.worst_slack, t)}
                   </span>
                 </span>
                 <span className="tabular-nums">
-                  {c.source === "predicted" ? "est. arrival" : "arrival"} {c.d_original ? formatDay(c.d_original, asOf) : "—"}
+                  {c.source === "predicted" ? t("today.estArrival") : t("today.arrival")} {c.d_original ? formatDate(c.d_original) : "—"}
                   {" → "}
-                  <span className="text-foreground">{c.new_arrival ? formatDay(c.new_arrival, asOf) : "—"}</span>
-                  {c.delay_days !== null && c.delay_days !== 0 ? ` (${formatDays(c.delay_days)})` : ""}
+                  <span className="text-foreground">{c.new_arrival ? formatDate(c.new_arrival) : "—"}</span>
+                  {c.delay_days !== null && c.delay_days !== 0 ? ` (${formatSignedDays(c.delay_days, t.locale)})` : ""}
                 </span>
               </div>
             </div>

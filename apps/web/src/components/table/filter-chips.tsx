@@ -20,6 +20,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
 export type ChipOption = { value: string; label: string };
@@ -33,6 +34,7 @@ const chipClass =
 
 /** Filter chips backed by the URL, so every view (and replay date) is shareable. */
 export function FilterChips({ chips, viewsKey }: { chips: ChipDef[]; viewsKey?: string }) {
+  const t = useT();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -89,7 +91,7 @@ export function FilterChips({ chips, viewsKey }: { chips: ChipDef[]; viewsKey?: 
           onClick={() => update((p) => chips.filter((c) => c.kind !== "segmented").forEach((c) => p.delete(c.param)))}
           className="inline-flex h-7 items-center gap-1 px-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
-          <XIcon className="size-3.5" /> Clear
+          <XIcon className="size-3.5" /> {t("chips.clear")}
         </button>
       ) : null}
       {viewsKey ? (
@@ -118,6 +120,7 @@ function ChipMenu({
   values: string[];
   onChange: (values: string[]) => void;
 }) {
+  const t = useT();
   const on = values.length > 0;
   const summary = !on
     ? ""
@@ -148,7 +151,7 @@ function ChipMenu({
             ))
           ) : (
             <DropdownMenuRadioGroup value={values[0] ?? ""} onValueChange={(v) => onChange(v ? [String(v)] : [])}>
-              <DropdownMenuRadioItem value="">Any</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="">{t("chips.any")}</DropdownMenuRadioItem>
               {chip.options.map((o) => (
                 <DropdownMenuRadioItem key={o.value} value={o.value}>
                   {o.label}
@@ -207,6 +210,7 @@ function SavedViews({
   managed: string[];
   onApply: (query: string) => void;
 }) {
+  const t = useT();
   const views = useSyncExternalStore(subscribe, () => snapshot(storageKey), () => NO_VIEWS);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
@@ -234,23 +238,23 @@ function SavedViews({
       <DialogContent className="sm:max-w-sm">
         <form onSubmit={save} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>Save view</DialogTitle>
+            <DialogTitle>{t("chips.saveView")}</DialogTitle>
           </DialogHeader>
-          <Input autoFocus aria-label="View name" placeholder="e.g. Far East, high risk" value={name} onChange={(e) => setName(e.target.value)} />
+          <Input autoFocus aria-label={t("chips.viewName")} placeholder={t("chips.viewPlaceholder")} value={name} onChange={(e) => setName(e.target.value)} />
           <DialogFooter>
-            <Button type="submit" disabled={!name.trim()}>Save</Button>
+            <Button type="submit" disabled={!name.trim()}>{t("common.save")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
     <DropdownMenu>
       <DropdownMenuTrigger className={chipClass}>
-        <BookmarkIcon className="size-3.5" strokeWidth={1.5} /> Views
+        <BookmarkIcon className="size-3.5" strokeWidth={1.5} /> {t("chips.views")}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-52">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Saved views</DropdownMenuLabel>
-          {views.length === 0 ? <div className="px-2 py-1.5 text-sm text-muted-foreground">None yet</div> : null}
+          <DropdownMenuLabel>{t("chips.savedViews")}</DropdownMenuLabel>
+          {views.length === 0 ? <div className="px-2 py-1.5 text-sm text-muted-foreground">{t("chips.none")}</div> : null}
           {views.map((v) => (
             <DropdownMenuItem key={v.name} onClick={() => onApply(v.query)}>
               {v.name}
@@ -258,7 +262,7 @@ function SavedViews({
           ))}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => setNaming(true)}>Save current filters…</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setNaming(true)}>{t("chips.saveCurrent")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
     </>

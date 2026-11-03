@@ -7,7 +7,7 @@ test.describe("screens on synthetic data (replay)", () => {
 
   test("Today answers the morning question and shows the replay band", async ({ page }) => {
     await page.goto(`/?as_of=${AS_OF}`);
-    await expect(page.getByRole("status")).toContainText("Viewing 30 Jun 2025 as it looked then");
+    await expect(page.getByRole("status")).toContainText("Viewing 30/06/2025 as it looked then");
     await expect(page.getByText(/delays? announced, \d+ lines? predicted late/)).toBeVisible();
     for (const label of ["Announced", "Predicted", "High", "Medium", "Low", "Link by hand"]) {
       await expect(page.locator("dt", { hasText: new RegExp(`^${label}$`, "i") })).toBeVisible();
@@ -124,7 +124,7 @@ test.describe("screens on synthetic data (replay)", () => {
     const preset = page.getByRole("button", { name: "1 week earlier" });
     await expect(async () => {
       // the first click can land before hydration on a cold dev server
-      await page.getByRole("button", { name: /As of 30 Jun 2025/ }).click();
+      await page.getByRole("button", { name: /As of 30\/06\/2025/ }).click();
       await expect(preset).toBeVisible({ timeout: 1000 });
     }).toPass();
     await preset.click();

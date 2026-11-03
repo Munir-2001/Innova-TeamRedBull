@@ -53,13 +53,21 @@ def event_assistant(
     mode: ArrivalMode = "announced",
 ) -> AssistantAnswer:
     item = item_of(run, key)
+    lang = body.lang or "en"
     options = replace(PipelineOptions.from_settings(settings), mode=mode)
     with events_api.lock():
         ctx = ToolContext(data=item_data(data, run.as_of, item, options))
         if provider is None or body.what_if is not None:
-            return answer(ctx, item, body.question, body.what_if, as_of=run.as_of)
+            return answer(ctx, item, body.question, body.what_if, as_of=run.as_of, lang=lang)
     # the model loop takes the package lock per tool call, not while the model runs
     limits = LoopLimits.from_settings(settings)
     return run_llm(
-        ctx, item, body.question, provider, limits, as_of=run.as_of, guard=events_api.lock
+        ctx,
+        item,
+        body.question,
+        provider,
+        limits,
+        as_of=run.as_of,
+        guard=events_api.lock,
+        lang=lang,
     )

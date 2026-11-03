@@ -85,9 +85,9 @@ test-e2e: db-up ## Playwright: auth, roles and every screen against a real agent
 
 test: lint test-agent test-web test-e2e ## Everything a phase must pass
 
-screenshots: db-up ## Light/dark screenshots of the main screens (synthetic data) into docs/screenshots
+screenshots: db-up ## Light/dark screenshots (synthetic data) into docs/screenshots; LANG=en for English (default it)
 	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(AGENT)/var/synthetic
-	cd $(WEB) && SCREENSHOTS=1 pnpm exec playwright test e2e/screenshots.spec.ts
+	cd $(WEB) && SCREENSHOTS=1 LANG_UI=$(or $(LANG_UI),$(filter it en,$(LANG)),it) pnpm exec playwright test e2e/screenshots.spec.ts
 
 REAL_DIR ?= $(CURDIR)/services/agent/var/synthetic-real
 seed-real: ## Generate the real-scale synthetic contract package into REAL_DIR (~4.3M components)

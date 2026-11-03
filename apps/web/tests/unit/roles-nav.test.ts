@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { makeT } from "@/lib/i18n/translate";
 import { NAV_ITEMS, isActive, navFor, titleFor } from "@/lib/nav";
 import { canAccess, isRole } from "@/lib/roles";
 
@@ -24,8 +25,13 @@ describe("roles", () => {
 
 describe("nav", () => {
   it("lists every spec screen for admins and hides settings for others", () => {
-    expect(navFor("admin")).toHaveLength(NAV_ITEMS.length);
-    expect(navFor("planner").map((i) => i.href)).not.toContain("/settings");
+    expect(navFor("admin", makeT("en"))).toHaveLength(NAV_ITEMS.length);
+    expect(navFor("planner", makeT("en")).map((i) => i.href)).not.toContain("/settings");
+  });
+
+  it("labels the screens in the UI language", () => {
+    expect(navFor("admin", makeT("it")).map((i) => i.label)).toContain("Ordini a rischio");
+    expect(navFor("admin", makeT("en"))[0].label).toBe("Today");
   });
 
   it.each([
@@ -46,5 +52,10 @@ describe("titles", () => {
     ["/suppliers/19010017", "Supplier"],
     ["/dev/ui", "Components"],
     ["/unknown", ""],
-  ])("%s -> %s", (path, title) => expect(titleFor(path)).toBe(title));
+  ])("%s -> %s", (path, title) => expect(titleFor(path, makeT("en"))).toBe(title));
+
+  it("titles in Italian by default", () => {
+    expect(titleFor("/", makeT())).toBe("Oggi");
+    expect(titleFor("/events/announced-1", makeT("it"))).toBe("Evento di ritardo");
+  });
 });

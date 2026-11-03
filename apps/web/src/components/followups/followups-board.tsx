@@ -11,18 +11,15 @@ import { EmptyState } from "@/components/data/empty-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { FollowUp } from "@/lib/api/schemas";
+import { useT } from "@/lib/i18n/client";
 import { shortcutsBlocked } from "@/lib/shortcuts";
 
 import { Composer, type ComposerDraft } from "./composer";
 import { DraftCard } from "./draft-card";
-import { RejectDialog } from "./reject-dialog";
+import { rejectReasonLabel, RejectDialog } from "./reject-dialog";
 
 
 const isActionable = (id: string) => /^\d+$/.test(id);
-const SAVED_NOTE: Record<string, string> = {
-  Approved: "Saved, logged and exported as .eml — v1 sends no email.",
-  Rejected: "Saved and logged.",
-};
 
 export function FollowupsBoard({
   initial,
@@ -33,6 +30,7 @@ export function FollowupsBoard({
   asOf: string;
   composeDraft?: ComposerDraft | null;
 }) {
+  const t = useT();
   const [items, setItems] = useState(initial);
   const boardRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -46,7 +44,7 @@ export function FollowupsBoard({
   const [rejecting, setRejecting] = useState<FollowUp | null>(null);
 
   /** Optimistic: hide now, save in the background (queue drafts only), undo reverts both. */
-  function remove(ids: Set<string>, verb: string, save?: (ids: string[]) => Promise<ActionResult>) {
+  function remove(ids: Set<string>, decision: { rejectReason?: string }, save?: (ids: string[]) => Promise<ActionResult>) {
     const { kept, removed } = removeDrafts(items, ids);
     if (!removed.length) return;
     setItems(kept);
@@ -64,11 +62,16 @@ export function FollowupsBoard({
             return result.ok;
           })
         : Promise.resolve(false);
-    const what = removed.length === 1 ? removed[0].draft.line.display : `${removed.length} drafts`;
-    toast(`${verb} ${what}`, {
-      description: saved.length ? SAVED_NOTE[verb.split(" ")[0]] ?? "Saved and logged." : "Preview — not saved.",
+    const what = removed.length === 1 ? removed[0].draft.line.display : t("followups.nDrafts", { n: removed.length });
+    const rejected = decision.rejectReason !== undefined;
+    const title = rejected
+      ? t("followups.rejected", { reason: rejectReasonLabel(decision.rejectReason ?? "", t).toLowerCase(), what })
+      : t("followups.approved", { what });
+    const savedNote = rejected ? t("followups.savedRejected") : t("followups.savedApproved");
+    toast(title, {
+      description: saved.length ? savedNote : t("followups.previewNotSaved"),
       action: {
-        label: "Undo",
+        label: t("followups.undo"),
         onClick: () => {
           restore();
           void pending.then((ok) => (ok ? undoFollowUp(saved) : null)).then((r) => r && !r.ok && toast.error(r.error));
@@ -77,7 +80,7 @@ export function FollowupsBoard({
     });
   }
 
-  const approve = (d: FollowUp) => remove(new Set([d.id]), "Approved", (ids) => approveFollowUp(ids[0]));
+  const approve = (d: FollowUp) => remove(new Set([d.id]), {}, (ids) => approveFollowUp(ids[0]));
   function clearCompose() {
     if (!params.get("compose")) return;
     const next = new URLSearchParams(params.toString());
@@ -126,20 +129,20 @@ export function FollowupsBoard({
             checked={allSelected}
             indeterminate={selected.size > 0 && !allSelected}
             onCheckedChange={(v) => setSelected(v ? new Set(items.map((d) => d.id)) : new Set())}
-            aria-label="Select all drafts"
+            aria-label={t("followups.selectAll")}
           />
           <span className="text-sm text-muted-foreground">
-            {selected.size ? `${selected.size} selected` : `${items.length} drafts · J/K to move, A approve, R reject`}
+            {selected.size ? t("followups.selected", { n: selected.size }) : t("followups.draftsHint", { n: items.length })}
           </span>
           {selected.size ? (
-            <Button size="sm" className="ml-auto" onClick={() => remove(selected, "Approved", approveMany)}>
-              Approve {selected.size}
+            <Button size="sm" className="ml-auto" onClick={() => remove(selected, {}, approveMany)}>
+              {t("followups.approveN", { n: selected.size })}
             </Button>
           ) : null}
         </div>
       ) : (
         <div className="rounded-xl border bg-card shadow-xs">
-          <EmptyState title="Nothing to approve" description="New drafts appear here when a trigger fires." />
+          <EmptyState title={t("followups.nothing")} description={t("followups.nothingHint")} />
         </div>
       )}
       {items.map((d, i) => (
@@ -187,8 +190,8 @@ export function FollowupsBoard({
             }
           }}
           onApprove={(edited) => {
-            if (editingId) remove(new Set([editingId]), "Approved", (ids) => approveFollowUp(ids[0], edited));
-            else toast(`Approved follow-up for ${editing.line.display}`, { description: "Preview — not sent." });
+            if (editingId) remove(new Set([editingId]), {}, (ids) => approveFollowUp(ids[0], edited));
+            else toast(t("followups.approvedPreview", { line: editing.line.display }), { description: t("followups.previewNotSent") });
             setEditing(null);
             setEditingId(null);
             clearCompose();
@@ -201,7 +204,7 @@ export function FollowupsBoard({
           label={`${rejecting.trigger_label} · ${rejecting.line.display}`}
           onOpenChange={(open) => (open ? null : setRejecting(null))}
           onReject={(reason) => {
-            remove(new Set([rejecting.id]), `Rejected (${reason.toLowerCase()})`, (ids) => rejectFollowUp(ids[0], reason));
+            remove(new Set([rejecting.id]), { rejectReason: reason }, (ids) => rejectFollowUp(ids[0], reason));
             setRejecting(null);
           }}
         />

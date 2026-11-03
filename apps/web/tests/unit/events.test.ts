@@ -10,8 +10,6 @@ import {
   decisionError,
   eventHref,
   filterByUrgency,
-  formatDays,
-  formatPercent,
   isEventKey,
   marginText,
   parseTodayFilters,
@@ -22,6 +20,11 @@ import {
   sourceBadge,
   URGENCY_TONE,
 } from "@/lib/events";
+import { formatPercent, formatSignedDays } from "@/lib/format";
+import { makeT } from "@/lib/i18n/translate";
+
+const EN = makeT("en");
+const IT = makeT("it");
 
 function link(over: Partial<Link>): Link {
   return ImpactLink.parse({
@@ -88,17 +91,19 @@ const CARD = {
 
 describe("labels", () => {
   it("maps every proposal, chase_and_reconfirm_customers to 'chase + reconfirm'", () => {
-    expect(proposalLabel("chase_and_reconfirm_customers")).toBe("chase + reconfirm");
-    expect(proposalLabel("ask_partial")).toBe("ask partial");
-    expect(proposalLabel("accept")).toBe("accept");
-    expect(proposalLabel("chase")).toBe("chase");
+    expect(proposalLabel("chase_and_reconfirm_customers", EN)).toBe("chase + reconfirm");
+    expect(proposalLabel("ask_partial", EN)).toBe("ask partial");
+    expect(proposalLabel("accept", EN)).toBe("accept");
+    expect(proposalLabel("chase", EN)).toBe("chase");
   });
 
   it("labels audit values and passes unknown ones through", () => {
-    expect(anyProposalLabel("chase_and_reconfirm_customers")).toBe("chase + reconfirm");
-    expect(anyProposalLabel("something_new")).toBe("something_new");
-    expect(anyPlannerActionLabel("reject")).toBe("Reject");
-    expect(anyPlannerActionLabel("toString")).toBe("toString");
+    expect(anyProposalLabel("chase_and_reconfirm_customers", EN)).toBe("chase + reconfirm");
+    expect(anyProposalLabel("something_new", EN)).toBe("something_new");
+    expect(anyPlannerActionLabel("reject", EN)).toBe("Reject");
+    expect(anyPlannerActionLabel("toString", EN)).toBe("toString");
+    expect(proposalLabel("chase_and_reconfirm_customers", IT)).toBe("sollecita + riconferma");
+    expect(anyPlannerActionLabel("reject", IT)).toBe("Rifiuta");
   });
 
   it("urgency tones: High is late, Medium at risk, Low quiet", () => {
@@ -108,12 +113,13 @@ describe("labels", () => {
 
 describe("source badge", () => {
   it("announced has no estimate detail", () => {
-    expect(sourceBadge({ source: "announced", p_late: null })).toEqual({ label: "Announced", detail: null });
+    expect(sourceBadge({ source: "announced", p_late: null }, EN)).toEqual({ label: "Announced", detail: null });
   });
 
   it("predicted always says our estimate, with p_late when known", () => {
-    expect(sourceBadge({ source: "predicted", p_late: 0.589 })).toEqual({ label: "Predicted", detail: "p_late 59% · our estimate" });
-    expect(sourceBadge({ source: "predicted", p_late: null })).toEqual({ label: "Predicted", detail: "our estimate" });
+    expect(sourceBadge({ source: "predicted", p_late: 0.589 }, EN)).toEqual({ label: "Predicted", detail: "p_late 59% · our estimate" });
+    expect(sourceBadge({ source: "predicted", p_late: null }, EN)).toEqual({ label: "Predicted", detail: "our estimate" });
+    expect(sourceBadge({ source: "predicted", p_late: 0.589 }, IT)).toEqual({ label: "Previsto", detail: "p_late 59% · nostra stima" });
   });
 });
 
@@ -123,7 +129,7 @@ describe("number formatting", () => {
     [3, "+3 d"],
     [-2, "−2 d"],
     [1.5, "+1.5 d"],
-  ])("formatDays(%s) = %s", (days, text) => expect(formatDays(days)).toBe(text));
+  ])("formatSignedDays(%s) = %s", (days, text) => expect(formatSignedDays(days, "en")).toBe(text));
 
   it.each([
     [null, { text: "—", late: false }],
@@ -132,12 +138,15 @@ describe("number formatting", () => {
     [-2.5, { text: "late by 2.5 days", late: true }],
     [0, { text: "0 d margin", late: false }],
     [4, { text: "+4 d margin", late: false }],
-  ])("slackText(%s)", (slack, expected) => expect(slackText(slack)).toEqual(expected));
+  ])("slackText(%s)", (slack, expected) => expect(slackText(slack, EN)).toEqual(expected));
 
   it("margin text and percent", () => {
-    expect(marginText(null)).toBe("no customer late");
-    expect(marginText(-1)).toBe("−1 d");
-    expect(formatPercent(0.505)).toBe("51%");
+    expect(marginText(null, EN)).toBe("no customer late");
+    expect(marginText(-1, EN)).toBe("−1 d");
+    expect(formatPercent(0.505, "en")).toBe("51%");
+    expect(marginText(null, IT)).toBe("nessun cliente in ritardo");
+    expect(slackText(-2.5, IT)).toEqual({ text: "in ritardo di 2,5 giorni", late: true });
+    expect(slackText(4, IT)).toEqual({ text: "margine +4 g", late: false });
   });
 
   it("display codes", () => {
@@ -214,11 +223,12 @@ describe("impact tree", () => {
 
 describe("decision", () => {
   it("accept may go without a reason; edit and reject need one", () => {
-    expect(decisionError("accept", "")).toBeNull();
-    expect(decisionError("reject", "  ")).toBe("A reason is required to reject");
-    expect(decisionError("edit", "")).toBe("A reason is required to edit");
-    expect(decisionError("reject", "wrong line")).toBeNull();
-    expect(decisionError("accept", "x".repeat(REASON_MAX + 1))).toMatch(/under 500/);
+    expect(decisionError("accept", "", EN)).toBeNull();
+    expect(decisionError("reject", "  ", EN)).toBe("A reason is required to reject");
+    expect(decisionError("edit", "", EN)).toBe("A reason is required to edit");
+    expect(decisionError("reject", "wrong line", EN)).toBeNull();
+    expect(decisionError("accept", "x".repeat(REASON_MAX + 1), EN)).toMatch(/under 500/);
+    expect(decisionError("reject", "", IT)).toBe("Serve un motivo per rifiutare");
   });
 });
 

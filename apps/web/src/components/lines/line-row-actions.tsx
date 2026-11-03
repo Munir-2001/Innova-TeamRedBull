@@ -7,12 +7,14 @@ import { toast } from "sonner";
 import { useAsOfHref } from "@/components/shell/use-as-of-href";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { LineRow } from "@/lib/api/schemas";
+import { useT } from "@/lib/i18n/client";
 
 const buttonClass =
   "flex size-7 items-center justify-center rounded-md text-muted-foreground transition-[color,background-color,transform] duration-150 hover:bg-accent hover:text-foreground active:scale-90 focus-visible:opacity-100";
 
 /** Revealed on row hover / focus. Snooze is local until follow-ups persist (Phase 3). */
 export function LineRowActions({ line }: { line: LineRow }) {
+  const t = useT();
   const href = useAsOfHref();
   return (
     <div
@@ -21,11 +23,11 @@ export function LineRowActions({ line }: { line: LineRow }) {
     >
       <Tooltip>
         <TooltipTrigger
-          render={<Link href={href(`/followups?compose=${line.key}`)} className={buttonClass} aria-label={`Draft follow-up for ${line.display}`} />}
+          render={<Link href={href(`/followups?compose=${line.key}`)} className={buttonClass} aria-label={t("lines.draftFor", { line: line.display })} />}
         >
           <MailPlusIcon className="size-4" strokeWidth={1.5} />
         </TooltipTrigger>
-        <TooltipContent>Draft follow-up</TooltipContent>
+        <TooltipContent>{t("lines.draft")}</TooltipContent>
       </Tooltip>
       <Tooltip>
         <TooltipTrigger
@@ -33,11 +35,11 @@ export function LineRowActions({ line }: { line: LineRow }) {
             <button
               type="button"
               className={buttonClass}
-              aria-label={`Snooze ${line.display}`}
+              aria-label={t("lines.snoozeFor", { line: line.display })}
               onClick={() =>
-                toast(`Snoozed ${line.display} for 3 working days`, {
-                  description: "Preview — snoozes are saved from Phase 3.",
-                  action: { label: "Undo", onClick: () => toast("Snooze undone") },
+                toast(t("lines.snoozed", { line: line.display }), {
+                  description: t("lines.snoozePreview"),
+                  action: { label: t("lines.undo"), onClick: () => toast(t("lines.snoozeUndone")) },
                 })
               }
             />
@@ -45,15 +47,15 @@ export function LineRowActions({ line }: { line: LineRow }) {
         >
           <AlarmClockIcon className="size-4" strokeWidth={1.5} />
         </TooltipTrigger>
-        <TooltipContent>Snooze</TooltipContent>
+        <TooltipContent>{t("lines.snooze")}</TooltipContent>
       </Tooltip>
       <Tooltip>
         <TooltipTrigger
-          render={<Link href={href(`/orders/${line.key}`)} className={buttonClass} aria-label={`Open ${line.display} full page`} />}
+          render={<Link href={href(`/orders/${line.key}`)} className={buttonClass} aria-label={t("lines.openFullFor", { line: line.display })} />}
         >
           <ArrowUpRightIcon className="size-4" strokeWidth={1.5} />
         </TooltipTrigger>
-        <TooltipContent>Open full page</TooltipContent>
+        <TooltipContent>{t("lines.openFull")}</TooltipContent>
       </Tooltip>
     </div>
   );

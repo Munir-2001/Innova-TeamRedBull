@@ -2,11 +2,14 @@ import path from "node:path";
 
 import { defineConfig, devices } from "@playwright/test";
 
+import { EN_COOKIE } from "./e2e/lang";
+
 // E2E runs a real agent API (against TEST_DATABASE_URL) and the Next dev server on
 // dedicated ports, so it never collides with `make dev`.
 const AGENT_PORT = 8010;
 const WEB_PORT = 3010;
 export const E2E_TOKEN = "e2e-internal-token";
+
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 // Synthetic analytics store (make seed-synthetic). Never point E2E at real data.
@@ -26,6 +29,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${WEB_PORT}`,
     trace: "retain-on-failure",
+    // most specs assert the English UI; e2e/i18n.spec.ts starts without the cookie (Italian default)
+    storageState: { cookies: [EN_COOKIE], origins: [] },
     viewport: { width: 1440, height: 900 },
   },
   expect: { timeout: 10_000 },

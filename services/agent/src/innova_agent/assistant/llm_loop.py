@@ -143,8 +143,10 @@ class _Loop:
         day: date,
         limits: LoopLimits,
         guard: Guard,
+        default_lang: Language = "en",
     ) -> None:
         self.ctx, self.item, self.day, self.limits, self.guard = ctx, item, day, limits, guard
+        self.default_lang: Language = default_lang
         self.calls: list[ToolCall] = []
         self.outputs: list[BaseModel] = []
         self.what_if = False
@@ -237,7 +239,7 @@ class _Loop:
         return AssistantAnswer(
             kind=classify(question),
             text=text,
-            language=language(question),
+            language=language(question, self.default_lang),
             tools_called=tuple(self.calls),
             numbers_ok=True,
             facts={},
@@ -273,7 +275,7 @@ def _converse(
 ) -> AssistantAnswer:
     started = clock()
     tools = model_tools()
-    lang = language(question)
+    lang = language(question, loop.default_lang)
     messages: list[Message] = [
         {"role": "system", "content": system_prompt(loop.item, loop.day, lang)},
         {"role": "user", "content": question},
@@ -297,15 +299,17 @@ def run_llm(
     as_of: date | None = None,
     clock: Clock = time.monotonic,
     guard: Guard = nullcontext,
+    lang: Language = "en",
 ) -> AssistantAnswer:
     """The model's answer to `question` on `item`, or the rules' answer with `fallback_reason`
     (see the module doc). `as_of` (default the item's) is the replay day; `guard` is held around
-    every tool call (and the fallback), not while the model runs."""
+    every tool call (and the fallback), not while the model runs. `lang` (the UI language) is
+    the answer's language when the question's is ambiguous."""
     day = as_of or item.as_of
-    loop = _Loop(ctx, item, day, limits or LoopLimits(), guard)
+    loop = _Loop(ctx, item, day, limits or LoopLimits(), guard, lang)
     try:
         return _converse(loop, question, provider, clock)
     except Fallback as fb:
         with guard():
-            rules = answer(ctx, item, question, as_of=day)
+            rules = answer(ctx, item, question, as_of=day, lang=lang)
         return rules.model_copy(update={"fallback_reason": fb.reason, "model": provider.model})

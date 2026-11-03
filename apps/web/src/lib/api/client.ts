@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { Locale } from "@/lib/i18n/config";
 import { z } from "zod";
 
 import {
@@ -134,6 +135,6 @@ export const api = {
   // demo mode (#12): synthetic package only (409 otherwise)
   demoCases: () => get("/ui/demo-cases", DemoCasesResponse),
   demoReset: (actor: string) => post("/ui/demo/reset", DemoResetResponse, { actor }),
-  eventAssistant: (asOf: string, key: string, mode: ArrivalMode, body: { question: string; what_if?: WhatIfInput }) =>
+  eventAssistant: (asOf: string, key: string, mode: ArrivalMode, body: { question: string; what_if?: WhatIfInput; lang?: Locale }) =>
     post(`/ui/events/${enc(key)}/assistant`, AssistantAnswer, body, { as_of: asOf, mode }),
 };
