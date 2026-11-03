@@ -1,7 +1,5 @@
 """HTTP API: /health and /auth/verify."""
 
-import time
-
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
@@ -228,9 +226,12 @@ class TestAttemptLimiter:
         assert [lim.try_acquire(f"user{i}") for i in range(4)] == [True, True, True, False]
 
     def test_window_expires(self) -> None:
-        lim = auth_api.AttemptLimiter(per_key=1, global_max=1, window_s=0.0)
+        now = [100.0]
+        lim = auth_api.AttemptLimiter(per_key=1, global_max=1, window_s=60, clock=lambda: now[0])
         assert lim.try_acquire("k")
-        time.sleep(0.001)
+        now[0] += 60  # still inside the window (strictly older entries expire)
+        assert not lim.try_acquire("k")
+        now[0] += 0.5
         assert lim.try_acquire("k")
 
     def test_tracked_keys_are_bounded(self) -> None:
