@@ -309,13 +309,6 @@ def _eval_assistant(args: argparse.Namespace) -> int:
     return 0
 
 
-def _worker(_args: argparse.Namespace) -> int:
-    from innova_agent.worker import run_forever
-
-    run_forever()
-    return 0
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="innova-agent")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -428,8 +421,6 @@ def build_parser() -> argparse.ArgumentParser:
     add_evidence(sub)
     add_nightly(sub)
 
-    worker = sub.add_parser("worker", help="run the job worker")
-    worker.set_defaults(func=_worker)
     return parser
 
 
