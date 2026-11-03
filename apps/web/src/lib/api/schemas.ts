@@ -136,6 +136,14 @@ export const Meta = z.object({
 });
 export type Meta = z.infer<typeof Meta>;
 
+/** Sidebar badges (agent `/counts`): to_approve and waiting_on_us for one as_of. */
+export const Counts = z.object({
+  as_of: isoDate,
+  followups: z.number().int(),
+  inbox: z.number().int(),
+});
+export type Counts = z.infer<typeof Counts>;
+
 const Kpi = z.object({ value: z.number(), delta: z.number(), series: z.array(z.number()) });
 export type Kpi = z.infer<typeof Kpi>;
 
