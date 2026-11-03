@@ -4,6 +4,7 @@ import { AuthError } from "next-auth";
 
 import { signIn } from "@/auth";
 import { safeRedirectPath } from "@/lib/access";
+import { getT } from "@/lib/i18n/server";
 
 export type LoginState = { error: string | null };
 
@@ -17,12 +18,8 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     });
   } catch (error) {
     if (error instanceof AuthError) {
-      return {
-        error:
-          error.type === "CredentialsSignin"
-            ? "Email or password is wrong, or too many attempts. Try again in a few minutes."
-            : "Sign-in is unavailable right now. Check that the agent service is running.",
-      };
+      const t = await getT();
+      return { error: error.type === "CredentialsSignin" ? t("login.wrong") : t("login.unavailable") };
     }
     throw error; // includes the NEXT_REDIRECT thrown on success
   }

@@ -131,7 +131,9 @@ export const FIXTURE_FOLLOWUPS: FollowUp[] = [
     id: "fu-1",
     status: "to_approve",
     trigger: "no_reply",
-    trigger_label: "No reply for 3 wd",
+    trigger_label: "No reply for 3 wd · reminder 1",
+    stage: "reminder_1",
+    priority: 210,
     line: lite(FIXTURE_LINES[0]),
     language: "it",
     subject: "Sollecito – Ordine 25/00398·10 – VLV-1102",
@@ -148,6 +150,8 @@ export const FIXTURE_FOLLOWUPS: FollowUp[] = [
     status: "to_approve",
     trigger: "promise_after_need",
     trigger_label: "Promise after need date",
+    stage: "first",
+    priority: 255,
     line: lite(FIXTURE_LINES[1]),
     language: "en",
     subject: "Order 25/00405·20 – item CMP-1003 – request to expedite",
@@ -170,8 +174,8 @@ export const FIXTURE_INBOX: InboxItem[] = [
 ];
 
 export const FIXTURE_SUPPLIERS: SupplierRow[] = [
-  { ...supplier, open_lines: 6, at_risk: 2, received_lines: 41, late_rate: 0.22, median_reply_wd: 1.5, confirmation_lag_wd: 2.0, warning_lead_wd: 3.5, revised_promise_reliability: 0.71 },
-  { ...foreign, open_lines: 4, at_risk: 1, received_lines: 18, late_rate: 0.39, median_reply_wd: 3.0, confirmation_lag_wd: 4.5, warning_lead_wd: 1.0, revised_promise_reliability: 0.5 },
+  { ...supplier, customer_deliveries_affected: 3, open_lines: 6, at_risk: 2, received_lines: 41, late_rate: 0.22, median_reply_wd: 1.5, confirmation_lag_wd: 2.0, warning_lead_wd: 3.5, revised_promise_reliability: 0.71 },
+  { ...foreign, customer_deliveries_affected: 1, open_lines: 4, at_risk: 1, received_lines: 18, late_rate: 0.39, median_reply_wd: 3.0, confirmation_lag_wd: 4.5, warning_lead_wd: 1.0, revised_promise_reliability: 0.5 },
 ];
 
 export const FIXTURE_KPIS: Record<"to_approve" | "waiting_on_supplier" | "waiting_on_us" | "at_risk", Kpi> = {

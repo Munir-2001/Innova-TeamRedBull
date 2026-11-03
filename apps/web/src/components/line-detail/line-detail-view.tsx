@@ -1,9 +1,12 @@
+"use client";
+
 import { RelDate } from "@/components/data/rel-date";
 import { RiskBar } from "@/components/data/risk-bar";
 import { StatePill } from "@/components/data/state";
 import { GapBadge } from "@/components/data/gap-badge";
 import type { LineDetail } from "@/lib/api/schemas";
-import { formatDay } from "@/lib/dates";
+import { formatDate, formatNumber } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 
 import { LineActions } from "./line-actions";
 import { CarbonStack } from "./carbon-stack";
@@ -32,6 +35,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 export function LineDetailView({ line, asOf, headingLevel = "h2" }: { line: LineDetail; asOf: string; headingLevel?: "h1" | "h2" }) {
+  const t = useT();
   const Heading = headingLevel;
   const supplierLabel = line.supplier.name ?? line.supplier.account;
   const { prod_orders, customer_lines } = line.downstream_detail;
@@ -44,35 +48,35 @@ export function LineDetailView({ line, asOf, headingLevel = "h2" }: { line: Line
           <span className="text-sm text-muted-foreground">{line.order_code}</span>
         </div>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
-          <Fact label="Supplier">
+          <Fact label={t("line.supplier")}>
             <span className="block truncate">{supplierLabel}</span>
             <span className="font-mono text-xs text-muted-foreground">
-              {line.supplier.account} · group {line.supplier.group}
+              {line.supplier.account} · {t("line.group", { group: line.supplier.group })}
             </span>
           </Fact>
-          <Fact label="Item">
+          <Fact label={t("line.item")}>
             <span className="font-mono">{line.item.code}</span>
             {line.item.description ? <span className="block truncate text-xs text-muted-foreground">{line.item.description}</span> : null}
           </Fact>
-          <Fact label="Quantity">
-            <span className="font-mono tabular-nums">{line.qty.toLocaleString("en-GB")}</span>
+          <Fact label={t("line.quantity")}>
+            <span className="font-mono tabular-nums">{formatNumber(line.qty, t.locale)}</span>
           </Fact>
-          <Fact label="Ordered">{formatDay(line.d_order, asOf)}</Fact>
-          <Fact label="Need date">
+          <Fact label={t("line.ordered")}>{formatDate(line.d_order)}</Fact>
+          <Fact label={t("line.need")}>
             <RelDate date={line.need_date} asOf={asOf} emphasis />
           </Fact>
-          <Fact label="Promise">
+          <Fact label={t("line.promise")}>
             <RelDate date={line.promise.date} asOf={asOf} previous={line.promise.previous} />
           </Fact>
-          <Fact label="Gap">
+          <Fact label={t("line.gap")}>
             <GapBadge gapWd={line.gap_wd} />
           </Fact>
-          <Fact label="Received">{line.received_on ? formatDay(line.received_on, asOf) : "—"}</Fact>
+          <Fact label={t("line.received")}>{line.received_on ? formatDate(line.received_on) : "—"}</Fact>
         </dl>
         <LineActions lineKey={line.key} display={line.display} supplierLabel={supplierLabel} />
       </header>
 
-      <Section title="Risk">
+      <Section title={t("line.risk")}>
         <div className="flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-start sm:gap-8">
           <RiskBar score={line.risk.score} className="w-28 shrink-0" />
           {line.risk.reasons.length ? (
@@ -85,12 +89,12 @@ export function LineDetailView({ line, asOf, headingLevel = "h2" }: { line: Line
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-muted-foreground">No risk signals.</p>
+            <p className="text-sm text-muted-foreground">{t("line.noRisk")}</p>
           )}
         </div>
       </Section>
 
-      <Section title="Promise history">
+      <Section title={t("line.promiseHistory")}>
         <div className="grid gap-4 rounded-xl border p-4 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start">
           <PromiseChart
             orderDate={line.d_order}
@@ -103,19 +107,19 @@ export function LineDetailView({ line, asOf, headingLevel = "h2" }: { line: Line
         </div>
       </Section>
 
-      <Section title="Timeline" aside={<span className="text-xs text-muted-foreground">ERP and emails, oldest first</span>}>
+      <Section title={t("line.timeline")} aside={<span className="text-xs text-muted-foreground">{t("line.timelineHint")}</span>}>
         {line.timeline.length ? (
           <TimelineFeed entries={line.timeline} asOf={asOf} />
         ) : (
-          <p className="text-sm text-muted-foreground">No events yet.</p>
+          <p className="text-sm text-muted-foreground">{t("line.noEvents")}</p>
         )}
       </Section>
 
-      <Section title="Downstream">
+      <Section title={t("line.downstream")}>
         {prod_orders.length || customer_lines.length ? (
           <div className="grid gap-4 lg:grid-cols-2">
             <table className="w-full text-sm">
-              <caption className="pb-2 text-left text-xs text-muted-foreground">Production orders</caption>
+              <caption className="pb-2 text-left text-xs text-muted-foreground">{t("line.prodOrders")}</caption>
               <tbody>
                 {prod_orders.map((p) => (
                   <tr key={p.prod_order} className="border-b last:border-b-0">
@@ -129,7 +133,7 @@ export function LineDetailView({ line, asOf, headingLevel = "h2" }: { line: Line
               </tbody>
             </table>
             <table className="w-full text-sm">
-              <caption className="pb-2 text-left text-xs text-muted-foreground">Customer lines</caption>
+              <caption className="pb-2 text-left text-xs text-muted-foreground">{t("line.customerLines")}</caption>
               <tbody>
                 {customer_lines.map((c) => (
                   <tr key={c.customer_line} className="border-b last:border-b-0">
@@ -144,21 +148,21 @@ export function LineDetailView({ line, asOf, headingLevel = "h2" }: { line: Line
             </table>
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">No production or customer orders depend on this line.</p>
+          <p className="text-sm text-muted-foreground">{t("line.noDownstream")}</p>
         )}
       </Section>
 
-      <Section title="Follow-ups">
+      <Section title={t("line.followups")}>
         {line.followups.length ? (
           <ul className="text-sm">
             {line.followups.map((f) => (
               <li key={f.id}>
-                {f.trigger_label} · {formatDay(f.created_on, asOf)}
+                {f.trigger_label} · {formatDate(f.created_on)}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted-foreground">No follow-ups sent for this line.</p>
+          <p className="text-sm text-muted-foreground">{t("line.noFollowups")}</p>
         )}
       </Section>
     </article>

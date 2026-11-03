@@ -2,14 +2,17 @@ import "server-only";
 
 import { z } from "zod";
 
-import { agentConfig } from "@/lib/api/client";
-import { ROLES } from "@/lib/roles";
+import { agentConfig } from "@/lib/api/config";
+import { CAPABILITIES, ROLES } from "@/lib/roles";
 
 const VerifiedUser = z.object({
   id: z.number().int(),
   email: z.string(),
   display_name: z.string(),
   role: z.enum(ROLES),
+  // the agent's permission table (innova_agent/roles.py); unknown capabilities are dropped
+  capabilities: z.array(z.string()).transform((list) => list.filter((c): c is (typeof CAPABILITIES)[number] => (CAPABILITIES as readonly string[]).includes(c))),
+  scoped: z.boolean().default(false),
 });
 export type VerifiedUser = z.infer<typeof VerifiedUser>;
 

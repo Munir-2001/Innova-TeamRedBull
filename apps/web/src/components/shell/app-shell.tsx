@@ -1,3 +1,4 @@
+import { getT } from "@/lib/i18n/server";
 import type { NavItem, NavKey } from "@/lib/nav";
 
 import { CommandPalette } from "./command-palette";
@@ -7,7 +8,7 @@ import { ShellProvider } from "./shell-context";
 import { Sidebar } from "./sidebar";
 import { TopBar } from "./top-bar";
 
-export function AppShell({
+export async function AppShell({
   nav,
   counts,
   user,
@@ -21,15 +22,16 @@ export function AppShell({
   counts: { asOf: string; values: Partial<Record<NavKey, number>> };
   user: { name: string; role: string };
   today: string;
-  meta: { dataStart: string; dataEnd: string; synthetic: boolean };
+  meta: { dataStart: string; dataEnd: string; synthetic: boolean; realData?: boolean };
   sidebarCollapsed: boolean;
   signOutAction: () => Promise<void>;
   children: React.ReactNode;
 }) {
+  const t = await getT();
   return (
     <ShellProvider today={today} {...meta}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2">
-        Skip to content
+        {t("app.skip")}
       </a>
       <div className="flex min-h-dvh">
         <Sidebar
@@ -40,7 +42,7 @@ export function AppShell({
           signOutAction={signOutAction}
         />
         <div className="flex min-w-0 flex-1 flex-col">
-          <TopBar />
+          <TopBar nav={nav} signOutAction={signOutAction} />
           <ReplayBanner />
           <main id="main" className="mx-auto w-full max-w-[1440px] min-w-0 flex-1 px-4 py-6 md:px-6 lg:px-8">
             {children}

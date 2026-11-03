@@ -69,7 +69,11 @@ export const LineRow = z.object({
   gap_wd: z.number().nullable(),
   state: State,
   risk: Risk,
-  downstream: z.object({ prod_orders: z.number(), customer_lines: z.number() }),
+  downstream: z.object({
+    prod_orders: z.number(),
+    customer_lines: z.number(),
+    earliest_customer_due: isoDate.nullable().optional(),
+  }),
   last_email: z
     .object({ email_id: z.number(), sent_at: isoDateTime, direction: Direction, summary: z.string().nullable() })
     .nullable(),
@@ -117,6 +121,8 @@ export const FollowUp = z.object({
   thread: z.array(
     z.object({ email_id: z.number(), sent_at: isoDateTime, direction: z.string(), summary: z.string().nullable() }),
   ),
+  stage: z.enum(["first", "reminder_1", "reminder_2", "escalate_to_planner"]).default("first"),
+  priority: z.number().default(0),
 });
 export type FollowUp = z.infer<typeof FollowUp>;
 
@@ -125,6 +131,7 @@ export const Meta = z.object({
   data_start: isoDate,
   data_end: isoDate,
   synthetic: z.boolean(),
+  demo_real_data: z.boolean().default(false),
   need_date_source: z.string(),
 });
 export type Meta = z.infer<typeof Meta>;
@@ -215,6 +222,7 @@ export type InboxItem = z.infer<typeof InboxItem>;
 export const InboxPage = z.object({ as_of: isoDate, items: z.array(InboxItem) });
 
 export const SupplierRow = SupplierRef.extend({
+  customer_deliveries_affected: z.number().default(0),
   open_lines: z.number(),
   at_risk: z.number(),
   received_lines: z.number(),
@@ -273,3 +281,40 @@ export const Health = z.object({
   last_import: z.object({ finished_at: z.string().nullable(), job_id: z.number().nullable() }).nullable(),
 });
 export type Health = z.infer<typeof Health>;
+
+/** Reverse impact view: a customer line waiting on PO lines at risk. */
+export const CustomerDelivery = z.object({
+  customer_line: z.string(),
+  customer: SupplierRef,
+  due: isoDate.nullable(),
+  product: z.string(),
+  lines_at_risk: z.number(),
+  worst_state: State,
+  worst_gap_wd: z.number().nullable(),
+  lines: z.array(LineLite),
+});
+export type CustomerDelivery = z.infer<typeof CustomerDelivery>;
+export const CustomerDeliveriesPage = z.object({ as_of: isoDate, total: z.number(), items: z.array(CustomerDelivery) });
+
+export const PlannersPage = z.object({ items: z.array(z.object({ id: z.number(), name: z.string() })) });
+
+// Supplier assignments for planner scoping (#12): GET/PUT /ui/admin/assignments
+export const AssignedUser = z.object({
+  id: z.number().int(),
+  display_name: z.string(),
+  email: z.string(),
+  role: z.string(),
+  scoped: z.boolean(),
+  suppliers: z.array(z.string()),
+  buyer_codes: z.array(z.string()),
+});
+export type AssignedUser = z.infer<typeof AssignedUser>;
+
+export const Assignments = z.object({
+  role_model: z.enum(["legacy", "v2"]),
+  scoping: z.boolean(),
+  users: z.array(AssignedUser),
+  supplier_accounts: z.array(z.string()),
+  buyer_codes: z.array(z.string()),
+});
+export type Assignments = z.infer<typeof Assignments>;

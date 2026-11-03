@@ -5,17 +5,23 @@ import threading
 from collections import OrderedDict
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
-from typing import TypeVar
+from typing import Any, TypeVar
 from zoneinfo import ZoneInfo
 
 import holidays
 
+from innova_agent.drafting import compose_reply
+from innova_agent.engine import priority
+from innova_agent.exports.labels import Lang
+from innova_agent.exports.render import to_csv
+from innova_agent.exports.tables import suppliers_table
+from innova_agent.llm.provider import FakeProvider, LLMProvider
 from innova_agent.readmodel import followups as fu
 from innova_agent.readmodel import schemas as s
 from innova_agent.readmodel import supplier_stats
 from innova_agent.readmodel.config import RulesConfig
 from innova_agent.readmodel.domain import LineView, build_view, is_at_risk, is_open
-from innova_agent.readmodel.store import DataStore
+from innova_agent.readmodel.store import DataStore, Row
 from innova_agent.workdays import add_working_days, working_days_between
 
 ROME = ZoneInfo("Europe/Rome")
@@ -88,8 +94,16 @@ def _midnight(day: date) -> datetime:
     return datetime.combine(day, time(), tzinfo=ROME)
 
 
+# Most severe first when listing the PO lines behind a customer delivery.
+STATE_SEVERITY = {"overdue": 0, "confirmed_late": 1, "at_risk": 2, "awaiting_confirmation": 3,
+                  "ordered": 4, "confirmed_on_time": 5}  # fmt: skip
+
+
 class ReadService:
-    def __init__(self, store: DataStore, cfg: RulesConfig) -> None:
+    def __init__(
+        self, store: DataStore, cfg: RulesConfig, provider: LLMProvider | None = None
+    ) -> None:
+        self.provider: LLMProvider = provider or FakeProvider()
         self.store = store
         self.cfg = cfg
         self._cache = _LruCache(CACHE_SIZE)
@@ -106,7 +120,18 @@ class ReadService:
         )
 
     def candidates(self, as_of: date) -> list[fu.Candidate]:
-        return self._cache.get(("cand", as_of), lambda: fu.select(self.open_views(as_of), self.cfg))
+        """Engine selection: trigger rules, then guards, most urgent (priority) first."""
+        return self._cache.get(("cand", as_of), lambda: self._select(as_of))
+
+    def _select(self, as_of: date) -> list[fu.Candidate]:
+        from innova_agent.engine import guards
+
+        views = self.open_views(as_of)
+        found = [c for v in views if (c := fu.evaluate(v, self.cfg)) is not None]
+        # Innova's own chasers in the data count toward the weekly cap (as_of-safe).
+        start = add_working_days(as_of, -guards.WEEK_WD)
+        sent = tuple((row["supplier"], row["sent_on"]) for row in self.store.chasers(start, as_of))
+        return guards.apply(found, guards.History(sent=sent), self.cfg, as_of).kept
 
     def _views(self, as_of: date, *, open_only: bool, with_downstream: bool) -> list[LineView]:
         end = self.store.meta.data_end
@@ -148,7 +173,11 @@ class ReadService:
                 score=view.risk_score,
                 reasons=[s.RiskReasonOut(code=r.code, text=r.text) for r in view.reasons],
             ),
-            downstream=s.Downstream(prod_orders=f.prod_orders, customer_lines=f.customer_lines),
+            downstream=s.Downstream(
+                prod_orders=f.prod_orders,
+                customer_lines=f.customer_lines,
+                earliest_customer_due=f.earliest_customer_due,
+            ),
             last_email=None
             if last is None
             else s.LastEmail(
@@ -217,6 +246,8 @@ class ReadService:
             facts=self._facts(view),
             created_on=candidate.fired_on,
             thread=self._thread(view),
+            stage=candidate.stage,
+            priority=priority.score(view),
         )
 
     # -- endpoints ------------------------------------------------------------------------
@@ -352,6 +383,36 @@ class ReadService:
             summary=None, confidence=None, email_id=None,
         )  # fmt: skip
 
+    def queued(self, rows: list[Any], as_of: date) -> list[s.FollowUp]:
+        """Persisted follow-ups (engine runs) as API items; lines unknown at as_of are skipped."""
+        keys = sorted({r.key for r in rows})
+        views = (
+            {
+                v.facts.key: v
+                for v in (
+                    build_view(f, as_of, self.store.meta.data_end, self.cfg)
+                    for f in self.store.load_facts(as_of, keys=keys, with_downstream=True)
+                )
+            }
+            if keys
+            else {}
+        )
+        items = []
+        for r in rows:
+            view = views.get(r.key)
+            if view is None:
+                continue
+            items.append(
+                s.FollowUp(
+                    id=str(r.id), status="sent" if r.status == "sent" else "to_approve",
+                    trigger=r.trigger, trigger_label=r.label, line=self.lite(view),
+                    language=r.language, subject=r.subject, body=r.body,
+                    facts=self._facts(view), created_on=r.fired_on, thread=self._thread(view),
+                    stage=r.stage, priority=r.priority,
+                )
+            )  # fmt: skip
+        return items
+
     def followups(self, as_of: date, status: str) -> s.FollowUpsResponse:
         if status == "sent":
             return s.FollowUpsResponse(as_of=as_of, items=self._sent(as_of))
@@ -425,7 +486,7 @@ class ReadService:
                         for e in waiting
                     ],
                     suggested_reply=s.SuggestedReply(
-                        language=language, body=fu.suggested_reply(view, language)
+                        language=language, body=compose_reply(view, language, self.provider).body
                     ),
                 )
             )
@@ -475,9 +536,46 @@ class ReadService:
             ],
         )
 
+    def customer_deliveries(self, as_of: date) -> s.CustomerDeliveriesResponse:
+        """Reverse impact view: customer lines that wait on PO lines at risk, earliest due first."""
+        at_risk = {
+            v.facts.key: v
+            for v in self.open_views(as_of)
+            if is_at_risk(v, self.cfg.horizon_wd, self.cfg)
+        }
+        grouped: dict[str, list[Row]] = {}
+        for link in self.store.customer_links(list(at_risk), as_of):
+            grouped.setdefault(link["customer_line"], []).append(link)
+        items = []
+        for line_id, links in grouped.items():
+            views = sorted(
+                (at_risk[x["key"]] for x in links),
+                key=lambda v: (STATE_SEVERITY.get(v.state, 9), -(v.gap_wd or -10_000)),
+            )
+            gaps = [v.gap_wd for v in views if v.gap_wd is not None]
+            first = links[0]
+            items.append(
+                s.CustomerDelivery(
+                    customer_line=line_id,
+                    customer=s.SupplierRef(account=first["customer"], name=None, group=""),
+                    due=min((x["due"] for x in links if x["due"]), default=None),
+                    product=first["product"],
+                    lines_at_risk=len(views),
+                    worst_state=views[0].state,
+                    worst_gap_wd=max(gaps) if gaps else None,
+                    lines=[self.lite(v) for v in views[:5]],
+                )
+            )
+        items.sort(key=lambda i: (i.due is None, i.due or as_of, i.customer_line))
+        return s.CustomerDeliveriesResponse(as_of=as_of, total=len(items), items=items)
+
     def _supplier_rows(self, as_of: date) -> list[s.SupplierRow]:
         stats = supplier_stats.compute(self.all_views(as_of))
         open_views = self.open_views(as_of)
+        affected: dict[str, set[str]] = {}
+        for delivery in self.customer_deliveries(as_of).items:
+            for line in delivery.lines:
+                affected.setdefault(line.supplier.account, set()).add(delivery.customer_line)
         rows = []
         for account, group in self.store.suppliers():
             st = stats.get(account)
@@ -493,9 +591,16 @@ class ReadService:
                     confirmation_lag_wd=st.confirmation_lag_wd if st else None,
                     warning_lead_wd=st.warning_lead_wd if st else None,
                     revised_promise_reliability=st.revised_promise_reliability if st else None,
+                    customer_deliveries_affected=len(affected.get(account, ())),
                 )
             )
         return rows
+
+    def suppliers_csv(self, as_of: date, lang: Lang = "it") -> bytes:
+        """Supplier KPIs as CSV in `lang` (headers, decimal mark, `;` in Italian, UTF-8 BOM), as
+        the Today and decision exports: account and group only, never a name (spec Phase 4)."""
+        rows = [r.model_dump() for r in self.suppliers(as_of).items]
+        return to_csv(suppliers_table(rows, lang, as_of), lang)
 
     def suppliers(self, as_of: date) -> s.SuppliersResponse:
         rows = self._cache.get(("suppliers", as_of), lambda: self._supplier_rows(as_of))

@@ -9,6 +9,7 @@ import {
   SendIcon,
   SettingsIcon,
   TriangleAlertIcon,
+  TruckIcon,
   UsersIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -17,6 +18,8 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useT } from "@/lib/i18n/client";
+import { hasMessage } from "@/lib/i18n/translate";
 import { isActive, type NavItem, type NavKey } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
@@ -24,9 +27,10 @@ import { useShell } from "./shell-context";
 import { ThemeToggle } from "./theme-toggle";
 import { useAsOfHref } from "./use-as-of-href";
 
-const ICONS: Record<NavKey, LucideIcon> = {
+export const NAV_ICONS: Record<NavKey, LucideIcon> = {
   today: CalendarCheckIcon,
   orders: TriangleAlertIcon,
+  customers: TruckIcon,
   followups: SendIcon,
   inbox: InboxIcon,
   suppliers: UsersIcon,
@@ -65,6 +69,7 @@ export function Sidebar({
   initialCollapsed: boolean;
   signOutAction: () => Promise<void>;
 }) {
+  const t = useT();
   const pathname = usePathname();
   const href = useAsOfHref();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
@@ -76,8 +81,10 @@ export function Sidebar({
     document.cookie = `${SIDEBAR_COOKIE}=${next ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
   }
 
+  const roleKey = `role.${user.role}`;
   const initials = user.name
     .split(/\s+/)
+    .filter((part) => /^\p{L}/u.test(part)) // skip "(admin)" and similar
     .map((part) => part[0])
     .join("")
     .slice(0, 2)
@@ -87,7 +94,7 @@ export function Sidebar({
     <aside
       data-collapsed={collapsed}
       className={cn(
-        "sticky top-0 z-40 flex h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-out",
+        "sticky top-0 z-40 flex h-dvh shrink-0 flex-col max-md:hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-out",
         collapsed ? "w-[3.25rem]" : "w-60 max-md:w-[3.25rem]",
       )}
     >
@@ -100,16 +107,16 @@ export function Sidebar({
         </span>
         <span className={cn("flex min-w-0 flex-col leading-tight max-md:sr-only", collapsed && "sr-only")}>
           <span className="truncate text-sm font-semibold">Innova</span>
-          <span className="truncate text-xs text-muted-foreground">Supplier follow-up</span>
+          <span className="truncate text-xs text-muted-foreground">{t("app.name")}</span>
         </span>
       </div>
 
-      <nav aria-label="Main" className={cn("flex flex-1 flex-col gap-0.5 px-2 pt-2", collapsed && "items-center")}>
+      <nav aria-label={t("nav.main")} className={cn("flex flex-1 flex-col gap-0.5 px-2 pt-2", collapsed && "items-center")}>
         <span className={cn("px-2 pb-1 text-xs font-medium text-muted-foreground max-md:hidden", collapsed && "hidden")}>
-          Planning
+          {t("nav.section")}
         </span>
         {items.map((item) => {
-          const Icon = ICONS[item.key];
+          const Icon = NAV_ICONS[item.key];
           const active = isActive(pathname, item.href);
           const count = counts[item.key];
           const link = (
@@ -141,7 +148,7 @@ export function Sidebar({
                   {count}
                 </span>
               ) : null}
-              {count ? <span className="sr-only">, {count} open</span> : null}
+              {count ? <span className="sr-only">{t("nav.open", { n: count })}</span> : null}
             </Link>
           );
           return collapsed ? (
@@ -164,8 +171,8 @@ export function Sidebar({
           <button
             type="button"
             onClick={toggle}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-label={collapsed ? t("nav.expand") : t("nav.collapse")}
+            title={collapsed ? t("nav.expand") : t("nav.collapse")}
             className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground max-md:hidden"
           >
             {collapsed ? <PanelLeftOpenIcon className="size-4" strokeWidth={1.75} /> : <PanelLeftCloseIcon className="size-4" strokeWidth={1.75} />}
@@ -188,14 +195,14 @@ export function Sidebar({
               {user.name}
             </span>
             <span className="truncate text-xs text-muted-foreground capitalize" data-testid="current-role">
-              {user.role}
+              {hasMessage(roleKey) ? t(roleKey) : user.role}
             </span>
           </div>
           <form action={signOutAction}>
             <button
               type="submit"
-              aria-label="Sign out"
-              title="Sign out"
+              aria-label={t("nav.signOut")}
+              title={t("nav.signOut")}
               className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
             >
               <LogOutIcon className="size-4" strokeWidth={1.75} />

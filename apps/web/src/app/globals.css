@@ -95,28 +95,28 @@
   --secondary: #f5f5f5;
   --secondary-foreground: #171717;
   --muted: #f5f5f5;
-  --muted-foreground: #6b6b6b;
+  --muted-foreground: #616161; /* 5.7:1 on muted, 6.2:1 on white (was #6b6b6b: 4.9 / 5.3) */
   --accent: #f5f5f5;
   --accent-foreground: #171717;
-  --destructive: #dc2626;
+  --destructive: #b91c1c; /* 5.4:1 on its 10% tint (the Reject button; was #dc2626: 4.0) */
   --border: #e5e5e5;
   --input: #e5e5e5;
   --ring: #a3a3a3;
   --selected: #f5f5f5;
 
-  --ok: #15803d;
-  --risk: #b45309;
-  --late: #d32222;
+  --ok: #15763a; /* 4.9:1 on its own tint (was #15803d: 4.3) */
+  --risk: #ad3a0b; /* orange: Media / at risk (amber is only for replay) */
+  --late: #b91c1c; /* 5.4:1 on its own pale tint (was #d32222: 4.4) */
   --wait: #4a6488;
-  --idle: #6b6b6b;
+  --idle: #616161;
   --replay: #fffbeb;
   --replay-foreground: #92400e;
 
   --chart-1: #171717;
   --chart-2: #4a6488;
-  --chart-3: #b45309;
-  --chart-4: #15803d;
-  --chart-5: #d32222;
+  --chart-3: #ad3a0b;
+  --chart-4: #15763a;
+  --chart-5: #b91c1c;
   --sidebar: #fafafa;
   --sidebar-foreground: #0a0a0a;
   --sidebar-primary: #171717;
@@ -149,7 +149,7 @@
   --selected: #1f1f1f;
 
   --ok: #4ade80;
-  --risk: #fbbf24;
+  --risk: #fb923c;
   --late: #f87171;
   --wait: #93aacb;
   --idle: #a1a1a1;
@@ -158,7 +158,7 @@
 
   --chart-1: #e5e5e5;
   --chart-2: #93aacb;
-  --chart-3: #fbbf24;
+  --chart-3: #fb923c;
   --chart-4: #4ade80;
   --chart-5: #f87171;
   --sidebar: #121212;

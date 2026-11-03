@@ -83,6 +83,7 @@ class LineFacts:
     score: float | None = None  # p_late_order_time (0–1); None = no score
     prod_orders: int = 0
     customer_lines: int = 0
+    earliest_customer_due: date | None = None
     supplier_late_rate: float | None = None
     supplier_received: int = 0
 

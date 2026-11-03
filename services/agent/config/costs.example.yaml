@@ -1,0 +1,8 @@
+# Costs for `innova-agent evidence value --costs <file>`.
+# placeholders: Innova supplies the real costs (#15)
+# Every value below is a round placeholder, not an Innova figure.
+minutes_per_alert_review: 3          # planner minutes to review one alert (once per event / weekly line)
+minutes_saved_per_chase_automated: 10  # minutes saved when the chase email is drafted for the planner
+planner_hourly_eur: 40               # loaded planner cost per hour
+late_customer_line_cost_eur: 500     # cost of one customer line shipped > 7 days late
+working_days_per_year: 220

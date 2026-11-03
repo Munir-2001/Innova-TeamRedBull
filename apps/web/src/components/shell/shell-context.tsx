@@ -11,6 +11,8 @@ type ShellState = {
   dataStart: string;
   dataEnd: string;
   synthetic: boolean;
+  /** DEMO_REAL_DATA=true and a real package: the top bar says "Dati reali" */
+  realData?: boolean;
   paletteOpen: boolean;
   setPaletteOpen: (open: boolean) => void;
 };
@@ -26,6 +28,7 @@ export function ShellProvider({
   dataStart,
   dataEnd,
   synthetic,
+  realData = false,
   children,
 }: Omit<ShellState, "paletteOpen" | "setPaletteOpen" | "asOf"> & { children: React.ReactNode }) {
   const params = useSearchParams();
@@ -33,8 +36,8 @@ export function ShellProvider({
   const [paletteOpen, setOpen] = useState(false);
   const setPaletteOpen = useCallback((open: boolean) => setOpen(open), []);
   const value = useMemo(
-    () => ({ asOf, today, dataStart, dataEnd, synthetic, paletteOpen, setPaletteOpen }),
-    [asOf, today, dataStart, dataEnd, synthetic, paletteOpen, setPaletteOpen],
+    () => ({ asOf, today, dataStart, dataEnd, synthetic, realData, paletteOpen, setPaletteOpen }),
+    [asOf, today, dataStart, dataEnd, synthetic, realData, paletteOpen, setPaletteOpen],
   );
   return <ShellContext value={value}>{children}</ShellContext>;
 }

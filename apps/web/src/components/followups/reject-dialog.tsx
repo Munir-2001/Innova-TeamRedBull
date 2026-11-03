@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useT } from "@/lib/i18n/client";
+import type { MessageKey } from "@/lib/i18n/translate";
 import { cn } from "@/lib/utils";
 
 export const REJECT_REASONS = [
@@ -13,6 +15,19 @@ export const REJECT_REASONS = [
   "Wrong supplier contact or language",
   "Other",
 ] as const;
+
+/** The reasons stay stored in English (machine values); the dialog shows their label. */
+const REASON_KEY: Record<(typeof REJECT_REASONS)[number], MessageKey> = {
+  "Wrong trigger — nothing to chase": "followups.reason.wrongTrigger",
+  "Already handled by phone": "followups.reason.phone",
+  "Supplier is closed": "followups.reason.closed",
+  "Wrong supplier contact or language": "followups.reason.contact",
+  Other: "followups.reason.other",
+};
+
+export function rejectReasonLabel(reason: string, t: (key: MessageKey) => string): string {
+  return Object.hasOwn(REASON_KEY, reason) ? t(REASON_KEY[reason as (typeof REJECT_REASONS)[number]]) : reason;
+}
 
 export function RejectDialog({
   open,
@@ -25,6 +40,7 @@ export function RejectDialog({
   onReject: (reason: string) => void;
   label: string;
 }) {
+  const t = useT();
   const [reason, setReason] = useState<string>(REJECT_REASONS[0]);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -37,11 +53,11 @@ export function RejectDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle>Reject draft</DialogTitle>
-            <DialogDescription>{label}. The reason helps tune the triggers.</DialogDescription>
+            <DialogTitle>{t("followups.rejectTitle")}</DialogTitle>
+            <DialogDescription>{t("followups.rejectHint", { label })}</DialogDescription>
           </DialogHeader>
           <fieldset className="flex flex-col gap-1">
-            <legend className="sr-only">Reason</legend>
+            <legend className="sr-only">{t("followups.reason")}</legend>
             {REJECT_REASONS.map((r) => (
               <label
                 key={r}
@@ -51,16 +67,16 @@ export function RejectDialog({
                 )}
               >
                 <input type="radio" name="reason" value={r} checked={reason === r} onChange={() => setReason(r)} className="accent-primary" />
-                {r}
+                {rejectReasonLabel(r, t)}
               </label>
             ))}
           </fieldset>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" variant="destructive">
-              Reject
+              {t("followups.reject")}
             </Button>
           </DialogFooter>
         </form>

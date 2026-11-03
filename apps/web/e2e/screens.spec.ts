@@ -7,15 +7,16 @@ test.describe("screens on synthetic data (replay)", () => {
 
   test("Today answers the morning question and shows the replay band", async ({ page }) => {
     await page.goto(`/?as_of=${AS_OF}`);
-    await expect(page.getByRole("status")).toContainText("Viewing 30 Jun 2025 as it looked then");
-    await expect(page.getByText(/follow-ups? to approve/)).toBeVisible();
-    for (const label of ["To approve", "Waiting on supplier", "Waiting on us", "At risk · next 10 wd"]) {
-      await expect(page.getByText(label, { exact: true })).toBeVisible();
+    await expect(page.getByRole("status")).toContainText("Viewing 30/06/2025 as it looked then");
+    await expect(page.getByText(/delays? announced, \d+ lines? predicted late/)).toBeVisible();
+    for (const label of ["Announced", "Predicted", "High", "Medium", "Low", "Link by hand"]) {
+      await expect(page.getByRole("group", { name: /^Today's counts/ }).getByRole("button", { name: new RegExp(`^${label} \\d+$`, "i") })).toBeVisible();
     }
-    await expect(page.getByRole("heading", { name: "Approve now" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Waiting on supplier, oldest first" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Today's items" })).toBeVisible();
     await page.getByRole("link", { name: "Back to today" }).click();
     await expect(page.getByText("as it looked then")).toHaveCount(0);
+    // the synthetic export ends before today: Today says so instead of showing an empty day
+    await expect(page.getByText(/The data ends on/)).toBeVisible();
   });
 
   test("Orders at risk: table, filters, keyboard and detail sheet", async ({ page }) => {
@@ -54,6 +55,7 @@ test.describe("screens on synthetic data (replay)", () => {
   test("Follow-ups: approve with undo, reject with reason, composer facts", async ({ page }) => {
     await page.goto(`/followups?as_of=${AS_OF}`);
     const cards = page.getByRole("article");
+    await expect(cards.first()).toBeVisible();
     const before = await cards.count();
     expect(before).toBeGreaterThan(1);
     await cards.first().getByRole("button", { name: "Approve" }).click();
@@ -92,6 +94,16 @@ test.describe("screens on synthetic data (replay)", () => {
     await expect(page.getByText("System status")).toBeVisible();
   });
 
+  test("Customer deliveries at risk open the PO line behind them", async ({ page }) => {
+    await page.goto(`/customers?as_of=${AS_OF}`);
+    await expect(page.getByText(/customer deliver(y depends|ies depend) on PO lines at risk/)).toBeVisible();
+    const rows = page.getByRole("grid", { name: "Customer deliveries at risk" }).locator("tbody tr");
+    await expect(rows.first()).toBeVisible();
+    await rows.first().click();
+    await expect(page).toHaveURL(/\/orders\?.*line=/);
+    await expect(page.getByRole("dialog").getByText("Promise history")).toBeVisible();
+  });
+
   test("keyboard shortcuts and command palette", async ({ page }) => {
     await page.goto(`/?as_of=${AS_OF}`);
     await page.keyboard.press("g");
@@ -112,7 +124,7 @@ test.describe("screens on synthetic data (replay)", () => {
     const preset = page.getByRole("button", { name: "1 week earlier" });
     await expect(async () => {
       // the first click can land before hydration on a cold dev server
-      await page.getByRole("button", { name: /As of 30 Jun 2025/ }).click();
+      await page.getByRole("button", { name: /As of 30\/06\/2025/ }).click();
       await expect(preset).toBeVisible({ timeout: 1000 });
     }).toPass();
     await preset.click();

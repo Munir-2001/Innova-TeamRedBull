@@ -9,7 +9,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from innova_agent import audit, users
+from innova_agent import audit, roles, users
+from innova_agent.api.access import SettingsDep, as_model
 from innova_agent.api.deps import SessionDep, require_internal_token
 from innova_agent.models import Role
 
@@ -91,7 +92,21 @@ class VerifiedUser(BaseModel):
     id: int
     email: str
     display_name: str
-    role: Role
+    role: Role = Field(description="named in the running ROLE_MODEL")
+    capabilities: list[roles.Capability] = Field(description="what the role may do (roles.py)")
+    scoped: bool = Field(description="limited to its assigned suppliers (PLANNER_SCOPING=on)")
+
+
+def _verified(user: users.AuthenticatedUser, settings: SettingsDep) -> VerifiedUser:
+    named = as_model(user, settings)
+    return VerifiedUser(
+        id=named.id,
+        email=named.email,
+        display_name=named.display_name,
+        role=named.role,
+        capabilities=sorted(roles.capabilities(named.role)),
+        scoped=roles.is_scoped(named.role, settings.planner_scoping == "on"),
+    )
 
 
 def _audit_failure(session: Session, email: str, action: str) -> None:
@@ -108,7 +123,7 @@ def _audit_failure(session: Session, email: str, action: str) -> None:
 
 
 @router.post("/verify", response_model=VerifiedUser)
-def verify(body: VerifyRequest, session: SessionDep) -> VerifiedUser:
+def verify(body: VerifyRequest, session: SessionDep, settings: SettingsDep) -> VerifiedUser:
     key = users.normalise_email(body.email)
     if not limiter.try_acquire(key):
         _audit_failure(session, key, "user.login_throttled")
@@ -127,14 +142,14 @@ def verify(body: VerifyRequest, session: SessionDep) -> VerifiedUser:
         entity_type="user",
         entity_id=str(user.id),
     )
-    return VerifiedUser(**user.__dict__)
+    return _verified(user, settings)
 
 
 @router.get("/users/{user_id}", response_model=VerifiedUser)
-def active_user(user_id: int, session: SessionDep) -> VerifiedUser:
+def active_user(user_id: int, session: SessionDep, settings: SettingsDep) -> VerifiedUser:
     """Current role of an active user; 404 if missing or deactivated. Called by the web app
     on every page so role changes and deactivation apply immediately, not at token expiry."""
     user = users.get_active_user(session, user_id)
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no active user")
-    return VerifiedUser(**user.__dict__)
+    return _verified(user, settings)

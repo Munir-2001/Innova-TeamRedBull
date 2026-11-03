@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { makeT } from "@/lib/i18n/translate";
 import { NAV_ITEMS, isActive, navFor, titleFor } from "@/lib/nav";
-import { canAccess, isRole } from "@/lib/roles";
+import { can, canAccess, isRole } from "@/lib/roles";
 
 describe("roles", () => {
-  it("recognises only the three roles", () => {
-    expect(isRole("admin")).toBe(true);
+  it("recognises the roles of both role models", () => {
+    for (const role of ["planner", "controller", "admin", "buyer", "mrp_controller", "sales"]) expect(isRole(role)).toBe(true);
     expect(isRole("superuser")).toBe(false);
     expect(isRole(undefined)).toBe(false);
   });
@@ -16,6 +17,21 @@ describe("roles", () => {
     expect(canAccess("/orders", "controller")).toBe(true);
   });
 
+  it("keeps sales out of the supplier mail screens only", () => {
+    expect(canAccess("/followups", "sales")).toBe(false);
+    expect(canAccess("/inbox", "sales")).toBe(false);
+    expect(canAccess("/customers", "sales")).toBe(true);
+    expect(canAccess("/events/announced-1", "sales")).toBe(true);
+    expect(canAccess("/followups", "buyer")).toBe(true);
+    expect(canAccess("/settings/assignments", "admin")).toBe(true);
+    expect(canAccess("/settings/assignments", "mrp_controller")).toBe(false);
+  });
+
+  it("checks actions by capability, not by role name", () => {
+    expect(can({ capabilities: ["act_on_events"] }, "act_on_events")).toBe(true);
+    expect(can({ capabilities: ["export"] }, "act_on_events")).toBe(false);
+  });
+
   it("denies routes that are not in the role table", () => {
     expect(canAccess("/new-screen", "admin")).toBe(false);
     expect(canAccess("/orders/2025-OF-1-10", "planner")).toBe(true);
@@ -24,8 +40,13 @@ describe("roles", () => {
 
 describe("nav", () => {
   it("lists every spec screen for admins and hides settings for others", () => {
-    expect(navFor("admin")).toHaveLength(NAV_ITEMS.length);
-    expect(navFor("planner").map((i) => i.href)).not.toContain("/settings");
+    expect(navFor("admin", makeT("en"))).toHaveLength(NAV_ITEMS.length);
+    expect(navFor("planner", makeT("en")).map((i) => i.href)).not.toContain("/settings");
+  });
+
+  it("labels the screens in the UI language", () => {
+    expect(navFor("admin", makeT("it")).map((i) => i.label)).toContain("Ordini a rischio");
+    expect(navFor("admin", makeT("en"))[0].label).toBe("Today");
   });
 
   it.each([
@@ -46,5 +67,10 @@ describe("titles", () => {
     ["/suppliers/19010017", "Supplier"],
     ["/dev/ui", "Components"],
     ["/unknown", ""],
-  ])("%s -> %s", (path, title) => expect(titleFor(path)).toBe(title));
+  ])("%s -> %s", (path, title) => expect(titleFor(path, makeT("en"))).toBe(title));
+
+  it("titles in Italian by default", () => {
+    expect(titleFor("/", makeT())).toBe("Oggi");
+    expect(titleFor("/events/announced-1", makeT("it"))).toBe("Evento di ritardo");
+  });
 });
