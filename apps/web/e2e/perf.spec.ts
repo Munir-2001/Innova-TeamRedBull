@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { signIn, todayRows } from "./helpers";
 
 /**
  * Today page load on the real-scale synthetic package (`make bench-web`; skipped otherwise).
@@ -26,7 +26,7 @@ test.describe("Today page load (perf)", () => {
 
   test("Today loads under the target on the real-scale package", async ({ page }) => {
     await signIn(page, "planner");
-    const rows = page.getByRole("list", { name: "Today's items" }).getByRole("link");
+    const rows = todayRows(page);
     const load = async (day: string): Promise<number> => {
       const start = Date.now();
       await page.goto(`/?as_of=${day}`);

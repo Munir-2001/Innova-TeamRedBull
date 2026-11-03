@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { sql } from "./global-setup";
-import { signIn } from "./helpers";
+import { signIn, todayRows } from "./helpers";
 
 /** The synthetic anchor day: 5 announced delays and 40 predicted-late lines. */
 const ANCHOR = "2025-06-16";
@@ -16,25 +16,39 @@ test.describe("Today and the delay event detail (impact events)", () => {
     for (const label of ["Announced", "Predicted", "High", "Medium", "Low", "Link by hand"]) {
       await expect(page.locator("dt", { hasText: new RegExp(`^${label}$`, "i") })).toBeVisible();
     }
-    const rows = page.getByRole("list", { name: "Today's items" }).getByRole("link");
+    const rows = todayRows(page);
+    const emails = page.getByRole("region", { name: /^Today's emails/ });
+    const predicted = page.getByRole("region", { name: /^Predicted late \(our estimate\)/ });
+    // the emails always come first; the predicted section shows its first 10, then "Show all"
+    await expect(emails.getByRole("link")).toHaveCount(5);
+    await expect(predicted.getByRole("link")).toHaveCount(10);
+    await expect(rows).toHaveCount(15);
+    await expect(rows.first()).toHaveAttribute("aria-label", /· Announced ·/);
+    await expect(emails.getByRole("heading", { level: 4 }).first()).toHaveText(/^High · \d+$/);
+    await predicted.getByRole("button", { name: "Show all (40)" }).click();
     await expect(rows).toHaveCount(45);
+    await expect(predicted.getByRole("button", { name: "Show fewer" })).toBeVisible();
     await expect(rows.filter({ hasText: "our estimate" }).first()).toBeVisible();
-    await expect(rows.filter({ hasText: "Announced" }).first()).toBeVisible();
 
     await page.getByRole("group", { name: "Source" }).getByRole("button", { name: "Announced" }).click();
     await expect(page).toHaveURL(/source=announced/);
     await expect(rows).toHaveCount(5);
+    await expect(predicted).toHaveCount(0);
     await expect(rows.filter({ hasText: "our estimate" })).toHaveCount(0);
     await expect(rows.first()).toContainText("chase + reconfirm");
 
     await page.getByRole("group", { name: "Source" }).getByRole("button", { name: "Predicted" }).click();
+    await expect(emails).toHaveCount(0);
+    // "Show all" stays open across the filter change
     await expect(rows).toHaveCount(40);
+    await predicted.getByRole("button", { name: "Show fewer" }).click();
+    await expect(rows).toHaveCount(10);
   });
 
   test("keyboard: j moves down the list and Enter opens the item", async ({ page }) => {
     await signIn(page, "planner");
     await page.goto(`/?as_of=${ANCHOR}&source=announced`);
-    const rows = page.getByRole("list", { name: "Today's items" }).getByRole("link");
+    const rows = todayRows(page);
     await expect(rows).toHaveCount(5);
     await expect(async () => {
       await page.locator("body").press("j");
@@ -48,10 +62,26 @@ test.describe("Today and the delay event detail (impact events)", () => {
     await expect(page).toHaveURL(/\/events\/announced-\d+\?as_of=2025-06-16/);
   });
 
+  test("keyboard: j crosses from the emails into the predicted section", async ({ page }) => {
+    await signIn(page, "planner");
+    await page.goto(`/?as_of=${ANCHOR}`);
+    const rows = todayRows(page);
+    await expect(rows).toHaveCount(15);
+    await expect(async () => {
+      await page.locator("body").press("j");
+      await expect(rows.first()).toBeFocused({ timeout: 500 });
+    }).toPass();
+    for (let i = 0; i < 5; i += 1) await page.keyboard.press("j");
+    await expect(rows.nth(5)).toBeFocused();
+    await expect(page.getByRole("region", { name: /^Predicted late/ }).getByRole("link").first()).toBeFocused();
+    await page.keyboard.press("k");
+    await expect(page.getByRole("region", { name: /^Today's emails/ }).getByRole("link").last()).toBeFocused();
+  });
+
   test("an announced item: impact tree, late customer line, draft, and Accept is logged", async ({ page }) => {
     await signIn(page, "planner");
     await page.goto(`/?as_of=${ANCHOR}&source=announced`);
-    await page.getByRole("list", { name: "Today's items" }).getByRole("link").first().click();
+    await todayRows(page).first().click();
     await expect(page).toHaveURL(/\/events\/announced-(\d+)/);
     const eventId = /announced-(\d+)/.exec(page.url())?.[1];
 
@@ -87,7 +117,7 @@ test.describe("Today and the delay event detail (impact events)", () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await signIn(page, "planner");
     await page.goto(`/?as_of=${ANCHOR}&source=announced`);
-    await page.getByRole("list", { name: "Today's items" }).getByRole("link").first().click();
+    await todayRows(page).first().click();
     await expect(page).toHaveURL(/\/events\/announced-(\d+)/);
     const eventId = Number(/announced-(\d+)/.exec(page.url())?.[1]);
     const count = (kind: string) =>
@@ -126,7 +156,7 @@ test.describe("Today and the delay event detail (impact events)", () => {
   test("a predicted item is labelled our estimate everywhere", async ({ page }) => {
     await signIn(page, "planner");
     await page.goto(`/?as_of=${ANCHOR}&source=predicted`);
-    await page.getByRole("list", { name: "Today's items" }).getByRole("link").first().click();
+    await todayRows(page).first().click();
     await expect(page).toHaveURL(/\/events\/predicted-\d+/);
     await expect(page.getByText("every date and number here is our estimate")).toBeVisible();
     await expect(page.getByText("p_late (our estimate)")).toBeVisible();
@@ -137,7 +167,7 @@ test.describe("Today and the delay event detail (impact events)", () => {
   test("the mode switch reloads the item with the supplier's slip added", async ({ page }) => {
     await signIn(page, "planner");
     await page.goto(`/?as_of=${ANCHOR}&source=announced`);
-    await page.getByRole("list", { name: "Today's items" }).getByRole("link").first().click();
+    await todayRows(page).first().click();
     await page.getByRole("group", { name: "Arrival mode" }).getByRole("button", { name: "With slip" }).click();
     await expect(page).toHaveURL(/mode=with_slip/);
     await expect(page.getByRole("list", { name: "Impact tree" })).toBeVisible();
@@ -146,7 +176,7 @@ test.describe("Today and the delay event detail (impact events)", () => {
   test("a link-by-hand item hides the draft", async ({ page }) => {
     await signIn(page, "planner");
     await page.goto(`/?as_of=${LINK_BY_HAND_DAY}&source=announced`);
-    const row = page.getByRole("list", { name: "Today's items" }).getByRole("link").filter({ hasText: "link by hand" });
+    const row = todayRows(page).filter({ hasText: "link by hand" });
     await expect(row).toHaveCount(1);
     await row.click();
     await expect(page.getByText(/Link by hand first/)).toBeVisible();
@@ -157,8 +187,8 @@ test.describe("Today and the delay event detail (impact events)", () => {
   test("the assistant answers why, what if and which customers from the tools", async ({ page }) => {
     await signIn(page, "planner");
     await page.goto(`/?as_of=${ANCHOR}&source=announced`);
-    const first = page.getByRole("list", { name: "Today's items" }).getByRole("link").first();
-    await expect(first).toContainText("High");
+    const first = todayRows(page).first();
+    await expect(first).toHaveAttribute("aria-label", /^High ·/);
     await first.click();
     await expect(page).toHaveURL(/\/events\/announced-\d+/);
     const answer = page.getByTestId("assistant-answer");
@@ -192,7 +222,7 @@ test.describe("Today and the delay event detail (impact events)", () => {
   test("a controller can read an item but not decide", async ({ page }) => {
     await signIn(page, "controller");
     await page.goto(`/?as_of=${ANCHOR}&source=announced`);
-    await page.getByRole("list", { name: "Today's items" }).getByRole("link").first().click();
+    await todayRows(page).first().click();
     await page.getByRole("button", { name: "Accept" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Only planners and admins can decide" })).toBeVisible();
   });

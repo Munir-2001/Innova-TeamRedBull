@@ -1,35 +1,50 @@
 "use client";
 
-import { ArrowRightIcon } from "lucide-react";
+import { ArrowRightIcon, MailIcon } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { useAsOfHref } from "@/components/shell/use-as-of-href";
 import { nextIndex } from "@/components/table/data-table";
-import type { ArrivalMode, EventCard } from "@/lib/api/events";
-import { eventHref, marginText, sourceLabel, urgencyLabel } from "@/lib/events";
+import { Button } from "@/components/ui/button";
+import type { ArrivalMode, EventCard, Urgency } from "@/lib/api/events";
+import {
+  eventHref,
+  groupByUrgency,
+  marginText,
+  PREDICTED_PREVIEW,
+  sourceLabel,
+  splitBySource,
+  URGENCY_TONE,
+  urgencyLabel,
+  type SourceFilter,
+} from "@/lib/events";
 import { formatDate, formatSignedDays } from "@/lib/format";
 import { useT } from "@/lib/i18n/client";
 import { shortcutsBlocked } from "@/lib/shortcuts";
+import { TONE_CLASS } from "@/lib/state";
 import { cn } from "@/lib/utils";
 
-import { ActionBadge, LinkByHandBadge, SourceBadge, UrgencyBadge } from "./event-badges";
+import { ActionBadge, LinkByHandBadge, SourceBadge } from "./event-badges";
 
-/** The day's items in the API's ranking. j/k move, Enter opens (the focused row is a link). */
-export function TodayList({ items, mode }: { items: EventCard[]; mode: ArrivalMode }) {
-  const t = useT();
-  const href = useAsOfHref();
-  const listRef = useRef<HTMLUListElement>(null);
+/** Left edge of a row: the urgency at a glance (the group header names it). */
+const URGENCY_EDGE: Record<Urgency, string> = {
+  High: "border-l-late",
+  Medium: "border-l-risk",
+  Low: "border-l-transparent",
+};
 
+/** j/k move between the rows of every section, Enter opens (the focused row is a link). */
+function useRowKeys(ref: React.RefObject<HTMLElement | null>) {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (shortcutsBlocked(event) || event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.key !== "j" && event.key !== "k") return;
       const target = event.target as HTMLElement | null;
       const onBody = target === document.body || target === document.documentElement;
-      const list = listRef.current;
-      if (!list || (!onBody && !list.contains(target))) return;
-      const links = [...list.querySelectorAll<HTMLAnchorElement>("a[data-row]")];
+      const root = ref.current;
+      if (!root || (!onBody && !root.contains(target))) return;
+      const links = [...root.querySelectorAll<HTMLAnchorElement>("a[data-row]")];
       const current = links.findIndex((l) => l === document.activeElement);
       const next = current === -1 ? 0 : nextIndex(current, event.key, links.length);
       if (next === null) return;
@@ -39,54 +54,173 @@ export function TodayList({ items, mode }: { items: EventCard[]; mode: ArrivalMo
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [ref]);
+}
+
+/**
+ * The day's items in two sections: the suppliers' emails first, always, then the predicted-late
+ * lines (our estimate), the first few with "Show all". Inside a section, urgency groups keep the
+ * API's ranking. The source filter hides the other section.
+ */
+export function TodayList({
+  items,
+  mode,
+  source,
+  filtered,
+}: {
+  items: EventCard[];
+  mode: ArrivalMode;
+  source: SourceFilter;
+  /** an urgency or counter filter is on (changes the empty message) */
+  filtered: boolean;
+}) {
+  const t = useT();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [showAll, setShowAll] = useState(false);
+  useRowKeys(rootRef);
+  const { announced, predicted } = splitBySource(items);
+  const shown = showAll ? predicted : predicted.slice(0, PREDICTED_PREVIEW);
 
   return (
-    <ul ref={listRef} aria-label={t("today.items")} className="flex flex-col">
-      {items.map((c) => (
-        <li key={c.key} className="border-b last:border-b-0">
-          <Link
-            data-row
-            href={href(eventHref(c.key, mode))}
-            aria-label={`${urgencyLabel(c.urgency, t)} · ${sourceLabel(c.source, t)} · ${c.order_code}`}
-            className="group/row grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] gap-y-1 px-5 py-3 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
-          >
-            <UrgencyBadge urgency={c.urgency} className="mt-0.5" />
-            <div className="flex min-w-0 flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-mono font-medium">{c.order_code}</span>
-                <span className="text-muted-foreground">
-                  <span className="font-mono">{c.item ?? "—"}</span> · {t("today.supplier")} <span className="font-mono">{c.supplier}</span>
-                </span>
-                <SourceBadge card={c} />
-                {c.link_by_hand ? <LinkByHandBadge /> : null}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                <span>
-                  <span className={cn("tabular-nums", c.customer_lines_hit > 0 && "font-medium text-late")}>{c.customer_lines_hit}</span>{" "}
-                  {t(c.customer_lines_hit === 1 ? "today.customerLinesLate.one" : "today.customerLinesLate.other")}
-                </span>
-                <span>
-                  {t("today.worstMargin")}{" "}
-                  <span className={cn("tabular-nums", c.worst_slack !== null && c.worst_slack < 0 && "font-medium text-late")}>
-                    {marginText(c.worst_slack, t)}
-                  </span>
-                </span>
-                <span className="tabular-nums">
-                  {c.source === "predicted" ? t("today.estArrival") : t("today.arrival")} {c.d_original ? formatDate(c.d_original) : "—"}
-                  {" → "}
-                  <span className="text-foreground">{c.new_arrival ? formatDate(c.new_arrival) : "—"}</span>
-                  {c.delay_days !== null && c.delay_days !== 0 ? ` (${formatSignedDays(c.delay_days, t.locale)})` : ""}
-                </span>
-              </div>
+    <div ref={rootRef} className="flex flex-col">
+      {source !== "predicted" ? (
+        <TodaySection
+          title={t("today.section.announced")}
+          hint={t("today.section.announcedHint")}
+          total={announced.length}
+          items={announced}
+          mode={mode}
+          empty={
+            <div className="flex items-center gap-3 px-5 py-6 text-sm">
+              <MailIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="flex flex-col gap-0.5">
+                <span className="font-medium">{filtered ? t("today.noEmailsMatch") : t("today.noEmails")}</span>
+                {filtered ? null : <span className="text-muted-foreground">{t("today.noEmailsHint")}</span>}
+              </span>
             </div>
-            <span className="col-start-2 flex items-center gap-2 sm:col-start-auto sm:self-center">
-              <ActionBadge action={c.action} />
-              <ArrowRightIcon className="size-3.5 text-muted-foreground transition-transform group-hover/row:translate-x-0.5" aria-hidden />
+          }
+        />
+      ) : null}
+      {source !== "announced" && predicted.length ? (
+        <TodaySection
+          title={t("today.section.predicted")}
+          hint={t("today.section.predictedHint")}
+          total={predicted.length}
+          items={shown}
+          mode={mode}
+          footer={
+            predicted.length > PREDICTED_PREVIEW ? (
+              <div className="border-t px-5 py-2">
+                <Button variant="ghost" size="sm" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+                  {showAll ? t("today.showFewer") : t("today.showAll", { n: predicted.length })}
+                </Button>
+              </div>
+            ) : null
+          }
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function TodaySection({
+  title,
+  hint,
+  total,
+  items,
+  mode,
+  empty,
+  footer,
+}: {
+  title: string;
+  hint: string;
+  total: number;
+  items: EventCard[];
+  mode: ArrivalMode;
+  empty?: React.ReactNode;
+  footer?: React.ReactNode;
+}) {
+  const t = useT();
+  const headingId = useId();
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col border-b last:border-b-0">
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 bg-muted/40 px-5 pt-3 pb-2">
+        <h3 id={headingId} className="text-sm font-semibold">
+          {title} <span className="font-normal text-muted-foreground tabular-nums">· {total}</span>
+        </h3>
+        <p className="text-xs text-muted-foreground">{hint}</p>
+      </div>
+      {items.length === 0
+        ? empty
+        : groupByUrgency(items).map((group) => (
+            <UrgencyGroup key={group.urgency} urgency={group.urgency} items={group.items} mode={mode} label={urgencyLabel(group.urgency, t)} />
+          ))}
+      {footer}
+    </section>
+  );
+}
+
+function UrgencyGroup({ urgency, items, mode, label }: { urgency: Urgency; items: EventCard[]; mode: ArrivalMode; label: string }) {
+  const tone = URGENCY_TONE[urgency];
+  return (
+    <div className="flex flex-col">
+      <h4 className="flex items-center gap-1.5 border-y bg-background px-5 py-1 text-xs font-medium text-muted-foreground">
+        <span aria-hidden className={cn("size-1.5 rounded-full", TONE_CLASS[tone].dot)} />
+        <span className={cn("tabular-nums", urgency !== "Low" && TONE_CLASS[tone].text)}>{`${label} · ${items.length}`}</span>
+      </h4>
+      <ul aria-label={label} className="flex flex-col">
+        {items.map((c) => (
+          <TodayRow key={c.key} card={c} mode={mode} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function TodayRow({ card: c, mode }: { card: EventCard; mode: ArrivalMode }) {
+  const t = useT();
+  const href = useAsOfHref();
+  return (
+    <li className={cn("border-b border-l-2 last:border-b-0", URGENCY_EDGE[c.urgency])}>
+      <Link
+        data-row
+        href={href(eventHref(c.key, mode))}
+        aria-label={`${urgencyLabel(c.urgency, t)} · ${sourceLabel(c.source, t)} · ${c.order_code}`}
+        className="group/row grid grid-cols-[minmax(0,1fr)] items-start gap-x-4 gap-y-1 px-5 py-3 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset sm:grid-cols-[minmax(0,1fr)_auto]"
+      >
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-mono font-medium">{c.order_code}</span>
+            <span className="text-muted-foreground">
+              <span className="font-mono">{c.item ?? "—"}</span> · {t("today.supplier")} <span className="font-mono">{c.supplier}</span>
             </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+            {c.source === "predicted" ? <SourceBadge card={c} /> : null}
+            {c.link_by_hand ? <LinkByHandBadge /> : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+            <span>
+              <span className={cn("tabular-nums", c.customer_lines_hit > 0 && "font-medium text-late")}>{c.customer_lines_hit}</span>{" "}
+              {t(c.customer_lines_hit === 1 ? "today.customerLinesLate.one" : "today.customerLinesLate.other")}
+            </span>
+            <span>
+              {t("today.worstMargin")}{" "}
+              <span className={cn("tabular-nums", c.worst_slack !== null && c.worst_slack < 0 && "font-medium text-late")}>
+                {marginText(c.worst_slack, t)}
+              </span>
+            </span>
+            <span className="tabular-nums">
+              {c.source === "predicted" ? t("today.estArrival") : t("today.arrival")} {c.d_original ? formatDate(c.d_original) : "—"}
+              {" → "}
+              <span className="text-foreground">{c.new_arrival ? formatDate(c.new_arrival) : "—"}</span>
+              {c.delay_days !== null && c.delay_days !== 0 ? ` (${formatSignedDays(c.delay_days, t.locale)})` : ""}
+            </span>
+          </div>
+        </div>
+        <span className="flex items-center gap-2 sm:self-center">
+          <ActionBadge action={c.action} />
+          <ArrowRightIcon className="size-3.5 text-muted-foreground transition-transform group-hover/row:translate-x-0.5" aria-hidden />
+        </span>
+      </Link>
+    </li>
   );
 }
