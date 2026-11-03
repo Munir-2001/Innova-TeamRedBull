@@ -70,6 +70,9 @@ def _manifest(root: Path, problems: list[str]) -> dict[str, Any]:
     return manifest
 
 
+_DUCKDB_NAME = {kind: min(names) for kind, names in cs.DUCKDB_TYPES.items()}
+
+
 def _q(column: str) -> str:
     return '"' + column.replace('"', '""') + '"'
 
@@ -86,7 +89,8 @@ def _check_table(
     types = dict(zip(rel.columns, (str(t) for t in rel.types), strict=True))
     for column, kind in spec.columns:
         if column not in types:
-            problems.append(f"{spec.name}: column {column} missing")
+            if column not in spec.optional_columns:
+                problems.append(f"{spec.name}: column {column} missing")
         elif types[column] not in cs.DUCKDB_TYPES[kind]:
             problems.append(f"{spec.name}.{column}: type {types[column]}, expected {kind}")
     present = [c for c in (*spec.key, *spec.required) if c in types]
@@ -107,6 +111,11 @@ def _check_table(
         )
         if dupes:
             problems.append(f"{spec.name}: {dupes} duplicated keys ({', '.join(spec.key)})")
+    for column in spec.nonnegative:
+        if column in types:
+            negative = _scalar(rel.filter(f"{_q(column)} < 0").aggregate("count(*)"))
+            if negative:
+                problems.append(f"{spec.name}.{column}: {negative} negative values")
     for column, allowed in spec.enums.items():
         if column not in types:
             continue
@@ -169,6 +178,18 @@ def _orphans(con: duckdb.DuckDBPyConnection, root: Path, counts: dict[str, int])
     return out
 
 
+def _with_optional_columns(
+    rel: duckdb.DuckDBPyRelation, spec: cs.TableSpec
+) -> duckdb.DuckDBPyRelation:
+    """An optional column the file lacks is added as all null, so every query can name it."""
+    missing = [c for c in spec.optional_columns if c not in rel.columns]
+    if not missing:
+        return rel
+    kinds = dict(spec.columns)
+    extra = ", ".join(f"NULL::{_DUCKDB_NAME[kinds[c]]} AS {_q(c)}" for c in missing)
+    return rel.project(f"*, {extra}")
+
+
 def open_contract(
     data_dir: Path, *, materialize: bool = True
 ) -> tuple[ContractPackage, duckdb.DuckDBPyConnection]:
@@ -183,7 +204,9 @@ def open_contract(
     con = duckdb.connect()
     try:
         for name in package.tables:
-            rel = con.read_parquet(str(package.path(name)))
+            rel = _with_optional_columns(
+                con.read_parquet(str(package.path(name))), cs.BY_NAME[name]
+            )
             if materialize:
                 rel.create(name)
             else:
