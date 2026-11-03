@@ -22,6 +22,7 @@ import pyarrow.parquet as pq
 import pytest
 from duckdb import Error as DuckDBError
 
+from innova_agent.config import get_settings
 from innova_agent.contract import schema as cs
 from innova_agent.contract.reader import open_contract
 from innova_agent.data.base import AsOfError, PoLineKey
@@ -215,12 +216,13 @@ def test_package_facts(data: ContractData, package_dir: Path) -> None:
     assert data.export_date == date.fromisoformat(manifest["export_date"])
     present = tuple(t.name for t in cs.TABLES if (_root(package_dir) / t.file).is_file())
     assert data.tables == present and "stock_projection" in data.tables
-    assert data.config == EngineConfig()
+    # the app default: the reference constants, with the T2 margin from MARGIN_T2 (#7)
+    assert data.config == EngineConfig(margin_t2=get_settings().margin_t2)
     cfg = EngineConfig(arrival="risk", horizon_days=90)
     with ContractData(package_dir, cfg) as adapter:
         assert adapter.config is cfg
     with open_data(package_dir) as adapter:
-        assert adapter.config == EngineConfig()
+        assert adapter.config == EngineConfig(margin_t2=get_settings().margin_t2)
 
 
 # ---------------------------------------------------------------- 2. engine parity

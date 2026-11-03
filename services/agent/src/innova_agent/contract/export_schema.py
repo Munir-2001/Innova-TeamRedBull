@@ -41,6 +41,10 @@ def _table(spec: cs.TableSpec) -> list[str]:
     ]
     for name, kind in spec.columns:
         rule = "key" if name in key else ("required" if name in required else "")
+        if name in spec.optional_columns:
+            rule = "optional column"
+        if name in spec.nonnegative:
+            rule = f"{rule}, >= 0" if rule else ">= 0"
         allowed = ", ".join(sorted(spec.enums[name])) if name in spec.enums else ""
         lines.append(f"| {name} | {ARROW_NAMES[kind]} | {rule} | {allowed} |")
     lines.append("")
@@ -87,9 +91,10 @@ def render() -> str:
         "",
         "1. Manifest present, valid JSON object, version equal, fields as above.",
         "2. Every non-optional table file present.",
-        "3. Every listed column present with the listed type.",
+        "3. Every listed column present with the listed type (an `optional column` may be "
+        "absent: it is read as all null).",
         "4. Key columns not null, unique together; required columns not null.",
-        "5. Enum columns hold only the allowed values.",
+        "5. Enum columns hold only the allowed values; `>= 0` columns hold no negative value.",
         "6. Row count of each table equals `row_counts[table]`.",
         "7. Links below: rows whose parent is missing are reported as warnings (not fatal).",
         "",

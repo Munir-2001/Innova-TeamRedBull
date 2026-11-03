@@ -14,8 +14,10 @@ import {
   groupHeader,
   marginText,
   PREDICTED_PREVIEW,
+  localized,
   sourceLabel,
   splitBySource,
+  supplierLateChip,
   URGENCY_TONE,
   urgencyLabel,
   type SourceFilter,
@@ -205,6 +207,7 @@ function UrgencyGroup({
 function TodayRow({ card: c, mode }: { card: EventCard; mode: ArrivalMode }) {
   const t = useT();
   const href = useAsOfHref();
+  const chip = supplierLateChip(c, t);
   return (
     <li className={cn("border-b border-l-2 last:border-b-0", URGENCY_EDGE[c.urgency])}>
       <Link
@@ -221,9 +224,26 @@ function TodayRow({ card: c, mode }: { card: EventCard; mode: ArrivalMode }) {
             <span className="text-muted-foreground">
               <span className="font-mono">{c.item ?? "—"}</span> · {t("today.supplier")} <span className="font-mono">{c.supplier}</span>
             </span>
+            {chip ? (
+              <span
+                data-testid="supplier-late"
+                title={chip.title}
+                className={cn(
+                  "rounded-sm border px-1.5 py-px text-xs tabular-nums",
+                  c.supplier_poor ? "border-risk/40 font-medium text-risk" : "text-muted-foreground",
+                )}
+              >
+                {chip.text}
+              </span>
+            ) : null}
             {c.source === "predicted" ? <SourceBadge card={c} /> : null}
             {c.link_by_hand ? <LinkByHandBadge /> : null}
           </div>
+          {c.reason_line ? (
+            <p data-testid="reason-line" className="text-xs text-foreground/90">
+              {localized(c.reason_line, t)}
+            </p>
+          ) : null}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span>
               <span className={cn("tabular-nums", c.customer_lines_hit > 0 && "font-medium text-late")}>{c.customer_lines_hit}</span>{" "}

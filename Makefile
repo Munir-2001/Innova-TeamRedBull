@@ -76,17 +76,17 @@ test-web: ## Vitest unit tests, coverage >= 80%
 	cd $(WEB) && pnpm test
 
 # The e2e/screenshot data dir must hold the analytics store AND the current contract package
-# (with risk_scores, for the predicted items of Today); an older seed is regenerated (synthetic only).
-E2E_SEEDED = test -f "$(AGENT)/var/synthetic/innova_analytics.duckdb" -a -f "$(AGENT)/var/synthetic/contract/risk_scores.parquet"
+# (with risk_scores for the predicted items and time_terms for the margin); an older seed is regenerated (synthetic only).
+E2E_SEEDED = test -f "$(AGENT)/var/synthetic/innova_analytics.duckdb" -a -f "$(AGENT)/var/synthetic/contract/risk_scores.parquet" -a -f "$(AGENT)/var/synthetic/contract/time_terms.parquet"
 
 test-e2e: db-up ## Playwright: auth, roles and every screen against a real agent API (synthetic data)
-	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(AGENT)/var/synthetic
+	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(CURDIR)/$(AGENT)/var/synthetic
 	cd $(WEB) && pnpm test:e2e
 
 test: lint test-agent test-web test-e2e ## Everything a phase must pass
 
 screenshots: db-up ## Light/dark screenshots (synthetic data) into docs/screenshots; LANG=en for English (default it)
-	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(AGENT)/var/synthetic
+	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(CURDIR)/$(AGENT)/var/synthetic
 	cd $(WEB) && SCREENSHOTS=1 LANG_UI=$(or $(LANG_UI),$(filter it en,$(LANG)),it) pnpm exec playwright test e2e/screenshots.spec.ts
 
 REAL_DIR ?= $(CURDIR)/services/agent/var/synthetic-real
@@ -103,7 +103,7 @@ bench: ## Time impact-run, the daily run and the API on REAL_DIR (generated if m
 WEB_PERF_DIR ?= $(CURDIR)/services/agent/var/synthetic-real-web
 bench-web: db-up ## Today page load in a browser on the real-scale package (Playwright on next dev)
 	@test -f "$(REAL_DIR)/contract/MANIFEST.json" || $(MAKE) seed-real
-	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(AGENT)/var/synthetic
+	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(CURDIR)/$(AGENT)/var/synthetic
 	rm -rf "$(WEB_PERF_DIR)" && mkdir -p "$(WEB_PERF_DIR)"
 	cp -R $(AGENT)/var/synthetic/. "$(WEB_PERF_DIR)/" && rm -rf "$(WEB_PERF_DIR)/contract"
 	cp -R "$(REAL_DIR)/contract" "$(WEB_PERF_DIR)/contract"

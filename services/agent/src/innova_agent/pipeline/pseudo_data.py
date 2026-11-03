@@ -10,6 +10,7 @@ from datetime import date
 
 from innova_agent.data.base import HONEST_SET, ChainData, PoLineKey, Row
 from innova_agent.reference.impact import Arrival, History
+from innova_agent.reference.margin import MarginTerms
 from innova_agent.reference.schema import EngineConfig
 
 PSEUDO_EMAIL_PREFIX = "risk:"
@@ -104,6 +105,12 @@ class WithPseudoEvents:
 
     def supplier_language(self, supplier: str) -> str | None:
         return self._data.supplier_language(supplier)
+
+    def margin_terms(self) -> MarginTerms:
+        return self._data.margin_terms()
+
+    def email_body(self, email_id: str) -> str | None:
+        return self._data.email_body(email_id)
 
     def items_of_buyer_codes(self, codes: frozenset[str]) -> frozenset[str]:
         return self._data.items_of_buyer_codes(codes)
