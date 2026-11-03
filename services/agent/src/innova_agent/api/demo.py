@@ -31,6 +31,7 @@ from innova_agent.roles import Capability
 from innova_agent.scoping import Scope, scoped_run
 from innova_agent.tools.context import DECISION_ACTION, DECISION_ENTITY
 from innova_agent.tools.models import Proposal, Urgency
+from innova_agent.workdays import today_in_rome
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["demo"], dependencies=[Depends(require_internal_token)])
@@ -97,7 +98,7 @@ SyntheticDep = Annotated[ContractData, Depends(synthetic_data)]
 def demo_plan(data: ContractData, settings: Settings, scope: Scope | None = None) -> demo.DemoPlan:
     """The package's demo plan, computed once per opened package, day and planner scope (a
     scoped buyer's cases come from their own suppliers' items)."""
-    today = date.today()
+    today = today_in_rome()
     key = (today.isoformat(), scope)
     options = PipelineOptions.from_settings(settings)
 

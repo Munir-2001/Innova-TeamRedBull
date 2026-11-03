@@ -319,6 +319,14 @@ class SearchResponse(BaseModel):
     items: list[ItemRef]
 
 
+class CountsResponse(BaseModel):
+    """Sidebar badges. Equal to `/today`'s to_approve and waiting_on_us KPI values."""
+
+    as_of: date
+    followups: int
+    inbox: int
+
+
 class MetaResponse(BaseModel):
     today: date
     data_start: date

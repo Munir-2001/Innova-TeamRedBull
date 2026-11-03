@@ -1,12 +1,20 @@
 """Working-day arithmetic on the Italian calendar, plus optional extra closure days."""
 
 from collections.abc import Iterable
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import lru_cache
+from zoneinfo import ZoneInfo
 
 import holidays
 
 SATURDAY = 5
+ROME = ZoneInfo("Europe/Rome")
+
+
+def today_in_rome(now: datetime | None = None) -> date:
+    """Business date in Italy. The web app uses the same clock, so an agent container running
+    in UTC does not reject the web's `as_of` as "in the future" just after midnight in Rome."""
+    return (now or datetime.now(ROME)).astimezone(ROME).date()
 
 
 @lru_cache(maxsize=32)
