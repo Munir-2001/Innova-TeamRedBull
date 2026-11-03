@@ -22,6 +22,8 @@ import {
 import {
   AssistantAnswer,
   DecisionResponse,
+  DraftUseResponse,
+  SupplierDraft,
   DecisionsResponse,
   DemoCasesResponse,
   DemoResetResponse,
@@ -135,6 +137,11 @@ export const api = {
   // demo mode (#12): synthetic package only (409 otherwise)
   demoCases: () => get("/ui/demo-cases", DemoCasesResponse),
   demoReset: (actor: string) => post("/ui/demo/reset", DemoResetResponse, { actor }),
+  // supplier draft per language (#12 step 4): drafts only, nothing is ever sent
+  eventDraft: (asOf: string, key: string, mode: ArrivalMode, lang: Locale) =>
+    get(`/ui/events/${enc(key)}/draft`, SupplierDraft, { as_of: asOf, mode, lang }),
+  eventDraftUse: (asOf: string, key: string, mode: ArrivalMode, body: { kind: "draft_copied" | "draft_opened"; language: Locale; actor: string }) =>
+    post(`/ui/events/${enc(key)}/draft-use`, DraftUseResponse, body, { as_of: asOf, mode }),
   eventAssistant: (asOf: string, key: string, mode: ArrivalMode, body: { question: string; what_if?: WhatIfInput; lang?: Locale }) =>
     post(`/ui/events/${enc(key)}/assistant`, AssistantAnswer, body, { as_of: asOf, mode }),
 };

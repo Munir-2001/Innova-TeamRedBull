@@ -149,16 +149,18 @@ def test_draft_template_states_the_facts(
     assert out.drafted is True and out.refused_reason is None and out.draft_only is True
     assert out.source == "llm" and out.fallback_reason is None  # the fake keeps every fact
     code = order_code(record.po_line)
-    assert code in out.subject and code in out.body
+    number, line = code.split(" /")
+    assert code in out.subject and number in out.body
+    assert (f"riga {line}" if language == "it" else f"line {line}") in out.body
     assert f"{record.qty_used:g}" in out.body and (record.item or "") in out.body
-    assert record.d_original is not None and record.d_original.isoformat() in out.body
-    assert record.new_date.isoformat() in out.body
+    assert record.d_original is not None
+    assert record.d_original.strftime("%d/%m/%Y") in out.body
+    assert record.new_date.strftime("%d/%m/%Y") in out.body
     if action == "ask_partial":
-        assert "7" in out.body and "2025-07-04" in out.body
+        assert "7" in out.body and "04/07/2025" in out.body
     greeting = "Gentile fornitore" if language == "it" else "Dear supplier"
     assert out.body.startswith(greeting)
-    customers = "clienti" if language == "it" else "customers"
-    assert (customers in out.body) == (action == "chase_and_reconfirm_customers")
+    assert not draft.draft_numbers_unknown(f"{out.subject}\n{out.body}", proposal, record, None)
     assert_no_truth(out)
 
 
@@ -194,7 +196,9 @@ def test_draft_falls_back_when_the_provider_drops_a_number(
     template = draft.render(proposal, record, "it")[1]
     lossy = ToolContext(
         data=ctx.data,
-        provider=ScriptedProvider(lambda t: t.replace(record.new_date.isoformat(), "presto")),
+        provider=ScriptedProvider(
+            lambda t: t.replace(record.new_date.strftime("%d/%m/%Y"), "presto")
+        ),
     )
     out = draft.run(lossy, DraftSupplierEmailInput(proposal=proposal, event=record))
     assert out.source == "template" and out.body == template

@@ -14,6 +14,7 @@ import {
 import { questionError } from "@/lib/assistant";
 import { resolveAsOf, todayInRome } from "@/lib/asof";
 import { canResetDemo } from "@/lib/demo";
+import { isDraftUse, type DraftUse } from "@/lib/drafts";
 import { decisionError, isEventKey } from "@/lib/events";
 import { isLocale, type Locale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
@@ -97,6 +98,33 @@ export async function askAssistant(input: {
     if (status === 404) return { ok: false, error: t("decision.gone") };
     if (status === 422) return { ok: false, error: t("assistant.unreadable") };
     return { ok: false, error: t("assistant.unavailable") };
+  }
+}
+
+export type DraftUseResult = { ok: true; entryId: number } | { ok: false; error: string };
+
+/**
+ * Log that the planner copied the supplier draft or opened it in their mail app: one append-only
+ * audit row through the agent (no draft text stored). Nothing is sent by the tool.
+ */
+export async function logDraftUse(input: {
+  key: string;
+  asOf: string;
+  mode: string;
+  kind: DraftUse;
+  language: Locale;
+}): Promise<DraftUseResult> {
+  const user = await requireAccess("/events");
+  const t = await getT();
+  if (!isEventKey(input.key)) return { ok: false, error: t("decision.unknownItem") };
+  if (!isDraftUse(input.kind) || !isLocale(input.language)) return { ok: false, error: t("draft.notLogged") };
+  const mode: ArrivalMode = (MODES as readonly string[]).includes(input.mode) ? (input.mode as ArrivalMode) : "announced";
+  const asOf = resolveAsOf(input.asOf, todayInRome());
+  try {
+    const out = await api.eventDraftUse(asOf, input.key, mode, { kind: input.kind, language: input.language, actor: user.email });
+    return { ok: true, entryId: out.entry_id };
+  } catch {
+    return { ok: false, error: t("draft.notLogged") };
   }
 }
 

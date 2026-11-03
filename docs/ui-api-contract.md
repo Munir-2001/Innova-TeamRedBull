@@ -260,6 +260,43 @@ the decisions on an item of a day logged before the latest marker naming that it
 `hidden` = how many decisions this reset hid. The UI then returns to `anchor`. Real package →
 409 (nothing written); database down → 503.
 
+### `GET /ui/events/{key}/draft?as_of&mode&lang`
+The supplier draft of the item in `lang` (`it` default, or `en`; anything else 422), added 3 Nov
+2026 (#12). The web asks for both languages and lets the planner switch. `draft_supplier_email`
+runs through the registry on the day's item: its proposal, event and impact (the item's own
+`draft` from the daily run is unchanged). Same day, mode and as_of rules as the event detail;
+unknown key 404.
+
+```ts
+type SupplierDraft = {
+  key: string; event_id: number; as_of: string;
+  action: Proposal; language: "it" | "en";
+  drafted: boolean;               // false: see refused_reason, subject and body are ""
+  refused_reason: string | null;  // "accept: nothing to send" | "link confidence medium: link by hand"
+                                  // | "numbers check failed"
+  subject: string; body: string;  // plain text, "\n" line breaks, dates dd/mm/yyyy
+  source: "llm" | "template" | "none"; fallback_reason: string | null;
+  draft_only: true;
+};
+```
+
+One template per action (`chase`, `ask_partial`, `chase_and_reconfirm_customers`) and language.
+Facts come only from tool outputs: PO number and line, item, quantity, original date, announced
+date (a predicted item says "by our estimate" and gives no date of ours), partial quantity and
+date, the number of customer order lines hit (never a customer name), and our requested date (the
+earliest need date of a hit level-1 demand, if after the email date and before the new arrival).
+Every number-bearing token of subject and body must pass the assistant's numbers check
+(`assistant/validate.py`) against those outputs, else the draft is refused. A link-by-hand item
+is always refused. There is no send endpoint.
+
+### `POST /ui/events/{key}/draft-use?as_of&mode`
+Body `{ kind: "draft_copied" | "draft_opened", language: "it" | "en", actor: string /* 1..200 */ }`
+→ `{ entry_id: number, kind }`. Appends one audit row (`entity_type = "delay_event"`, `entity_id`
+= event id, `action` = kind, details `{key, as_of, proposal, language}`; no draft text). Called
+by the web when the planner copies the draft or opens it in their mail app (a `mailto:` link with
+subject and body and no recipient: the contract has no supplier address). 404 unknown key; 422
+bad body; 503 database unavailable.
+
 ### `POST /ui/events/{key}/assistant?as_of&mode`
 The assistant panel of the event detail (docs/agent-plan.md §4 flow 3), **rule-based by
 default**: a keyword router (English and Italian) picks the kind, the tools run through the

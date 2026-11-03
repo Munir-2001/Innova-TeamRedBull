@@ -83,6 +83,46 @@ test.describe("Today and the delay event detail (impact events)", () => {
     ).toBe("1");
   });
 
+  test("the supplier draft: IT/EN switch, copy and open in the mail app are logged, no send", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await signIn(page, "planner");
+    await page.goto(`/?as_of=${ANCHOR}&source=announced`);
+    await page.getByRole("list", { name: "Today's items" }).getByRole("link").first().click();
+    await expect(page).toHaveURL(/\/events\/announced-(\d+)/);
+    const eventId = Number(/announced-(\d+)/.exec(page.url())?.[1]);
+    const count = (kind: string) =>
+      Number(sql(`SELECT count(*) FROM audit_log WHERE entity_type = 'delay_event' AND action = '${kind}' AND entity_id = '${eventId}'`));
+    const copiedBefore = count("draft_copied");
+    const openedBefore = count("draft_opened");
+
+    // English UI -> English draft first; the switch shows the Italian one
+    const language = page.getByRole("radiogroup", { name: "Draft language" });
+    await expect(language.getByRole("radio", { name: "English" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("draft-body")).toContainText("Dear supplier,");
+    await expect(page.getByTestId("draft-subject")).toContainText(/^Order O\d{12} \/\d+:/);
+    await language.getByRole("radio", { name: "Italiano" }).click();
+    await expect(page.getByTestId("draft-body")).toContainText("Gentile fornitore,");
+    await expect(page.getByTestId("draft-body")).toContainText(/\d{2}\/\d{2}\/\d{4}/);
+
+    await page.getByRole("button", { name: "Copy" }).click();
+    await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Ordine O\d{12} \/\d+:[^\n]*\n\nGentile fornitore,/);
+
+    const mail = page.getByRole("link", { name: "Open in mail app" });
+    const href = (await mail.getAttribute("href")) ?? "";
+    expect(href).toMatch(/^mailto:\?subject=/);
+    expect(decodeURIComponent(href)).toContain("Gentile fornitore,");
+    // do not follow the mailto (no mail app in CI): fire the click handler only
+    await mail.evaluate((a) => {
+      a.addEventListener("click", (e) => e.preventDefault(), { once: true });
+      (a as HTMLAnchorElement).click();
+    });
+
+    await expect.poll(() => count("draft_copied")).toBe(copiedBefore + 1);
+    await expect.poll(() => count("draft_opened")).toBe(openedBefore + 1);
+    await expect(page.getByRole("button", { name: /send/i })).toHaveCount(0);
+  });
+
   test("a predicted item is labelled our estimate everywhere", async ({ page }) => {
     await signIn(page, "planner");
     await page.goto(`/?as_of=${ANCHOR}&source=predicted`);
