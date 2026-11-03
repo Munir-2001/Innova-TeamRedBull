@@ -21,10 +21,11 @@ The planner decides. The tool only advises: it never changes ERP or Cyberplan da
 Needs Docker Desktop, [uv](https://docs.astral.sh/uv/) and pnpm.
 
 ```bash
-make env          # .env with generated secrets (git-ignored)
+make env          # .env with generated secrets (git-ignored); MACHINE=laptop, synthetic data
 make setup        # Python + Node deps, Playwright browser
 make dev          # synthetic data (first run) + full stack
 make create-admin EMAIL=you@example.com NAME="Your Name"
+make whereami     # which machine profile and which data this checkout uses
 ```
 
 - **Web:** http://localhost:3000. Open `/?demo=1` for the demo.
@@ -33,6 +34,21 @@ make create-admin EMAIL=you@example.com NAME="Your Name"
 - **Innova's own server:** [`docs/deploy/innova-onprem.md`](docs/deploy/innova-onprem.md).
 
 `make test` runs everything (lint, types, pytest, Vitest, Playwright) and must pass before any merge. `make help` lists all commands.
+
+## Two machines
+
+The same repo runs on synthetic data on a laptop and on real data on the silver Mac. Only the git-ignored `.env` chooses, through `MACHINE`:
+
+| | Laptop (`MACHINE=laptop`, the default) | Silver Mac (`MACHINE=silver`) |
+|---|---|---|
+| Data | synthetic only (`make seed-synthetic`) | real Innova data, outside the repo |
+| Set up | `make env` | `make env PROFILE=silver DATA_DIR=/abs/path/to/real-data` |
+| Lock | any package or store not marked `"synthetic": true` is refused | real and synthetic both open |
+
+- On a laptop, every opening point (contract package, analytics store, importer, nightly export and score, evidence, bench, label-score, the API) refuses real data with a message naming the path and the fix. The API answers 503.
+- `PROFILE=silver` refuses a `DATA_DIR` inside the repo, sets `DEMO_REAL_DATA=true` and leaves `LLM_PROVIDER=fake`. Switch to `ollama` only when the GPU is free.
+- `make env` never overwrites an existing `.env`; it prints the lines to change instead.
+- `make whereami` prints the profile, `DATA_DIR`, whether the data is synthetic or real, the LLM and the feature flags, and a ✓/✗ line. It shows no data.
 
 ## Repo map
 

@@ -384,6 +384,8 @@ The follow-up tracker of 26–27 Oct. Still used by the Orders, Customers, Follo
 | `models.py` | SQLAlchemy models of the Postgres tables |
 | `db.py` | DB engine and session factory |
 | `config.py` | All runtime settings, from the environment and `.env` |
+| `machine.py` | `MACHINE=laptop\|silver` and the real-data lock: on a laptop, data not marked synthetic is refused |
+| `whereami.py` | `innova-agent whereami`: profile, DATA_DIR, synthetic/real marker, flags (no data shown) |
 | `cli.py` | The `innova-agent` command and its subcommands |
 | `logging_setup.py` | JSON logging, with email addresses scrubbed |
 | `workdays.py` | Working days on the Italian calendar, supplier closures, and today in Rome |
@@ -407,6 +409,7 @@ pytest, synthetic data only. Grouped by what they test.
 | demo | `test_demo_real_data.py`: demo on a copy marked real |
 | evidence, labels, bench | `test_evidence_replay.py` · `test_evidence_sims.py` · `test_label_score.py` · `test_bench.py` |
 | fixtures | `test_fixtures.py`: v1 synthetic store (schema, determinism, as_of) · `test_chain_scale.py`: real-scale generator on a tiny factor · `test_export_results.py`: `pipeline/export_results.py` on a tiny synthetic store |
+| machine | `test_machine_lock.py`: laptop / silver × synthetic / real at every opening point, `whereami` |
 | llm, logging, cli, workdays | `test_llm_provider.py`: Ollama status and rephrase calls (mocked) · `test_logging.py`: email scrubbing in logs · `test_cli.py`: seed and create-user commands · `test_workdays.py`: Italian calendar and closures |
 | v1 read model and API | `test_ui_api.py`: v1 read API shapes · `test_readmodel_domain.py` · `test_readmodel_followups.py` · `test_readmodel_impact.py` · `test_readmodel_scores.py` · `test_readmodel_cache.py` · `test_supplier_stats.py` · `test_lines_sort.py` · `test_lines_scope_all.py` · `test_counts.py`: sidebar badges · `test_search_wildcards.py` · `test_sent_thread.py` · `test_data_dir_paths.py` · `test_data_signature.py` · `test_planners.py` |
 | v1 engine, queue, importer | `test_engine.py` · `test_engine_run.py` · `test_queue.py` · `test_drafting.py` · `test_importer_run.py` · `test_importer_sources.py` |
