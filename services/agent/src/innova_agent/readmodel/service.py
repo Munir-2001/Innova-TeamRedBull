@@ -2,7 +2,7 @@
 domain rules. Per-as_of results are cached; a new data version gets a new service."""
 
 import threading
-from collections import OrderedDict
+from collections import OrderedDict, defaultdict
 from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 from typing import Any, TypeVar
@@ -608,7 +608,9 @@ class ReadService:
 
     def _supplier_rows(self, as_of: date) -> list[s.SupplierRow]:
         stats = supplier_stats.compute(self.all_views(as_of))
-        open_views = self.open_views(as_of)
+        open_by_supplier: dict[str, list[LineView]] = defaultdict(list)
+        for view in self.open_views(as_of):
+            open_by_supplier[view.facts.supplier].append(view)
         affected: dict[str, set[str]] = {}
         for delivery in self.customer_deliveries(as_of).items:
             for line in delivery.lines:
@@ -616,7 +618,7 @@ class ReadService:
         rows = []
         for account, group in self.store.suppliers():
             st = stats.get(account)
-            mine = [v for v in open_views if v.facts.supplier == account]
+            mine = open_by_supplier.get(account, [])
             rows.append(
                 s.SupplierRow(
                     **self.supplier_ref(account, group).model_dump(),
