@@ -72,22 +72,44 @@ T = TypeVar("T")
 
 
 class _LruCache:
+    """LRU cache whose concurrent misses on one key build the value once: the layout and the
+    page of one navigation ask for the same as_of in parallel, and every build is a full
+    DuckDB load serialised on the store's connection."""
+
     def __init__(self, size: int) -> None:
         self.size = size
         self._data: OrderedDict[tuple[object, ...], object] = OrderedDict()
         self._lock = threading.Lock()
+        self._building: dict[tuple[object, ...], threading.Lock] = {}
+
+    def _hit(self, key: tuple[object, ...]) -> tuple[bool, object]:
+        if key in self._data:
+            self._data.move_to_end(key)
+            return True, self._data[key]
+        return False, None
 
     def get(self, key: tuple[object, ...], build: Callable[[], T]) -> T:
         with self._lock:
-            if key in self._data:
-                self._data.move_to_end(key)
-                return self._data[key]  # type: ignore[return-value]
-        value = build()
-        with self._lock:
-            self._data[key] = value
-            while len(self._data) > self.size:
-                self._data.popitem(last=False)
-        return value
+            found, value = self._hit(key)
+            if found:
+                return value  # type: ignore[return-value]
+            key_lock = self._building.setdefault(key, threading.Lock())
+        with key_lock:
+            with self._lock:
+                found, value = self._hit(key)
+            if found:
+                return value  # type: ignore[return-value]
+            try:
+                built = build()
+                with self._lock:
+                    self._data[key] = built
+                    while len(self._data) > self.size:
+                        self._data.popitem(last=False)
+            finally:
+                with self._lock:
+                    if self._building.get(key) is key_lock:
+                        del self._building[key]
+        return built
 
 
 def _midnight(day: date) -> datetime:
