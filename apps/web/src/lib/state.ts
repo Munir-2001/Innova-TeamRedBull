@@ -29,7 +29,7 @@ export const TONE_CLASS: Record<Tone, { dot: string; pill: string; text: string;
   idle: { dot: "bg-idle", pill: "tint-idle", text: "text-idle", stripe: "before:bg-idle", bar: "bg-idle" },
 };
 
-/** Gap tone: early/on time is quiet, small slips are amber, real slips red. */
+/** Gap tone: early/on time is quiet, small slips are orange, real slips red. */
 export function gapTone(gapWd: number | null): Tone {
   if (gapWd === null) return "idle";
   if (gapWd <= 0) return "ok";

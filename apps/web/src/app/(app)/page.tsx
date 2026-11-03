@@ -6,15 +6,16 @@ import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/data/empty-state";
 import { PageIntro } from "@/components/data/page-intro";
 import { DemoPanel } from "@/components/events/demo-panel";
+import { TodayCounters } from "@/components/events/today-counters";
 import { ExportMenu } from "@/components/events/export-menu";
 import { TodayList } from "@/components/events/today-list";
 import { FilterChips, type ChipDef } from "@/components/table/filter-chips";
 import { AgentError, api } from "@/lib/api/client";
-import { URGENCIES, type DemoCasesResponse } from "@/lib/api/events";
+import type { DemoCasesResponse } from "@/lib/api/events";
 import { withAsOf } from "@/lib/asof";
 import { formatDate, formatGreetingDate } from "@/lib/format";
 import { canResetDemo, demoTodayHref, inWindow, isDemoParam, replayWindow } from "@/lib/demo";
-import { filterByUrgency, modeLabel, parseTodayFilters, sourceLabel, urgencyLabel } from "@/lib/events";
+import { filterToday, modeLabel, parseTodayFilters, sourceLabel, urgencyLabel } from "@/lib/events";
 import { getT } from "@/lib/i18n/server";
 import type { T } from "@/lib/i18n/translate";
 import { getAsOf } from "@/lib/request-context";
@@ -30,6 +31,7 @@ function chips(t: T): ChipDef[] {
       kind: "segmented",
       param: "source",
       label: t("today.source"),
+      showLabel: true,
       defaultValue: "all",
       options: [
         { value: "all", label: t("common.all") },
@@ -41,13 +43,13 @@ function chips(t: T): ChipDef[] {
       kind: "segmented",
       param: "mode",
       label: t("today.arrivalMode"),
+      showLabel: true,
       defaultValue: "announced",
       options: [
         { value: "announced", label: modeLabel("announced", t) },
         { value: "with_slip", label: modeLabel("with_slip", t) },
       ],
     },
-    { kind: "multi", param: "urgency", label: t("today.urgency"), options: URGENCIES.map((u) => ({ value: u, label: urgencyLabel(u, t) })) },
   ];
 }
 
@@ -100,12 +102,12 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   }
 
   const data = await api.events(asOf, filters.mode, filters.source);
-  const items = filterByUrgency(data.items, filters.urgency);
+  const items = filterToday(data.items, filters);
   const s = data.summary;
   const total = s.announced + s.predicted;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {demo ? (
         <DemoPanel
           asOf={asOf}
@@ -125,13 +127,20 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
             <span className="text-muted-foreground"> {t("today.ourEstimate")}</span>.
           </>
         }
-        stats={[
-          { label: sourceLabel("announced", t), value: s.announced },
-          { label: sourceLabel("predicted", t), value: s.predicted },
-          { label: urgencyLabel("High", t), value: s.by_urgency.High ?? 0, tone: "late" },
-          { label: urgencyLabel("Medium", t), value: s.by_urgency.Medium ?? 0, tone: "risk" },
-          { label: urgencyLabel("Low", t), value: s.by_urgency.Low ?? 0 },
-          { label: t("today.statLinkByHand"), value: s.link_by_hand, tone: s.link_by_hand ? "risk" : undefined },
+      />
+      <TodayCounters
+        counters={[
+          { counter: { param: "source", value: "announced" }, label: sourceLabel("announced", t), value: s.announced },
+          { counter: { param: "source", value: "predicted" }, label: sourceLabel("predicted", t), value: s.predicted },
+          { counter: { param: "urgency", value: "High" }, label: urgencyLabel("High", t), value: s.by_urgency.High ?? 0, tone: "late" },
+          { counter: { param: "urgency", value: "Medium" }, label: urgencyLabel("Medium", t), value: s.by_urgency.Medium ?? 0, tone: "risk" },
+          { counter: { param: "urgency", value: "Low" }, label: urgencyLabel("Low", t), value: s.by_urgency.Low ?? 0 },
+          {
+            counter: { param: "link", value: "hand" },
+            label: t("today.statLinkByHand"),
+            value: s.link_by_hand,
+            tone: s.link_by_hand ? "risk" : undefined,
+          },
         ]}
       />
 
@@ -152,7 +161,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
           </span>
         </div>
         {items.length ? (
-          <TodayList items={items} mode={filters.mode} source={filters.source} filtered={filters.urgency.length > 0} />
+          <TodayList items={items} mode={filters.mode} source={filters.source} filtered={filters.urgency.length > 0 || filters.linkByHand} />
         ) : (
           <EmptyState
             icon={<InboxIcon className="size-4" />}

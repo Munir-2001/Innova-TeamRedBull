@@ -37,7 +37,7 @@ test.describe("Italian UI by default, English on the toggle", () => {
     await expect(page.getByRole("region", { name: /^Previsti in ritardo \(nostra stima\)/ })).toBeVisible();
     await expect(rows.filter({ hasText: "nostra stima" }).first()).toBeVisible();
 
-    await page.getByRole("group", { name: "Origine" }).getByRole("button", { name: "Annunciato" }).click();
+    await page.getByRole("group", { name: "Fonte" }).getByRole("button", { name: "Annunciato" }).click();
     await expect(rows).toHaveCount(5);
     await expect(rows.first()).toContainText("sollecita + riconferma");
     await rows.first().click();
