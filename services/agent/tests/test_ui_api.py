@@ -287,13 +287,41 @@ def test_planners_empty_by_default_and_filter_is_harmless(
 
 
 def test_suppliers_csv_has_ids_and_kpis_but_no_names(client: TestClient) -> None:
-    response = client.get("/suppliers.csv", headers=HEADERS, params={"as_of": AS_OF})
+    response = client.get("/suppliers.csv", headers=HEADERS, params={"as_of": AS_OF, "lang": "en"})
     assert response.status_code == 200 and response.headers["content-type"].startswith("text/csv")
-    lines = response.text.strip().splitlines()
+    assert "supplier-kpis-" in response.headers["content-disposition"]
+    text = response.content.decode("utf-8")
+    assert text.startswith("\ufeff")
+    lines = text.lstrip("\ufeff").strip().splitlines()
     header = lines[0].split(",")
-    assert header[:2] == ["account", "group"] and "name" not in header
-    assert "customer_deliveries_affected" in header and "late_rate" in header
+    assert header[:2] == ["Supplier account", "Supplier group"] and "Name" not in header
+    assert "Customer deliveries affected" in header and "Late rate" in header
     json_rows = get(client, "/suppliers", as_of=AS_OF)["items"]
     assert len(lines) - 1 == len(json_rows)
     assert all(r["customer_deliveries_affected"] >= 0 for r in json_rows)
     assert any(r["customer_deliveries_affected"] > 0 for r in json_rows)
+    names = {r["name"] for r in json_rows if r["name"]}
+    assert not any(n in text for n in names)
+
+
+def test_suppliers_csv_follows_the_ui_language(client: TestClient) -> None:
+    """Italian by default, as the Today/decision exports: `;` separator, Italian headers and
+    decimal comma; English with `,` and a decimal point."""
+    it = client.get("/suppliers.csv", headers=HEADERS, params={"as_of": AS_OF})
+    assert "kpi-fornitori-" in it.headers["content-disposition"]
+    it_lines = it.content.decode("utf-8").lstrip("\ufeff").strip().splitlines()
+    it_header = it_lines[0].split(";")
+    assert it_header[:2] == ["Conto fornitore", "Gruppo fornitore"]
+    assert "Tasso di ritardo" in it_header and "Consegne clienti coinvolte" in it_header
+    late = it_header.index("Tasso di ritardo")
+    rates = [r.split(";")[late] for r in it_lines[1:] if r.split(";")[late]]
+    assert rates and all("." not in v for v in rates) and any("," in v for v in rates)
+    en = client.get("/suppliers.csv", headers=HEADERS, params={"as_of": AS_OF, "lang": "en"})
+    en_lines = en.content.decode("utf-8").lstrip("\ufeff").strip().splitlines()
+    assert len(en_lines) == len(it_lines)
+    assert (
+        client.get(
+            "/suppliers.csv", headers=HEADERS, params={"as_of": AS_OF, "lang": "de"}
+        ).status_code
+        == 422
+    )

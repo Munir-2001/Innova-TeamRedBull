@@ -71,6 +71,7 @@ All problems are reported together; nothing is read before the check passes.
 - `bom_line`
 - `stock_projection` (optional)
 - `risk_scores` (optional)
+- `supplier_profile` (optional)
 
 ## delay_events
 
@@ -387,3 +388,12 @@ File `contract/risk_scores.parquet` (optional: may be absent). Key: (as_of, a, s
 | top_reasons | VARCHAR |  |  |
 | scored_by | VARCHAR | key | tuned_train_only, v2_final_in_sample |
 | model_version | VARCHAR | required |  |
+
+## supplier_profile
+
+File `contract/supplier_profile.parquet` (optional: may be absent). Key: (supplier).
+
+| column | type | rule | allowed values |
+|---|---|---|---|
+| supplier | VARCHAR | key |  |
+| language | VARCHAR | required | de, en, es, fr, it |

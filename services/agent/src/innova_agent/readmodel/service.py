@@ -12,6 +12,9 @@ import holidays
 
 from innova_agent.drafting import compose_reply
 from innova_agent.engine import priority
+from innova_agent.exports.labels import Lang
+from innova_agent.exports.render import to_csv
+from innova_agent.exports.tables import suppliers_table
 from innova_agent.llm.provider import FakeProvider, LLMProvider
 from innova_agent.readmodel import followups as fu
 from innova_agent.readmodel import schemas as s
@@ -593,18 +596,11 @@ class ReadService:
             )
         return rows
 
-    def suppliers_csv(self, as_of: date) -> str:
-        """Supplier KPIs as CSV: account and group only — no names, by default (spec Phase 4)."""
-        import csv
-        import io
-
-        fields = [f for f in s.SupplierRow.model_fields if f != "name"]
-        out = io.StringIO()
-        writer = csv.DictWriter(out, fieldnames=fields, lineterminator="\n")
-        writer.writeheader()
-        for row in self.suppliers(as_of).items:
-            writer.writerow({k: v for k, v in row.model_dump().items() if k in fields})
-        return out.getvalue()
+    def suppliers_csv(self, as_of: date, lang: Lang = "it") -> bytes:
+        """Supplier KPIs as CSV in `lang` (headers, decimal mark, `;` in Italian, UTF-8 BOM), as
+        the Today and decision exports: account and group only, never a name (spec Phase 4)."""
+        rows = [r.model_dump() for r in self.suppliers(as_of).items]
+        return to_csv(suppliers_table(rows, lang, as_of), lang)
 
     def suppliers(self, as_of: date) -> s.SuppliersResponse:
         rows = self._cache.get(("suppliers", as_of), lambda: self._supplier_rows(as_of))

@@ -384,6 +384,21 @@ RISK_SCORES = TableSpec(
     optional=True,
 )
 
+# App side (contract Part B7, 3 Nov 2026, #12): reference data, one row per supplier account (the
+# 8-digit `po_lines.supplier`), as-of agnostic. `language` = the language the supplier writes in,
+# ISO 639-1 lower case; it sets the default language of the supplier draft. Absent table or
+# account = unknown (the draft starts in the UI language).
+SUPPLIER_LANGUAGES = frozenset({"it", "en", "de", "fr", "es"})
+
+SUPPLIER_PROFILE = TableSpec(
+    name="supplier_profile",
+    columns=_cols("supplier language"),
+    key=("supplier",),
+    required=("language",),
+    enums={"language": SUPPLIER_LANGUAGES},
+    optional=True,
+)
+
 TABLES: tuple[TableSpec, ...] = (
     DELAY_EVENTS,
     PO_LINES,
@@ -399,6 +414,7 @@ TABLES: tuple[TableSpec, ...] = (
     BOM_LINE,
     STOCK_PROJECTION,
     RISK_SCORES,
+    SUPPLIER_PROFILE,
 )
 BY_NAME = {t.name: t for t in TABLES}
 

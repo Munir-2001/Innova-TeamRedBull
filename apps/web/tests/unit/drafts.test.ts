@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SupplierDraft } from "@/lib/api/events";
-import { defaultDraftLanguage, draftText, isDraftUse, mailtoHref } from "@/lib/drafts";
+import { defaultDraftLanguage, draftText, isDraftUse, mailtoHref, supplierLanguageCode } from "@/lib/drafts";
 
 describe("supplier draft helpers", () => {
   it.each([
@@ -9,9 +9,20 @@ describe("supplier draft helpers", () => {
     ["en", undefined, "en"],
     ["en", "it", "it"],
     ["it", "en", "en"],
-    ["it", "fr", "it"],
+    ["it", "fr", "en"],
+    ["it", "de", "en"],
+    ["en", "es", "en"],
+    ["it", "xx", "it"],
+    ["en", "", "en"],
   ] as const)("UI %s, supplier %s -> %s", (ui, supplier, expected) => {
     expect(defaultDraftLanguage(ui, supplier)).toBe(expected);
+  });
+
+  it("shows the supplier language as an upper-case code, or nothing when unknown", () => {
+    expect(supplierLanguageCode("en")).toBe("EN");
+    expect(supplierLanguageCode("de")).toBe("DE");
+    expect(supplierLanguageCode(null)).toBeNull();
+    expect(supplierLanguageCode("english")).toBeNull();
   });
 
   it("copies subject, blank line, body", () => {

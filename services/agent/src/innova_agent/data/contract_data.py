@@ -84,6 +84,7 @@ class ContractData:
         self._stock: dict[tuple[str | None, date], float | None] = {}
         self._risk: OrderedDict[tuple[date, str], list[Row]] = OrderedDict()
         self._pseudo: OrderedDict[tuple[tuple[Any, ...], ...], EngineTables] = OrderedDict()
+        self._supplier_languages: dict[str, str] | None = None
 
     def __enter__(self) -> "ContractData":
         return self
@@ -300,6 +301,38 @@ class ContractData:
             _remember(self._risk, key, rows)
             return [dict(r) for r in rows]
         return rows
+
+    # ---- reference data (as-of agnostic) -------------------------------------------------------
+    def _languages(self) -> dict[str, str]:
+        if self._supplier_languages is None:
+            rows = (
+                self._rows("SELECT upper(trim(supplier)) AS s, language FROM supplier_profile")
+                if "supplier_profile" in self._package.tables
+                else []
+            )
+            self._supplier_languages = {str(r["s"]): str(r["language"]) for r in rows}
+        return self._supplier_languages
+
+    def supplier_language(self, supplier: str) -> str | None:
+        return self._languages().get(norm(supplier) or "")
+
+    def items_of_buyer_codes(self, codes: frozenset[str]) -> frozenset[str]:
+        wanted = sorted({c for c in (norm(x) for x in codes) if c})
+        if not wanted:
+            return frozenset()
+        rows = self._rows(
+            "SELECT DISTINCT upper(trim(ar_codart)) AS item FROM item_master "
+            "WHERE upper(trim(ar_codappr)) IN (SELECT unnest(?::VARCHAR[]))",
+            [wanted],
+        )
+        return frozenset(str(r["item"]) for r in rows)
+
+    def supplier_accounts(self) -> tuple[str, ...]:
+        rows = self._rows(
+            "SELECT DISTINCT upper(trim(supplier)) AS s FROM po_lines WHERE supplier IS NOT NULL "
+            "ORDER BY 1"
+        )
+        return tuple(str(r["s"]) for r in rows)
 
 
 def _remember[K, V](memo: "OrderedDict[K, V]", key: K, value: V) -> None:

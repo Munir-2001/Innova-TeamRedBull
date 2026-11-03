@@ -132,6 +132,14 @@ type SupplierRow = SupplierRef & {
   revised_promise_reliability: number | null; // share of revised promises met within 7 days
 };
 ```
+### `GET /suppliers.csv?as_of&lang`
+The supplier KPIs of `GET /suppliers` as CSV (account and group, never a name), in `lang`
+(`it` default, or `en`; else 422), the same format as the Today / decision exports (3 Nov, #12):
+UTF-8 with a BOM, CRLF, headers in the language ("Conto fornitore;Gruppo fornitore;Righe
+aperte;…" / "Supplier account,Supplier group,Open lines,…"), `;` and decimal comma in Italian,
+`,` and decimal point in English; empty cell = null. File `kpi-fornitori-<as_of>.csv` /
+`supplier-kpis-<as_of>.csv`. The web route `/api/suppliers-csv` passes the UI language.
+
 ### `GET /suppliers/{account}?as_of`
 `SupplierRow & { trend: { week: string; late_rate: number | null; received: number }[] /* 12 weeks */,
   reasons: { category: string; count: number }[], open_line_items: LineRow[] }`  (`open_lines` stays the count from SupplierRow)
@@ -276,6 +284,8 @@ unknown key 404.
 type SupplierDraft = {
   key: string; event_id: number; as_of: string;
   action: Proposal; language: "it" | "en";
+  supplier_language: string | null; // the supplier's language (ISO 639-1, contract
+                                    // `supplier_profile`, 3 Nov); null = unknown
   drafted: boolean;               // false: see refused_reason, subject and body are ""
   refused_reason: string | null;  // "accept: nothing to send" | "link confidence medium: link by hand"
                                   // | "numbers check failed"
@@ -293,6 +303,11 @@ earliest need date of a hit level-1 demand, if after the email date and before t
 Every number-bearing token of subject and body must pass the assistant's numbers check
 (`assistant/validate.py`) against those outputs, else the draft is refused. A link-by-hand item
 is always refused. There is no send endpoint.
+
+**Default language (3 Nov, #12).** The web opens the draft in the supplier's language when it is
+`it` or `en`, in English for another known language (`de`, `fr`, `es`), else (unknown) in the UI
+language; the draft box shows "lingua fornitore: EN" / "supplier language: EN" ("non nota" /
+"unknown" when null). `defaultDraftLanguage` in `apps/web/src/lib/drafts.ts`.
 
 ### `POST /ui/events/{key}/draft-use?as_of&mode`
 Body `{ kind: "draft_copied" | "draft_opened", language: "it" | "en", actor: string /* 1..200 */ }`

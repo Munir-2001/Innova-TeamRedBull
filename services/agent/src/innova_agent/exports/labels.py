@@ -56,6 +56,29 @@ TEXT: dict[str, dict[Lang, str]] = {
         "en": "Innova · made {at} · page {page}",
     },
     "empty": {"it": "Nessuna riga.", "en": "No rows."},
+    "suppliers_title": {"it": "KPI fornitori — {day}", "en": "Supplier KPIs — {day}"},
+    "supplier_group": {"it": "Gruppo fornitore", "en": "Supplier group"},
+    "open_lines": {"it": "Righe aperte", "en": "Open lines"},
+    "at_risk": {"it": "Righe a rischio", "en": "Lines at risk"},
+    "received_lines": {"it": "Righe ricevute", "en": "Received lines"},
+    "late_rate": {"it": "Tasso di ritardo", "en": "Late rate"},
+    "median_reply_wd": {
+        "it": "Risposta mediana (gg lavorativi)",
+        "en": "Median reply (working days)",
+    },
+    "confirmation_lag_wd": {
+        "it": "Ritardo di conferma (gg lavorativi)",
+        "en": "Confirmation lag (working days)",
+    },
+    "warning_lead_wd": {"it": "Preavviso (gg lavorativi)", "en": "Warning lead (working days)"},
+    "revised_promise_reliability": {
+        "it": "Affidabilità delle nuove promesse",
+        "en": "Revised-promise reliability",
+    },
+    "customer_deliveries_affected": {
+        "it": "Consegne clienti coinvolte",
+        "en": "Customer deliveries affected",
+    },
 }
 
 VALUE: dict[str, dict[Lang, str]] = {

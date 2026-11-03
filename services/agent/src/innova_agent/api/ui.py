@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -14,6 +14,7 @@ from innova_agent import planners
 from innova_agent.api.deps import SessionDep, require_internal_token
 from innova_agent.config import Settings, get_settings
 from innova_agent.engine.rules import DEFAULT_RULES_FILE, load_rules
+from innova_agent.exports.labels import Lang
 from innova_agent.llm.provider import build_provider
 from innova_agent.models import User
 from innova_agent.readmodel import schemas as s
@@ -107,12 +108,17 @@ def lines(
     )
 
 
-@router.get("/suppliers.csv", response_class=PlainTextResponse)
-def suppliers_csv(service: ServiceDep, as_of: AsOfDep) -> PlainTextResponse:
-    return PlainTextResponse(
-        service.suppliers_csv(as_of),
-        media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="supplier-kpis-{as_of}.csv"'},
+SUPPLIERS_CSV_NAME: dict[Lang, str] = {"it": "kpi-fornitori", "en": "supplier-kpis"}
+
+
+@router.get("/suppliers.csv")
+def suppliers_csv(service: ServiceDep, as_of: AsOfDep, lang: Lang = "it") -> Response:
+    """Supplier KPIs in the UI language: headers and decimals in `lang`, `;` in Italian."""
+    name = f"{SUPPLIERS_CSV_NAME[lang]}-{as_of}.csv"
+    return Response(
+        content=service.suppliers_csv(as_of, lang),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
 
 

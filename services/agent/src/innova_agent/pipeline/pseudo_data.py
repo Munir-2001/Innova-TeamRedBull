@@ -102,5 +102,14 @@ class WithPseudoEvents:
     def risk_scores(self, as_of: date, scored_by: str = HONEST_SET) -> list[Row]:
         return self._data.risk_scores(as_of, scored_by)
 
+    def supplier_language(self, supplier: str) -> str | None:
+        return self._data.supplier_language(supplier)
+
+    def items_of_buyer_codes(self, codes: frozenset[str]) -> frozenset[str]:
+        return self._data.items_of_buyer_codes(codes)
+
+    def supplier_accounts(self) -> tuple[str, ...]:
+        return self._data.supplier_accounts()
+
     def close(self) -> None:
         """The wrapped data belongs to the caller."""

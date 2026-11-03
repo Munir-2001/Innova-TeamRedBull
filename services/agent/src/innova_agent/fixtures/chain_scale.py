@@ -196,6 +196,11 @@ TABLE_SQL: dict[str, str] = {
         SELECT as_of, a, s, n, r, p_late, expected_slip_days, top_reasons, scored_by,
                model_version FROM risk ORDER BY as_of, scored_by, id""",
     cs.DELAY_EVENTS.name: q.EVENT_SQL,
+    # every 6th account unknown, as the small package; 1901 domestic -> it, else en
+    cs.SUPPLIER_PROFILE.name: """
+        WITH s AS (SELECT DISTINCT supplier FROM comp WHERE supplier IS NOT NULL)
+        SELECT supplier, CASE WHEN left(supplier, 4) = '1901' THEN 'it' ELSE 'en' END AS language
+        FROM s QUALIFY row_number() OVER (ORDER BY supplier) % 6 <> 0 ORDER BY supplier""",
 }
 
 

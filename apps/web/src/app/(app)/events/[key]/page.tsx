@@ -213,6 +213,8 @@ function DraftSection({
   mode: ArrivalMode;
   asOf: string;
 }) {
+  // the same supplier on every language's draft (reference data)
+  const supplierLanguage = Object.values(drafts).find((d) => d?.supplier_language)?.supplier_language ?? null;
   if (item.link_by_hand) {
     return (
       <p className="flex items-start gap-2 p-5 text-sm">
@@ -227,7 +229,8 @@ function DraftSection({
   return (
     <DraftBox
       drafts={drafts}
-      defaultLanguage={defaultDraftLanguage(t.locale)}
+      defaultLanguage={defaultDraftLanguage(t.locale, supplierLanguage)}
+      supplierLanguage={supplierLanguage}
       eventKey={item.key}
       asOf={asOf}
       mode={mode}
