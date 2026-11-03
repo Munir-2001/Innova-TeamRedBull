@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/data/empty-state";
 import { PageIntro } from "@/components/data/page-intro";
 import { DemoPanel } from "@/components/events/demo-panel";
+import { ExportMenu } from "@/components/events/export-menu";
 import { TodayList } from "@/components/events/today-list";
 import { FilterChips, type ChipDef } from "@/components/table/filter-chips";
 import { AgentError, api } from "@/lib/api/client";
@@ -136,7 +137,10 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
 
       <section aria-label={t("today.items")} className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-2.5">
-          <FilterChips chips={chips(t)} />
+          <div className="flex flex-wrap items-center gap-2">
+            <FilterChips chips={chips(t)} />
+            <ExportMenu asOf={asOf} today={today} mode={filters.mode} source={filters.source} urgency={filters.urgency} />
+          </div>
           {meta.synthetic && !demo && replayDays ? (
             <Link href={`/?demo=1&as_of=${inWindow(asOf, replayDays) ? asOf : replayDays.end}`} className="text-xs font-medium underline underline-offset-4">
               {t("today.demoMode")}

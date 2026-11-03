@@ -297,6 +297,30 @@ by the web when the planner copies the draft or opens it in their mail app (a `m
 subject and body and no recipient: the contract has no supplier address). 404 unknown key; 422
 bad body; 503 database unavailable.
 
+### `GET /ui/exports/today.{csv|pdf}?as_of&mode&source&urgency&lang`
+### `GET /ui/exports/decisions.{csv|pdf}?start&end&lang`
+Exports, added 3 Nov 2026 (#12). Read-only, internal token like every `/ui` endpoint; the web
+streams them through `/api/exports/{today|decisions}?format=csv|pdf&…` (session required, the
+language taken from the UI cookie). `lang` = `it` (default) or `en`; other formats or languages 422.
+
+- **Today**: the day's items in the run's ranking, filtered like `/ui/events` (`source`
+  `all|announced|predicted`, repeatable `urgency`), same as_of and mode rules. Columns: rank,
+  source, urgency, PO line, item, supplier account, delay or estimated arrival, customer lines
+  late, worst margin, proposal, priority, planner decision (the latest `decision_logged` on the
+  item that day, hidden by a demo reset on the synthetic package as in the event detail). Predicted
+  items and estimated arrivals carry "nostra stima" / "our estimate". File `oggi-<as_of>` /
+  `today-<as_of>`.
+- **Decision log**: the `decision_logged` audit rows logged from `start` to `end` (Italian
+  calendar days, both included; `start > end` or more than 366 days → 422), oldest first, at most
+  10,000. Columns: event key (predicted ones marked our estimate), as_of, proposal, planner
+  action, reason, actor, time (Europe/Rome). File `registro-decisioni-<start>-<end>` /
+  `decision-log-<start>-<end>`.
+
+CSV: UTF-8 with BOM, one header row, `;` separator in Italian (decimal comma) and `,` in English.
+PDF: A4 landscape, Geist (embedded), title, filters, the our-estimate note, page numbers. Labels,
+numbers (`1.234,5` / `1,234.5`) and dates (dd/mm/yyyy) follow `lang`. `Content-Disposition:
+attachment`, `Cache-Control: no-store`.
+
 ### `POST /ui/events/{key}/assistant?as_of&mode`
 The assistant panel of the event detail (docs/agent-plan.md §4 flow 3), **rule-based by
 default**: a keyword router (English and Italian) picks the kind, the tools run through the
