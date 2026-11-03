@@ -2,6 +2,10 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
+# Captured before .env is read: `make env PROFILE=silver DATA_DIR=...` needs the DATA_DIR given here.
+ENV_DATA_DIR := $(if $(filter command line environment,$(origin DATA_DIR)),$(abspath $(DATA_DIR)))
+PROFILE ?= laptop
+
 ifneq (,$(wildcard .env))
 include .env
 export
@@ -13,22 +17,42 @@ DATA_DIR ?= $(AGENT)/var/synthetic
 export DATA_DIR := $(abspath $(DATA_DIR))
 COMPOSE := docker compose
 
-.PHONY: help setup env dev down logs db-up migrate seed-synthetic contract-check create-admin \
+.PHONY: help setup env whereami dev down logs db-up migrate seed-synthetic contract-check create-admin \
         test test-agent test-web test-e2e lint import replay screenshots impact-run impact-compare eval-cases \
         eval-assistant seed-real bench bench-web nightly
 
 help: ## Show targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
 
-env: ## Create .env with generated secrets (never overwrites)
-	@test -f .env && echo ".env exists, leaving it alone" || ( \
+env: ## Create .env: make env [PROFILE=laptop|silver] [DATA_DIR=/abs/path] (never overwrites)
+	@case "$(PROFILE)" in laptop|silver) ;; *) echo "PROFILE must be laptop or silver" >&2; exit 1;; esac
+	@if [ "$(PROFILE)" = silver ]; then \
+	  test -n "$(ENV_DATA_DIR)" || { echo "PROFILE=silver needs DATA_DIR=/abs/path (the real data, outside the repo)" >&2; exit 1; }; \
+	  REPO=$$(pwd -P); REAL=$$(cd "$(ENV_DATA_DIR)" 2>/dev/null && pwd -P || echo "$(ENV_DATA_DIR)"); \
+	  for D in "$(ENV_DATA_DIR)" "$$REAL"; do case "$$D/" in "$(CURDIR)/"*|"$$REPO/"*) \
+	    echo "refused: DATA_DIR $(ENV_DATA_DIR) is inside the repo; real data lives outside it" >&2; exit 1;; esac; done; \
+	fi
+	@DIR="$(if $(filter silver,$(PROFILE)),$(ENV_DATA_DIR),$(or $(ENV_DATA_DIR),$(CURDIR)/services/agent/var/synthetic))"; \
+	DEMO=$(if $(filter silver,$(PROFILE)),true,false); \
+	if test -f .env; then \
+	  echo ".env exists, leaving it alone. For PROFILE=$(PROFILE), set these lines in .env by hand:"; \
+	  echo "  MACHINE=$(PROFILE)"; echo "  DATA_DIR=$$DIR"; echo "  DEMO_REAL_DATA=$$DEMO"; \
+	  echo "then check with: make whereami"; \
+	else ( \
 	  umask 077; PW=$$(openssl rand -hex 16); \
 	  sed -e "s/change-me/$$PW/g" \
 	      -e "s|^INTERNAL_API_TOKEN=|INTERNAL_API_TOKEN=$$(openssl rand -hex 32)|" \
 	      -e "s|^AUTH_SECRET=|AUTH_SECRET=$$(openssl rand -base64 32)|" \
 	      -e "s|^APP_DB_PASSWORD=|APP_DB_PASSWORD=$$(openssl rand -hex 16)|" \
-	      -e "s|^DATA_DIR=.*|DATA_DIR=$(CURDIR)/services/agent/var/synthetic|" .env.example > .env; \
-	  echo "wrote .env")
+	      -e "s|^MACHINE=.*|MACHINE=$(PROFILE)|" \
+	      -e "s|^DEMO_REAL_DATA=.*|DEMO_REAL_DATA=$$DEMO|" \
+	      $(if $(filter silver,$(PROFILE)),-e "s|^# fake = no LLM calls.*|# silver: keep fake; switch to LLM_PROVIDER=ollama only when the GPU is free (no Ollama jobs)|") \
+	      -e "s|^DATA_DIR=.*|DATA_DIR=$$DIR|" .env.example > .env; \
+	  echo "wrote .env (MACHINE=$(PROFILE), DATA_DIR=$$DIR); check with: make whereami"); \
+	fi
+
+whereami: ## Machine profile, DATA_DIR, synthetic/real marker and flags (no data shown)
+	cd $(AGENT) && uv run innova-agent whereami
 
 setup: env ## Install agent + web dependencies and the Playwright browser
 	cd $(AGENT) && uv sync
@@ -75,9 +99,10 @@ test-agent: db-up ## pytest (unit + Postgres integration), coverage >= 80%
 test-web: ## Vitest unit tests, coverage >= 80%
 	cd $(WEB) && pnpm test
 
-# The e2e/screenshot data dir must hold the analytics store AND the current contract package
+# The e2e/screenshot data dir must hold the analytics store with its synthetic marker (MANIFEST.json,
+# which MACHINE=laptop requires) AND the current contract package
 # (with risk_scores for the predicted items and time_terms for the margin); an older seed is regenerated (synthetic only).
-E2E_SEEDED = test -f "$(AGENT)/var/synthetic/innova_analytics.duckdb" -a -f "$(AGENT)/var/synthetic/contract/risk_scores.parquet" -a -f "$(AGENT)/var/synthetic/contract/time_terms.parquet"
+E2E_SEEDED = grep -qs '"synthetic": true' "$(AGENT)/var/synthetic/MANIFEST.json" && test -f "$(AGENT)/var/synthetic/innova_analytics.duckdb" -a -f "$(AGENT)/var/synthetic/contract/risk_scores.parquet" -a -f "$(AGENT)/var/synthetic/contract/time_terms.parquet"
 
 test-e2e: db-up ## Playwright: auth, roles and every screen against a real agent API (synthetic data)
 	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(CURDIR)/$(AGENT)/var/synthetic
