@@ -20,7 +20,7 @@ import pyarrow.parquet as pq
 
 from innova_agent.contract import schema as cs
 from innova_agent.fixtures import chain_scale_sql as q
-from innova_agent.fixtures.chain_tables import APPROVERS
+from innova_agent.fixtures.chain_tables import APPROVERS, TIME_TERMS
 from innova_agent.fixtures.chain_writer import _guard
 
 REAL = {  # row targets at factor 1.0 (the real export's size)
@@ -172,14 +172,19 @@ TABLE_SQL: dict[str, str] = {
         FROM prod p JOIN done d USING (k) LEFT JOIN cl c ON c.i = p.cl_i
         WHERE d.completed > p.due ORDER BY p.k""",
     cs.ITEM_MASTER.name: f"""
-        WITH i AS (SELECT item, supplier, NULL AS bom FROM comp
-                   UNION ALL SELECT item, NULL, item FROM made)
+        WITH i AS (SELECT item, supplier, NULL AS bom, NULL AS kind, NULL AS k FROM comp
+                   UNION ALL SELECT item, NULL, item, kind, i FROM made)
         SELECT item AS ar_codart, coalesce(bom, 'NULL') AS ar_coddb, '0' AS ar_tipo,
                CASE WHEN supplier IS NULL THEN 'M' ELSE 'B' END AS ar_makebuy,
                coalesce(supplier, '0') AS ar_forn, '0' AS ar_forn2,
                list_extract({list(APPROVERS)!r}, 1 + (row_number() OVER (ORDER BY item) - 1)
                             % {len(APPROVERS)}) AS ar_codappr,
-               'NR' AS ar_unmis
+               'NR' AS ar_unmis,
+               -- product family (#7): kits / subs KT (no T2 row), products mostly HP, 1 in 10
+               -- AH and 1 in 20 CH (the slower families of time_terms)
+               CASE WHEN kind IS NULL THEN NULL WHEN kind <> 'product' THEN 'KT'
+                    WHEN k % 20 = 7 THEN 'CH' WHEN k % 10 = 3 THEN 'AH' ELSE 'HP' END
+                 AS ar_famprod
         FROM i ORDER BY item""",
     cs.BOM_HEADER.name: """
         SELECT item AS db_coddb, CASE WHEN kind = 'sub' THEN 'N' ELSE 'S' END AS db_fantasma,
@@ -201,6 +206,10 @@ TABLE_SQL: dict[str, str] = {
         WITH s AS (SELECT DISTINCT supplier FROM comp WHERE supplier IS NOT NULL)
         SELECT supplier, CASE WHEN left(supplier, 4) = '1901' THEN 'it' ELSE 'en' END AS language
         FROM s QUALIFY row_number() OVER (ORDER BY supplier) % 6 <> 0 ORDER BY supplier""",
+    # the small package's terms (#7); no email_bodies at real scale (optional, absent)
+    cs.TIME_TERMS.name: "SELECT * FROM (VALUES "
+    + ", ".join(f"('{f}', {med}, {p80}, {n})" for f, med, p80, n in TIME_TERMS)
+    + ") t(family, t2_median_days, t2_p80_days, n_links) ORDER BY family",
 }
 
 
@@ -232,6 +241,8 @@ def write_scaled_contract(cfg: ScaleConfig, out_dir: Path) -> dict[str, int]:
     with duckdb.connect() as con:
         bucket = build(con, cfg)
         for spec in cs.TABLES:
+            if spec.optional and spec.name not in TABLE_SQL:
+                continue
             sql = TABLE_SQL[spec.name].replace("{export}", cfg.export_date.isoformat())
             table = con.sql(sql).to_arrow_table().select(spec.schema.names).cast(spec.schema)
             pq.write_table(table, staging / spec.file)

@@ -59,8 +59,10 @@ def _doc_columns() -> dict[str, list[tuple[str, str]]]:
 def test_schema_matches_the_silver_contract(table: str) -> None:
     doc = _doc_columns()[table]
     spec = cs.BY_NAME[table]
-    assert [c for c, _ in spec.columns] == [c for c, _ in doc]
-    for (col, kind), (_c, doc_type) in zip(spec.columns, doc, strict=True):
+    # app-side optional columns (Part B, e.g. item_master.ar_famprod) are not in silver's Part A
+    columns = tuple((c, k) for c, k in spec.columns if c not in spec.optional_columns)
+    assert [c for c, _ in columns] == [c for c, _ in doc]
+    for (col, kind), (_c, doc_type) in zip(columns, doc, strict=True):
         allowed = cs.DUCKDB_TYPES[kind] | ({"HUGEINT"} if kind == cs.I64 else set())
         assert doc_type in allowed, (table, col, doc_type)
 
