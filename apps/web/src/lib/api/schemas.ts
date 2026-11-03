@@ -144,8 +144,8 @@ export const Counts = z.object({
 });
 export type Counts = z.infer<typeof Counts>;
 
-const Kpi = z.object({ value: z.number(), delta: z.number(), series: z.array(z.number()) });
-export type Kpi = z.infer<typeof Kpi>;
+/** A KPI tile value (the component gallery and KpiTile). */
+export type Kpi = { value: number; delta: number; series: number[] };
 
 export const LinesPage = z.object({ as_of: isoDate, total: z.number(), items: z.array(LineRow) });
 export type LinesPage = z.infer<typeof LinesPage>;
