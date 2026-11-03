@@ -51,6 +51,7 @@ def test_every_endpoint_requires_the_internal_token(client: TestClient) -> None:
     for path in (
         "/ui/meta",
         "/today",
+        "/counts",
         "/lines",
         "/lines/x-y-z-w",
         "/emails/1",

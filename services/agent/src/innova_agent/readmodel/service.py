@@ -499,7 +499,7 @@ class ReadService:
     def _inbox_items(self, as_of: date) -> list[s.InboxItem]:
         items = []
         for view in self.open_views(as_of):
-            if view.thread_state != "waiting_on_innova" or view.thread_since is None:
+            if not self._waits_on_us(view) or view.thread_since is None:
                 continue
             waiting = [
                 e
@@ -529,12 +529,25 @@ class ReadService:
             )
         return sorted(items, key=lambda i: (i.since, i.line.key))
 
+    @staticmethod
+    def _waits_on_us(view: LineView) -> bool:
+        """Same rule as `_inbox_items`, without building the items (and their reply drafts)."""
+        return view.thread_state == "waiting_on_innova" and view.thread_since is not None
+
+    def counts(self, as_of: date) -> s.CountsResponse:
+        """Sidebar badges: one as_of, instead of the eight weeks of KPIs `/today` computes."""
+        return s.CountsResponse(
+            as_of=as_of,
+            followups=len(self.candidates(as_of)),
+            inbox=sum(self._waits_on_us(v) for v in self.open_views(as_of)),
+        )
+
     def _kpi_values(self, as_of: date) -> dict[str, int]:
         views = self.open_views(as_of)
         return {
             "to_approve": len(self.candidates(as_of)),
             "waiting_on_supplier": sum(v.thread_state == "waiting_on_supplier" for v in views),
-            "waiting_on_us": len(self._inbox_items(as_of)),
+            "waiting_on_us": sum(self._waits_on_us(v) for v in views),
             "at_risk": sum(is_at_risk(v, self.cfg.horizon_wd, self.cfg) for v in views),
         }
 
