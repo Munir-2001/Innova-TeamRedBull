@@ -51,7 +51,6 @@ def get(client: TestClient, path: str, as_of: str | None = AS_OF, **params: Any)
 def test_every_endpoint_requires_the_internal_token(client: TestClient) -> None:
     for path in (
         "/ui/meta",
-        "/today",
         "/counts",
         "/lines",
         "/lines/x-y-z-w",
@@ -74,14 +73,6 @@ def test_meta(client: TestClient) -> None:
 
 
 def test_sanity_at_the_screenshot_date(client: TestClient) -> None:
-    today = get(client, "/today")
-    assert today["approve_now"] and today["at_risk_week"] and today["waiting_on_supplier"]
-    assert today["greeting"] == {"weekday": "Monday", "date": "30 June"}
-    for kpi in today["kpis"].values():
-        assert len(kpi["series"]) == 8 and kpi["value"] == kpi["series"][-1]
-        assert kpi["delta"] == kpi["series"][-1] - kpi["series"][-2]
-    waiting = [w["waiting_wd"] for w in today["waiting_on_supplier"]]
-    assert waiting == sorted(waiting, reverse=True)  # oldest first
     assert get(client, "/lines")["total"] >= 10
     assert len(get(client, "/followups")["items"]) >= 5
     assert len(get(client, "/inbox")["items"]) >= 2

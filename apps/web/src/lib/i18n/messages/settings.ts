@@ -44,7 +44,6 @@ export const en = {
   "settings.save": "Save thresholds",
   "settings.reset": "Reset",
 
-  "settings.comingSoon": "Arrives in phase {phase}.",
   "assign.title": "Supplier assignments",
   "assign.link": "Supplier assignments",
   "assign.intro": "Which supplier accounts (or buyer codes on the item, ar_codappr) each buyer sees when planner scoping is on.",
@@ -112,7 +111,6 @@ export const it: AreaMessages<typeof en> = {
   "settings.save": "Salva le soglie",
   "settings.reset": "Ripristina",
 
-  "settings.comingSoon": "Arriva nella fase {phase}.",
   "assign.title": "Assegnazione fornitori",
   "assign.link": "Assegnazione fornitori",
   "assign.intro": "Quali conti fornitore (o codici approvvigionatore dell'articolo, ar_codappr) vede ogni buyer quando la vista per pianificatore è attiva.",

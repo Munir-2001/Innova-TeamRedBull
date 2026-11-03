@@ -144,19 +144,8 @@ export const Counts = z.object({
 });
 export type Counts = z.infer<typeof Counts>;
 
-const Kpi = z.object({ value: z.number(), delta: z.number(), series: z.array(z.number()) });
-export type Kpi = z.infer<typeof Kpi>;
-
-export const Today = z.object({
-  as_of: isoDate,
-  greeting: z.object({ weekday: z.string(), date: z.string() }),
-  kpis: z.object({ to_approve: Kpi, waiting_on_supplier: Kpi, waiting_on_us: Kpi, at_risk: Kpi }),
-  suppliers_waiting_on_us: z.number(),
-  approve_now: z.array(FollowUp),
-  at_risk_week: z.array(LineRow),
-  waiting_on_supplier: z.array(LineRow.extend({ waiting_wd: z.number() })),
-});
-export type Today = z.infer<typeof Today>;
+/** A KPI tile value (the component gallery and KpiTile). */
+export type Kpi = { value: number; delta: number; series: number[] };
 
 export const LinesPage = z.object({ as_of: isoDate, total: z.number(), items: z.array(LineRow) });
 export type LinesPage = z.infer<typeof LinesPage>;

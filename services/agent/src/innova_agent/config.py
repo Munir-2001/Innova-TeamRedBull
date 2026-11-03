@@ -54,7 +54,6 @@ class Settings(BaseSettings):
         default=None, description="Rule thresholds JSON (default: services/agent/config/rules.json)"
     )
     log_level: str = "INFO"
-    worker_poll_interval_s: float = 2.0
     risk_scored_by: str = Field(
         default="tuned_train_only",
         description="risk_scores set the app reads: the honest replay set by default",

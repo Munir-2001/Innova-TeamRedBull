@@ -4,9 +4,9 @@ This folder holds the Docker setup for the whole app:
 
 | File | What it is |
 |---|---|
-| `compose.yaml` | The full stack: Postgres, migrations, agent API, agent worker, web app |
+| `compose.yaml` | The full stack: Postgres, migrations, agent API, web app |
 | `../postgres/01-test-db.sql` | Creates the test database on Postgres's first start |
-| `../../services/agent/Dockerfile` | Image for the API, the worker and migrations (Python) |
+| `../../services/agent/Dockerfile` | Image for the API and migrations (Python) |
 | `../../apps/web/Dockerfile` | Image for the web app (Next.js) |
 | `../../.env.example` | Template for your local settings and secrets (`.env`, never committed) |
 
@@ -93,7 +93,6 @@ Both commands can be re-run safely. The export ends on 31 Dec 2025, so pick a pa
 | `make down` | Stop everything; your database is kept |
 | `make logs` | Follow the logs of all containers |
 | `make test` | Lint, type checks, backend, unit and browser tests (needs uv and pnpm) |
-| `make backtest` | Replay the follow-up engine over Apr–Dec 2025 (aggregates only) |
 
 ## 8. Turning on the real AI drafting (optional)
 

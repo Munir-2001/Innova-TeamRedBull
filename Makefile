@@ -44,7 +44,7 @@ db-up: ## Start Postgres and make sure the test database exists
 seed-synthetic: ## Generate the synthetic analytics store into DATA_DIR (refuses real data)
 	cd $(AGENT) && uv run innova-agent seed-synthetic --out "$(DATA_DIR)"
 
-dev: ## Build and start the full stack (postgres, migrate, agent-api, agent-worker, web)
+dev: ## Build and start the full stack (postgres, migrate, agent-api, web)
 	@test -f .env || (echo "run 'make env' first" && exit 1)
 	@test -f "$(DATA_DIR)/innova_analytics.duckdb" || $(MAKE) seed-synthetic
 	$(COMPOSE) up --build -d --wait
@@ -128,9 +128,6 @@ eval-assistant: ## Assistant tool-use evals on DATA_DIR, scripted model (PROVIDE
 
 import: db-up ## Load reference data from DATA_DIR (read-only) into Postgres, with row counts
 	cd $(AGENT) && uv run alembic upgrade head && uv run innova-agent import --data-dir "$(DATA_DIR)"
-
-backtest: ## Replay the trigger engine Apr–Dec 2025 on DATA_DIR → docs/backtest-2025.md (aggregates only)
-	cd $(AGENT) && uv run innova-agent backtest --data-dir "$(DATA_DIR)" --out "$(CURDIR)/docs/backtest-2025.md"
 
 replay: db-up ## Run the engine for AS_OF=YYYY-MM-DD and persist follow-up candidates (no sending)
 	@test -n "$(AS_OF)" || (echo "usage: make replay AS_OF=2025-06-30" && exit 1)

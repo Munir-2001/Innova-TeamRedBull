@@ -207,38 +207,6 @@ class LinesResponse(BaseModel):
     items: list[LineRow]
 
 
-class Kpi(BaseModel):
-    value: int
-    delta: int
-    series: list[int]
-
-
-class Kpis(BaseModel):
-    to_approve: Kpi
-    waiting_on_supplier: Kpi
-    waiting_on_us: Kpi
-    at_risk: Kpi
-
-
-class Greeting(BaseModel):
-    weekday: str
-    date: str
-
-
-class WaitingLine(LineRow):
-    waiting_wd: int
-
-
-class TodayResponse(BaseModel):
-    as_of: date
-    greeting: Greeting
-    kpis: Kpis
-    suppliers_waiting_on_us: int
-    approve_now: list[FollowUp]
-    at_risk_week: list[LineRow]
-    waiting_on_supplier: list[WaitingLine]
-
-
 class FollowUpsResponse(BaseModel):
     as_of: date
     items: list[FollowUp]

@@ -59,16 +59,7 @@ type LineLite = Pick<LineRow, "key" | "display" | "supplier" | "item" | "qty" | 
 `{ today, data_start, data_end, synthetic: boolean, need_date_source: "d_original" }`
 (`data_end` = export date; the as_of picker is bounded by `data_start..today`.)
 
-### `GET /today?as_of`
-```ts
-{ as_of, greeting: { weekday: string, date: string },
-  kpis: Record<"to_approve" | "waiting_on_supplier" | "waiting_on_us" | "at_risk",
-               { value: number; delta: number; series: number[] /* 8 weekly points, oldest first */ }>,
-  suppliers_waiting_on_us: number,
-  approve_now: FollowUp[],              // top 5
-  at_risk_week: LineRow[],              // top 8, next 5 wd
-  waiting_on_supplier: (LineRow & { waiting_wd: number })[] }   // oldest first, max 10
-```
+(`GET /today`, the v1 KPI screen, was removed on 3 Nov 2026: Today reads `/ui/events`.)
 
 ### `GET /lines?as_of&scope=at_risk|open|all&horizon_wd=10&supplier&group&state&risk_min&q&limit&offset`
 `{ as_of, total, items: LineRow[] }`. `scope=at_risk` (default): open lines whose state is
