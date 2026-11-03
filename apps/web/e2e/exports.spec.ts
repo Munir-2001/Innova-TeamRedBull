@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test, type Download, type Page } from "@playwright/test";
 
-import { signIn } from "./helpers";
+import { signIn, todayRows } from "./helpers";
 
 /** The synthetic anchor day: 5 announced delays and 40 predicted-late lines. */
 const ANCHOR = "2025-06-16";
@@ -18,7 +18,7 @@ test.describe("Exports (CSV and PDF)", () => {
   test("Today's list and the decision log download as CSV and PDF", async ({ page }) => {
     await signIn(page, "planner");
     await page.goto(`/?as_of=${ANCHOR}&source=announced`);
-    await expect(page.getByRole("list", { name: "Today's items" }).getByRole("link")).toHaveCount(5);
+    await expect(todayRows(page)).toHaveCount(5);
 
     await page.getByRole("button", { name: "Export" }).click();
     const csv = await download(page, "Today CSV");

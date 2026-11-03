@@ -12,3 +12,8 @@ export async function signIn(page: Page, user: keyof typeof USERS = "planner") {
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
 }
+
+/** Today's rows across both sections (emails first, then predicted), in page order. */
+export function todayRows(page: Page) {
+  return page.locator("a[data-row]");
+}

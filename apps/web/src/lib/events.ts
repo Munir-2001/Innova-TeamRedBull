@@ -115,6 +115,22 @@ export function filterByUrgency<T extends { urgency: Urgency }>(items: readonly 
   return urgency.length ? items.filter((i) => urgency.includes(i.urgency)) : [...items];
 }
 
+/** Predicted rows shown before "Show all": the emails come first, the model's list stays short. */
+export const PREDICTED_PREVIEW = 10;
+
+/** Today's two sections, each in the API's ranking: the day's emails, then our predictions. */
+export function splitBySource<T extends { source: Source }>(items: readonly T[]): { announced: T[]; predicted: T[] } {
+  return {
+    announced: items.filter((i) => i.source === "announced"),
+    predicted: items.filter((i) => i.source === "predicted"),
+  };
+}
+
+/** Rows grouped by urgency (High, Medium, Low; empty groups dropped), ranking kept inside a group. */
+export function groupByUrgency<T extends { urgency: Urgency }>(items: readonly T[]): { urgency: Urgency; items: T[] }[] {
+  return URGENCIES.map((urgency) => ({ urgency, items: items.filter((i) => i.urgency === urgency) })).filter((g) => g.items.length > 0);
+}
+
 /** Valid item key: `announced-<id>` or `predicted-<id>`. */
 export function isEventKey(key: string): boolean {
   return /^(announced|predicted)-\d{1,12}$/.test(key);

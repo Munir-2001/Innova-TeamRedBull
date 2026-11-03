@@ -49,7 +49,7 @@ for (const theme of ["light", "dark"] as const) {
       };
 
       await page.goto(`/?as_of=${EVENTS_AS_OF}`);
-      await expect(page.getByRole("list", { name: L.items })).toBeVisible();
+      await expect(page.getByRole("region", { name: L.items })).toBeVisible();
       await shot("today");
 
       await page.goto(`/events/announced-22?as_of=${EVENTS_AS_OF}`);
@@ -64,7 +64,7 @@ for (const theme of ["light", "dark"] as const) {
       await panel.screenshot({ path: path.join(OUT, `assistant-${theme}.png`) });
 
       await page.goto(`/?as_of=${EVENTS_AS_OF}&demo=1`);
-      await expect(page.getByRole("list", { name: L.items })).toBeVisible();
+      await expect(page.getByRole("region", { name: L.items })).toBeVisible();
       await shot("today-demo");
 
       await page.goto(`/orders?as_of=${AS_OF}`);
@@ -91,7 +91,7 @@ test.describe("narrow widths", () => {
       await page.setViewportSize({ width, height: 900 });
       await signIn(page);
       await page.goto(`/?as_of=${EVENTS_AS_OF}`);
-      await expect(page.getByRole("list", { name: L.items })).toBeVisible();
+      await expect(page.getByRole("region", { name: L.items })).toBeVisible();
       await page.waitForLoadState("networkidle");
       await page.screenshot({ path: path.join(OUT, `today-${width}.png`), fullPage: width === 390 });
     });

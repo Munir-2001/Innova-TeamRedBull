@@ -28,8 +28,13 @@ test.describe("Italian UI by default, English on the toggle", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Oggi");
     await expect(page.getByText("5 ritardi annunciati, 40 righe previste in ritardo")).toBeVisible();
     await expect(page.getByRole("status")).toContainText("Stai vedendo il 16/06/2025 com'era allora");
-    const rows = page.getByRole("list", { name: "Elementi di oggi" }).getByRole("link");
+    const rows = page.locator("a[data-row]");
+    // the emails first, then the first 10 predicted lines; "Mostra tutti (40)" opens the rest
+    await expect(page.getByRole("region", { name: /^Email di oggi/ }).getByRole("link")).toHaveCount(5);
+    await expect(rows).toHaveCount(15);
+    await page.getByRole("button", { name: "Mostra tutti (40)" }).click();
     await expect(rows).toHaveCount(45);
+    await expect(page.getByRole("region", { name: /^Previsti in ritardo \(nostra stima\)/ })).toBeVisible();
     await expect(rows.filter({ hasText: "nostra stima" }).first()).toBeVisible();
 
     await page.getByRole("group", { name: "Origine" }).getByRole("button", { name: "Annunciato" }).click();

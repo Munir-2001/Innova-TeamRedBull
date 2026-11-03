@@ -10,6 +10,8 @@ import {
   decisionError,
   eventHref,
   filterByUrgency,
+  groupByUrgency,
+  splitBySource,
   isEventKey,
   marginText,
   parseTodayFilters,
@@ -181,6 +183,30 @@ describe("filters", () => {
     const items = [{ urgency: "Low" as const }, { urgency: "High" as const }, { urgency: "Medium" as const }, { urgency: "High" as const }];
     expect(filterByUrgency(items, [])).toEqual(items);
     expect(filterByUrgency(items, ["High", "Low"])).toEqual([items[0], items[1], items[3]]);
+  });
+
+  it("Today splits announced first, predicted second, each in the API ranking", () => {
+    const items = [
+      { k: 1, source: "predicted" as const },
+      { k: 2, source: "announced" as const },
+      { k: 3, source: "predicted" as const },
+      { k: 4, source: "announced" as const },
+    ];
+    expect(splitBySource(items)).toEqual({ announced: [items[1], items[3]], predicted: [items[0], items[2]] });
+    expect(splitBySource([])).toEqual({ announced: [], predicted: [] });
+  });
+
+  it("groups by urgency High, Medium, Low, keeps the ranking inside and drops empty groups", () => {
+    const items = [
+      { k: 1, urgency: "High" as const },
+      { k: 2, urgency: "Low" as const },
+      { k: 3, urgency: "High" as const },
+    ];
+    expect(groupByUrgency(items)).toEqual([
+      { urgency: "High", items: [items[0], items[2]] },
+      { urgency: "Low", items: [items[1]] },
+    ]);
+    expect(groupByUrgency([])).toEqual([]);
   });
 
   it("event keys and links", () => {

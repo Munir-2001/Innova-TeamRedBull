@@ -152,7 +152,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
           </span>
         </div>
         {items.length ? (
-          <TodayList items={items} mode={filters.mode} />
+          <TodayList items={items} mode={filters.mode} source={filters.source} filtered={filters.urgency.length > 0} />
         ) : (
           <EmptyState
             icon={<InboxIcon className="size-4" />}
