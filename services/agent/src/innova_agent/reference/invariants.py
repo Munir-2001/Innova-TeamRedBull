@@ -5,8 +5,10 @@ four Arrow tables (`events`, `links`, `impact_links`, `impact_events`). The repo
 and the count only: never a row, a code or a name.
 
 The rules recompute what `build_impact_v0.py` derives from its own columns:
-- `customer_slack` = (customer_due - new_completion).days for as-built demand, -delay_days for
-  BOM demand, and only where the customer link is real (not `already_shipped` / `none`)
+- `customer_slack` = (customer_due - new_completion).days - t2_days for as-built demand,
+  -delay_days - t2_days for BOM demand, and only where the customer link is real (not
+  `already_shipped` / `none`); `t2_days` >= 0, 0 with `t2_source = 'none'` and on every link
+  without a slack (post-parity margin, `reference.margin`; 0 everywhere with MARGIN_T2=off)
 - `new_completion` = d_plan_end + delay_days; `hit` = delay_days > 0
 - per event: `demands` = its impact_links rows, `demands_hit` = its hit rows, `max_delay_days` =
   the largest delay, `priority` = round((1 + customer_lines_hit) * (1 + max_delay_days) /
@@ -22,7 +24,7 @@ import duckdb
 import pyarrow as pa
 
 from innova_agent.reference.impact import NO_HIT_URGENCY_DAYS
-from innova_agent.reference.schema import PROPOSALS
+from innova_agent.reference.schema import PROPOSALS, T2_SOURCES
 
 PRIORITY_TOLERANCE = 5e-4 + 1e-9  # round(x, 3) on either side, plus float noise
 NO_HIT_PRIORITY = round(1 / NO_HIT_URGENCY_DAYS, 3)  # reference: (1 + 0) * (1 + 0) / 999 days
@@ -48,15 +50,18 @@ _AS_BUILT_SLACK = """
     SELECT count(*) FROM impact_links
     WHERE demand_source = 'as_built' AND customer_due IS NOT NULL AND new_completion IS NOT NULL
       AND coalesce(customer_link_source, '') NOT IN ('already_shipped', 'none')
-      AND customer_slack IS DISTINCT FROM date_diff('day', new_completion, customer_due)::DOUBLE
+      AND customer_slack IS DISTINCT FROM
+          (date_diff('day', new_completion, customer_due) - t2_days)::DOUBLE
 """
 
 _BOM_SLACK = """
     SELECT count(*) FROM impact_links
     WHERE demand_source = 'bom' AND customer_due IS NOT NULL
       AND coalesce(customer_link_source, '') NOT IN ('already_shipped', 'none')
-      AND customer_slack IS DISTINCT FROM (-delay_days)::DOUBLE
+      AND customer_slack IS DISTINCT FROM (-delay_days - t2_days)::DOUBLE
 """
+
+_T2_SOURCES = ", ".join(f"'{s}'" for s in T2_SOURCES)
 
 _EVENT_ROLLUP = """
     SELECT e.event_id, e.as_of, e.demands, e.demands_hit, e.max_delay_days, e.customer_lines_hit,
@@ -81,6 +86,14 @@ CHECKS: tuple[Check, ...] = (
     ),
     Check("customer_slack_as_built", _AS_BUILT_SLACK),
     Check("customer_slack_bom", _BOM_SLACK),
+    Check(
+        "t2_days",
+        f"""SELECT count(*) FROM impact_links
+            WHERE t2_days IS NULL OR t2_days < 0 OR t2_source IS NULL
+               OR t2_source NOT IN ({_T2_SOURCES})
+               OR (t2_source = 'none' AND t2_days <> 0)
+               OR (customer_slack IS NULL AND t2_source <> 'none')""",  # noqa: S608
+    ),
     Check(
         "new_completion",
         """SELECT count(*) FROM impact_links

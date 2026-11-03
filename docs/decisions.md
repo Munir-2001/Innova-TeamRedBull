@@ -485,3 +485,15 @@ First parity run (`cf18eb1`, real 816 events): announced 315 / 294 vs 314 / 293,
 ## results/ stays in the repo (3 Nov 2026)
 
 Question: `results/` (aggregates from the real export: supplier accounts, item codes; no names, text or prices) conflicts with the synthetic-only rule. Decision (Munir): keep it in the private repo as the agreed exception, no history rewrite. README and CONTRIBUTING label it; nothing else real may be added.
+
+## Customer margin with T2 (2026-11-03, #7, post-parity)
+- **Question: how does the margin take the time terms?** Choice: T1 stays the engine rule (need = planned completion − 1 day, so the new completion already holds the arrival → production-end time); T2 (production completed → customer shipped) per product family of the produced item is subtracted from the slack: as-built `due − (new completion + T2)`, BOM `−delay_days − T2`. Why: silver's #7 finding; it is the proposal's formula without counting T1 twice. Details and numbers: `docs/post-parity/time-terms.md`.
+- **Which item's family?** The produced item whose completion the margin reads: the link's own production order (`prod_item`) for as-built demand (the customer is linked to that order), the customer line's item for BOM demand. Why: that order ships to the customer, so its family sets the end → shipment time.
+- **Setting `MARGIN_T2=median|p80|off`, default `median`.** `off`, no `time_terms` table, no family, or no row for it: T2 = 0, which is the reference slack exactly (parity mode, proven by a whole-package test and `impact-compare` = PARITY). `EngineConfig.margin_t2` defaults to `off` (the reference constants); `ContractData` and `impact-run` take the setting, so `docs/parity-kit.md` now runs with `--margin-t2 off`.
+- **Rounding:** fractional terms round up to whole days (the cautious side: a smaller margin).
+- **No T2 without a slack:** links with no customer slack (no customer, already shipped) carry `t2_days = 0`, `t2_source = 'none'`, so the invariant "slack recomputes from its parts" stays exact.
+- **Only extra lateness counts, as before:** an unhit link (delay 0) with a negative margin is not counted late (the reference's `hit` rule); T2 can turn a hit link late, never an unhit one.
+- **Replay and hindsight (accepted):** `time_terms` is an aggregate over the history, so a 2025 replay reads terms that include later shipments. Treated as a calibration constant, like the risk model's training; T2 is never per-order truth.
+- **Contract:** optional table `time_terms(family, t2_median_days, t2_p80_days, n_links)` (B8, ≥ 0 checked) and the **optional column** `item_master.ar_famprod`: the contract had no family; the reader gained `optional_columns` (missing = read as all null) so packages without it still pass. Silver must export both.
+- **Synthetic:** families HP / FC (2 / 8), AH (5 / 14), CH (11 / 32), KT without terms (fallback 0), assigned by code without the rng. Effect (median vs off, announced): 4 more events with a late customer (41 → 45), 4 proposals `chase` → `ask_partial`, 24 more late hit links; eval cases: 14 of 20 change (listed in the doc).
+

@@ -23,12 +23,14 @@ from typing import Any
 
 import pyarrow as pa
 
+from innova_agent.config import get_settings
 from innova_agent.contract import schema as cs
 from innova_agent.contract.reader import ContractPackage, open_contract
 from innova_agent.data.base import HONEST_SET, AsOfError, PoLineKey, Row, norm, norm_key
 from innova_agent.data.lookup import BASELINE, INDEXED, Lookup, build_indexes
 from innova_agent.reference.impact import Arrival, History
 from innova_agent.reference.links import build_events, build_links, other_supply
+from innova_agent.reference.margin import MarginTerms, load_margin_terms
 from innova_agent.reference.schema import EVENT_COLUMNS, EngineConfig, arrow_schema
 
 RECEIPT_COLUMNS = (
@@ -74,7 +76,8 @@ class ContractData:
     def __init__(
         self, data_dir: Path, cfg: EngineConfig | None = None, *, fast: bool = True
     ) -> None:
-        self._cfg = cfg or EngineConfig()
+        # the app's engine settings: the T2 margin from MARGIN_T2 (default median, #7)
+        self._cfg = cfg or EngineConfig(margin_t2=get_settings().margin_t2)
         self._fast = fast
         self._package, self._con = open_contract(Path(data_dir), materialize=fast)
         self._engine: _Engine | None = None
@@ -85,6 +88,7 @@ class ContractData:
         self._risk: OrderedDict[tuple[date, str], list[Row]] = OrderedDict()
         self._pseudo: OrderedDict[tuple[tuple[Any, ...], ...], EngineTables] = OrderedDict()
         self._supplier_languages: dict[str, str] | None = None
+        self._margin: MarginTerms | None = None
 
     def __enter__(self) -> "ContractData":
         return self
@@ -312,6 +316,19 @@ class ContractData:
             )
             self._supplier_languages = {str(r["s"]): str(r["language"]) for r in rows}
         return self._supplier_languages
+
+    def margin_terms(self) -> MarginTerms:
+        if self._margin is None:
+            self._margin = load_margin_terms(self._con, self._package.tables)
+        return self._margin
+
+    def email_body(self, email_id: str) -> str | None:
+        if "email_bodies" not in self._package.tables:
+            return None
+        rows = self._con.execute(
+            "SELECT body FROM email_bodies WHERE upper(trim(email_id)) = ?", [norm(email_id)]
+        ).fetchall()
+        return str(rows[0][0]) if rows else None
 
     def supplier_language(self, supplier: str) -> str | None:
         return self._languages().get(norm(supplier) or "")

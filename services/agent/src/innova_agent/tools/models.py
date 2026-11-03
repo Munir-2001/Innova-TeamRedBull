@@ -25,6 +25,7 @@ PlannerAction = Literal["accept", "edit", "reject"]
 DemandSource = Literal["as_built", "bom"]
 CustomerLinkSource = Literal["mrp", "as_built", "none", "bom", "already_shipped"]
 Confidence = Literal["high", "medium", "low"]
+T2Source = Literal["median", "p80", "none"]
 MatchLevel = Literal["event_link", "order_item_lookup", "order_lookup"]
 
 
@@ -217,9 +218,17 @@ class ImpactLink(Strict):
     customer: str | None
     customer_due: date | None
     customer_link_source: CustomerLinkSource | None
-    customer_slack: float | None
+    customer_slack: float | None = Field(
+        description="customer margin in days: due - (new completion + t2_days); < 0 = late"
+    )
     hit: bool
     confidence: Confidence | None
+    t2_days: int = Field(
+        default=0, description="T2 (production end -> shipment) subtracted from the margin"
+    )
+    t2_source: T2Source = Field(
+        default="none", description="median / p80 of the family's T2, or none (T2 = 0)"
+    )
 
 
 class ImpactSummary(Strict):

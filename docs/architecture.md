@@ -61,7 +61,8 @@ flowchart LR
 | 5 | **Read** as of a day (nothing known later) | `agent/data/base.py` (protocol), `contract_data.py`, `lookup.py` | `test_data_contract.py`, `test_perf_equality.py` | — |
 | 6 | **Links:** demands of each event (production orders, BOM, customer lines) | `agent/reference/links.py` | `test_reference_links.py`, `test_reference_prodlt.py`, `test_reference_open_qty.py` | `make impact-run` |
 | 7 | **Impact:** allocate supply, extra delay vs baseline, customer slack, proposal, priority | `agent/reference/allocate.py`, `impact.py`, `invariants.py`, `run.py` | `test_reference_impact.py`, `test_reference_run.py` | `make impact-run` |
-| 8 | **Parity:** compare with silver's reference output | `agent/reference/compare.py` | `test_reference_compare.py` | `make impact-compare` (`docs/parity-kit.md`) |
+| 7b | **Margin (post-parity, #7):** customer margin minus T2 (production end → shipment) of the produced item's family; `MARGIN_T2=median\|p80\|off`, `off` = the reference slack | `agent/reference/margin.py` (called from `impact.py`) | `test_reference_margin.py` | `make impact-run` (`--margin-t2`) |
+| 8 | **Parity:** compare with silver's reference output (with `--margin-t2 off`) | `agent/reference/compare.py` | `test_reference_compare.py` | `make impact-compare` (`docs/parity-kit.md`) |
 | 9 | **Daily run:** the day's emails + predicted-late lines, ranked | `agent/pipeline/run.py`, `triage.py`, `predicted.py`, `pseudo_data.py`, `chain.py` | `test_pipeline*.py` | `make eval-cases` |
 | 10 | **Tools:** typed wrappers the UI and the assistant call | `agent/tools/registry.py` + one file per tool | `test_tools*.py` | — |
 | 11 | **API** for the screens | `agent/api/events.py`, `drafts.py`, `assistant.py`, `exports.py`, `demo.py`, `access.py` | `test_api_*.py` | `make dev` |

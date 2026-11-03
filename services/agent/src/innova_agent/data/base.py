@@ -21,6 +21,7 @@ from datetime import date
 from typing import Any, Protocol
 
 from innova_agent.reference.impact import Arrival, History
+from innova_agent.reference.margin import MarginTerms
 from innova_agent.reference.schema import EngineConfig
 
 Row = dict[str, Any]
@@ -137,6 +138,17 @@ class ChainData(Protocol):
     def supplier_language(self, supplier: str) -> str | None:
         """The supplier's language (ISO 639-1, `supplier_profile`); None = unknown (no table or
         no row). Reference data: not dated, the same on every as_of."""
+        ...
+
+    def margin_terms(self) -> MarginTerms:
+        """Product family of each item (`item_master.ar_famprod`) and the T2 term of each family
+        (`time_terms`), for the post-parity margin (`reference.margin`). Reference data: not
+        dated; empty when the table is absent."""
+        ...
+
+    def email_body(self, email_id: str) -> str | None:
+        """The email's text (`email_bodies`, optional, on-prem / demo only); None when absent.
+        Never logged, never exported: only the event detail shows it, behind SHOW_EMAIL_TEXT."""
         ...
 
     def items_of_buyer_codes(self, codes: frozenset[str]) -> frozenset[str]:

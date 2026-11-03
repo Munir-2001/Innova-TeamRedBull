@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from innova_agent.config import get_settings
 from innova_agent.reference.impact import delayed_arrivals, reslip
 from innova_agent.reference.run import RunResult, run_reference
 from innova_agent.reference.schema import EngineConfig
@@ -35,6 +36,7 @@ from tests.tools_helpers import (
 )
 
 MODES: tuple[ArrivalMode, ...] = ("announced", "with_slip")
+APP_T2 = get_settings().margin_t2  # what ContractData runs with (MARGIN_T2, default median)
 
 
 @pytest.fixture(scope="module")
@@ -57,7 +59,9 @@ def ctx(package_dir: Path) -> Iterator[ToolContext]:
 @pytest.fixture(scope="module")
 def reference(package_dir: Path) -> dict[ArrivalMode, RunResult]:
     return {
-        mode: run_reference(package_dir, EngineConfig(arrival=MODE_TO_ARRIVAL[mode]))
+        mode: run_reference(
+            package_dir, EngineConfig(arrival=MODE_TO_ARRIVAL[mode], margin_t2=APP_T2)
+        )
         for mode in MODES
     }
 
