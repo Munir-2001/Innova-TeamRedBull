@@ -4,7 +4,7 @@ domain rules. Per-as_of results are cached; a new data version gets a new servic
 import threading
 from collections import OrderedDict, defaultdict
 from collections.abc import Callable
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from typing import Any, TypeVar
 from zoneinfo import ZoneInfo
 
@@ -26,14 +26,9 @@ from innova_agent.workdays import add_working_days, working_days_between
 
 ROME = ZoneInfo("Europe/Rome")
 CACHE_SIZE = 64
-KPI_WEEKS = 8
 TREND_WEEKS = 12
 SENT_WINDOW_WD = 20
 THREAD_CONTEXT = 5
-TODAY_APPROVE = 5
-TODAY_AT_RISK = 8
-TODAY_WAITING = 10
-AT_RISK_WEEK_WD = 5
 SEARCH_LINES = 8
 SEARCH_OTHERS = 5
 NOT_FOLLOW_UPS = ("purchase_order", "cancellation", "reply")
@@ -540,50 +535,6 @@ class ReadService:
             as_of=as_of,
             followups=len(self.candidates(as_of)),
             inbox=sum(self._waits_on_us(v) for v in self.open_views(as_of)),
-        )
-
-    def _kpi_values(self, as_of: date) -> dict[str, int]:
-        views = self.open_views(as_of)
-        return {
-            "to_approve": len(self.candidates(as_of)),
-            "waiting_on_supplier": sum(v.thread_state == "waiting_on_supplier" for v in views),
-            "waiting_on_us": sum(self._waits_on_us(v) for v in views),
-            "at_risk": sum(is_at_risk(v, self.cfg.horizon_wd, self.cfg) for v in views),
-        }
-
-    def today(self, as_of: date) -> s.TodayResponse:
-        points = [
-            self._kpi_values(as_of - timedelta(days=7 * k)) for k in range(KPI_WEEKS - 1, -1, -1)
-        ]
-        kpis = {
-            name: s.Kpi(
-                value=points[-1][name],
-                delta=points[-1][name] - points[-2][name],
-                series=[p[name] for p in points],
-            )
-            for name in points[-1]
-        }
-        views = self.open_views(as_of)
-        week = [v for v in views if is_at_risk(v, AT_RISK_WEEK_WD, self.cfg)][:TODAY_AT_RISK]
-        waiting = sorted(
-            (v for v in views if v.thread_state == "waiting_on_supplier" and v.thread_since),
-            key=lambda v: (v.thread_since, v.facts.key),
-        )[:TODAY_WAITING]
-        inbox = self._inbox_items(as_of)
-        return s.TodayResponse(
-            as_of=as_of,
-            greeting=s.Greeting(weekday=f"{as_of:%A}", date=f"{as_of.day} {as_of:%B}"),
-            kpis=s.Kpis(**kpis),
-            suppliers_waiting_on_us=len({i.line.supplier.account for i in inbox}),
-            approve_now=[self.followup(c) for c in self.candidates(as_of)[:TODAY_APPROVE]],
-            at_risk_week=[self.row(v) for v in week],
-            waiting_on_supplier=[
-                s.WaitingLine(
-                    **self.row(v).model_dump(),
-                    waiting_wd=working_days_between(v.thread_since, as_of) if v.thread_since else 0,
-                )
-                for v in waiting
-            ],
         )
 
     def customer_deliveries(self, as_of: date) -> s.CustomerDeliveriesResponse:
