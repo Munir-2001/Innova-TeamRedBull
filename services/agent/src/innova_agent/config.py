@@ -12,6 +12,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
+    machine: Literal["laptop", "silver"] = Field(
+        default="laptop",
+        description="'laptop' (synthetic data only: anything not marked synthetic is refused) or "
+        "'silver' (the silver Mac: real and synthetic data). Unset = laptop, the safe side.",
+    )
     database_url: str = Field(
         default="postgresql+psycopg://innova:innova@localhost:5432/innova",
         description="Operational Postgres database (SQLAlchemy URL).",
@@ -93,6 +98,14 @@ class Settings(BaseSettings):
         description="Show the email text (optional email_bodies table) in the event detail; "
         "on-prem / demo only. Never logged, never exported.",
     )
+
+    @field_validator("machine", mode="before")
+    @classmethod
+    def _empty_machine_is_laptop(cls, value: object) -> object:
+        """`MACHINE=` (empty, as compose passes an unset variable) means the default, laptop."""
+        if isinstance(value, str):
+            return value.strip().lower() or "laptop"
+        return value
 
     @field_validator("demo_anchor_day", mode="before")
     @classmethod

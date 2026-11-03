@@ -14,13 +14,17 @@ import duckdb
 import holidays
 import pytest
 
+from innova_agent.config import Settings
 from innova_agent.readmodel.config import RulesConfig
 from innova_agent.readmodel.service import ReadService
 from innova_agent.readmodel.store import DataStore
 
 REAL = Path(os.environ.get("INNOVA_REAL_DATA_DIR", "~/Downloads/Innova_Work")).expanduser()
+# Real data opens only on MACHINE=silver (innova_agent.machine): skipped on a laptop, even when a
+# real folder happens to be present there.
 pytestmark = pytest.mark.skipif(
-    not (REAL / "innova_analytics.duckdb").is_file(), reason="real DATA_DIR not present"
+    Settings().machine != "silver" or not (REAL / "innova_analytics.duckdb").is_file(),
+    reason="real DATA_DIR not present, or not MACHINE=silver",
 )
 
 GATE = {date(2025, 3, 31): 3332, date(2025, 6, 30): 3146, date(2025, 9, 30): 3026}

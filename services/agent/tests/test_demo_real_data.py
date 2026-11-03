@@ -62,6 +62,9 @@ def _client(
     return TestClient(create_app())
 
 
+pytestmark = pytest.mark.usefixtures("silver")  # a package marked real opens only on silver
+
+
 @pytest.fixture(autouse=True)
 def _drop_caches() -> Iterator[None]:
     yield

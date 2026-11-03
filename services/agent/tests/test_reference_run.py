@@ -406,10 +406,12 @@ def test_cli_aggregates_only_writes_the_two_impact_files_and_the_report(
     assert capsys.readouterr().out.rstrip().endswith("Verdict: PARITY")
 
 
+@pytest.mark.usefixtures("silver")
 def test_cli_notes_real_rows_when_the_package_is_not_synthetic(
     copy: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A copy of the synthetic package flagged `synthetic: false` (no real data involved)."""
+    """A copy of the synthetic package flagged `synthetic: false` (no real data involved), on
+    the silver Mac (MACHINE=silver; a laptop refuses it)."""
     path = _root(copy) / cs.MANIFEST
     manifest = json.loads(path.read_text("utf-8"))
     path.write_text(json.dumps({**manifest, "synthetic": False}), encoding="utf-8")

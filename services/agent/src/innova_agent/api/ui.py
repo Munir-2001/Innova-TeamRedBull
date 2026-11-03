@@ -16,6 +16,7 @@ from innova_agent.config import Settings, get_settings
 from innova_agent.engine.rules import DEFAULT_RULES_FILE, load_rules
 from innova_agent.exports.labels import Lang
 from innova_agent.llm.provider import build_provider
+from innova_agent.machine import MachineLockError
 from innova_agent.models import User
 from innova_agent.readmodel import schemas as s
 from innova_agent.readmodel.config import RulesConfig
@@ -46,7 +47,7 @@ def get_service(settings: Annotated[Settings, Depends(get_settings)]) -> ReadSer
         if service is None:
             try:
                 store = DataStore(data_dir)
-            except DataUnavailableError as exc:
+            except (DataUnavailableError, MachineLockError) as exc:
                 raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
             _services.clear()
             service = ReadService(store, rules_config(settings), build_provider(settings))

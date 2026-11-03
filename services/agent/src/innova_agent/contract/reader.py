@@ -15,6 +15,7 @@ from typing import Any
 import duckdb
 
 from innova_agent.contract import schema as cs
+from innova_agent.machine import allows, current_machine, ensure_allowed
 
 
 class ContractError(ValueError):
@@ -131,6 +132,7 @@ def check_package(data_dir: Path) -> ContractPackage:
     root = Path(data_dir) / cs.CONTRACT_DIR
     problems: list[str] = []
     manifest = _manifest(root, problems)
+    _machine_lock(root, manifest, problems)
     expected = manifest.get("row_counts")
     expected = expected if isinstance(expected, dict) else {}
     counts: dict[str, int] = {}
@@ -150,6 +152,18 @@ def check_package(data_dir: Path) -> ContractPackage:
         root=root, manifest=manifest, tables=tuple(counts), row_counts=counts,
         warnings=tuple(warnings),
     )  # fmt: skip
+
+
+def _machine_lock(root: Path, manifest: dict[str, Any], problems: list[str]) -> None:
+    """On MACHINE=laptop, refuse a package not marked synthetic before any table is read
+    (`innova_agent.machine`). A missing or broken manifest is reported as such, also unread."""
+    flag = manifest.get("synthetic")
+    synthetic = flag if isinstance(flag, bool) else None
+    if allows(current_machine(), synthetic):
+        return
+    if problems:
+        raise ContractError(problems)
+    ensure_allowed(synthetic, root, "contract package")
 
 
 def _check_count(name: str, count: int, expected: dict[str, Any], problems: list[str]) -> None:
