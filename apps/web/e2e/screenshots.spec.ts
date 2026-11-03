@@ -88,8 +88,8 @@ test.describe("narrow widths", () => {
   test.use({ reducedMotion: "reduce" });
   for (const width of [1024, 390] as const) {
     test(`today at ${width}px`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
       await signIn(page);
+      await page.setViewportSize({ width, height: 900 });
       await page.goto(`/?as_of=${EVENTS_AS_OF}`);
       await expect(page.getByRole("region", { name: L.items })).toBeVisible();
       await page.waitForLoadState("networkidle");

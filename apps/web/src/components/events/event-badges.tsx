@@ -10,13 +10,13 @@ import { useT } from "@/lib/i18n/client";
 import { TONE_CLASS } from "@/lib/state";
 import { cn } from "@/lib/utils";
 
-/** Announced (the supplier's date) or Predicted (our estimate, with p_late). */
+/** Announced (the supplier's date) or Predicted (our estimate, with the late probability): outline tags. */
 export function SourceBadge({ card, className }: { card: Pick<EventCard, "source" | "p_late">; className?: string }) {
   const t = useT();
   const { label, detail } = sourceBadge(card, t);
   return (
     <span className={cn("inline-flex items-center gap-1.5", className)}>
-      <Badge variant={card.source === "announced" ? "secondary" : "outline"} className={card.source === "predicted" ? "border-dashed" : undefined}>
+      <Badge variant="outline" className={cn("font-normal", card.source === "predicted" && "border-dashed")}>
         {label}
       </Badge>
       {detail ? <span className="text-xs text-muted-foreground">{detail}</span> : null}
@@ -35,10 +35,11 @@ export function UrgencyBadge({ urgency, className }: { urgency: Urgency; classNa
   );
 }
 
+/** The proposed action: a filled chip, so it reads apart from the outline source tags. */
 export function ActionBadge({ action, className }: { action: Proposal; className?: string }) {
   const t = useT();
   return (
-    <Badge variant="outline" className={className}>
+    <Badge variant="secondary" className={cn("font-medium text-foreground", className)}>
       {proposalLabel(action, t)}
     </Badge>
   );

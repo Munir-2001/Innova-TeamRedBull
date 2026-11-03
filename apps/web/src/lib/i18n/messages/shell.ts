@@ -8,6 +8,8 @@ export const en = {
   "app.skip": "Skip to content",
 
   "nav.main": "Main",
+  "nav.menu": "Open the menu",
+  "nav.mobile": "Menu",
   "nav.section": "Planning",
   "nav.today": "Today",
   "nav.orders": "Orders at risk",
@@ -89,6 +91,8 @@ export const it: AreaMessages<typeof en> = {
   "app.skip": "Vai al contenuto",
 
   "nav.main": "Principale",
+  "nav.menu": "Apri il menu",
+  "nav.mobile": "Menu",
   "nav.section": "Pianificazione",
   "nav.today": "Oggi",
   "nav.orders": "Ordini a rischio",

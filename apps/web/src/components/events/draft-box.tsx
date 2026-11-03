@@ -63,7 +63,7 @@ export function DraftBox({
     <div className="flex flex-col gap-3 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-xs font-medium text-muted-foreground">{t("draft.only")}</span>
-        <div role="radiogroup" aria-label={t("draft.language")} className="inline-flex h-8 items-stretch gap-0.5 rounded-lg bg-muted p-0.5">
+        <div role="radiogroup" aria-label={t("draft.language")} className="inline-flex h-8 items-stretch gap-0.5 rounded-lg bg-muted p-0.5 pointer-coarse:h-10">
           {LOCALES.map((value) => (
             <button
               key={value}
@@ -74,7 +74,7 @@ export function DraftBox({
               disabled={!drafts[value]?.drafted}
               onClick={() => setLanguage(value)}
               className={cn(
-                "rounded-md px-2 text-xs font-medium uppercase text-muted-foreground transition-all hover:text-foreground disabled:opacity-50",
+                "min-w-8 rounded-md px-2 text-xs font-medium uppercase pointer-coarse:min-w-9 text-muted-foreground transition-all hover:text-foreground disabled:opacity-50",
                 language === value && "bg-background text-foreground shadow-xs",
               )}
             >
@@ -90,11 +90,11 @@ export function DraftBox({
         {draft.body}
       </pre>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" onClick={() => copy(draft.subject, draft.body)}>
+        <Button variant="outline" className="pointer-coarse:h-9" onClick={() => copy(draft.subject, draft.body)}>
           {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
           {copied ? t("common.copied") : t("common.copy")}
         </Button>
-        <a href={mailtoHref(draft.subject, draft.body)} onClick={() => log("draft_opened")} className={buttonVariants({ variant: "outline", size: "sm" })}>
+        <a href={mailtoHref(draft.subject, draft.body)} onClick={() => log("draft_opened")} className={cn(buttonVariants({ variant: "outline" }), "pointer-coarse:h-9")}>
           <MailIcon data-icon="inline-start" />
           {t("draft.openMail")}
         </a>

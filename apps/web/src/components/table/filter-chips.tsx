@@ -30,7 +30,7 @@ export type ChipDef =
   | { kind: "single"; param: string; label: string; options: ChipOption[] };
 
 const chipClass =
-  "inline-flex h-8 items-center gap-1.5 rounded-md border border-dashed bg-background px-2.5 text-sm font-medium text-muted-foreground shadow-xs transition-colors hover:bg-accent hover:text-foreground data-[on=true]:border-solid data-[on=true]:text-foreground";
+  "inline-flex h-8 items-center gap-1.5 rounded-md border border-dashed pointer-coarse:h-10 bg-background px-2.5 text-sm font-medium text-muted-foreground shadow-xs transition-colors hover:bg-accent hover:text-foreground data-[on=true]:border-solid data-[on=true]:text-foreground";
 
 /** Filter chips backed by the URL, so every view (and replay date) is shareable. */
 export function FilterChips({ chips, viewsKey }: { chips: ChipDef[]; viewsKey?: string }) {
@@ -61,7 +61,7 @@ export function FilterChips({ chips, viewsKey }: { chips: ChipDef[]; viewsKey?: 
               {chip.label}
             </span>
           ) : null}
-          <div role="group" aria-label={chip.label} className="inline-flex h-8 items-stretch gap-0.5 rounded-lg bg-muted p-0.5">
+          <div role="group" aria-label={chip.label} className="inline-flex h-8 items-stretch gap-0.5 rounded-lg bg-muted p-0.5 pointer-coarse:h-10">
             {chip.options.map((o) => {
               const current = params.get(chip.param) ?? chip.defaultValue;
               return (

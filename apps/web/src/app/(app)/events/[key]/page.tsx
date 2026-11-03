@@ -187,7 +187,7 @@ function ProposalCard({
           </div>
         ) : null}
         {hasDraft ? (
-          <a href="#draft" className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}>
+          <a href="#draft" className={cn(buttonVariants({ variant: "outline" }), "w-fit pointer-coarse:h-9")}>
             <MailIcon data-icon="inline-start" /> {t("event.toDraft")}
           </a>
         ) : null}

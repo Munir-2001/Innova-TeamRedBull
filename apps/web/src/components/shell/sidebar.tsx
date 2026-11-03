@@ -27,7 +27,7 @@ import { useShell } from "./shell-context";
 import { ThemeToggle } from "./theme-toggle";
 import { useAsOfHref } from "./use-as-of-href";
 
-const ICONS: Record<NavKey, LucideIcon> = {
+export const NAV_ICONS: Record<NavKey, LucideIcon> = {
   today: CalendarCheckIcon,
   orders: TriangleAlertIcon,
   customers: TruckIcon,
@@ -94,7 +94,7 @@ export function Sidebar({
     <aside
       data-collapsed={collapsed}
       className={cn(
-        "sticky top-0 z-40 flex h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-out",
+        "sticky top-0 z-40 flex h-dvh shrink-0 flex-col max-md:hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 ease-out",
         collapsed ? "w-[3.25rem]" : "w-60 max-md:w-[3.25rem]",
       )}
     >
@@ -116,7 +116,7 @@ export function Sidebar({
           {t("nav.section")}
         </span>
         {items.map((item) => {
-          const Icon = ICONS[item.key];
+          const Icon = NAV_ICONS[item.key];
           const active = isActive(pathname, item.href);
           const count = counts[item.key];
           const link = (

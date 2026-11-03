@@ -111,7 +111,7 @@ export function TodayList({
           footer={
             predicted.length > PREDICTED_PREVIEW ? (
               <div className="border-t px-5 py-2">
-                <Button variant="ghost" size="sm" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+                <Button variant="ghost" className="pointer-coarse:h-9" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
                   {showAll ? t("today.showFewer") : t("today.showAll", { n: predicted.length })}
                 </Button>
               </div>
@@ -185,12 +185,14 @@ function TodayRow({ card: c, mode }: { card: EventCard; mode: ArrivalMode }) {
       <Link
         data-row
         href={href(eventHref(c.key, mode))}
-        aria-label={`${urgencyLabel(c.urgency, t)} · ${sourceLabel(c.source, t)} · ${c.order_code}`}
         className="group/row grid grid-cols-[minmax(0,1fr)] items-start gap-x-4 gap-y-1 px-5 py-3 text-sm outline-none transition-colors hover:bg-muted/60 focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset sm:grid-cols-[minmax(0,1fr)_auto]"
       >
         <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {/* the urgency and source are shown by the group and section: said once for screen readers */}
+            <span className="sr-only">{`${urgencyLabel(c.urgency, t)} · ${sourceLabel(c.source, t)} · `}</span>
             <span className="font-mono font-medium">{c.order_code}</span>
+            <ActionBadge action={c.action} />
             <span className="text-muted-foreground">
               <span className="font-mono">{c.item ?? "—"}</span> · {t("today.supplier")} <span className="font-mono">{c.supplier}</span>
             </span>
@@ -216,10 +218,7 @@ function TodayRow({ card: c, mode }: { card: EventCard; mode: ArrivalMode }) {
             </span>
           </div>
         </div>
-        <span className="flex items-center gap-2 sm:self-center">
-          <ActionBadge action={c.action} />
-          <ArrowRightIcon className="size-3.5 text-muted-foreground transition-transform group-hover/row:translate-x-0.5" aria-hidden />
-        </span>
+        <ArrowRightIcon className="size-3.5 self-center text-muted-foreground transition-transform group-hover/row:translate-x-0.5 max-sm:hidden" aria-hidden />
       </Link>
     </li>
   );
