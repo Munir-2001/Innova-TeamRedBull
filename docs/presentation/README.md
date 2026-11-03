@@ -23,19 +23,19 @@ How to tell it, in one minute:
 
 ## Screenshots
 
-All three come from the e2e stack on synthetic data, anchor day 16 Jun 2025. Each comes in light and dark.
+All three come from the e2e stack on synthetic data, anchor day 16 Jun 2025. Each comes in light and dark, in Italian (the app's default) in [`../screenshots/presentation-it/`](../screenshots/presentation-it/) and in English in [`../screenshots/presentation/`](../screenshots/presentation/), same file names.
 
 | Screen | File | What it shows |
 |---|---|---|
-| Today (demo mode) | [`today-demo-light.png`](../screenshots/presentation/today-demo-light.png) | The demo cases, then the day's list: 5 announced and 40 predicted, ranked by urgency, margin and priority |
-| Event detail | [`delay-event-light.png`](../screenshots/presentation/delay-event-light.png) | One PO line, two production orders, two customer lines (one late by 1 day), proposal "chase and reconfirm" |
-| Assistant panel | [`assistant-light.png`](../screenshots/presentation/assistant-light.png) | "Why this urgency?", answered from the tools, numbers checked, tools used listed |
+| Today (demo mode) | [`today-demo-light.png`](../screenshots/presentation-it/today-demo-light.png) | The demo cases, then the day's list: the 5 supplier emails first, then the 40 predicted-late lines (our estimate, first 10 shown), each grouped by urgency. The counters filter the list |
+| Event detail | [`delay-event-light.png`](../screenshots/presentation-it/delay-event-light.png) | The decision at the top right (proposal "chase and reconfirm", Accept / Edit / Reject, a jump to the draft); the impact tree on the left: one PO line, two production orders, two customer lines (one late by 1 day) |
+| Assistant panel | [`assistant-light.png`](../screenshots/presentation-it/assistant-light.png) | "Why this urgency?", answered from the tools, numbers checked, tools used listed |
 
-To regenerate: `SCREENSHOT_SET=presentation make screenshots`.
+To regenerate: `SCREENSHOT_SET=presentation make screenshots` (Italian, into `presentation-it`) and `SCREENSHOT_SET=presentation LANG=en make screenshots` (English, into `presentation`). `today-390.png` and `today-1024.png` show Today at phone and small-laptop width.
 
 ## Demo path (about 3 minutes)
 
-Open `/?demo=1` as a planner. The demo panel lists four cases, each picked from the data:
+Open `/?demo=1` as a planner. The demo panel lists four cases, each picked from the data (hover a card to see its event key):
 
 1. **Announced** (`announced-22`): the supplier's new date, the impact tree, a draft to check.
 2. **Predicted** (`predicted-1000002`): late before any email. Point at the "our estimate" label.
