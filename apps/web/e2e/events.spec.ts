@@ -113,6 +113,37 @@ test.describe("Today and the delay event detail (impact events)", () => {
     ).toBe("1");
   });
 
+  test("event detail: the decision is the hero, sticky on desktop, first on mobile, with a jump to the draft", async ({ page }) => {
+    await signIn(page, "planner");
+    await page.goto(`/?as_of=${ANCHOR}&source=announced`);
+    await todayRows(page).first().click();
+    await expect(page).toHaveURL(/\/events\/announced-\d+/);
+    const proposal = page.getByRole("region", { name: "Proposal" });
+    await expect(proposal).toContainText("chase + reconfirm");
+    await expect(proposal.getByRole("button", { name: "Accept" })).toBeVisible();
+    await expect(proposal.getByRole("button", { name: "Edit" })).toBeVisible();
+    await expect(proposal.getByRole("button", { name: "Reject" })).toBeVisible();
+    // the PO facts are one compact row, no separate card
+    await expect(page.getByRole("definition").filter({ hasText: /^\+\d+ d$/ }).first()).toBeVisible();
+
+    // sticky on desktop: still on screen at the bottom of the page
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(proposal.getByRole("button", { name: "Accept" })).toBeInViewport();
+
+    // the Draft anchor jumps to the draft box
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await proposal.getByRole("link", { name: "Draft" }).click();
+    await expect(page).toHaveURL(/#draft$/);
+    await expect(page.getByText("Draft only — never sent")).toBeInViewport();
+
+    // mobile: the decision comes before the impact
+    await page.setViewportSize({ width: 390, height: 844 });
+    const impact = page.getByRole("heading", { name: "Impact", exact: true });
+    const proposalBox = await proposal.boundingBox();
+    const impactBox = await impact.boundingBox();
+    expect(proposalBox && impactBox && proposalBox.y < impactBox.y).toBe(true);
+  });
+
   test("the supplier draft: IT/EN switch, copy and open in the mail app are logged, no send", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await signIn(page, "planner");

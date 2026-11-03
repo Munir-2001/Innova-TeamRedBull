@@ -85,6 +85,8 @@ export const en = {
   "event.draft": "Draft to the supplier",
   "event.assistant": "Assistant",
   "event.decision": "Decision",
+  "event.facts": "PO line facts",
+  "event.toDraft": "Draft",
 
   "tree.label": "Impact tree",
   "tree.empty": "No demand needs this item: nothing is hit.",
@@ -298,6 +300,8 @@ export const it: AreaMessages<typeof en> = {
   "event.draft": "Bozza al fornitore",
   "event.assistant": "Assistente",
   "event.decision": "Decisione",
+  "event.facts": "Dati della riga OdA",
+  "event.toDraft": "Bozza",
 
   "tree.label": "Albero di impatto",
   "tree.empty": "Nessun fabbisogno richiede questo articolo: nulla è colpito.",
