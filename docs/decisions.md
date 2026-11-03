@@ -116,7 +116,7 @@
   - the brief's sparklines, row stripes and toggle placement
   - the promise-history stack, restyled as stacked cards
 - Documented in `DESIGN.md`.
-- Screenshots in `docs/screenshots/shadcn/`. The Bolla screenshots are kept in `docs/screenshots/redesign-bolla/` for reference.
+- Screenshots in `docs/archive/screenshots/shadcn/`. The Bolla screenshots are kept in `docs/archive/screenshots/redesign-bolla/` for reference.
 - Motion pass (27 Oct 2026): hover, press, entry and stagger animations added, all disabled under reduced motion. See DESIGN.md → Motion.
 
 ## `order_code` is display-only; model scores join on (a, s, n, r) (27 Oct 2026)
@@ -197,7 +197,7 @@
 - **No prices** in the contract.
 
 ## Plan v1 and handoff of 29 Oct adopted (29 Oct 2026)
-- **CLAUDE.md rewritten** around the one question and the chain. The plan and handoff are copied to `docs/impact-engine-plan.md` and `docs/handoff-2026-10-29.md`; the handoff wins where they differ.
+- **CLAUDE.md rewritten** around the one question and the chain. The plan and handoff are copied to `docs/archive/impact-engine-plan.md` and `docs/archive/handoff-2026-10-29.md`; the handoff wins where they differ.
 - **Two machines.** The silver Mac holds the real data. This laptop builds the app on synthetic data only.
 - **Rules now in CLAUDE.md:**
   - "our estimate" labelling on history, never mixed with the MRP proposal
@@ -481,3 +481,7 @@ First parity run (`cf18eb1`, real 816 events): announced 315 / 294 vs 314 / 293,
 - **Badge:** "Dati reali" / "Real data" in the top bar (from `/ui/meta.demo_real_data` on a non-synthetic store) and in the demo panel, instead of "Dati sintetici"; the panel note says real data, replayed, our estimates.
 - **Privacy:** the case labels are fixed templates with counts; the only demo log line (`demo plan`) holds counts, the anchor date, event keys (`announced-22`) and the missing roles, never a name (tested).
 - **Tested on this laptop** on a temp copy of the synthetic package with the manifest flag set to `"synthetic": false` (`tests/test_demo_real_data.py`): refusal with the default, cases with the setting, anchor from the setting and outside the window, reset and hide. Never on real data. How silver runs it: `docs/demo.md`.
+
+## results/ stays in the repo (3 Nov 2026)
+
+Question: `results/` (aggregates from the real export: supplier accounts, item codes; no names, text or prices) conflicts with the synthetic-only rule. Decision (Munir): keep it in the private repo as the agreed exception, no history rewrite. README and CONTRIBUTING label it; nothing else real may be added.
