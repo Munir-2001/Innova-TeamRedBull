@@ -11,82 +11,67 @@ import {
   type Source,
   type Urgency,
 } from "@/lib/api/events";
+import { formatDayCount, formatPercent, formatSignedDays } from "@/lib/format";
+import { hasMessage, type T } from "@/lib/i18n/translate";
 import type { Tone } from "@/lib/state";
 
 // ---------------------------------------------------------------- labels and badges
-export const PROPOSAL_LABEL: Record<Proposal, string> = {
-  accept: "accept",
-  ask_partial: "ask partial",
-  chase_and_reconfirm_customers: "chase + reconfirm",
-  chase: "chase",
-};
-
-export function proposalLabel(action: Proposal): string {
-  return PROPOSAL_LABEL[action];
-}
-
-function isKeyOf<T extends object>(map: T, value: string): value is Extract<keyof T, string> {
-  return Object.hasOwn(map, value);
+// Machine values come from the API unchanged; their labels live in the dictionaries (i18n).
+export function proposalLabel(action: Proposal, t: T): string {
+  return t(`proposal.${action}`);
 }
 
 /** Labels for values read back from the audit log (plain strings): unknown values pass through. */
-export function anyProposalLabel(value: string): string {
-  return isKeyOf(PROPOSAL_LABEL, value) ? PROPOSAL_LABEL[value] : value;
+export function anyProposalLabel(value: string, t: T): string {
+  const key = `proposal.${value}`;
+  return hasMessage(key) ? t(key) : value;
 }
 
-export function anyPlannerActionLabel(value: string): string {
-  return isKeyOf(PLANNER_ACTION_LABEL, value) ? PLANNER_ACTION_LABEL[value] : value;
+export function anyPlannerActionLabel(value: string, t: T): string {
+  const key = `plannerAction.${value}`;
+  return hasMessage(key) ? t(key) : value;
+}
+
+export function urgencyLabel(urgency: Urgency, t: T): string {
+  return t(`urgency.${urgency}`);
+}
+
+export function plannerActionLabel(action: PlannerAction, t: T): string {
+  return t(`plannerAction.${action}`);
+}
+
+export function modeLabel(mode: ArrivalMode, t: T): string {
+  return t(`mode.${mode}`);
+}
+
+export function sourceLabel(source: Source, t: T): string {
+  return t(`source.${source}`);
+}
+
+export function linkSourceLabel(source: CustomerLinkSource, t: T): string {
+  return t(`linkSource.${source}`);
 }
 
 export const URGENCY_TONE: Record<Urgency, Tone> = { High: "late", Medium: "risk", Low: "idle" };
 
-export const SOURCE_LABEL: Record<Source, string> = { announced: "Announced", predicted: "Predicted" };
-
-export const LINK_SOURCE_LABEL: Record<CustomerLinkSource, string> = {
-  mrp: "MRP pegging",
-  as_built: "as-built",
-  bom: "BOM",
-  none: "no customer link",
-  already_shipped: "already shipped",
-};
-
-export const MODE_LABEL: Record<ArrivalMode, string> = { announced: "Announced", with_slip: "With slip" };
-
-export const PLANNER_ACTION_LABEL: Record<PlannerAction, string> = { accept: "Accept", edit: "Edit", reject: "Reject" };
-
 /** Source badge text: announced is the supplier's date; predicted is always our estimate. */
-export function sourceBadge(card: Pick<EventCard, "source" | "p_late">): { label: string; detail: string | null } {
-  if (card.source === "announced") return { label: SOURCE_LABEL.announced, detail: null };
-  const p = card.p_late === null ? null : `p_late ${formatPercent(card.p_late)}`;
-  return { label: SOURCE_LABEL.predicted, detail: p ? `${p} · our estimate` : "our estimate" };
-}
-
-export function formatPercent(p: number): string {
-  return `${Math.round(p * 100)}%`;
-}
-
-/** Days with a sign; whole numbers stay whole ("−3 d", "+1.5 d"). */
-export function formatDays(days: number): string {
-  const abs = Math.abs(days);
-  const text = Number.isInteger(abs) ? String(abs) : abs.toFixed(1);
-  if (days === 0) return "0 d";
-  return `${days < 0 ? "−" : "+"}${text} d`;
+export function sourceBadge(card: Pick<EventCard, "source" | "p_late">, t: T): { label: string; detail: string | null } {
+  if (card.source === "announced") return { label: sourceLabel("announced", t), detail: null };
+  const estimate = t("common.ourEstimate");
+  const p = card.p_late === null ? null : `p_late ${formatPercent(card.p_late, t.locale)}`;
+  return { label: sourceLabel("predicted", t), detail: p ? `${p} · ${estimate}` : estimate };
 }
 
 /** Customer slack: negative = late. */
-export function slackText(slack: number | null): { text: string; late: boolean } {
+export function slackText(slack: number | null, t: T): { text: string; late: boolean } {
   if (slack === null) return { text: "—", late: false };
-  if (slack < 0) {
-    const n = Math.abs(slack);
-    const days = Number.isInteger(n) ? String(n) : n.toFixed(1);
-    return { text: `late by ${days} ${n === 1 ? "day" : "days"}`, late: true };
-  }
-  return { text: `${formatDays(slack)} margin`, late: false };
+  if (slack < 0) return { text: t("margin.lateBy", { days: formatDayCount(Math.abs(slack), t.locale) }), late: true };
+  return { text: t("margin.margin", { days: formatSignedDays(slack, t.locale) }), late: false };
 }
 
 /** Worst margin of a card: null means no customer line is late. */
-export function marginText(worst: number | null): string {
-  return worst === null ? "no customer late" : formatDays(worst);
+export function marginText(worst: number | null, t: T): string {
+  return worst === null ? t("margin.noCustomerLate") : formatSignedDays(worst, t.locale);
 }
 
 /** PO line display code: `O` + year + 8-digit number + ` /` + line (display only). */
@@ -172,9 +157,9 @@ export function countNodes(nodes: readonly ImpactNode[]): number {
 export const REASON_MAX = 500;
 
 /** Reject and edit need a reason; accept may go without. Returns an error message or null. */
-export function decisionError(action: PlannerAction, reason: string): string | null {
+export function decisionError(action: PlannerAction, reason: string, t: T): string | null {
   const text = reason.trim();
-  if (text.length > REASON_MAX) return `Keep the reason under ${REASON_MAX} characters`;
-  if (action !== "accept" && !text) return `A reason is required to ${action}`;
+  if (text.length > REASON_MAX) return t("decision.tooLong", { max: REASON_MAX });
+  if (action !== "accept" && !text) return t(action === "edit" ? "decision.reasonEdit" : "decision.reasonReject");
   return null;
 }

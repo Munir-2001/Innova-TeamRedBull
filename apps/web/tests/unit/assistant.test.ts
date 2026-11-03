@@ -12,6 +12,10 @@ import {
   SUGGESTIONS,
   toolInputText,
 } from "@/lib/assistant";
+import { makeT } from "@/lib/i18n/translate";
+
+const EN = makeT("en");
+const IT = makeT("it");
 
 describe("questionError", () => {
   it.each([
@@ -21,17 +25,19 @@ describe("questionError", () => {
     ["   ", "Type a question"],
     ["x".repeat(QUESTION_MAX + 1), `Keep the question under ${QUESTION_MAX} characters`],
   ])("%j -> %j", (question, expected) => {
-    expect(questionError(question)).toBe(expected);
+    expect(questionError(question, EN)).toBe(expected);
   });
 
   it("the suggestions are valid questions", () => {
-    expect(Object.values(SUGGESTIONS).map(questionError)).toEqual([null, null]);
+    expect(Object.values(SUGGESTIONS).map((key) => questionError(EN(key), EN))).toEqual([null, null]);
+    expect(Object.values(SUGGESTIONS).map((key) => IT(key))).toEqual(["Perché questa urgenza?", "Quali clienti sono in ritardo?"]);
+    expect(questionError("", IT)).toBe("Scrivi una domanda");
   });
 });
 
 describe("buildWhatIf", () => {
   it("a date alone moves the whole quantity", () => {
-    expect(buildWhatIf("2025-06-24", "")).toEqual({
+    expect(buildWhatIf("2025-06-24", "", EN)).toEqual({
       ok: true,
       whatIf: { date: "2025-06-24" },
       question: "What if it arrives on 2025-06-24?",
@@ -39,7 +45,7 @@ describe("buildWhatIf", () => {
   });
 
   it("a quantity (comma decimals too) becomes qty", () => {
-    expect(buildWhatIf("2025-06-24", " 4,5 ")).toEqual({
+    expect(buildWhatIf("2025-06-24", " 4,5 ", EN)).toEqual({
       ok: true,
       whatIf: { date: "2025-06-24", qty: 4.5 },
       question: "What if 4.5 pcs arrive on 2025-06-24?",
@@ -53,27 +59,36 @@ describe("buildWhatIf", () => {
     ["2025-06-24", "0", "The quantity must be a positive number"],
     ["2025-06-24", "-3", "The quantity must be a positive number"],
   ])("refuses date %j qty %j", (date, qty, error) => {
-    expect(buildWhatIf(date, qty)).toEqual({ ok: false, error });
+    expect(buildWhatIf(date, qty, EN)).toEqual({ ok: false, error });
+  });
+
+  it("asks in Italian in the Italian UI", () => {
+    expect(buildWhatIf("2025-06-24", "3", IT)).toMatchObject({ ok: true, question: "E se arrivano 3 pezzi il 2025-06-24?" });
+    expect(buildWhatIf("2025-06-24", "", IT)).toMatchObject({ question: "E se arriva il 2025-06-24?" });
   });
 
   it("the built what-if passes the API schema", () => {
-    const built = buildWhatIf("2025-06-24", "3");
+    const built = buildWhatIf("2025-06-24", "3", EN);
     expect(built.ok && WhatIfInput.safeParse(built.whatIf).success).toBe(true);
   });
 });
 
 describe("facts and tools", () => {
   it("labels known facts and humanises unknown ones", () => {
-    expect(factLabel("customer_lines_late_what_if")).toBe("Customer lines late in the what-if");
-    expect(factLabel("some_new_fact")).toBe("Some new fact");
+    expect(factLabel("customer_lines_late_what_if", EN)).toBe("Customer lines late in the what-if");
+    expect(factLabel("some_new_fact", EN)).toBe("Some new fact");
   });
 
   it("formats values: actions by label, null as a dash", () => {
-    expect(factValue("action_what_if", "chase_and_reconfirm_customers")).toBe("chase + reconfirm");
-    expect(factValue("action", "something_else")).toBe("something_else");
-    expect(factValue("worst_margin_days", null)).toBe("—");
-    expect(factValue("worst_margin_days", -1)).toBe("-1");
-    expect(factValue("urgency", "High")).toBe("High");
+    expect(factValue("action_what_if", "chase_and_reconfirm_customers", EN)).toBe("chase + reconfirm");
+    expect(factValue("action", "something_else", EN)).toBe("something_else");
+    expect(factValue("worst_margin_days", null, EN)).toBe("—");
+    expect(factValue("worst_margin_days", -1, EN)).toBe("-1");
+    expect(factValue("urgency", "High", EN)).toBe("High");
+    expect(factValue("urgency", "High", IT)).toBe("Alta");
+    expect(factValue("urgency", "Unknown", IT)).toBe("Unknown");
+    expect(factValue("priority", 1234.5, IT)).toBe("1.234,5");
+    expect(factLabel("customer_lines_late", IT)).toBe("Righe cliente in ritardo");
   });
 
   it("shows a tool input on one line", () => {
@@ -126,7 +141,7 @@ describe("answer source and fallback note", () => {
     [{ source: "rules", model: null }, "Answered by the rules"],
     [{ source: "rules", model: "qwen2.5:14b" }, "Answered by the rules"],
   ] as const)("%j -> %s", (answer, expected) => {
-    expect(answerSource(answer)).toBe(expected);
+    expect(answerSource(answer, EN)).toBe(expected);
   });
 
   it.each([
@@ -136,6 +151,6 @@ describe("answer source and fallback note", () => {
     ["timeout", "The model's answer was not used (the model took too long); this is the rule-based answer."],
     ["something_new", "The model's answer was not used (something new); this is the rule-based answer."],
   ])("%j -> %j", (reason, expected) => {
-    expect(fallbackNote(reason)).toBe(expected);
+    expect(fallbackNote(reason, EN)).toBe(expected);
   });
 });

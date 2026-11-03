@@ -11,41 +11,43 @@ import { FilterChips, type ChipDef } from "@/components/table/filter-chips";
 import { AgentError, api } from "@/lib/api/client";
 import { URGENCIES, type DemoCasesResponse } from "@/lib/api/events";
 import { withAsOf } from "@/lib/asof";
-import { formatGreetingDate, formatLongDay } from "@/lib/dates";
+import { formatDate, formatGreetingDate } from "@/lib/format";
 import { canResetDemo, demoTodayHref, inWindow, isDemoParam, replayWindow } from "@/lib/demo";
-import { filterByUrgency, MODE_LABEL, parseTodayFilters } from "@/lib/events";
+import { filterByUrgency, modeLabel, parseTodayFilters, sourceLabel, urgencyLabel } from "@/lib/events";
+import { getT } from "@/lib/i18n/server";
+import type { T } from "@/lib/i18n/translate";
 import { getAsOf } from "@/lib/request-context";
 import { requireAccess } from "@/lib/session";
 
-export const metadata: Metadata = { title: "Today" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("today.title") };
+}
 
-const CHIPS: ChipDef[] = [
-  {
-    kind: "segmented",
-    param: "source",
-    label: "Source",
-    defaultValue: "all",
-    options: [
-      { value: "all", label: "All" },
-      { value: "announced", label: "Announced" },
-      { value: "predicted", label: "Predicted" },
-    ],
-  },
-  {
-    kind: "segmented",
-    param: "mode",
-    label: "Arrival mode",
-    defaultValue: "announced",
-    options: [
-      { value: "announced", label: MODE_LABEL.announced },
-      { value: "with_slip", label: MODE_LABEL.with_slip },
-    ],
-  },
-  { kind: "multi", param: "urgency", label: "Urgency", options: URGENCIES.map((u) => ({ value: u, label: u })) },
-];
-
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
+function chips(t: T): ChipDef[] {
+  return [
+    {
+      kind: "segmented",
+      param: "source",
+      label: t("today.source"),
+      defaultValue: "all",
+      options: [
+        { value: "all", label: t("common.all") },
+        { value: "announced", label: sourceLabel("announced", t) },
+        { value: "predicted", label: sourceLabel("predicted", t) },
+      ],
+    },
+    {
+      kind: "segmented",
+      param: "mode",
+      label: t("today.arrivalMode"),
+      defaultValue: "announced",
+      options: [
+        { value: "announced", label: modeLabel("announced", t) },
+        { value: "with_slip", label: modeLabel("with_slip", t) },
+      ],
+    },
+    { kind: "multi", param: "urgency", label: t("today.urgency"), options: URGENCIES.map((u) => ({ value: u, label: urgencyLabel(u, t) })) },
+  ];
 }
 
 export default async function TodayPage({ searchParams }: PageProps<"/">) {
@@ -53,14 +55,15 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   const { asOf, today } = await getAsOf();
   const raw = await searchParams;
   const filters = parseTodayFilters(raw);
-  const greeting = formatGreetingDate(asOf);
+  const t = await getT();
+  const greeting = formatGreetingDate(asOf, t.locale);
 
   const meta = await api.eventsMeta().catch((error: unknown) => {
     if (error instanceof AgentError && error.status === 503) return null;
     throw error;
   });
   if (!meta) {
-    return <EmptyState icon={<CalendarOffIcon className="size-4" />} title="Impact data unavailable" description="The contract package is missing or invalid on the agent. Ask for a new export." />;
+    return <EmptyState icon={<CalendarOffIcon className="size-4" />} title={t("today.unavailable")} description={t("today.unavailableHint")} />;
   }
 
   // Demo mode: ?demo=1 on a synthetic package only; the replay day stays inside the window.
@@ -79,16 +82,16 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
     return (
       <EmptyState
         icon={<CalendarOffIcon className="size-4" />}
-        title={`The data ends on ${formatLongDay(meta.export_date)}`}
-        description="Nothing is known after the export date. Replay an earlier day to see its delays."
+        title={t("today.dataEnds", { date: formatDate(meta.export_date) })}
+        description={t("today.dataEndsHint")}
         className="gap-3"
       >
         <Link href={withAsOf("/", meta.export_date, today)} className="text-sm font-medium underline underline-offset-4">
-          View {formatLongDay(meta.export_date)}
+          {t("today.view", { date: formatDate(meta.export_date) })}
         </Link>
         {meta.synthetic && replayDays ? (
           <Link href="/?demo=1" className="text-sm font-medium underline underline-offset-4">
-            Start the demo
+            {t("today.startDemo")}
           </Link>
         ) : null}
       </EmptyState>
@@ -117,40 +120,40 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
             <span className="text-muted-foreground">
               {greeting.weekday} {greeting.date} ·{" "}
             </span>
-            {plural(s.announced, "delay announced", "delays announced")}, {plural(s.predicted, "line", "lines")} predicted late
-            <span className="text-muted-foreground"> (our estimate)</span>.
+            {t.n("today.announced", s.announced)}, {t.n("today.predicted", s.predicted)} {t("today.predictedLate")}
+            <span className="text-muted-foreground"> {t("today.ourEstimate")}</span>.
           </>
         }
         stats={[
-          { label: "Announced", value: s.announced },
-          { label: "Predicted", value: s.predicted },
-          { label: "High", value: s.by_urgency.High ?? 0, tone: "late" },
-          { label: "Medium", value: s.by_urgency.Medium ?? 0, tone: "risk" },
-          { label: "Low", value: s.by_urgency.Low ?? 0 },
-          { label: "Link by hand", value: s.link_by_hand, tone: s.link_by_hand ? "risk" : undefined },
+          { label: sourceLabel("announced", t), value: s.announced },
+          { label: sourceLabel("predicted", t), value: s.predicted },
+          { label: urgencyLabel("High", t), value: s.by_urgency.High ?? 0, tone: "late" },
+          { label: urgencyLabel("Medium", t), value: s.by_urgency.Medium ?? 0, tone: "risk" },
+          { label: urgencyLabel("Low", t), value: s.by_urgency.Low ?? 0 },
+          { label: t("today.statLinkByHand"), value: s.link_by_hand, tone: s.link_by_hand ? "risk" : undefined },
         ]}
       />
 
-      <section aria-label="Today's items" className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs">
+      <section aria-label={t("today.items")} className="flex flex-col overflow-hidden rounded-xl border bg-card shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-2.5">
-          <FilterChips chips={CHIPS} />
+          <FilterChips chips={chips(t)} />
           {meta.synthetic && !demo && replayDays ? (
             <Link href={`/?demo=1&as_of=${inWindow(asOf, replayDays) ? asOf : replayDays.end}`} className="text-xs font-medium underline underline-offset-4">
-              Demo mode
+              {t("today.demoMode")}
             </Link>
           ) : null}
           <span className="text-xs text-muted-foreground max-md:hidden">
-            Ranked by urgency, worst margin, priority · <kbd className="font-mono">j</kbd>/<kbd className="font-mono">k</kbd> move,{" "}
-            <kbd className="font-mono">Enter</kbd> opens
+            {t("today.ranked")} · <kbd className="font-mono">j</kbd>/<kbd className="font-mono">k</kbd> {t("today.keys")}{" "}
+            <kbd className="font-mono">Enter</kbd> {t("today.opens")}
           </span>
         </div>
         {items.length ? (
-          <TodayList items={items} mode={filters.mode} asOf={asOf} />
+          <TodayList items={items} mode={filters.mode} />
         ) : (
           <EmptyState
             icon={<InboxIcon className="size-4" />}
-            title={total ? "No items match these filters" : "Nothing announced or predicted late on this day"}
-            description={total ? undefined : "No supplier announced a delay and no open PO line is on the predicted-late list."}
+            title={total ? t("today.noMatch") : t("today.nothing")}
+            description={total ? undefined : t("today.nothingHint")}
           />
         )}
       </section>

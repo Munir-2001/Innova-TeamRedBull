@@ -275,15 +275,17 @@ registry; its text must pass the same numbers check over all its tool outputs an
 outputs. Any failure returns the rule-based answer with `fallback_reason`. A body with `what_if`
 always takes the rules. Real qwen2.5:14b check: run on silver when GPU free.
 
-Body `{ question: string /* 1..500, trimmed */, what_if?: { date: "YYYY-MM-DD", qty?: number /* > 0 */, fraction?: number /* (0, 1] */ } }`
+Body `{ question: string /* 1..500, trimmed */, what_if?: { date: "YYYY-MM-DD", qty?: number /* > 0 */, fraction?: number /* (0, 1] */ }, lang?: "it" | "en" }`
 (`qty` and `fraction` not both). `what_if` forces the kind `what_if` and overrides the date and
-share read from the question.
+share read from the question. `lang` (added 3 Nov 2026) is the web's UI language: the answer's
+language when the question's words are ambiguous (as many Italian as English marker words, e.g. a
+bare date); a question clearly in one language is answered in it. Absent = `en` (as before).
 
 ```ts
 type AssistantAnswer = {
   kind: "why" | "what_if" | "customers" | "unknown";
   text: string;                       // plain text, lines separated by "\n"
-  language: "it" | "en";              // from the question's words, default en
+  language: "it" | "en";              // from the question's words; a tie gives `lang` (default en)
   tools_called: { name: string; input: Record<string, unknown> }[]; // a tool output passed as
                                       // input is shown by reference ("output of impact (day's run)")
   numbers_ok: boolean;                // every number-bearing token of `text` is in a tool output

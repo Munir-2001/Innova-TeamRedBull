@@ -13,6 +13,7 @@ import { previewLines } from "@/components/followups/draft-card";
 import { removeDrafts, restoreDrafts } from "@/components/followups/draft-list";
 import { promiseChartModel, PromiseChart } from "@/components/line-detail/promise-chart";
 import { nextIndex } from "@/components/table/data-table";
+import { LocaleProvider } from "@/lib/i18n/client";
 import { FollowUp, InboxItem, LineDetail, LineRow, SupplierRow } from "@/lib/api/schemas";
 import {
   FIXTURE_AS_OF,
@@ -22,6 +23,12 @@ import {
   FIXTURE_LINES,
   FIXTURE_SUPPLIERS,
 } from "@/lib/fixtures";
+
+function English({ children }: { children: React.ReactNode }) {
+  return <LocaleProvider locale="en">{children}</LocaleProvider>;
+}
+
+const renderEn = (ui: React.ReactElement) => render(ui, { wrapper: English });
 
 describe("fixtures follow the API contract", () => {
   it("parse with the zod schemas", () => {
@@ -35,7 +42,7 @@ describe("fixtures follow the API contract", () => {
 
 describe("display components", () => {
   it("StatePill and StateDot label the state", () => {
-    render(
+    renderEn(
       <>
         <StatePill state="overdue" />
         <StateDot state="confirmed_on_time" />
@@ -48,7 +55,7 @@ describe("display components", () => {
   });
 
   it("RiskBar shows a meter or 'no score'", () => {
-    const { rerender } = render(<RiskBar score={86.4} reason="Overdue" />);
+    const { rerender } = renderEn(<RiskBar score={86.4} reason="Overdue" />);
     expect(screen.getByRole("meter", { name: "Risk score" })).toHaveAttribute("aria-valuenow", "86");
     expect(screen.getByText("Overdue")).toBeInTheDocument();
     rerender(<RiskBar score={null} reason="No confirmation" />);
@@ -56,22 +63,37 @@ describe("display components", () => {
   });
 
   it("RelDate shows relative and absolute dates", () => {
-    const { container, rerender } = render(<RelDate date="2025-07-03" asOf={FIXTURE_AS_OF} previous="2025-06-26" />);
+    const { container, rerender } = renderEn(<RelDate date="2025-07-03" asOf={FIXTURE_AS_OF} previous="2025-06-26" />);
     // the superseded promise shows through as a carbon impression (decorative) and is announced as text
-    expect(container).toHaveTextContent("in 3 wd· 3 Jul");
-    expect(screen.getByText("was 26 Jun, now")).toHaveClass("sr-only");
-    expect(container.querySelector("[aria-hidden]")).toHaveTextContent("26 Jun");
+    expect(container).toHaveTextContent("in 3 wd· 03/07/2025");
+    expect(screen.getByText("was 26/06/2025, now")).toHaveClass("sr-only");
+    expect(container.querySelector("[aria-hidden]")).toHaveTextContent("26/06/2025");
     rerender(<RelDate date={null} asOf={FIXTURE_AS_OF} />);
     expect(container).toHaveTextContent("—");
   });
 
   it("GapBadge describes lateness", () => {
-    const { rerender } = render(<GapBadge gapWd={9} />);
+    const { rerender } = renderEn(<GapBadge gapWd={9} />);
     expect(screen.getByLabelText("9 working days late")).toHaveTextContent("+9wd");
     rerender(<GapBadge gapWd={-2} />);
     expect(screen.getByLabelText("2 working days early")).toBeInTheDocument();
     rerender(<GapBadge gapWd={null} />);
     expect(screen.getByText("—")).toBeInTheDocument();
+  });
+
+  it("renders Italian by default (no provider)", () => {
+    const { container } = render(
+      <>
+        <StatePill state="overdue" />
+        <RiskBar score={null} />
+        <GapBadge gapWd={9} />
+        <RelDate date="2025-07-03" asOf={FIXTURE_AS_OF} />
+      </>,
+    );
+    expect(screen.getByText("Scaduto")).toBeInTheDocument();
+    expect(screen.getByText("nessun punteggio")).toBeInTheDocument();
+    expect(screen.getByLabelText("9 giorni lavorativi di ritardo")).toHaveTextContent("+9gg lav.");
+    expect(container).toHaveTextContent("tra 3 gg lav.· 03/07/2025");
   });
 
   it("RateBar and lateTone", () => {
@@ -108,10 +130,17 @@ describe("promise chart", () => {
 
   it("renders an accessible summary", () => {
     render(
-      <PromiseChart orderDate="2025-05-02" needDate="2025-06-24" asOf={FIXTURE_AS_OF} receivedOn="2025-06-27" promises={FIXTURE_LINE_DETAIL.promises} />,
+      <LocaleProvider locale="en">
+        <PromiseChart orderDate="2025-05-02" needDate="2025-06-24" asOf={FIXTURE_AS_OF} receivedOn="2025-06-27" promises={FIXTURE_LINE_DETAIL.promises} />
+      </LocaleProvider>,
     );
-    expect(screen.getByRole("img", { name: /2 promises; latest 26 Jun vs need 24 Jun/ })).toBeInTheDocument();
-    expect(screen.getByText("Received 27 Jun")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /2 promises; latest 26\/06\/2025 vs need 24\/06\/2025/ })).toBeInTheDocument();
+    expect(screen.getByText("Received 27/06/2025")).toBeInTheDocument();
+  });
+
+  it("renders in Italian by default", () => {
+    render(<PromiseChart orderDate="2025-05-02" needDate="2025-06-24" asOf={FIXTURE_AS_OF} receivedOn={null} promises={[]} />);
+    expect(screen.getByRole("img", { name: /Nessuna promessa del fornitore; fabbisogno 24\/06\/2025/ })).toBeInTheDocument();
   });
 });
 

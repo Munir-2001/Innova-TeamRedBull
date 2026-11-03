@@ -1,5 +1,8 @@
+"use client";
+
 import type { PromisePoint } from "@/lib/api/schemas";
-import { formatDay } from "@/lib/dates";
+import { formatDate } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
 
 /** Copies of a carbonless set, top to bottom: the white sheet, then the yellow and pink copies. */
@@ -29,12 +32,6 @@ const COPY_CLASS: Record<CopyColour, string> = {
   pink: "bg-muted/60",
 };
 
-/** "26.06.2025": dates are typed on the form the way the supplier wrote them. */
-function typed(iso: string): string {
-  const [year, month, day] = iso.split("-");
-  return `${day}.${month}.${year}`;
-}
-
 const PEEK = 1.875; // rem of each older copy left showing below the one on top
 const SHEET = 4; // rem
 
@@ -42,20 +39,21 @@ const SHEET = 4; // rem
  * Promise history as a carbon set: the latest promise typed on the white sheet,
  * earlier promises showing through on the copies below, struck out in carbon ink.
  */
-export function CarbonStack({ promises, asOf }: { promises: readonly PromisePoint[]; asOf: string }) {
+export function CarbonStack({ promises }: { promises: readonly PromisePoint[]; asOf: string }) {
+  const t = useT();
   const { visible, hidden } = carbonCopies(promises);
   if (visible.length === 0) {
     return (
       <div className="flex h-16 flex-col justify-center rounded-lg border border-dashed px-3">
-        <span className="text-xs font-medium text-muted-foreground">Promise</span>
-        <span className="text-sm text-muted-foreground">No promise yet</span>
+        <span className="text-xs font-medium text-muted-foreground">{t("carbon.promise")}</span>
+        <span className="text-sm text-muted-foreground">{t("carbon.none")}</span>
       </div>
     );
   }
   const height = SHEET + (visible.length - 1) * PEEK;
   return (
     <div className="flex flex-col gap-1.5">
-      <ol aria-label="Promise copies, newest first" className="relative" style={{ height: `${height}rem` }}>
+      <ol aria-label={t("carbon.copies")} className="relative" style={{ height: `${height}rem` }}>
         {visible.map((p, index) => {
           const top = index === 0;
           return (
@@ -68,26 +66,26 @@ export function CarbonStack({ promises, asOf }: { promises: readonly PromisePoin
               )}
               style={{ top: 0, height: `${SHEET + index * PEEK}rem`, zIndex: visible.length - index }}
             >
-              {top ? <span className="text-xs font-medium text-muted-foreground">Latest promise</span> : null}
+              {top ? <span className="text-xs font-medium text-muted-foreground">{t("carbon.latest")}</span> : null}
               <span className="flex items-baseline justify-between gap-3">
                 {top ? (
-                  <span className="text-lg font-semibold tabular-nums">{typed(p.date)}</span>
+                  <span className="text-lg font-semibold tabular-nums">{formatDate(p.date)}</span>
                 ) : (
                   <s className="text-sm text-muted-foreground tabular-nums">
-                    <span className="sr-only">Superseded promise </span>
-                    {typed(p.date)}
+                    <span className="sr-only">{t("carbon.superseded")}</span>
+                    {formatDate(p.date)}
                   </s>
                 )}
                 <span className={cn("text-xs whitespace-nowrap", top ? "text-muted-foreground" : "text-muted-foreground")}>
-                  {p.source === "email" ? "email" : "ERP"} · {formatDay(p.known_on, asOf)}
-                  {p.change ? ` · moved ${p.change}` : ""}
+                  {p.source === "email" ? t("carbon.email") : t("carbon.erp")} · {formatDate(p.known_on)}
+                  {p.change ? t(p.change === "later" ? "carbon.movedlater" : "carbon.movedearlier") : ""}
                 </span>
               </span>
             </li>
           );
         })}
       </ol>
-      {hidden ? <span className="text-xs text-muted-foreground">+{hidden} earlier {hidden === 1 ? "promise" : "promises"}</span> : null}
+      {hidden ? <span className="text-xs text-muted-foreground">{t.n("carbon.earlier", hidden)}</span> : null}
     </div>
   );
 }

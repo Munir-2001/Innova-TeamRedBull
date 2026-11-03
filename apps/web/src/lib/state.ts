@@ -1,18 +1,24 @@
 import type { State } from "@/lib/api/schemas";
+import type { T } from "@/lib/i18n/translate";
 
 export type Tone = "ok" | "risk" | "late" | "wait" | "idle";
 
-export const STATE_META: Record<State, { label: string; tone: Tone }> = {
-  ordered: { label: "Ordered", tone: "wait" },
-  awaiting_confirmation: { label: "Awaiting confirmation", tone: "wait" },
-  confirmed_on_time: { label: "Confirmed on time", tone: "ok" },
-  confirmed_late: { label: "Confirmed late", tone: "late" },
-  at_risk: { label: "At risk", tone: "risk" },
-  overdue: { label: "Overdue", tone: "late" },
-  shipped: { label: "Shipped", tone: "ok" },
-  received: { label: "Received", tone: "idle" },
-  cancelled: { label: "Cancelled", tone: "idle" },
+export const STATE_META: Record<State, { tone: Tone }> = {
+  ordered: { tone: "wait" },
+  awaiting_confirmation: { tone: "wait" },
+  confirmed_on_time: { tone: "ok" },
+  confirmed_late: { tone: "late" },
+  at_risk: { tone: "risk" },
+  overdue: { tone: "late" },
+  shipped: { tone: "ok" },
+  received: { tone: "idle" },
+  cancelled: { tone: "idle" },
 };
+
+/** The state's label in the UI language. */
+export function stateLabel(state: State, t: T): string {
+  return t(`state.${state}`);
+}
 
 /** Tailwind classes per tone. Colour only for meaning: dots, stripes, soft pills. */
 export const TONE_CLASS: Record<Tone, { dot: string; pill: string; text: string; stripe: string; bar: string }> = {

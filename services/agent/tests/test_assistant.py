@@ -15,7 +15,7 @@ from innova_agent.api.main import create_app
 from innova_agent.assistant.answer import MAX_LISTED, answer, late_lines
 from innova_agent.assistant.context import item_data
 from innova_agent.assistant.models import WhatIfRequest
-from innova_agent.assistant.router import classify, language
+from innova_agent.assistant.router import Language, classify, language
 from innova_agent.assistant.text import fmt_num
 from innova_agent.assistant.validate import check, numbers_in, unknown_numbers
 from innova_agent.assistant.what_if import WhatIfSpec, arrival_parts, parse_what_if
@@ -83,6 +83,19 @@ def test_router(question: str, kind: str) -> None:
 )
 def test_language(question: str, lang: str) -> None:
     assert language(question) == lang
+
+
+@pytest.mark.parametrize(
+    ("question", "default", "lang"),
+    [
+        ("2025-07-10", "it", "it"),
+        ("2025-07-10", "en", "en"),
+        ("why", "it", "en"),
+        ("perché", "en", "it"),
+    ],
+)
+def test_language_default_breaks_ties_only(question: str, default: Language, lang: str) -> None:
+    assert language(question, default) == lang
 
 
 # ---------------------------------------------------------------- what-if parsing
@@ -448,6 +461,19 @@ def test_endpoint_answers_why_and_what_if(client: TestClient, high: DayItem) -> 
     ).json()
     assert what["facts"]["customer_lines_late_what_if"] == 0
     assert not [k for k in _keys(what) if k.startswith("t_")]
+
+
+def test_endpoint_takes_the_ui_language_when_the_question_is_ambiguous(
+    client: TestClient, high: DayItem
+) -> None:
+    on = high.arrival.d_original
+    assert on is not None
+    ambiguous = {"question": on.isoformat(), "what_if": {"date": on.isoformat()}}
+    assert _ask(client, high.key, {**ambiguous, "lang": "it"}).json()["language"] == "it"
+    assert _ask(client, high.key, ambiguous).json()["language"] == "en"
+    english = _ask(client, high.key, {"question": "Why this urgency?", "lang": "it"}).json()
+    assert english["language"] == "en"
+    assert _ask(client, high.key, {"question": "why", "lang": "fr"}).status_code == 422
 
 
 def test_endpoint_on_a_predicted_item_and_with_slip(

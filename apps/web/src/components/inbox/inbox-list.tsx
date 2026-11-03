@@ -12,20 +12,16 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import type { InboxItem } from "@/lib/api/schemas";
-import { formatDay } from "@/lib/dates";
+import { formatDate } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
+import { hasMessage, type T } from "@/lib/i18n/translate";
 import { TONE_CLASS } from "@/lib/state";
 import { cn } from "@/lib/utils";
 
-const EVENT_LABEL: Record<string, string> = {
-  question_or_info: "Question",
-  partial_delivery: "Partial delivery proposal",
-  anticipation: "Earlier delivery offer",
-  new_delivery_date: "New date proposal",
-  delay_notice: "Delay notice",
-};
-
-export function eventLabel(event: string): string {
-  return EVENT_LABEL[event] ?? event.replaceAll("_", " ");
+/** The email event type's label; unknown types pass through, readable. */
+export function eventLabel(event: string, t: T): string {
+  const key = `inbox.event.${event}`;
+  return hasMessage(key) ? t(key) : event.replaceAll("_", " ");
 }
 
 function ageTone(ageWd: number) {
@@ -33,7 +29,8 @@ function ageTone(ageWd: number) {
   return ageWd >= 1 ? TONE_CLASS.risk.text : "text-muted-foreground";
 }
 
-export function InboxList({ items, asOf }: { items: InboxItem[]; asOf: string }) {
+export function InboxList({ items }: { items: InboxItem[] }) {
+  const t = useT();
   const href = useAsOfHref();
   const [replying, setReplying] = useState<InboxItem | null>(null);
   const [text, setText] = useState("");
@@ -41,7 +38,7 @@ export function InboxList({ items, asOf }: { items: InboxItem[]; asOf: string })
   if (!items.length) {
     return (
       <div className="rounded-xl border bg-card shadow-xs">
-        <EmptyState title="No supplier is waiting on us" description="Questions and proposals from suppliers appear here." />
+        <EmptyState title={t("inbox.empty")} description={t("inbox.emptyHint")} />
       </div>
     );
   }
@@ -65,16 +62,16 @@ export function InboxList({ items, asOf }: { items: InboxItem[]; asOf: string })
               </Link>
               <div className="flex min-w-0 flex-col gap-1">
                 <span className="text-sm font-medium">
-                  {latest ? eventLabel(latest.event_type) : "Message"}
+                  {latest ? eventLabel(latest.event_type, t) : t("inbox.message")}
                   {item.emails.length > 1 ? (
-                    <span className="ml-2 font-normal text-muted-foreground">+{item.emails.length - 1} earlier</span>
+                    <span className="ml-2 font-normal text-muted-foreground">{t("inbox.earlier", { n: item.emails.length - 1 })}</span>
                   ) : null}
                 </span>
                 <p className="line-clamp-2 text-sm text-muted-foreground">{latest?.summary ?? "—"}</p>
               </div>
               <div className="flex flex-col items-end gap-2">
                 <span className={cn("text-sm tabular-nums whitespace-nowrap", ageTone(item.age_wd))}>
-                  {item.age_wd} wd · {formatDay(item.since, asOf)}
+                  {t("inbox.age", { n: item.age_wd, date: formatDate(item.since) })}
                 </span>
                 <Button
                   size="sm"
@@ -84,7 +81,7 @@ export function InboxList({ items, asOf }: { items: InboxItem[]; asOf: string })
                     setText(item.suggested_reply.body);
                   }}
                 >
-                  <MessageSquareReplyIcon data-icon="inline-start" /> Suggested reply
+                  <MessageSquareReplyIcon data-icon="inline-start" /> {t("inbox.suggestedReply")}
                 </Button>
               </div>
             </li>
@@ -94,23 +91,23 @@ export function InboxList({ items, asOf }: { items: InboxItem[]; asOf: string })
       <Dialog open={replying !== null} onOpenChange={(open) => (open ? null : setReplying(null))}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Reply to {replying?.line.supplier.name ?? replying?.line.supplier.account}</DialogTitle>
+            <DialogTitle>{t("inbox.replyTo", { supplier: replying?.line.supplier.name ?? replying?.line.supplier.account ?? "" })}</DialogTitle>
             <DialogDescription>
-              {replying?.line.display} · {replying?.suggested_reply.language.toUpperCase()} · edit before approving
+              {replying?.line.display} · {replying?.suggested_reply.language.toUpperCase()} · {t("inbox.editBefore")}
             </DialogDescription>
           </DialogHeader>
-          <Textarea aria-label="Reply" value={text} onChange={(e) => setText(e.target.value)} className="min-h-56 leading-relaxed" />
+          <Textarea aria-label={t("inbox.reply")} value={text} onChange={(e) => setText(e.target.value)} className="min-h-56 leading-relaxed" />
           <DialogFooter>
             <Button variant="ghost" onClick={() => setReplying(null)}>
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button
               onClick={() => {
-                toast(`Reply approved for ${replying?.line.display}`, { description: "Preview — sending arrives in Phase 3." });
+                toast(t("inbox.replyApproved", { line: replying?.line.display ?? "" }), { description: t("inbox.previewPhase3") });
                 setReplying(null);
               }}
             >
-              Approve reply
+              {t("inbox.approveReply")}
             </Button>
           </DialogFooter>
         </DialogContent>

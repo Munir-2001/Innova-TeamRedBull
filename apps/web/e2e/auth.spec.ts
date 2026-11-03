@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { agent } from "./global-setup";
+import { EN_COOKIE } from "./lang";
 import { PASSWORD, USERS } from "./users";
 
 async function signIn(page: Page, email: string, password = PASSWORD) {
@@ -63,6 +64,7 @@ test("login returns to the requested page but never to another origin", async ({
   await expect(page).toHaveURL(/\/suppliers$/);
 
   await page.context().clearCookies();
+  await page.context().addCookies([EN_COOKIE]); // keep the English UI the assertions read
   await page.goto("/login?callbackUrl=https://evil.example/");
   await signIn(page, USERS.planner.email);
   await expect(page).toHaveURL(/localhost:3010\/$/);

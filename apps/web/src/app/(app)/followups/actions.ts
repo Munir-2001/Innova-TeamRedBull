@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { AgentError, api } from "@/lib/api/client";
+import { getT } from "@/lib/i18n/server";
 import { requireAccess } from "@/lib/session";
 
 /** Who may decide on a follow-up. Controllers read; planners and admins approve. */
@@ -29,12 +30,13 @@ async function run(fn: (actor: string) => Promise<unknown>): Promise<ActionResul
     return { ok: true };
   } catch (error) {
     const status = error instanceof AgentError ? error.status : 0;
+    const t = await getT();
     const message =
       status === 403
-        ? "Only planners and admins can approve or reject"
+        ? t("followups.onlyDeciders")
         : status === 409
-          ? "Already decided by someone else"
-          : "Could not save — try again";
+          ? t("followups.alreadyDecided")
+          : t("followups.saveFailed");
     return { ok: false, error: message };
   }
 }

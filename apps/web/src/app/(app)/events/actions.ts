@@ -15,6 +15,8 @@ import { questionError } from "@/lib/assistant";
 import { resolveAsOf, todayInRome } from "@/lib/asof";
 import { canResetDemo } from "@/lib/demo";
 import { decisionError, isEventKey } from "@/lib/events";
+import { isLocale, type Locale } from "@/lib/i18n/config";
+import { getT } from "@/lib/i18n/server";
 import { requireAccess } from "@/lib/session";
 
 /** Who may decide on a proposal: the same roles as follow-ups (controllers read). */
@@ -36,11 +38,12 @@ export async function decideEvent(input: {
   reason: string;
 }): Promise<DecisionResult> {
   const user = await requireAccess("/events");
-  if (!DECIDERS.has(user.role)) return { ok: false, error: "Only planners and admins can decide" };
-  if (!isEventKey(input.key)) return { ok: false, error: "Unknown item" };
-  if (!(PLANNER_ACTIONS as readonly string[]).includes(input.action)) return { ok: false, error: "Unknown decision" };
+  const t = await getT();
+  if (!DECIDERS.has(user.role)) return { ok: false, error: t("decision.onlyDeciders") };
+  if (!isEventKey(input.key)) return { ok: false, error: t("decision.unknownItem") };
+  if (!(PLANNER_ACTIONS as readonly string[]).includes(input.action)) return { ok: false, error: t("decision.unknownDecision") };
   const mode: ArrivalMode = (MODES as readonly string[]).includes(input.mode) ? input.mode : "announced";
-  const invalid = decisionError(input.action, input.reason);
+  const invalid = decisionError(input.action, input.reason, t);
   if (invalid) return { ok: false, error: invalid };
   const asOf = resolveAsOf(input.asOf, todayInRome());
   try {
@@ -53,8 +56,8 @@ export async function decideEvent(input: {
     return { ok: true, entryId: logged.entry_id, loggedAt: logged.logged_at };
   } catch (error) {
     const status = error instanceof AgentError ? error.status : 0;
-    if (status === 404) return { ok: false, error: "This item is not in the day's list any more" };
-    return { ok: false, error: "Could not save — try again" };
+    if (status === 404) return { ok: false, error: t("decision.gone") };
+    return { ok: false, error: t("decision.saveFailed") };
   }
 }
 
@@ -70,26 +73,30 @@ export async function askAssistant(input: {
   mode: ArrivalMode;
   question: string;
   whatIf?: WhatIfInput;
+  /** The UI language: the answer's language when the question's is ambiguous. */
+  lang?: Locale;
 }): Promise<AssistantResult> {
   await requireAccess("/events");
-  if (!isEventKey(input.key)) return { ok: false, error: "Unknown item" };
-  const invalid = questionError(input.question);
+  const t = await getT();
+  if (!isEventKey(input.key)) return { ok: false, error: t("decision.unknownItem") };
+  const invalid = questionError(input.question, t);
   if (invalid) return { ok: false, error: invalid };
   const whatIf = input.whatIf === undefined ? undefined : WhatIfInput.safeParse(input.whatIf);
-  if (whatIf && !whatIf.success) return { ok: false, error: "Check the what-if date and quantity" };
+  if (whatIf && !whatIf.success) return { ok: false, error: t("assistant.badWhatIf") };
   const mode: ArrivalMode = (MODES as readonly string[]).includes(input.mode) ? input.mode : "announced";
   const asOf = resolveAsOf(input.asOf, todayInRome());
   try {
     const answer = await api.eventAssistant(asOf, input.key, mode, {
       question: input.question.trim(),
       ...(whatIf?.success ? { what_if: whatIf.data } : {}),
+      lang: isLocale(input.lang) ? input.lang : t.locale,
     });
     return { ok: true, answer };
   } catch (error) {
     const status = error instanceof AgentError ? error.status : 0;
-    if (status === 404) return { ok: false, error: "This item is not in the day's list any more" };
-    if (status === 422) return { ok: false, error: "The assistant could not read this question" };
-    return { ok: false, error: "The assistant is unavailable — try again" };
+    if (status === 404) return { ok: false, error: t("decision.gone") };
+    if (status === 422) return { ok: false, error: t("assistant.unreadable") };
+    return { ok: false, error: t("assistant.unavailable") };
   }
 }
 
@@ -101,7 +108,8 @@ export type DemoResetResult = { ok: true; anchor: string; hidden: number } | { o
  */
 export async function resetDemo(): Promise<DemoResetResult> {
   const user = await requireAccess("/");
-  if (!canResetDemo(user.role)) return { ok: false, error: "Only planners and admins can reset the demo" };
+  const t = await getT();
+  if (!canResetDemo(user.role)) return { ok: false, error: t("demo.onlyResetters") };
   try {
     const out = await api.demoReset(user.email);
     revalidatePath("/");
@@ -109,7 +117,7 @@ export async function resetDemo(): Promise<DemoResetResult> {
     return { ok: true, anchor: out.anchor, hidden: out.hidden };
   } catch (error) {
     const status = error instanceof AgentError ? error.status : 0;
-    if (status === 409) return { ok: false, error: "Reset works only on the synthetic demo data" };
-    return { ok: false, error: "Could not reset — try again" };
+    if (status === 409) return { ok: false, error: t("demo.onlySynthetic") };
+    return { ok: false, error: t("demo.resetFailed") };
   }
 }

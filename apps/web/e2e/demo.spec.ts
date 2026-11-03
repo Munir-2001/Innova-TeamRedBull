@@ -15,7 +15,7 @@ test.describe("Demo mode (synthetic package)", () => {
     await page.goto("/?demo=1");
     await expect(page).toHaveURL(new RegExp(`demo=1&as_of=${ANCHOR}`));
     const demo = page.getByRole("region", { name: "Demo" });
-    await expect(demo.getByTestId("replay-label")).toHaveText("Replay: 16 Jun 2025 — our estimates on history");
+    await expect(demo.getByTestId("replay-label")).toHaveText("Replay: 16/06/2025 — our estimates on history");
     const cases = demo.getByRole("list", { name: "Demo cases" }).getByRole("link");
     await expect(cases).toHaveCount(4);
     for (const [i, role] of ROLES.entries()) await expect(cases.nth(i)).toContainText(role);
@@ -25,7 +25,7 @@ test.describe("Demo mode (synthetic package)", () => {
     await page.getByRole("button", { name: /June 17th, 2025/ }).click();
     await expect(page).toHaveURL(/as_of=2025-06-17/);
     await expect(page).toHaveURL(/demo=1/);
-    await expect(demo.getByTestId("replay-label")).toHaveText("Replay: 17 Jun 2025 — our estimates on history");
+    await expect(demo.getByTestId("replay-label")).toHaveText("Replay: 17/06/2025 — our estimates on history");
     await expect(page.getByText(/4 delays announced/)).toBeVisible();
 
     // each demo case opens its event detail at its own day, and Today keeps demo mode
@@ -56,10 +56,10 @@ test.describe("Demo mode (synthetic package)", () => {
     await page.getByRole("main").getByRole("link", { name: "Today" }).click();
     await expect(page).toHaveURL(/demo=1/);
     await page.goto("/?demo=1&as_of=2025-06-19");
-    await expect(demo.getByTestId("replay-label")).toContainText("19 Jun 2025");
+    await expect(demo.getByTestId("replay-label")).toContainText("19/06/2025");
     await demo.getByRole("button", { name: "Reset demo" }).click();
     await expect(page).toHaveURL(new RegExp(`/\\?demo=1&as_of=${ANCHOR}$`));
-    await expect(demo.getByTestId("replay-label")).toHaveText("Replay: 16 Jun 2025 — our estimates on history");
+    await expect(demo.getByTestId("replay-label")).toHaveText("Replay: 16/06/2025 — our estimates on history");
 
     // the decision is gone from the case; the audit log still has it, plus one reset marker
     await page.goto(acceptHref);

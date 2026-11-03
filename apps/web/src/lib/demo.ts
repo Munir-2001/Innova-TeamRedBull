@@ -1,7 +1,8 @@
 /** Demo mode (#12): pure helpers for the replay-day picker, the demo cases and the reset. */
 import type { DemoCase, DemoRole } from "@/lib/api/events";
 import { AS_OF_PARAM } from "@/lib/asof";
-import { formatLongDay } from "@/lib/dates";
+import { formatDate } from "@/lib/format";
+import type { T } from "@/lib/i18n/translate";
 
 export const DEMO_PARAM = "demo";
 export const WINDOW_START = "2025-01-01";
@@ -27,9 +28,9 @@ export function inWindow(day: string, window: ReplayWindow): boolean {
   return day >= window.start && day <= window.end;
 }
 
-/** "Replay: 16 Jun 2025 — our estimates on history". */
-export function replayLabel(asOf: string): string {
-  return `Replay: ${formatLongDay(asOf)} — our estimates on history`;
+/** "Replay: 16/06/2025 — our estimates on history". */
+export function replayLabel(asOf: string, t: T): string {
+  return t("demo.replay", { date: formatDate(asOf) });
 }
 
 /** The same path and query with as_of set to `day` (every other param kept). */
@@ -58,12 +59,9 @@ export function withDemo(href: string, demo: boolean): string {
   return `${path}?${params.toString()}`;
 }
 
-export const DEMO_ROLE_LABEL: Record<DemoRole, string> = {
-  announced: "Announced",
-  predicted: "Predicted",
-  high_customer_impact: "High, customers late",
-  accept: "Accept",
-};
+export function demoRoleLabel(role: DemoRole, t: T): string {
+  return t(`demoRole.${role}`);
+}
 
 /** Who may reset the demo: the roles that can log decisions. */
 export const DEMO_RESETTERS: ReadonlySet<string> = new Set(["planner", "admin"]);
@@ -73,7 +71,6 @@ export function canResetDemo(role: string): boolean {
 }
 
 /** One line after a reset: what it hid and where it went back to. */
-export function resetMessage(hidden: number, anchor: string): string {
-  const decisions = `${hidden} ${hidden === 1 ? "decision" : "decisions"}`;
-  return `Demo reset: ${decisions} hidden, back to ${formatLongDay(anchor)}`;
+export function resetMessage(hidden: number, anchor: string, t: T): string {
+  return t.n("demo.resetDone", hidden, { date: formatDate(anchor) });
 }
