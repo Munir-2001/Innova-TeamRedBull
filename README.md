@@ -12,6 +12,8 @@ Every morning it reads the suppliers' delay emails and the risk model's list of 
 
 The planner decides. The tool only advises: it never changes ERP or Cyberplan dates and never sends email without a click.
 
+**New to the project?** Read [`docs/team-guide.md`](docs/team-guide.md): every step with its inputs, code and outputs, plus the team checklist.
+
 **How it fits together:** [`docs/architecture.md`](docs/architecture.md) has the system diagram, plus the file, test and command for every pipeline step.
 
 ## Run it (synthetic data)
