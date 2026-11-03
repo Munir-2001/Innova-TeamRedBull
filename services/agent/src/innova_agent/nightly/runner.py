@@ -30,6 +30,7 @@ import pyarrow.parquet as pq
 from innova_agent.contract import schema as cs
 from innova_agent.contract.reader import ContractError, check_package
 from innova_agent.llm.provider import JsonExtractor
+from innova_agent.machine import MachineLockError, ensure_allowed, ensure_package_allowed
 from innova_agent.nightly.config import NightlyConfig, NightlyConfigError, ScoreConfig
 from innova_agent.nightly.export import ExportError, run_export
 from innova_agent.nightly.extract import build_extractor, run_extract
@@ -49,6 +50,7 @@ SAFE_ERRORS = (
     ContractError,
     ScoreError,
     MailboxError,
+    MachineLockError,
 )
 
 
@@ -135,6 +137,16 @@ def _carry_risk_scores(previous: Path | None, package: Path) -> int:
     return int(table.num_rows)
 
 
+def require_machine(cfg: NightlyConfig, steps: tuple[str, ...], previous: Path | None) -> None:
+    """MACHINE=laptop: refuse before any step when the night would export or score real data.
+    The export's own `synthetic` flag decides for an export; otherwise the package it builds on
+    (`current`) must be marked synthetic. Raises MachineLockError (names the path only)."""
+    if "export" in steps and cfg.export is not None:
+        ensure_allowed(cfg.export.synthetic, cfg.output_root, "nightly export (export.synthetic)")
+    elif previous is not None:
+        ensure_package_allowed(previous)
+
+
 def run_nightly(
     cfg: NightlyConfig,
     steps: tuple[str, ...],
@@ -148,6 +160,7 @@ def run_nightly(
     outcome = RunOutcome(run_id=run_id, ok=False)
     journal = StepLog(cfg.log_path, run_id, as_of)
     previous = current_package(cfg)
+    require_machine(cfg, steps, previous)
     builds = "export" in steps or "score" in steps
     package = cfg.packages_dir / run_id if builds else None
     started = time.monotonic()

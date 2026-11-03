@@ -19,6 +19,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
 from innova_agent import audit, db
+from innova_agent.machine import ensure_store_allowed
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +43,7 @@ def _read(data_dir: Path) -> tuple[Rows, Rows, Rows]:
     db_path = data_dir / ANALYTICS_DB
     if not db_path.is_file():
         raise ImportCheckError(f"{ANALYTICS_DB} not found in DATA_DIR")
+    ensure_store_allowed(data_dir)  # MACHINE=laptop: synthetic only (innova_agent.machine)
     con = duckdb.connect(str(db_path), read_only=True)
     try:
         suppliers = con.execute(

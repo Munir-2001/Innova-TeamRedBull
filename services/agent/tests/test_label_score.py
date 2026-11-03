@@ -18,7 +18,7 @@ from innova_agent.labels.read import (
     load_sample,
 )
 from innova_agent.labels.score import Record, find, score
-from tests.fixtures_labels import SECRET_STRINGS, build_labelling_set
+from tests.fixtures_labels import SECRET_STRINGS, build_labelling_set, mark_synthetic
 
 # --- metrics -------------------------------------------------------------------------
 
@@ -408,6 +408,7 @@ def test_cli_refuses_out_inside_dir(
 def test_cli_no_sheets(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     empty = tmp_path / "empty"
     empty.mkdir()
+    mark_synthetic(empty)
     _, key = build_labelling_set(tmp_path / "set")
     code = cli.main(
         ["label-score", "--dir", str(empty), "--key", str(key), "--out", str(tmp_path / "o")]

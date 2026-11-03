@@ -10,6 +10,7 @@ from pathlib import Path
 
 from innova_agent.config import get_settings
 from innova_agent.logging_setup import configure_logging
+from innova_agent.machine import MachineLockError
 from innova_agent.models import Role
 
 log = logging.getLogger("innova_agent.cli")
@@ -146,6 +147,14 @@ def _replay(args: argparse.Namespace) -> int:
     )
     print(f"as_of {run.as_of}: {run.candidates} candidates, {run.created} new follow-ups")
     return 0
+
+
+def _whereami(args: argparse.Namespace) -> int:
+    from innova_agent.whereami import describe
+
+    report = describe(get_settings())
+    print("\n".join(report.lines))
+    return 0 if report.allowed else 1
 
 
 def _contract_schema(args: argparse.Namespace) -> int:
@@ -347,6 +356,10 @@ def build_parser() -> argparse.ArgumentParser:
     cc.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
     cc.set_defaults(func=_contract_check)
 
+    wa = sub.add_parser(
+        "whereami", help="machine profile, DATA_DIR and its synthetic/real marker (no data shown)"
+    )
+    wa.set_defaults(func=_whereami)
     sc = sub.add_parser("contract-schema", help="print the contract schema as Markdown (no data)")
     sc.add_argument("--out", help="write to this file instead of stdout")
     sc.set_defaults(func=_contract_schema)
@@ -411,7 +424,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     configure_logging(get_settings().log_level)
     args = build_parser().parse_args(argv)
-    return int(args.func(args))
+    try:
+        return int(args.func(args))
+    except MachineLockError as exc:  # names the path and the fix, never a data value
+        print(f"refused: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

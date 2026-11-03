@@ -44,6 +44,7 @@ from innova_agent.contract.reader import ContractError
 from innova_agent.data.contract_data import ContractData, open_data
 from innova_agent.demo import latest_reset_id
 from innova_agent.llm.provider import build_provider
+from innova_agent.machine import MachineLockError
 from innova_agent.models import AuditLog
 from innova_agent.pipeline.models import DailyRun, DayItem
 from innova_agent.pipeline.options import PipelineOptions
@@ -95,6 +96,8 @@ def get_data(settings: Annotated[Settings, Depends(get_settings)]) -> ContractDa
         if data is None:
             try:
                 data = open_data(data_dir)
+            except MachineLockError as exc:  # the message names the path and the fix only
+                raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
             except (ContractError, OSError) as exc:
                 raise HTTPException(
                     status.HTTP_503_SERVICE_UNAVAILABLE, "contract package unavailable"

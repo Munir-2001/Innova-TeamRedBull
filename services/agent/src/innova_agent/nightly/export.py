@@ -23,6 +23,7 @@ from sqlalchemy.engine import Connection, make_url
 
 from innova_agent.contract import schema as cs
 from innova_agent.contract.reader import check_package
+from innova_agent.machine import ensure_allowed
 from innova_agent.nightly.config import ExportConfig, SourceConfig, TableQuery
 from innova_agent.nightly.package import write_package
 from innova_agent.nightly.sqlguard import check_select, view_query
@@ -169,6 +170,7 @@ def run_export(cfg: ExportConfig, data_dir: Path, as_of: date) -> ExportResult:
     if missing:
         raise ExportError(f"no view or sql configured for required tables {missing}")
     queries = {name: query_for(name, q) for name, q in cfg.tables.items()}
+    ensure_allowed(cfg.synthetic, data_dir, "nightly export (export.synthetic)")
     tables: dict[str, pa.Table] = {}
     with open_source(cfg.source) as fetch:
         for spec in cs.TABLES:

@@ -78,6 +78,7 @@ def client(package_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestC
 
 @pytest.fixture
 def real_client(real_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    monkeypatch.setenv("MACHINE", "silver")  # a package marked real opens only on the silver Mac
     yield from _client(real_dir, monkeypatch)
 
 
@@ -352,6 +353,7 @@ def test_a_marker_never_hides_decisions_on_a_real_package(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     as_of = ANCHOR.isoformat()
+    monkeypatch.setenv("MACHINE", "silver")  # a package marked real opens only on the silver Mac
     for synthetic in _client(package_dir, monkeypatch):
         key = _get(synthetic, "/ui/demo-cases")["cases"][0]["key"]
     for real in _client(real_dir, monkeypatch):
