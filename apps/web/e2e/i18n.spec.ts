@@ -53,7 +53,7 @@ test.describe("Italian UI by default, English on the toggle", () => {
     await page.goto(`/events/announced-22?as_of=${ANCHOR}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Evento di ritardo");
 
-    const language = page.getByRole("radiogroup", { name: "Lingua" });
+    const language = page.getByRole("radiogroup", { name: "Lingua", exact: true });
     await expect(language.getByRole("radio", { name: "Italiano" })).toHaveAttribute("aria-checked", "true");
     await language.getByRole("radio", { name: "English" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Delay event");
@@ -65,7 +65,7 @@ test.describe("Italian UI by default, English on the toggle", () => {
     await page.reload();
     await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Today" })).toBeVisible();
 
-    await page.getByRole("radiogroup", { name: "Language" }).getByRole("radio", { name: "Italiano" }).click();
+    await page.getByRole("radiogroup", { name: "Language", exact: true }).getByRole("radio", { name: "Italiano" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Evento di ritardo");
     await expect(page.locator("html")).toHaveAttribute("lang", "it");
   });

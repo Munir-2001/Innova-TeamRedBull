@@ -274,6 +274,10 @@ class DraftSupplierEmailInput(Strict):
     proposal: ProposeActionOutput
     event: EventRecord
     language: Language = "it"
+    impact: ImpactOutput | None = Field(
+        default=None,
+        description="the event's impact: the count of customer lines hit and our requested date",
+    )
 
 
 class DraftSupplierEmailOutput(ToolOutput):

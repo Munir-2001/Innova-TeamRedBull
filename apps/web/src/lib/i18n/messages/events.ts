@@ -94,6 +94,10 @@ export const en = {
 
   "draft.only": "Draft only — never sent",
   "draft.copyFailed": "Could not copy — select the text instead",
+  "draft.language": "Draft language",
+  "draft.openMail": "Open in mail app",
+  "draft.noSend": "The tool never sends: copy the text or open it in your mail app, check it and send it yourself.",
+  "draft.notLogged": "Draft use not logged in the audit trail",
 
   "decision.reason": "Reason",
   "decision.placeholder": "Required to edit or reject",
@@ -280,6 +284,10 @@ export const it: AreaMessages<typeof en> = {
 
   "draft.only": "Solo bozza — mai inviata",
   "draft.copyFailed": "Copia non riuscita — seleziona il testo",
+  "draft.language": "Lingua della bozza",
+  "draft.openMail": "Apri nel programma di posta",
+  "draft.noSend": "Lo strumento non invia mai: copia il testo o aprilo nel tuo programma di posta, controllalo e invialo tu.",
+  "draft.notLogged": "Uso della bozza non registrato nel log di audit",
 
   "decision.reason": "Motivo",
   "decision.placeholder": "Obbligatorio per modificare o rifiutare",

@@ -11,7 +11,9 @@ import { DraftBox } from "@/components/events/draft-box";
 import { ImpactTree } from "@/components/events/impact-tree";
 import { FilterChips, type ChipDef } from "@/components/table/filter-chips";
 import { api, NotFoundError } from "@/lib/api/client";
-import type { DecisionEntry, EventDetail } from "@/lib/api/events";
+import { DRAFT_LANGUAGES, type ArrivalMode, type DecisionEntry, type EventDetail, type SupplierDraft } from "@/lib/api/events";
+import { defaultDraftLanguage } from "@/lib/drafts";
+import type { Locale } from "@/lib/i18n/config";
 import { withAsOf } from "@/lib/asof";
 import { formatDate, formatFixed, formatNumber, formatPercent, formatSignedDays, formatTime } from "@/lib/format";
 import { isDemoParam, withDemo } from "@/lib/demo";
@@ -159,7 +161,19 @@ function ProposalBox({ item, t }: { item: EventDetail; t: T }) {
   );
 }
 
-function DraftSection({ item, t }: { item: EventDetail; t: T }) {
+function DraftSection({
+  item,
+  drafts,
+  t,
+  mode,
+  asOf,
+}: {
+  item: EventDetail;
+  drafts: Partial<Record<Locale, SupplierDraft>>;
+  t: T;
+  mode: ArrivalMode;
+  asOf: string;
+}) {
   if (item.link_by_hand) {
     return (
       <p className="flex items-start gap-2 p-5 text-sm">
@@ -168,11 +182,18 @@ function DraftSection({ item, t }: { item: EventDetail; t: T }) {
       </p>
     );
   }
-  const d = item.draft;
-  if (!d || !d.drafted) {
-    return <p className="p-5 text-sm text-muted-foreground">{d?.refused_reason ?? t("event.noDraft")}</p>;
+  if (item.proposal.action === "accept") {
+    return <p className="p-5 text-sm text-muted-foreground">{t("event.noDraft")}</p>;
   }
-  return <DraftBox subject={d.subject} body={d.body} />;
+  return (
+    <DraftBox
+      drafts={drafts}
+      defaultLanguage={defaultDraftLanguage(t.locale)}
+      eventKey={item.key}
+      asOf={asOf}
+      mode={mode}
+    />
+  );
 }
 
 function DecisionLog({ entries, t }: { entries: DecisionEntry[]; t: T }) {
@@ -212,6 +233,12 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
     api.eventLinks(asOf, key, mode).catch(notFoundOn404),
     api.eventDecisions(asOf, key).catch(notFoundOn404),
   ]);
+  // both languages up front: the switch in the draft box is instant (drafts only, never sent)
+  const wantsDraft = !item.link_by_hand && item.proposal.action !== "accept";
+  const draftList = wantsDraft
+    ? await Promise.all(DRAFT_LANGUAGES.map((lang) => api.eventDraft(asOf, key, mode, lang).catch(notFoundOn404)))
+    : [];
+  const drafts: Partial<Record<Locale, SupplierDraft>> = Object.fromEntries(draftList.map((d) => [d.language, d]));
   const tree = buildImpactTree(links.items);
   const back = withDemo(withAsOf(mode === "announced" ? "/" : `/?mode=${mode}`, asOf, today), isDemoParam(raw));
 
@@ -256,7 +283,7 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
             <ProposalBox item={item} t={t} />
           </Panel>
           <Panel title={t("event.draft")}>
-            <DraftSection item={item} t={t} />
+            <DraftSection item={item} drafts={drafts} t={t} mode={mode} asOf={asOf} />
           </Panel>
           <Panel title={t("event.assistant")}>
             <AssistantPanel key={`assistant-${key}-${asOf}-${mode}`} eventKey={key} asOf={asOf} mode={mode} defaultDate={item.arrival.d_original} />

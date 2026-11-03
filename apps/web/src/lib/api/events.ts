@@ -208,6 +208,27 @@ export const DecisionResponse = z.object({
 });
 export type DecisionResponse = z.infer<typeof DecisionResponse>;
 
+// ---------------------------------------------------------------- supplier draft (#12 step 4)
+export const DRAFT_LANGUAGES = ["it", "en"] as const;
+export const SupplierDraft = z.object({
+  key: z.string(),
+  event_id: z.number().int(),
+  as_of: z.string(),
+  action: Proposal,
+  language: z.enum(DRAFT_LANGUAGES),
+  drafted: z.boolean(),
+  refused_reason: z.string().nullable(),
+  subject: z.string(),
+  body: z.string(),
+  source: z.enum(["llm", "template", "none"]),
+  fallback_reason: z.string().nullable(),
+  draft_only: z.literal(true),
+});
+export type SupplierDraft = z.infer<typeof SupplierDraft>;
+
+export const DraftUseResponse = z.object({ entry_id: z.number().int(), kind: z.enum(["draft_copied", "draft_opened"]) });
+export type DraftUseResponse = z.infer<typeof DraftUseResponse>;
+
 export const DecisionEntry = z.object({
   id: z.number().int(),
   at: z.string(),
