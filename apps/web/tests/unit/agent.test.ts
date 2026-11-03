@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchActiveUser, verifyCredentials } from "@/lib/agent";
 
-const USER = { id: 3, email: "p@innova.example", display_name: "P", role: "planner" };
+const USER = { id: 3, email: "p@innova.example", display_name: "P", role: "planner", capabilities: ["act_on_events", "export"], scoped: false };
 
 function mockFetch(status: number, body: unknown = {}) {
   const fn = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status }));
@@ -64,6 +64,11 @@ describe("fetchActiveUser", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+  });
+
+  it("keeps the v2 roles and drops capabilities it does not know", async () => {
+    mockFetch(200, { ...USER, role: "sales", capabilities: ["export", "fly"], scoped: true });
+    await expect(fetchActiveUser("3")).resolves.toEqual({ ...USER, role: "sales", capabilities: ["export"], scoped: true });
   });
 
   it("returns the fresh user record", async () => {

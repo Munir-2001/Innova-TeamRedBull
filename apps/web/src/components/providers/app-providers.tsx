@@ -4,9 +4,12 @@ import { ThemeProvider } from "next-themes";
 import { Toaster } from "sonner";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
+import type { Locale } from "@/lib/i18n/config";
+import { LocaleProvider } from "@/lib/i18n/client";
 
-export function AppProviders({ children }: { children: React.ReactNode }) {
+export function AppProviders({ locale, children }: { locale: Locale; children: React.ReactNode }) {
   return (
+    <LocaleProvider locale={locale}>
     <ThemeProvider
       attribute="class"
       defaultTheme="system"
@@ -28,5 +31,6 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         />
       </TooltipProvider>
     </ThemeProvider>
+    </LocaleProvider>
   );
 }

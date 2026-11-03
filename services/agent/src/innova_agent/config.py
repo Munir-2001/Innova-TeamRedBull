@@ -1,9 +1,11 @@
 """Runtime settings, read from the environment (and `.env` in development)."""
 
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,7 +23,21 @@ class Settings(BaseSettings):
     ollama_url: str = "http://localhost:11434"
     llm_model: str = "qwen2.5:14b"
     llm_timeout_s: float = 60.0
+    llm_provider: str = Field(
+        default="fake",
+        description="'fake' (no LLM calls) or 'ollama' (only when the GPU is free).",
+    )
     health_probe_timeout_s: float = 2.0
+    assistant_mode: Literal["rules", "llm"] = Field(
+        default="rules",
+        description="'rules' (default) or 'llm' (the model loop; only with LLM_PROVIDER=ollama).",
+    )
+    assistant_llm_timeout_s: float = Field(
+        default=30.0, gt=0, description="Wall-clock budget of one LLM assistant answer."
+    )
+    assistant_llm_max_tools: int = Field(
+        default=6, ge=1, description="Tool calls allowed per LLM assistant answer."
+    )
     internal_api_token: SecretStr = Field(
         default=SecretStr(""),
         description="Shared secret between web and agent for internal endpoints (auth verify).",
@@ -30,8 +46,49 @@ class Settings(BaseSettings):
         default="19013047",
         description="Comma-separated supplier accounts never chased (agents/forwarders).",
     )
+    outbox_dir: Path = Field(
+        default=Path("./var/outbox"),
+        description="Where approved follow-ups are exported as .eml (v1 sends no email).",
+    )
+    rules_file: Path | None = Field(
+        default=None, description="Rule thresholds JSON (default: services/agent/config/rules.json)"
+    )
     log_level: str = "INFO"
     worker_poll_interval_s: float = 2.0
+    risk_scored_by: str = Field(
+        default="tuned_train_only",
+        description="risk_scores set the app reads: the honest replay set by default",
+    )
+    risk_top_k: int = Field(default=50, description="Predicted-late PO lines taken per week.")
+    risk_p_min: float = Field(
+        default=0.6, description="Alternative threshold on p_late for predicted-late lines."
+    )
+    risk_selection: str = Field(
+        default="top_k", description="How predicted-late lines are chosen: top_k or p_min."
+    )
+    role_model: Literal["legacy", "v2"] = Field(
+        default="legacy",
+        description="Role names and permissions: 'legacy' (planner/controller/admin) or 'v2' "
+        "(buyer/mrp_controller/sales/admin); see innova_agent.roles.",
+    )
+    demo_real_data: bool = Field(
+        default=False,
+        description="Demo mode also on a non-synthetic package (the silver Mac); env only.",
+    )
+    demo_anchor_day: date | None = Field(
+        default=None, description="The demo's first replay day; unset = the busiest 2025 day."
+    )
+    planner_scoping: Literal["off", "on"] = Field(
+        default="off",
+        description="'on': a buyer sees only the events and items of the suppliers assigned to "
+        "them (planner_assignment); everyone else sees all.",
+    )
+
+    @field_validator("demo_anchor_day", mode="before")
+    @classmethod
+    def _empty_anchor_is_none(cls, value: object) -> object:
+        """`DEMO_ANCHOR_DAY=` (empty, as compose passes an unset variable) means unset."""
+        return None if isinstance(value, str) and not value.strip() else value
 
 
 @lru_cache

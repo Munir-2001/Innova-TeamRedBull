@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { CarbonStack, carbonCopies } from "@/components/line-detail/carbon-stack";
 import type { PromisePoint } from "@/lib/api/schemas";
+import { LocaleProvider } from "@/lib/i18n/client";
 
 afterEach(cleanup);
 
@@ -47,16 +48,32 @@ describe("carbonCopies", () => {
 
 describe("CarbonStack", () => {
   it("renders the latest promise typed and earlier ones struck through", () => {
-    render(<CarbonStack promises={[p("2025-06-19", "2025-05-07"), p("2025-06-26", "2025-06-10")]} asOf="2025-06-30" />);
-    expect(screen.getByText("26.06.2025")).toBeTruthy();
-    const earlier = screen.getByText(/19\.06\.2025/);
+    render(
+      <LocaleProvider locale="en">
+        <CarbonStack promises={[p("2025-06-19", "2025-05-07"), p("2025-06-26", "2025-06-10")]} asOf="2025-06-30" />
+      </LocaleProvider>,
+    );
+    expect(screen.getByText("26/06/2025")).toBeTruthy();
+    const earlier = screen.getByText(/19\/06\/2025/);
     expect(earlier.closest("s")).toBeTruthy();
     expect(screen.getByText(/Superseded promise/)).toBeTruthy();
     expect(screen.getByRole("list", { name: "Promise copies, newest first" })).toBeTruthy();
   });
 
   it("says so when the supplier has not promised anything", () => {
-    render(<CarbonStack promises={[]} asOf="2025-06-30" />);
+    render(
+      <LocaleProvider locale="en">
+        <CarbonStack promises={[]} asOf="2025-06-30" />
+      </LocaleProvider>,
+    );
     expect(screen.getByText("No promise yet")).toBeTruthy();
+  });
+
+  it("speaks Italian by default and counts hidden copies", () => {
+    const many = ["01", "02", "03", "04", "05"].map((d, i) => p(`2025-07-${d}`, `2025-05-0${i + 1}`));
+    render(<CarbonStack promises={many} asOf="2025-07-30" />);
+    expect(screen.getByText("Ultima promessa")).toBeTruthy();
+    expect(screen.getByText("+2 promesse precedenti")).toBeTruthy();
+    expect(screen.getAllByText(/posticipata/).length).toBeGreaterThan(0);
   });
 });

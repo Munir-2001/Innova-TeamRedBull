@@ -16,6 +16,7 @@ import {
   CommandShortcut,
 } from "@/components/ui/command";
 import type { SearchResult } from "@/lib/api/schemas";
+import { useT } from "@/lib/i18n/client";
 import type { NavItem } from "@/lib/nav";
 
 import { useShell } from "./shell-context";
@@ -25,6 +26,7 @@ const EMPTY: SearchResult = { lines: [], suppliers: [], items: [] };
 const DEBOUNCE_MS = 150;
 
 export function CommandPalette({ nav }: { nav: readonly NavItem[] }) {
+  const t = useT();
   const { paletteOpen, setPaletteOpen, asOf } = useShell();
   const href = useAsOfHref();
   const router = useRouter();
@@ -67,21 +69,21 @@ export function CommandPalette({ nav }: { nav: readonly NavItem[] }) {
   const q = query.trim().toLowerCase();
   const shown = q.length >= 2 ? result : EMPTY;
   const navShown = q ? nav.filter((item) => item.label.toLowerCase().includes(q)) : nav;
-  const themeLabel = `Switch to ${resolvedTheme === "dark" ? "light" : "dark"} theme`;
+  const themeLabel = t("theme.switchTo", { theme: t(resolvedTheme === "dark" ? "theme.lightLower" : "theme.darkLower") });
   const showTheme = !q || "theme dark light".includes(q) || themeLabel.toLowerCase().includes(q);
   return (
     <CommandDialog
       open={paletteOpen}
       onOpenChange={(open) => (open ? setPaletteOpen(true) : close())}
-      title="Search and commands"
-      description="Find a PO line, item or supplier, or jump to a screen"
+      title={t("palette.title")}
+      description={t("palette.description")}
     >
       <Command shouldFilter={false}>
-      <CommandInput placeholder="Search PO number, item, supplier…" value={query} onValueChange={setQuery} />
+      <CommandInput placeholder={t("palette.placeholder")} value={query} onValueChange={setQuery} />
       <CommandList>
-        <CommandEmpty>No matches.</CommandEmpty>
+        <CommandEmpty>{t("palette.empty")}</CommandEmpty>
         {shown.lines.length ? (
-          <CommandGroup heading="PO lines">
+          <CommandGroup heading={t("palette.lines")}>
             {shown.lines.map((line) => (
               <CommandItem key={line.key} value={`line ${line.display} ${line.item.code}`} onSelect={() => go(`/orders?line=${line.key}`)}>
                 <span className="font-mono">{line.display}</span>
@@ -93,7 +95,7 @@ export function CommandPalette({ nav }: { nav: readonly NavItem[] }) {
           </CommandGroup>
         ) : null}
         {shown.suppliers.length ? (
-          <CommandGroup heading="Suppliers">
+          <CommandGroup heading={t("palette.suppliers")}>
             {shown.suppliers.map((s) => (
               <CommandItem key={s.account} value={`supplier ${s.account} ${s.name ?? ""}`} onSelect={() => go(`/suppliers/${s.account}`)}>
                 <span className="font-mono">{s.account}</span>
@@ -103,7 +105,7 @@ export function CommandPalette({ nav }: { nav: readonly NavItem[] }) {
           </CommandGroup>
         ) : null}
         {shown.items.length ? (
-          <CommandGroup heading="Items">
+          <CommandGroup heading={t("palette.items")}>
             {shown.items.map((item) => (
               <CommandItem key={item.code} value={`item ${item.code} ${item.description ?? ""}`} onSelect={() => go(`/orders?scope=open&q=${encodeURIComponent(item.code)}`)}>
                 <span className="font-mono">{item.code}</span>
@@ -112,7 +114,7 @@ export function CommandPalette({ nav }: { nav: readonly NavItem[] }) {
             ))}
           </CommandGroup>
         ) : null}
-        <CommandGroup heading="Go to">
+        <CommandGroup heading={t("palette.goTo")}>
           {navShown.map((item) => (
             <CommandItem key={item.key} value={`go ${item.label}`} onSelect={() => go(item.href)}>
               {item.label}

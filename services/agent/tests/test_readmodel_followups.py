@@ -28,7 +28,7 @@ CONFIRMED = email(1, date(2025, 6, 4), new_date=date(2025, 6, 25))
         (facts(email(1, date(2025, 6, 4), new_date=date(2025, 7, 7))), date(2025, 6, 10),
          "promise_after_need", "Promise 5 wd after need date", date(2025, 6, 4)),
         (facts(CONFIRMED, email(2, date(2025, 6, 9), "innova_to_supplier", "status_request")),
-         date(2025, 6, 12), "no_reply", "No reply for 3 wd", date(2025, 6, 11)),
+         date(2025, 6, 12), "no_reply", "No reply for 3 wd · reminder 1", date(2025, 6, 11)),
         (facts(CONFIRMED), date(2025, 6, 24), "need_date_near",
          "Need date in 4 wd, no shipping notice", date(2025, 6, 23)),
         (facts(CONFIRMED, score=0.75), date(2025, 6, 10), "high_risk_confirmed",
@@ -70,7 +70,7 @@ def test_select_caps_per_supplier_and_orders_by_priority() -> None:
     views.append(view(replace(facts(), supplier="19010218", r="9"), date(2025, 6, 10)))
     chosen = fu.select(views, CFG)
     by_supplier = [c.view.facts.supplier for c in chosen]
-    assert by_supplier.count("19011374") == CFG.max_per_supplier_week
+    assert by_supplier.count("19019374") == CFG.max_per_supplier_week
     assert [c.trigger for c in chosen][-1] == "no_confirmation"
 
 

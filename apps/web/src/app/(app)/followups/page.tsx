@@ -11,13 +11,17 @@ import type { FollowUp } from "@/lib/api/schemas";
 import { withAsOf } from "@/lib/asof";
 import { parseLineKey } from "@/lib/filters";
 import { genericDraft } from "@/lib/line-actions";
+import { getT } from "@/lib/i18n/server";
+import type { T } from "@/lib/i18n/translate";
 import { getAsOf } from "@/lib/request-context";
 import { requireAccess } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Follow-ups" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("followups.title") };
+}
 
-async function composeFor(key: string, asOf: string, drafts: FollowUp[]): Promise<ComposerDraft | null> {
+async function composeFor(key: string, asOf: string, drafts: FollowUp[], t: T): Promise<ComposerDraft | null> {
   const existing = drafts.find((d) => d.line.key === key);
   if (existing) return existing;
   try {
@@ -25,7 +29,7 @@ async function composeFor(key: string, asOf: string, drafts: FollowUp[]): Promis
     const language = line.supplier.group === "1901" ? "it" : "en";
     const text = genericDraft(line, language, line.promise.date);
     return {
-      trigger_label: "Manual follow-up",
+      trigger_label: t("followups.manual"),
       line,
       language,
       ...text,
@@ -58,37 +62,46 @@ export default async function FollowupsPage({ searchParams }: PageProps<"/follow
   const raw = await searchParams;
   const tab = raw.tab === "sent" ? "sent" : "to_approve";
   const { asOf, today } = await getAsOf();
-  const [toApprove, sent] = await Promise.all([api.followups(asOf, "to_approve"), api.followups(asOf, "sent")]);
+  const t = await getT();
+  // The persisted queue (engine runs) when there is one; otherwise the read-only preview.
+  const [queued, queuedSent, preview, sentInData] = await Promise.all([
+    api.queue(asOf, "to_approve"),
+    api.queue(asOf, "sent"),
+    api.followups(asOf, "to_approve"),
+    api.followups(asOf, "sent"),
+  ]);
+  const toApprove = queued.items.length || queuedSent.items.length ? queued : preview;
+  const sent = { ...sentInData, items: [...queuedSent.items, ...sentInData.items] };
   const composeKey = parseLineKey({ line: raw.compose });
-  const composeDraft = composeKey ? await composeFor(composeKey, asOf, toApprove.items) : null;
+  const composeDraft = composeKey ? await composeFor(composeKey, asOf, toApprove.items, t) : null;
 
   const suppliers = new Set(toApprove.items.map((d) => d.line.supplier.account)).size;
   const tabs = [
-    { value: "to_approve", label: "To approve", count: toApprove.items.length, href: withAsOf("/followups", asOf, today) },
-    { value: "sent", label: "Sent", count: sent.items.length, href: withAsOf("/followups?tab=sent", asOf, today) },
+    { value: "to_approve", label: t("followups.tabToApprove"), count: toApprove.items.length, href: withAsOf("/followups", asOf, today) },
+    { value: "sent", label: t("followups.tabSent"), count: sent.items.length, href: withAsOf("/followups?tab=sent", asOf, today) },
   ];
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
       <PageIntro
         sentence={
           toApprove.items.length
-            ? `${toApprove.items.length} follow-ups to approve for ${suppliers} suppliers.`
-            : "No follow-ups waiting for approval."
+            ? t("followups.intro", { n: toApprove.items.length, suppliers })
+            : t("followups.introNone")
         }
-        stats={[{ label: "sent in the last 20 wd", value: sent.items.length }]}
+        stats={[{ label: t("followups.sentStat"), value: sent.items.length }]}
       />
-      <nav aria-label="Follow-up lists" className="flex gap-1 border-b">
-        {tabs.map((t) => (
+      <nav aria-label={t("followups.lists")} className="flex gap-1 border-b">
+        {tabs.map((tb) => (
           <Link
-            key={t.value}
-            href={t.href}
-            aria-current={tab === t.value ? "page" : undefined}
+            key={tb.value}
+            href={tb.href}
+            aria-current={tab === tb.value ? "page" : undefined}
             className={cn(
               "-mb-px border-b-2 px-3 py-2 text-sm transition-colors",
-              tab === t.value ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+              tab === tb.value ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >
-            {t.label} <span className="ml-1 font-mono text-xs tabular-nums text-muted-foreground">{t.count}</span>
+            {tb.label} <span className="ml-1 font-mono text-xs tabular-nums text-muted-foreground">{tb.count}</span>
           </Link>
         ))}
       </nav>
@@ -102,7 +115,7 @@ export default async function FollowupsPage({ searchParams }: PageProps<"/follow
         </div>
       ) : (
         <div className="rounded-xl border bg-card shadow-xs">
-          <EmptyState title="Nothing sent in the last 20 working days" />
+          <EmptyState title={t("followups.sentEmpty")} />
         </div>
       )}
     </div>

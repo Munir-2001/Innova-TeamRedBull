@@ -23,7 +23,7 @@ export default defineConfig({
         "src/components/line-detail/promise-chart.tsx",
       ],
       // server-only modules (session, request context, API client) are covered by Playwright
-      exclude: ["src/lib/session.ts", "src/lib/utils.ts", "src/lib/request-context.ts", "src/lib/api/client.ts", "src/lib/api/cached.ts"],
+      exclude: ["src/lib/session.ts", "src/lib/utils.ts", "src/lib/request-context.ts", "src/lib/api/client.ts", "src/lib/api/cached.ts", "src/lib/api/user-header.ts"],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },
     },
   },

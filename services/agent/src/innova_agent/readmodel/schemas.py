@@ -74,6 +74,7 @@ class Risk(BaseModel):
 class Downstream(BaseModel):
     prod_orders: int
     customer_lines: int
+    earliest_customer_due: date | None = None  # earliest due of the customer lines affected
 
 
 class LastEmail(BaseModel):
@@ -149,6 +150,8 @@ class FollowUp(BaseModel):
     facts: Facts
     created_on: date
     thread: list[ThreadEmail]
+    stage: Literal["first", "reminder_1", "reminder_2", "escalate_to_planner"] = "first"
+    priority: float = 0.0  # risk × impact × urgency (engine/priority.py)
 
 
 class PromisePointOut(BaseModel):
@@ -276,6 +279,7 @@ class SupplierRow(SupplierRef):
     confirmation_lag_wd: float | None
     warning_lead_wd: float | None
     revised_promise_reliability: float | None
+    customer_deliveries_affected: int = 0  # customer lines waiting on its at-risk PO lines
 
 
 class SuppliersResponse(BaseModel):
@@ -321,6 +325,7 @@ class MetaResponse(BaseModel):
     data_end: date
     synthetic: bool
     need_date_source: Literal["d_original"]
+    demo_real_data: bool = False  # DEMO_REAL_DATA=true: the UI shows "Dati reali"
 
 
 class Thresholds(BaseModel):
@@ -346,3 +351,31 @@ class SettingsOverview(BaseModel):
     do_not_chase: list[SupplierRef]
     holidays: list[date]
     users: list[UserOut]
+
+
+class CustomerDelivery(BaseModel):
+    """A customer line that depends on at least one PO line at risk (impact v1, reverse view)."""
+
+    customer_line: str
+    customer: SupplierRef  # account only; names come from an optional reference file
+    due: date | None  # confirmed date, else requested
+    product: str
+    lines_at_risk: int
+    worst_state: State
+    worst_gap_wd: int | None
+    lines: list[LineLite]  # the at-risk PO lines behind it, most severe first (max 5)
+
+
+class CustomerDeliveriesResponse(BaseModel):
+    as_of: date
+    total: int
+    items: list[CustomerDelivery]
+
+
+class PlannerOut(BaseModel):
+    id: int
+    name: str
+
+
+class PlannersResponse(BaseModel):
+    items: list[PlannerOut]

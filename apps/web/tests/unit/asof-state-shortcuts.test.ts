@@ -4,7 +4,8 @@ import { isReplay, resolveAsOf, todayInRome, withAsOf } from "@/lib/asof";
 import { parseLineFilters, parseLineKey } from "@/lib/filters";
 import { genericDraft } from "@/lib/line-actions";
 import { isTypingTarget, matchShortcut, shortcutsBlocked } from "@/lib/shortcuts";
-import { gapTone, riskTone, STATE_META } from "@/lib/state";
+import { makeT } from "@/lib/i18n/translate";
+import { gapTone, riskTone, STATE_META, stateLabel } from "@/lib/state";
 import { STATES } from "@/lib/api/schemas";
 import { FIXTURE_LINES } from "@/lib/fixtures";
 
@@ -35,7 +36,9 @@ describe("as_of", () => {
 
 describe("states and tones", () => {
   it("labels every state", () => {
-    expect(STATES.every((s) => STATE_META[s].label.length > 0)).toBe(true);
+    expect(STATES.every((s) => stateLabel(s, makeT("en")).length > 0 && stateLabel(s, makeT("it")).length > 0)).toBe(true);
+    expect(stateLabel("at_risk", makeT("it"))).toBe("A rischio");
+    expect(Object.keys(STATE_META)).toHaveLength(STATES.length);
   });
   it.each([
     [null, "idle"],
@@ -115,9 +118,17 @@ describe("generic draft", () => {
     const it_ = genericDraft(line, "it", "2025-06-26");
     expect(it_.body).toContain(line.display);
     expect(it_.body).toContain(line.item.code);
-    expect(it_.body).toContain("26 Jun 2025");
+    expect(it_.body).toContain("26/06/2025");
     const en = genericDraft(line, "en", null);
     expect(en.subject).toContain(line.display);
     expect(en.body).toContain("not received your confirmation");
+  });
+});
+
+describe("planner filter", () => {
+  it("accepts a numeric planner id and drops anything else", () => {
+    expect(parseLineFilters({ planner: "12" }).planner).toBe(12);
+    expect(parseLineFilters({ planner: "12; drop" }).planner).toBeUndefined();
+    expect(parseLineFilters({}).planner).toBeUndefined();
   });
 });

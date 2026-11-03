@@ -50,6 +50,16 @@ const TEXT_PAIRS: [string, string][] = [
   ["muted-foreground", "sidebar"],
 ];
 
+/** A tone's pill: 11% of the tone over the card (`tint-*`), blended per sRGB channel. */
+function tint(tone: string, ground: string, share = 0.11): string {
+  const channel = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
+  const mixed = [1, 3, 5].map((i) => Math.round(share * channel(tone, i) + (1 - share) * channel(ground, i)));
+  return `#${mixed.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Tones whose text sits on their own pale tint (urgency pills, state pills). */
+const TINT_TONES = ["ok", "risk", "late", "wait", "idle", "destructive"];
+
 describe.each([
   ["light", light],
   ["dark", dark],
@@ -58,6 +68,14 @@ describe.each([
     expect(theme[bg], `--${bg} missing or not a hex colour`).toBeDefined();
     expect(theme[fg], `--${fg} missing`).toBeDefined();
     expect(contrast(theme[fg], theme[bg])).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(TINT_TONES)("%s text on its own tint reaches 4.5:1", (tone) => {
+    expect(contrast(theme[tone], tint(theme[tone], theme.card))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("muted text on a hovered row (muted at 60%) reaches 4.5:1", () => {
+    expect(contrast(theme["muted-foreground"], tint(theme.muted, theme.card, 0.6))).toBeGreaterThanOrEqual(4.5);
   });
 
   it("the primary action stands out against the page (3:1)", () => {

@@ -2,7 +2,14 @@
 
 export type ShortcutAction = { type: "go"; href: string } | { type: "palette" };
 
-const GO: Record<string, string> = { t: "/", r: "/orders", f: "/followups", i: "/inbox", s: "/suppliers" };
+const GO: Record<string, string> = {
+  t: "/",
+  r: "/orders",
+  c: "/customers",
+  f: "/followups",
+  i: "/inbox",
+  s: "/suppliers",
+};
 export const SEQUENCE_TIMEOUT_MS = 800;
 
 export function isTypingTarget(target: EventTarget | null): boolean {

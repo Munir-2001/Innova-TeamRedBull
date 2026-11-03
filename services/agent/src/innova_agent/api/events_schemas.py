@@ -1,0 +1,181 @@
+"""Response and request shapes of the impact-events API (`api/events.py`, #11).
+
+`EventCard` is one row of Today, cut from a `pipeline.models.DayItem`: accounts and codes only
+(the contract has no names), never a truth column (`t_*`) and never an email text. Predicted
+cards are **our estimate**; announced and predicted values are never mixed in one number.
+"""
+
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from innova_agent.api.localize import EventText, event_text
+from innova_agent.pipeline.models import DayItem, RunSummary, Source
+from innova_agent.tools._common import order_code
+from innova_agent.tools.models import (
+    ArrivalMode,
+    ImpactLink,
+    PlannerAction,
+    PoLineRef,
+    Proposal,
+    Urgency,
+)
+
+SourceFilter = Literal["all", "announced", "predicted"]
+
+
+class Out(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class EventCard(Out):
+    key: str
+    source: Source
+    event_id: int
+    as_of: date
+    po_line: PoLineRef
+    order_code: str = Field(description="display only")
+    item: str | None
+    supplier: str = Field(description="supplier account")
+    urgency: Urgency
+    action: Proposal
+    reason: str
+    priority: float
+    worst_slack: float | None
+    customer_lines_hit: int
+    customers_hit: int
+    prod_orders_hit: int
+    short_qty: float
+    partial_qty: float | None
+    partial_by: date | None
+    link_by_hand: bool
+    drafted: bool
+    new_arrival: date | None = Field(description="the last arrival date of the delayed line")
+    d_original: date | None
+    delay_days: int | None
+    p_late: float | None = Field(description="predicted only")
+    expected_slip_days: float | None = Field(description="predicted only")
+    top_reasons: tuple[str, ...] | None = Field(description="predicted only")
+    estimated: bool = Field(description="true for predicted, or when the arrival was shifted")
+
+    @classmethod
+    def of(cls, item: DayItem) -> "EventCard":
+        summary, proposal, arrival = item.impact.summary, item.proposal, item.arrival
+        predicted = item.predicted
+        return cls(
+            key=item.key,
+            source=item.source,
+            event_id=item.event_id,
+            as_of=item.as_of,
+            po_line=item.event.po_line,
+            order_code=order_code(item.event.po_line),
+            item=item.event.item,
+            supplier=item.event.po_supplier,
+            urgency=proposal.urgency,
+            action=proposal.action,
+            reason=proposal.reason,
+            priority=proposal.priority,
+            worst_slack=summary.worst_slack,
+            customer_lines_hit=summary.customer_lines_hit,
+            customers_hit=summary.customers_hit,
+            prod_orders_hit=summary.prod_orders_hit,
+            short_qty=summary.short_qty,
+            partial_qty=proposal.partial_qty,
+            partial_by=proposal.partial_by,
+            link_by_hand=item.link_by_hand,
+            drafted=item.draft is not None and item.draft.drafted,
+            new_arrival=max((p.on for p in arrival.arrivals), default=None),
+            d_original=arrival.d_original,
+            delay_days=arrival.delay_days,
+            p_late=predicted.p_late if predicted else None,
+            expected_slip_days=predicted.expected_slip_days if predicted else None,
+            top_reasons=predicted.top_reasons if predicted else None,
+            estimated=item.source == "predicted" or arrival.estimated,
+        )
+
+
+class EventDetail(DayItem):
+    """The run's `DayItem`, unchanged, plus `text`: the display text of its English strings."""
+
+    text: EventText = Field(
+        description="reason, trace and top_reasons in it/en (presentation only; the machine "
+        "fields are unchanged)"
+    )
+
+    @classmethod
+    def of(cls, item: DayItem) -> "EventDetail":
+        fields = {name: getattr(item, name) for name in DayItem.model_fields}
+        return cls(**fields, text=event_text(item))
+
+
+class ScopeInfo(Out):
+    """Planner scoping of the caller (PLANNER_SCOPING=on, a scoped role): what limits the view."""
+
+    suppliers: int = Field(description="supplier accounts assigned")
+    buyer_codes: int = Field(description="buyer codes assigned (item_master.ar_codappr)")
+
+
+class EventsResponse(Out):
+    as_of: date
+    mode: ArrivalMode
+    summary: RunSummary = Field(description="counts of the items the caller may see")
+    items: tuple[EventCard, ...]
+    scope: ScopeInfo | None = Field(
+        default=None, description="null: every supplier; else the caller's assignment"
+    )
+
+
+class LinksResponse(Out):
+    as_of: date
+    mode: ArrivalMode
+    key: str
+    event_id: int
+    items: tuple[ImpactLink, ...]
+    total: int = 0  # links of the event before paging (`offset` / `limit`)
+
+
+class DecisionRequest(Out):
+    planner_action: PlannerAction
+    reason: str = Field(default="", max_length=500)
+    actor: str = Field(min_length=1, max_length=100)
+
+
+class DecisionResponse(Out):
+    entry_id: int
+    logged_at: datetime
+    event_id: int
+    proposal: Proposal
+
+
+class RiskMeta(Out):
+    scored_by: str
+    selection: str
+
+
+class EventsMeta(Out):
+    export_date: date
+    synthetic: bool
+    demo_available: bool = Field(
+        default=False, description="demo mode: synthetic package, or DEMO_REAL_DATA=true"
+    )
+    tables: tuple[str, ...]
+    risk: RiskMeta
+
+
+class DecisionEntry(Out):
+    """One `decision_logged` row of the audit log (append-only)."""
+
+    id: int
+    at: datetime
+    actor: str
+    planner_action: str
+    reason: str
+    proposal: str
+
+
+class DecisionsResponse(Out):
+    as_of: date
+    key: str
+    event_id: int
+    items: tuple[DecisionEntry, ...] = Field(description="oldest first")

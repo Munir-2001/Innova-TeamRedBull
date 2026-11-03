@@ -4,12 +4,14 @@ import { HistoryIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
-import { formatLongDay } from "@/lib/dates";
+import { formatDate } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 
 import { useShell } from "./shell-context";
 
 /** Slim amber band under the top bar whenever as_of is not today. */
 export function ReplayBanner({ asOf: fixedAsOf, backHref }: { asOf?: string; backHref?: string }) {
+  const t = useT();
   const shell = useShell();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -25,10 +27,10 @@ export function ReplayBanner({ asOf: fixedAsOf, backHref }: { asOf?: string; bac
     <div role="status" className="flex h-9 items-center gap-2 border-b border-replay-foreground/15 bg-replay px-4 text-sm text-replay-foreground md:px-6">
       <HistoryIcon className="size-3.5" strokeWidth={1.5} aria-hidden />
       <span>
-        <span className="font-medium">Replay</span> · Viewing {formatLongDay(asOf)} as it looked then
+        <span className="font-medium">{t("replay.title")}</span> · {t("replay.viewing", { date: formatDate(asOf) })}
       </span>
       <Link href={href} className="ml-2 font-medium underline underline-offset-4">
-        Back to today
+        {t("replay.back")}
       </Link>
     </div>
   );

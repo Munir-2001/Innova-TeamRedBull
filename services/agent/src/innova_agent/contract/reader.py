@@ -1,0 +1,194 @@
+"""Checks a contract package in `$DATA_DIR/contract/` and opens it read-only.
+
+The whole package is checked before anything reads it (`docs/data-contract.md` B1):
+manifest and version, every required table and column with its type, keys unique and not
+null, required columns not null, enum values known, row counts equal to the manifest. Every
+problem is collected and reported together; no values are printed, only names and counts.
+"""
+
+import json
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import duckdb
+
+from innova_agent.contract import schema as cs
+
+
+class ContractError(ValueError):
+    """The package does not follow the contract; `problems` lists every finding."""
+
+    def __init__(self, problems: list[str]) -> None:
+        self.problems = tuple(problems)
+        super().__init__("data contract check failed:\n- " + "\n- ".join(problems))
+
+
+@dataclass(frozen=True)
+class ContractPackage:
+    root: Path
+    manifest: dict[str, Any]
+    tables: tuple[str, ...]  # tables present (optional ones may be missing)
+    row_counts: dict[str, int]
+    warnings: tuple[str, ...] = ()  # orphan links: reported, not fatal (real data may have some)
+
+    @property
+    def synthetic(self) -> bool:
+        return bool(self.manifest.get("synthetic"))
+
+    def path(self, table: str) -> Path:
+        return self.root / cs.BY_NAME[table].file
+
+
+def _manifest(root: Path, problems: list[str]) -> dict[str, Any]:
+    path = root / cs.MANIFEST
+    if not path.is_file():
+        problems.append(f"{cs.MANIFEST} missing in {root}")
+        return {}
+    try:
+        loaded = json.loads(path.read_text("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+        problems.append(f"{cs.MANIFEST} is not valid JSON")
+        return {}
+    if not isinstance(loaded, dict):
+        problems.append(f"{cs.MANIFEST} must be a JSON object")
+        return {}
+    manifest: dict[str, Any] = loaded
+    if str(manifest.get("contract_version")) != cs.CONTRACT_VERSION:
+        problems.append(
+            f"contract_version {manifest.get('contract_version')!r} != {cs.CONTRACT_VERSION!r}"
+        )
+    if not isinstance(manifest.get("synthetic"), bool):
+        problems.append("manifest: synthetic must be true or false")
+    try:
+        date.fromisoformat(str(manifest.get("export_date")))
+    except ValueError:
+        problems.append("manifest: export_date must be an ISO date")
+    if not isinstance(manifest.get("row_counts"), dict):
+        problems.append("manifest: row_counts missing")
+    return manifest
+
+
+def _q(column: str) -> str:
+    return '"' + column.replace('"', '""') + '"'
+
+
+def _scalar(rel: duckdb.DuckDBPyRelation) -> int:
+    rows = rel.fetchall()
+    return int(rows[0][0]) if rows else 0
+
+
+def _check_table(
+    con: duckdb.DuckDBPyConnection, spec: cs.TableSpec, path: Path, problems: list[str]
+) -> int:
+    rel = con.read_parquet(str(path))
+    types = dict(zip(rel.columns, (str(t) for t in rel.types), strict=True))
+    for column, kind in spec.columns:
+        if column not in types:
+            problems.append(f"{spec.name}: column {column} missing")
+        elif types[column] not in cs.DUCKDB_TYPES[kind]:
+            problems.append(f"{spec.name}.{column}: type {types[column]}, expected {kind}")
+    present = [c for c in (*spec.key, *spec.required) if c in types]
+    for column in dict.fromkeys(present):
+        q = _q(column)
+        bad = f"{q} IS NULL"
+        if types[column] == "DOUBLE":
+            bad += f" OR isnan({q})"
+        elif types[column] == "VARCHAR" and column != "s":  # the series is often ''
+            bad += f" OR trim({q}) = ''"
+        nulls = _scalar(rel.filter(bad).aggregate("count(*)"))
+        if nulls:
+            problems.append(f"{spec.name}.{column}: {nulls} null or empty values")
+    if all(c in types for c in spec.key):
+        keys = ", ".join(_q(c) for c in spec.key)
+        dupes = _scalar(
+            rel.aggregate(f"{keys}, count(*) AS c").filter("c > 1").aggregate("count(*)")
+        )
+        if dupes:
+            problems.append(f"{spec.name}: {dupes} duplicated keys ({', '.join(spec.key)})")
+    for column, allowed in spec.enums.items():
+        if column not in types:
+            continue
+        values = {v for (v,) in rel.project(_q(column)).distinct().fetchall() if v is not None}
+        unknown = sorted(str(v) for v in values - allowed)
+        if unknown:
+            problems.append(f"{spec.name}.{column}: unknown values {unknown[:5]}")
+    return _scalar(rel.aggregate("count(*)"))
+
+
+def check_package(data_dir: Path) -> ContractPackage:
+    """Validate `data_dir/contract`; raises ContractError listing every problem."""
+    root = Path(data_dir) / cs.CONTRACT_DIR
+    problems: list[str] = []
+    manifest = _manifest(root, problems)
+    expected = manifest.get("row_counts")
+    expected = expected if isinstance(expected, dict) else {}
+    counts: dict[str, int] = {}
+    with duckdb.connect() as con:
+        for spec in cs.TABLES:
+            path = root / spec.file
+            if not path.is_file():
+                if not spec.optional:
+                    problems.append(f"{spec.file} missing")
+                continue
+            counts[spec.name] = _check_table(con, spec, path, problems)
+            _check_count(spec.name, counts[spec.name], expected, problems)
+        warnings = _orphans(con, root, counts) if not problems else []
+    if problems:
+        raise ContractError(problems)
+    return ContractPackage(
+        root=root, manifest=manifest, tables=tuple(counts), row_counts=counts,
+        warnings=tuple(warnings),
+    )  # fmt: skip
+
+
+def _check_count(name: str, count: int, expected: dict[str, Any], problems: list[str]) -> None:
+    want = expected.get(name)
+    if not isinstance(want, int) or isinstance(want, bool):
+        problems.append(f"{name}: manifest row count missing")
+    elif want != count:
+        problems.append(f"{name}: {count} rows, manifest says {want}")
+
+
+def _orphans(con: duckdb.DuckDBPyConnection, root: Path, counts: dict[str, int]) -> list[str]:
+    """Rows whose link points at nothing (`docs/data-contract.md` Part A, keys and links)."""
+    for name in counts:
+        con.register(name, con.read_parquet(str(root / cs.BY_NAME[name].file)))
+    out = []
+    for child, child_cols, parent, parent_cols in cs.LINKS:
+        if child not in counts or parent not in counts:
+            continue
+        on = " AND ".join(
+            f"c.{_q(a)} = p.{_q(b)}" for a, b in zip(child_cols, parent_cols, strict=True)
+        )
+        sql = f"SELECT count(*) FROM {child} c ANTI JOIN {parent} p ON {on}"  # noqa: S608
+        orphans = con.sql(sql).fetchall()[0][0]
+        if orphans:
+            out.append(f"{child} -> {parent}: {orphans} rows link to nothing")
+    return out
+
+
+def open_contract(
+    data_dir: Path, *, materialize: bool = True
+) -> tuple[ContractPackage, duckdb.DuckDBPyConnection]:
+    """Check the package, then return an in-memory DuckDB with one relation per table.
+
+    `materialize` (default) loads each table into DuckDB memory once, in file order: the same
+    rows as the parquet files, but the engine's joins no longer re-read and decompress the
+    files (on the real-scale package the sub-assembly climb drops from ~10 s to ~0.1 s and the
+    peak memory from ~4.3 GB to ~1 GB; docs/perf.md). `materialize=False` keeps the former
+    parquet views (the baseline the output-equality tests compare against)."""
+    package = check_package(data_dir)
+    con = duckdb.connect()
+    try:
+        for name in package.tables:
+            rel = con.read_parquet(str(package.path(name)))
+            if materialize:
+                rel.create(name)
+            else:
+                con.register(name, rel)
+    except Exception:
+        con.close()
+        raise
+    return package, con

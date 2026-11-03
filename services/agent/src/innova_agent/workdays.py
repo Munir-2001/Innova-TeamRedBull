@@ -33,11 +33,38 @@ def add_working_days(start: date, n: int, closures: Iterable[date] = ()) -> date
     return day
 
 
+@lru_cache(maxsize=64)
+def _year_prefix(year: int) -> tuple[int, ...]:
+    """prefix[i] = working days from 1 Jan to day i of the year (1-based), both included."""
+    counts = [0]
+    day = date(year, 1, 1)
+    while day.year == year:
+        counts.append(counts[-1] + is_working_day(day))
+        day += timedelta(days=1)
+    return tuple(counts)
+
+
+@lru_cache(maxsize=64)
+def _before_year(year: int) -> int:
+    """Working days in all years from 2000 up to (not including) `year`; may be negative."""
+    if year == 2000:
+        return 0
+    if year > 2000:
+        return _before_year(year - 1) + _year_prefix(year - 1)[-1]
+    return _before_year(year + 1) - _year_prefix(year)[-1]
+
+
+def _index(day: date) -> int:
+    return _before_year(day.year) + _year_prefix(day.year)[day.timetuple().tm_yday]
+
+
 def working_days_between(start: date, end: date, closures: Iterable[date] = ()) -> int:
     """Working days in (start, end]; negative if end < start."""
     if end == start:
         return 0
     closed = frozenset(closures)
+    if not closed:  # fast path: cached prefix counts per year
+        return _index(end) - _index(start)
     lo, hi, sign = (start, end, 1) if end > start else (end, start, -1)
     count = sum(
         1

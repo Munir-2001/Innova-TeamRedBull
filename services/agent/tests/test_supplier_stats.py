@@ -53,7 +53,7 @@ def test_compute_and_trend() -> None:
     )
     open_line = facts(r="3")
     views = [build_view(x, AS_OF, DATA_END, CFG) for x in (on_time, late, open_line)]
-    stats = st.compute(views)["19011374"]
+    stats = st.compute(views)["19019374"]
     assert (stats.received_lines, stats.late_rate, stats.confirmation_lag_wd) == (2, 0.5, 2.0)
     assert stats.revised_promise_reliability is None and stats.warning_lead_wd is None
     trend = st.weekly_trend(views, AS_OF, 12)

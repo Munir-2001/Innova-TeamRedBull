@@ -5,6 +5,8 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDownIcon, ArrowUpIcon, Columns3Icon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
+import { useT } from "@/lib/i18n/client";
+
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -44,7 +46,8 @@ export type DataTableProps<T extends RowData> = {
   empty?: React.ReactNode;
   maxHeight?: string;
   /** Noun for the row count, e.g. "line" / "supplier". */
-  itemLabel?: string;
+  /** What a row is, singular and plural, in the UI language (default: PO line). */
+  itemLabel?: { one: string; other: string };
 };
 
 /** Dense-but-airy table: sticky header, tabular numbers, virtualised rows, j/k/enter. */
@@ -61,8 +64,10 @@ export function DataTable<T extends RowData>({
   toolbar,
   empty,
   maxHeight = "calc(100dvh - 260px)",
-  itemLabel = "line",
+  itemLabel: itemLabelProp,
 }: DataTableProps<T>) {
+  const t = useT();
+  const itemLabel = itemLabelProp ?? { one: t("table.line.one"), other: t("table.line.other") };
   const idBase = useId();
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [visibility, setVisibility] = useState<ColumnVisibilityState>(initialHidden);
@@ -115,19 +120,19 @@ export function DataTable<T extends RowData>({
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex flex-1 flex-wrap items-center gap-2">{toolbar}</div>
         <span className="text-sm text-muted-foreground tabular-nums">
-          {rows.length} {rows.length === 1 ? itemLabel : `${itemLabel}s`}
+          {t("table.count", { n: rows.length, label: rows.length === 1 ? itemLabel.one : itemLabel.other })}
         </span>
         <DropdownMenu>
           <DropdownMenuTrigger
-            aria-label="Choose columns"
+            aria-label={t("table.chooseColumns")}
             className="inline-flex h-8 items-center gap-1.5 rounded-md border bg-background px-2.5 text-sm font-medium shadow-xs transition-colors hover:bg-accent"
           >
             <Columns3Icon className="size-3.5" strokeWidth={1.5} aria-hidden />
-            Columns
+            {t("table.columns")}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
             <DropdownMenuGroup>
-              <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+              <DropdownMenuLabel>{t("table.showColumns")}</DropdownMenuLabel>
               {hideable.map((column) => (
                 <DropdownMenuCheckboxItem
                   key={column.id}
@@ -144,7 +149,7 @@ export function DataTable<T extends RowData>({
 
       <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
         <span id={`${idBase}-hint`} className="sr-only">
-          Use j and k or the arrow keys to move between rows, Enter to open.
+          {t("table.hint")}
         </span>
         <div ref={scrollRef} className="relative overflow-auto" style={{ maxHeight }}>
           <table

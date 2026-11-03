@@ -53,5 +53,7 @@ def clean_db(migrated_db: str) -> str:
     """Empty mutable tables. audit_log is append-only, so tests filter it by entity id."""
     with db.get_engine().begin() as conn:
         conn.execute(text("DELETE FROM jobs"))
+        conn.execute(text("DELETE FROM follow_up"))
+        conn.execute(text("DELETE FROM planner_assignment"))
         conn.execute(text("DELETE FROM users"))
     return migrated_db

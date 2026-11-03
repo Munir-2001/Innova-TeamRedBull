@@ -13,7 +13,9 @@ export function agent(args: string[], extraEnv: Record<string, string> = {}) {
   });
 }
 
-/** Fresh schema plus one user per role. */
+const DATA_DIR = path.resolve(AGENT_DIR, "var/synthetic");
+
+/** Fresh schema, one user per role, and an engine run so the follow-up queue has drafts. */
 export default function globalSetup() {
   agent(["alembic", "downgrade", "base"]);
   agent(["alembic", "upgrade", "head"]);
@@ -23,4 +25,17 @@ export default function globalSetup() {
       { INNOVA_NEW_USER_PASSWORD: PASSWORD },
     );
   }
+  agent(["innova-agent", "import", "--data-dir", DATA_DIR]);
+  agent(["innova-agent", "replay", "--as-of", "2025-06-30", "--data-dir", DATA_DIR]);
+}
+
+/** Read-only SQL against the test database (counts only), for audit assertions. */
+export function sql(query: string): string {
+  return execFileSync(
+    "uv",
+    ["run", "python", "-c", "import os,sys,sqlalchemy as s;e=s.create_engine(os.environ['DATABASE_URL']);print(e.connect().execute(s.text(sys.argv[1])).scalar())", query],
+    { cwd: AGENT_DIR, env: { ...process.env, DATABASE_URL: process.env.TEST_DATABASE_URL ?? "" } },
+  )
+    .toString()
+    .trim();
 }

@@ -262,3 +262,66 @@ def test_email_body_only_once_sent(client: TestClient, data_dir: Path) -> None:
 def test_erp_due_appears_at_the_export_date(client: TestClient) -> None:
     rows = get(client, "/lines", as_of="2025-12-31", scope="all", limit=5000)["items"]
     assert any(r["promise"]["source"] == "erp" for r in rows)
+
+
+def test_customer_deliveries_at_risk_trace_back_to_at_risk_lines(client: TestClient) -> None:
+    body = get(client, "/customer-deliveries", as_of=AS_OF)
+    assert body["as_of"] == AS_OF and body["items"]
+    at_risk = {r["key"] for r in get(client, "/lines", as_of=AS_OF, limit=5000)["items"]}
+    dues = [i["due"] for i in body["items"] if i["due"]]
+    assert dues == sorted(dues), "earliest customer due first"
+    for item in body["items"]:
+        assert item["customer_line"] and item["customer"]["account"]
+        assert item["lines"] and {line["key"] for line in item["lines"]} <= at_risk
+        assert item["lines_at_risk"] >= len(item["lines"])
+        assert item["worst_state"] in {"confirmed_late", "at_risk", "overdue", "ordered",
+                                       "awaiting_confirmation", "confirmed_on_time"}  # fmt: skip
+
+
+def test_planners_empty_by_default_and_filter_is_harmless(
+    client: TestClient, clean_db: str
+) -> None:
+    assert get(client, "/planners") == {"items": []}
+    body = get(client, "/lines", as_of=AS_OF, planner="1")
+    assert body["total"] == 0  # a planner with no assignments owns no lines
+
+
+def test_suppliers_csv_has_ids_and_kpis_but_no_names(client: TestClient) -> None:
+    response = client.get("/suppliers.csv", headers=HEADERS, params={"as_of": AS_OF, "lang": "en"})
+    assert response.status_code == 200 and response.headers["content-type"].startswith("text/csv")
+    assert "supplier-kpis-" in response.headers["content-disposition"]
+    text = response.content.decode("utf-8")
+    assert text.startswith("\ufeff")
+    lines = text.lstrip("\ufeff").strip().splitlines()
+    header = lines[0].split(",")
+    assert header[:2] == ["Supplier account", "Supplier group"] and "Name" not in header
+    assert "Customer deliveries affected" in header and "Late rate" in header
+    json_rows = get(client, "/suppliers", as_of=AS_OF)["items"]
+    assert len(lines) - 1 == len(json_rows)
+    assert all(r["customer_deliveries_affected"] >= 0 for r in json_rows)
+    assert any(r["customer_deliveries_affected"] > 0 for r in json_rows)
+    names = {r["name"] for r in json_rows if r["name"]}
+    assert not any(n in text for n in names)
+
+
+def test_suppliers_csv_follows_the_ui_language(client: TestClient) -> None:
+    """Italian by default, as the Today/decision exports: `;` separator, Italian headers and
+    decimal comma; English with `,` and a decimal point."""
+    it = client.get("/suppliers.csv", headers=HEADERS, params={"as_of": AS_OF})
+    assert "kpi-fornitori-" in it.headers["content-disposition"]
+    it_lines = it.content.decode("utf-8").lstrip("\ufeff").strip().splitlines()
+    it_header = it_lines[0].split(";")
+    assert it_header[:2] == ["Conto fornitore", "Gruppo fornitore"]
+    assert "Tasso di ritardo" in it_header and "Consegne clienti coinvolte" in it_header
+    late = it_header.index("Tasso di ritardo")
+    rates = [r.split(";")[late] for r in it_lines[1:] if r.split(";")[late]]
+    assert rates and all("." not in v for v in rates) and any("," in v for v in rates)
+    en = client.get("/suppliers.csv", headers=HEADERS, params={"as_of": AS_OF, "lang": "en"})
+    en_lines = en.content.decode("utf-8").lstrip("\ufeff").strip().splitlines()
+    assert len(en_lines) == len(it_lines)
+    assert (
+        client.get(
+            "/suppliers.csv", headers=HEADERS, params={"as_of": AS_OF, "lang": "de"}
+        ).status_code
+        == 422
+    )

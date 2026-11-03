@@ -1,0 +1,323 @@
+"""Impact-events API (#11): the day's items of `pipeline.run.run_daily_triage`, announced and
+predicted, for Today and the event detail; and the planner's decision on one item.
+
+Read-only over the contract package (`$DATA_DIR/contract/`), except `POST .../decision`, which
+appends one row to the audit log through the `log_decision` tool. Nothing is ever sent.
+`as_of` is never in the future and never after the package's `export_date`.
+
+Caches: one `ContractData` per data version (`readmodel.store.signature`), and an LRU of
+`DailyRun` per (as_of, options), dropped with the data version. One lock guards both and the
+runs themselves (the package's DuckDB connection is not shared between threads).
+"""
+
+import threading
+from collections import OrderedDict
+from dataclasses import replace
+from datetime import date
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+
+from innova_agent.api import access
+from innova_agent.api.deps import SessionDep, require_internal_token
+from innova_agent.api.events_schemas import (
+    DecisionEntry,
+    DecisionRequest,
+    DecisionResponse,
+    DecisionsResponse,
+    EventCard,
+    EventDetail,
+    EventsMeta,
+    EventsResponse,
+    LinksResponse,
+    RiskMeta,
+    ScopeInfo,
+    SourceFilter,
+)
+from innova_agent.api.ui import as_of_param
+from innova_agent.config import Settings, get_settings
+from innova_agent.contract.reader import ContractError
+from innova_agent.data.contract_data import ContractData, open_data
+from innova_agent.demo import latest_reset_id
+from innova_agent.llm.provider import build_provider
+from innova_agent.models import AuditLog
+from innova_agent.pipeline.models import DailyRun, DayItem
+from innova_agent.pipeline.options import PipelineOptions
+from innova_agent.pipeline.run import run_daily_triage
+from innova_agent.readmodel.store import signature
+from innova_agent.roles import Capability
+from innova_agent.scoping import Scope, scoped_run
+from innova_agent.tools import registry
+from innova_agent.tools.context import (
+    DECISION_ACTION,
+    DECISION_ENTITY,
+    AuditDecisionLog,
+    ToolContext,
+)
+from innova_agent.tools.models import ArrivalMode, LogDecisionOutput
+
+router = APIRouter(tags=["events"], dependencies=[Depends(require_internal_token)])
+
+MAX_RUNS = 32
+MAX_LIMIT = 1000
+DataKey = tuple[str, tuple[tuple[str, float], ...]]
+
+_lock = threading.RLock()
+_data: dict[DataKey, ContractData] = {}
+_runs: OrderedDict[tuple[date, PipelineOptions], DailyRun] = OrderedDict()
+
+
+def lock() -> threading.RLock:
+    """The lock that guards the package's DuckDB connection (held while tools read it)."""
+    return _lock
+
+
+def clear_caches() -> None:
+    """Drop every cached package and run (tests; a new data version does it by itself)."""
+    with _lock:
+        for data in _data.values():
+            data.close()
+        _data.clear()
+        _runs.clear()
+
+
+def get_data(settings: Annotated[Settings, Depends(get_settings)]) -> ContractData:
+    """The contract package of DATA_DIR, opened once per data version; 503 when missing or
+    invalid (the message names no value)."""
+    data_dir = Path(settings.data_dir).resolve()
+    key = (str(data_dir), signature(data_dir))
+    with _lock:
+        data = _data.get(key)
+        if data is None:
+            try:
+                data = open_data(data_dir)
+            except (ContractError, OSError) as exc:
+                raise HTTPException(
+                    status.HTTP_503_SERVICE_UNAVAILABLE, "contract package unavailable"
+                ) from exc
+            clear_caches()
+            _data[key] = data
+    return data
+
+
+DataDep = Annotated[ContractData, Depends(get_data)]
+
+
+def as_of_in_data(data: DataDep, as_of: Annotated[date, Depends(as_of_param)]) -> date:
+    if as_of > data.export_date:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "as_of is after the data export date"
+        )
+    return as_of
+
+
+AsOfDep = Annotated[date, Depends(as_of_in_data)]
+
+
+def day_run(
+    data: ContractData, as_of: date, options: PipelineOptions, settings: Settings
+) -> DailyRun:
+    """The cached `run_daily_triage(as_of, options)` (LRU of `MAX_RUNS`)."""
+    key = (as_of, options)
+    with _lock:
+        run = _runs.get(key)
+        if run is None:
+            run = run_daily_triage(data, as_of, options, provider=build_provider(settings))
+            _runs[key] = run
+            while len(_runs) > MAX_RUNS:
+                _runs.popitem(last=False)
+        else:
+            _runs.move_to_end(key)
+    return run
+
+
+def scope_of(
+    data: DataDep,
+    session: SessionDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+    x_user_id: Annotated[str | None, Header()] = None,
+) -> Scope | None:
+    """The caller's planner scope (`api.access.user_scope`); None = every supplier."""
+    with _lock:  # the buyer-code items are read from the package
+        return access.user_scope(session, settings, data, x_user_id)
+
+
+ScopeDep = Annotated[Scope | None, Depends(scope_of)]
+
+
+def run_for(
+    data: DataDep,
+    as_of: AsOfDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+    scope: ScopeDep,
+    mode: ArrivalMode = "announced",
+) -> DailyRun:
+    """The day's run as the caller may see it: out-of-scope items are dropped, so every endpoint
+    on an item answers 404 for them (never 403: their existence does not leak)."""
+    options = replace(PipelineOptions.from_settings(settings), mode=mode)
+    return scoped_run(day_run(data, as_of, options, settings), scope)
+
+
+RunDep = Annotated[DailyRun, Depends(run_for)]
+
+
+def item_of(run: DailyRun, key: str) -> DayItem:
+    found = next((i for i in run.items if i.key == key), None)
+    if found is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such event on this day")
+    return found
+
+
+@router.get("/ui/events-meta", response_model=EventsMeta)
+def events_meta(data: DataDep, settings: Annotated[Settings, Depends(get_settings)]) -> EventsMeta:
+    options = PipelineOptions.from_settings(settings)
+    return EventsMeta(
+        export_date=data.export_date,
+        synthetic=data.synthetic,
+        demo_available=data.synthetic or settings.demo_real_data,
+        tables=data.tables,
+        risk=RiskMeta(scored_by=options.risk_scored_by, selection=options.risk_selection_text),
+    )
+
+
+@router.get("/ui/events", response_model=EventsResponse)
+def events(
+    run: RunDep,
+    scope: ScopeDep,
+    mode: ArrivalMode = "announced",
+    source: SourceFilter = "all",
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 200,
+) -> EventsResponse:
+    kept = [i for i in run.items if source == "all" or i.source == source]
+    return EventsResponse(
+        as_of=run.as_of,
+        mode=mode,
+        summary=run.summary,
+        items=tuple(EventCard.of(i) for i in kept[:limit]),
+        scope=None
+        if scope is None
+        else ScopeInfo(suppliers=len(scope.suppliers), buyer_codes=len(scope.buyer_codes)),
+    )
+
+
+@router.get("/ui/events/{key}", response_model=EventDetail)
+def event_detail(key: str, run: RunDep) -> EventDetail:
+    """The run's item, unchanged, plus `text` (it/en display text of its English strings)."""
+    return EventDetail.of(item_of(run, key))
+
+
+MAX_LINKS_PAGE = 5000
+
+
+@router.get("/ui/events/{key}/links", response_model=LinksResponse)
+def event_links(
+    key: str,
+    run: RunDep,
+    mode: ArrivalMode = "announced",
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int | None, Query(ge=1, le=MAX_LINKS_PAGE)] = None,
+) -> LinksResponse:
+    """The item's impact links in engine order; optional paging (`offset`, `limit`), all of
+    them by default. `total` counts them before paging."""
+    item = item_of(run, key)
+    links = item.impact.links
+    end = None if limit is None else offset + limit
+    return LinksResponse(
+        as_of=run.as_of,
+        mode=mode,
+        key=item.key,
+        event_id=item.event_id,
+        items=links[offset:end],
+        total=len(links),
+    )
+
+
+@router.post(
+    "/ui/events/{key}/decision",
+    response_model=DecisionResponse,
+    dependencies=[Depends(access.require(Capability.ACT_ON_EVENTS))],
+)
+def event_decision(
+    key: str, body: DecisionRequest, run: RunDep, data: DataDep, session: SessionDep
+) -> DecisionResponse:
+    """Record the planner's decision on the item's proposal (audit log only; nothing sent)."""
+    item = item_of(run, key)
+    ctx = ToolContext(data=data, decisions=AuditDecisionLog(session))
+    payload = {
+        "event_id": item.event_id,
+        "proposal": item.proposal.action,
+        "planner_action": body.planner_action,
+        "reason": body.reason,
+        "actor": body.actor,
+        "as_of": run.as_of.isoformat(),
+    }
+    try:
+        logged = registry.call(ctx, "log_decision", payload)
+    except SQLAlchemyError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
+    if not isinstance(logged, LogDecisionOutput):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "decision refused")
+    return DecisionResponse(
+        entry_id=logged.entry_id,
+        logged_at=logged.logged_at,
+        event_id=logged.event_id,
+        proposal=item.proposal.action,
+    )
+
+
+MAX_DECISIONS = 200
+
+
+@router.get("/ui/events/{key}/decisions", response_model=DecisionsResponse)
+def event_decisions(
+    key: str,
+    run: RunDep,
+    data: DataDep,
+    session: SessionDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DecisionsResponse:
+    """The decisions logged on this item of this day, oldest first (audit log, read-only).
+
+    Filtered on the day as well as the event id: predicted ids are ranks of the day's risk list,
+    so the same id is another PO line on another day; and replay never shows a later decision.
+    In demo mode (synthetic package, or DEMO_REAL_DATA=true), decisions before the latest demo
+    reset naming the item are hidden
+    (`innova_agent.demo`; the rows stay in the append-only log).
+    """
+    item = item_of(run, key)
+    try:
+        demo_mode = data.synthetic or settings.demo_real_data
+        after = latest_reset_id(session, item.event_id, run.as_of) if demo_mode else 0
+        rows = session.scalars(
+            select(AuditLog)
+            .where(
+                AuditLog.entity_type == DECISION_ENTITY,
+                AuditLog.action == DECISION_ACTION,
+                AuditLog.entity_id == str(item.event_id),
+                AuditLog.details["as_of"].astext == run.as_of.isoformat(),
+                AuditLog.id > after,
+            )
+            .order_by(AuditLog.id)
+            .limit(MAX_DECISIONS)
+        ).all()
+    except SQLAlchemyError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
+    return DecisionsResponse(
+        as_of=run.as_of,
+        key=item.key,
+        event_id=item.event_id,
+        items=tuple(
+            DecisionEntry(
+                id=row.id,
+                at=row.at,
+                actor=row.actor,
+                planner_action=str(row.details.get("planner_action", "")),
+                reason=str(row.details.get("reason", "")),
+                proposal=str(row.details.get("proposal", "")),
+            )
+            for row in rows
+        ),
+    )

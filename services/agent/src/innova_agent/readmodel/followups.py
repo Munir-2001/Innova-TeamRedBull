@@ -6,12 +6,12 @@ only with facts from the data — nothing is invented, and the LLM never touches
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Literal
 
 from innova_agent.readmodel.config import RulesConfig
-from innova_agent.readmodel.domain import LineView
+from innova_agent.readmodel.domain import NOT_WAITING_OUTBOUND, LineView
 from innova_agent.workdays import add_working_days, working_days_between
 
 Trigger = Literal[
@@ -34,12 +34,24 @@ PRIORITY: tuple[Trigger, ...] = (
 NOT_CHASED_STATES = frozenset({"shipped", "received", "cancelled"})
 
 
+Stage = Literal["first", "reminder_1", "reminder_2", "escalate_to_planner"]
+LADDER: dict[int, Stage] = {1: "reminder_1", 2: "reminder_2"}
+STAGE_LABEL: dict[Stage, str] = {
+    "first": "",
+    "reminder_1": "reminder 1",
+    "reminder_2": "reminder 2",
+    "escalate_to_planner": "escalate to planner",
+}
+
+
 @dataclass(frozen=True)
 class Candidate:
     view: LineView
     trigger: Trigger
     label: str
     fired_on: date
+    stage: Stage = "first"
+    thread_id: str | None = None
 
 
 def language_for(supplier_group: str) -> Language:
@@ -67,18 +79,33 @@ def _promise_after_need(view: LineView, cfg: RulesConfig) -> Candidate | None:
     return Candidate(view, "promise_after_need", label, _fired(view, view.promise.known_on))
 
 
+def _chasers_since_supplier(view: LineView) -> int:
+    """Innova emails sent since the supplier last wrote (spec: reminder 1, 2, then escalate)."""
+    count = 0
+    for email in view.facts.emails:
+        if email.sent_on > view.as_of:
+            continue
+        if email.direction == "supplier_to_innova":
+            count = 0
+        elif email.direction == "innova_to_supplier" and email.event not in NOT_WAITING_OUTBOUND:
+            count += 1
+    return count
+
+
 def _no_reply(view: LineView, cfg: RulesConfig) -> Candidate | None:
     if view.thread_state != "waiting_on_supplier" or view.thread_since is None:
         return None
     waited = working_days_between(view.thread_since, view.as_of)
     if waited < cfg.no_reply_wd:
         return None
+    stage = LADDER.get(_chasers_since_supplier(view), "escalate_to_planner")
     fired = add_working_days(view.thread_since, cfg.no_reply_wd)
-    return Candidate(view, "no_reply", f"No reply for {waited} wd", _fired(view, fired))
+    label = f"No reply for {waited} wd · {STAGE_LABEL[stage]}"
+    return Candidate(view, "no_reply", label, _fired(view, fired), stage=stage)
 
 
 def _need_date_near(view: LineView, cfg: RulesConfig) -> Candidate | None:
-    if view.promise.date is None or not 0 <= view.need_wd <= cfg.need_date_near_wd:
+    if not 0 <= view.need_wd <= cfg.need_date_near_wd:
         return None
     fired = add_working_days(view.facts.need_date, -cfg.need_date_near_wd)
     label = f"Need date in {view.need_wd} wd, no shipping notice"
@@ -120,6 +147,12 @@ RULES: dict[Trigger, Callable[[LineView, RulesConfig], Candidate | None]] = {
 }
 
 
+def thread_of(view: LineView) -> str | None:
+    """The thread the next follow-up belongs to: the line's latest email thread by as_of."""
+    known = [e for e in view.facts.emails if e.sent_on <= view.as_of and e.thread_id]
+    return known[-1].thread_id if known else None
+
+
 def evaluate(view: LineView, cfg: RulesConfig) -> Candidate | None:
     """Highest-priority trigger for one line, after the per-line guards."""
     if view.state in NOT_CHASED_STATES or view.facts.supplier in cfg.do_not_chase:
@@ -127,7 +160,7 @@ def evaluate(view: LineView, cfg: RulesConfig) -> Candidate | None:
     for trigger in PRIORITY:
         candidate = RULES[trigger](view, cfg)
         if candidate is not None:
-            return candidate
+            return replace(candidate, thread_id=thread_of(view))
     return None
 
 

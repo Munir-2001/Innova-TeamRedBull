@@ -1,0 +1,483 @@
+# Decisions
+
+## 2026-10-26 — Agent harness inside the product
+- The in-product "agent" is a thin, deterministic harness: tools = `get_line`, `get_thread`, `get_supplier_history`, `render_template`, `llm_rephrase`, `llm_extract`. Loop and decisions are in code; the LLM is limited to extraction and wording. This keeps it auditable and runnable on a laptop.
+
+## 2026-10-26 — Evaluation harness
+- Separate folder `evals/` with fixed eval sets built from history: extraction vs dates planners typed in the ERP, link accuracy, trigger backtest, draft checks (facts unchanged, language, tone rubric). Every prompt/model change runs `make eval` and is compared with the previous run.
+
+## 2026-10-26 — google-research/harness2 not adopted
+- Research framework that recursively edits an agent's harness (prompts, tools, memory, control loop) against benchmarks, using OpenCode/Codex executors and cloud models (Vertex/Claude). First commit Oct 2026, no releases, "not officially supported", no built-in sandbox.
+- Not suitable as the runtime, and real Innova data must not go through it.
+- Possible later use: offline optimisation of our extraction/drafting prompts on a synthetic or sanitised eval set, inside an isolated environment, only with Innova's consent.
+
+## 2026-10-26 — Phase 0 choices
+
+**Synthetic fixture schema is provisional.** `docs/data-dictionary.md` was not available when Phase 0 was built, so the generator (`services/agent/src/innova_agent/fixtures/`) guesses column names (e.g. PO key = `po_year/po_series/po_number/po_line` for `a/s/n/line`, `need_date`, `erp_confirmed_date`, `erp_confirmation_entered_on`). It writes the same file layout as the real `DATA_DIR` (`innova_analytics.duckdb`, `emails/email_llm_notes.duckdb`, `model/predictions_*.parquet`) plus a `suppliers` table and `MANIFEST.json`. **First task of Phase 1: reconcile the generator with the data dictionary** so import code is identical for real and synthetic data.
+
+**Synthetic ground truth is a separate file.** Email kinds, line lateness and the full promise history (`promised_date` + `known_on`) live in `truth/ground_truth.duckdb`, which the importer must never read. Only tests and evals use it (e.g. Phase 1's reference query, Phase 2's backtest).
+
+**ERP export is an end-of-period snapshot.** `erp_confirmed_date` is the last promise a planner had typed by the export date (one working day after the email announcing it), with `erp_confirmation_entered_on` as the day it was typed. as_of replay must not read a value entered after as_of; earlier promises come from emails/LLM notes. Generator tests enforce that nothing in the importable tables (ERP promises, status emails, predictions) is dated before it was knowable.
+
+**Real-data guard.** `seed-synthetic` refuses to write into a folder that has `innova_analytics.duckdb` without a `MANIFEST.json` saying `"synthetic": true`, so it cannot overwrite a real `DATA_DIR`.
+
+**Auth.** Auth.js v5 credentials provider in the web app; credentials are checked by the agent (`POST /auth/verify`, argon2id), protected by a shared `INTERNAL_API_TOKEN`. The agent owns the users table, so there is one DB owner. Sessions are JWT cookies (8 h), but every page re-reads the user's role and active flag from the agent (`GET /auth/users/{id}`), so deactivation/demotion apply on the next request; a deactivated user is signed out via `/session-ended`. Role rules live in `apps/web/src/lib/roles.ts` and are **deny by default**: a route missing from `ROUTE_ROLES` is forbidden, and a unit test fails if any app page does not call `requireAccess("<its route>")`. The proxy is the first line only; unauthenticated `/api/*` gets 401 JSON. Login throttle (agent memory, one process): atomic check-and-reserve, 5 attempts per email and 100 overall per 15 min (stops spraying), bounded key table; failures and throttles are audited by user id, never by email. Known trade-off: 5 bad attempts lock that email for 15 min (lockout DoS by a colleague); per-client-IP keys need the web app to forward the client IP — revisit if it becomes a problem.
+
+**Audit log immutability.** A Postgres trigger rejects UPDATE/DELETE/TRUNCATE on `audit_log`. The app currently connects as the table owner, who could drop the trigger; before go-live, run the app with a role that has only INSERT/SELECT on `audit_log` (Phase 3 hardening).
+
+**Next.js 16 Cache Components off.** Every screen is per-user and per-`as_of`, so pages render at request time. Revisit if a screen benefits from caching.
+
+**No Google Fonts.** `next/font/google` fetches fonts at build time; replaced with a system font stack to keep the build offline/on-prem.
+
+**Job queue.** `jobs` table, single worker, `FOR UPDATE SKIP LOCKED`. Claim (→ `running`) commits in its own transaction, the handler runs with no open transaction, the outcome is recorded in a third — so the UI can show `running` and long imports hold no locks. On start the worker re-queues jobs left `running` by a crash, so **handlers must be idempotent**. Failures are recorded on the job row (status, error, duration). Phase 0 registers only `noop`.
+
+**Containers.** App containers run as non-root with read-only root FS, all capabilities dropped, `no-new-privileges`, PID limit; ports bound to 127.0.0.1. `.env` is created with mode 600. Before a shared-server install: drop the agent port mapping and disable `/docs`, set `AUTH_URL` instead of `AUTH_TRUST_HOST` if exposed on the LAN.
+
+**`.gitignore` is the data firewall.** Besides `.duckdb/.parquet/.mbox/.eml/.csv` it blocks spreadsheet, mail-store, SQLite/dump, archive and pickle formats and any `var/` folder. Only `services/agent/tests/fixtures/**/*.csv` may carry CSVs.
+
+**Dates.** Working days = Italian public holidays (`holidays` package) + weekends + optional closure dates (`innova_agent/workdays.py`). Per-supplier closures will be passed in from Phase 2.
+
+## 2026-10-26 — Phase 0.5 backend (synthetic data in the real schema + UI read API)
+
+**Synthetic data now uses the real dictionary.** `fixtures/scenario.py` simulates (every fact carries the day it became known); `fixtures/export.py` writes the exact tables/columns/types of `docs/data-dictionary.md`: `innova_analytics.duckdb` (`po_lines`, `production_orders`, `production_components`, `prod_customer_chain`), `emails/*.parquet` (emails with `TIMESTAMPTZ` Europe/Rome, annotations, PO-level links with `items`, LLM notes with the dictionary enums), `model/predictions_test.parquet` (only lines ordered Apr–Dec 2025). Orders span 2024-10 → 2025-12 so the acceptance dates have 44 / 60 / 75 open lines (31 Mar / 30 Jun / 30 Sep 2025). Accounts are 8-digit with groups 1901/1902/1906; 19010412 and 19020412 share the last 4 digits on purpose; 19013047 is an agent that sends most 1902 suppliers' mail. A test pins every column list to the dictionary.
+
+**Optional reference files.** `reference/suppliers.parquet` (supplier, name) and `reference/items.parquet` (item, description) are NOT in the real export. The API uses them if present, else `name`/`description` are null and the UI shows the account/item code. Innova may supply them later.
+
+**Need date.** v1 `need_date = d_original` (dictionary §2), exposed as `need_date_source: "d_original"` in `/ui/meta`. Confirm with Innova (open question 1).
+
+**Supplier promise as of a date.** Email LLM notes only (dictionary §4 rule: promise events, `affects_delivery ≠ 'no'`, `sent_at ≤ as_of`), dropping dates outside order −60 d … +730 d (the ~2.5% implausible years). The ERP `d_due` is end-state, so it is used only when `as_of ≥ data_end` (MANIFEST `export_date`, else the max date in `po_lines`).
+
+**Open lines** follow the dictionary: `d_order ≤ as_of AND (d_received > as_of OR (d_received IS NULL AND closed_flag='C'))`. Lines closed without receipt show as `cancelled` but are never "open" (close date unknown).
+
+**State rules** (`readmodel/domain.py`, table-tested): received → cancelled → shipped (shipping/arrival notice or first receipt) → overdue (as_of past promise, or need date if none) → ordered / awaiting_confirmation (no promise; < / ≥ 3 wd since order) → confirmed_late (promise after need) → at_risk (promise slipped later, or model score ≥ 70) → confirmed_on_time.
+
+**Thread state** per line: an unanswered supplier question/proposal (`question_or_info`, `partial_delivery`, `anticipation`) → waiting on Innova; otherwise an Innova email with no supplier email after it → waiting on supplier. Innova `reply` and `cancellation` mails don't put us waiting on the supplier.
+
+**Language of a draft** = supplier group (1901 → Italian, others → English). The real emails have no language column; revisit with an LLM language tag later.
+
+**Risk score.** `p_late_order_time × 100`, joined on `order_code + item` (`order_code` is per PO in `po_lines`; a PO never repeats an item in the synthetic data — verify on real data). `p_late_with_emails` is never used (not replay-safe). No score before Apr 2025 → `null`.
+
+**Downstream (approximation).** The export has no PO-line → production link; a PO line feeds production components with the same item, `d_needed` between its order date and need date + 21 days, not yet issued at as_of. Revisit when Innova confirms how allocations work.
+
+**Follow-up preview.** `/followups?status=to_approve` runs simple pure trigger rules with one candidate per line and max 3 per supplier, and skips the do-not-chase list (default `19013047`, env `DO_NOT_CHASE`). The tested engine with persisted guards is Phase 2; approvals persist from Phase 3. The "Sent" tab is Innova's real outbound mails of the last 20 wd. Templates use only data facts (tested).
+
+**Caching / performance.** One in-memory DuckDB per data version (cache key = file mtimes); per-as_of line views cached (LRU 64). `/lines` ≈ 5 ms warm on synthetic. `/today` computes 8 weekly KPI snapshots. For the real 92k lines / 4.3M components, supplier stats build views for all lines ordered by as_of in Python, which may be slow; move to SQL or precompute in Phase 1 if needed.
+
+**Contract deviation.** `GET /suppliers/{account}` returns the open lines as `open_line_items` (the parent's fix; `open_lines` stays the count).
+
+## 2026-10-26 — Phase 0.5 frontend
+
+**Screens depend only on the API contract** (`docs/ui-api-contract.md`, mirrored by zod schemas in `apps/web/src/lib/api/schemas.ts`). Real data in Phase 1 changes the agent, not the screens.
+
+**as_of lives in the URL** (`?as_of=YYYY-MM-DD`, omitted when it is today) so replay views are shareable. Pages read it from a header the proxy copies from the URL (`getAsOf()`); the shell reads it client-side from `useSearchParams` because **layouts do not re-render on search-param navigation**. Sidebar badges refetch via `/api/counts` when the date changes.
+
+**Detail sheet is client-side.** `?line=` is set with `history.replaceState` (no server round trip) and the sheet fetches one line from `/api/lines/[key]`, so opening a line never re-runs the 20k-line list query.
+
+**TanStack Table v9** (current stable) with explicit features (sorting, visibility, sizing) in `components/table/table-features.ts`. The table is an ARIA `grid` with `aria-rowcount`/`aria-rowindex` and `aria-activedescendant` so j/k movement is announced despite virtualisation; first cells are links for browse mode.
+
+**Keyboard**: global `g t / g r / g f / g i / g s`, `/` and ⌘K; follow-ups `j/k/a/r/e`. Single-key shortcuts never fire while typing, on key repeat, or while any dialog/menu/listbox is open; follow-up keys act only when focus is on the page or inside the board.
+
+**Tokens** in `globals.css` (cool grey ramp, one blue accent, muted state colours, 12/13/14/16/20/28 type scale, IBM Plex via local @fontsource files — no network at build). All text/state pairs measured ≥ 4.5:1 in both themes. The `dark:` variant is `&:is(.dark *):not(.light *)` so `/dev/ui` can show light and dark side by side; next-themes uses the class `theme-light` on `<html>` for light.
+
+**Approvals, snooze, do-not-chase, thresholds are UI previews** (optimistic + undo, labelled "Preview"); persistence and the audit trail arrive in Phase 3, the tested trigger engine in Phase 2. Planner filter is omitted: the ERP export has no planner field.
+
+**`.gitignore` patterns are root-anchored** (`/data/`): an unanchored `data/` also matched `apps/web/src/components/data/`, which hid those files from git *and* from Tailwind's source scanning (classes used only there were never generated).
+
+## Visual redesign — "Bolla · DDT carbon set" (27 Oct 2026)
+
+- **Process.** Used the impeccable skill (installed project-local in `.claude/skills/impeccable`; telemetry disabled with `IMPECCABLE_NO_TELEMETRY=1`). Product truth is in `PRODUCT.md` and the direction contract in `.impeccable/surfaces/apps-web.md`. The direction was chosen by the user from four sketches.
+- **What still binds from `docs/ui-design-brief.md`.** The working rules: tables first, colour only for state, keyboard-first, relative and absolute dates in wd, skeletons, right-hand sheet, AA in both themes, and the brief's sparklines, 3px row stripes and theme toggle at the foot of the rail. **What no longer binds:** IBM Plex, the blue accent and the "quiet control room" look.
+- **World.** Italian delivery-note / carbonless order-form set:
+  - a white sheet with one violet "form ink" (`--primary #3e3496`) drawing every 1px rule and field label
+  - a canary-copy nav rail (`--sidebar #f3e07a`) and canary selection
+  - the pink copy for replay (`--replay #f9dbe4`)
+  - the dark theme is a violet-black "carbon sheet"
+  - square corners (radius 2px) and no shadows except popovers
+- **Type.** Archivo (variable width) for the UI and Martian Mono (at 75% width) for codes and figures. Both are self-hosted through `@fontsource-variable` and `next/font/local`, with no CDN.
+- **Signature: carbon promises.**
+  - A superseded promise date shows as a faint violet impression above and right of the current date. It is `aria-hidden`, with sr-only "was X".
+  - The sheet adds a `CarbonStack` (white / yellow / pink copies, newest on top) next to the promise chart.
+- **Contrast is tested.** `tests/unit/tokens-contrast.test.ts` parses `globals.css` and asserts ≥4.5:1 for every text and ground pair in both themes.
+- **Narrow screens.** The rail becomes icons-only below `md`; Today's line lists use container queries. Phones remain secondary (the brief sets usability at 1024px).
+- **Review outcome.** The finish review needed two rounds: 5/8 fixes resolved, the sparklines kept by citing the brief, and 2 partial items on how literally the carbon overlaps. The user decides on those.
+
+## UI direction changed to standard shadcn/ui (27 Oct 2026, same day)
+- **Why:** the user rejected the "Bolla · DDT carbon set" look ("i dont like the ui at all please have a premium looking nice shadcn ui"). They chose the Vercel/shadcn reference with a neutral (black/white) accent.
+- **Now:**
+  - shadcn neutral theme (hex tokens, AA unit-tested), Geist Sans/Mono via the `geist` package (offline)
+  - rounded-xl cards with shadow-xs, a shadcn-style sidebar and top bar, metric cards with trend badges, and segmented filters
+  - an amber replay band
+- **Removed:**
+  - the Bolla-only tokens (`rule`, `carbon`, `copy-*`, `sidebar-muted`)
+  - the Archivo and Martian Mono fonts
+  - `.impeccable/design.json`
+- **Kept:**
+  - every behaviour, screen and test
+  - the brief's sparklines, row stripes and toggle placement
+  - the promise-history stack, restyled as stacked cards
+- Documented in `DESIGN.md`.
+- Screenshots in `docs/screenshots/shadcn/`. The Bolla screenshots are kept in `docs/screenshots/redesign-bolla/` for reference.
+- Motion pass (27 Oct 2026): hover, press, entry and stagger animations added, all disabled under reduced motion. See DESIGN.md → Motion.
+
+## `order_code` is display-only; model scores join on (a, s, n, r) (27 Oct 2026)
+- **Problem:** `order_code` (e.g. `O202500006181 /1`) leaves out the order series `s`. In the real export, 1,443 codes are shared by two PO lines (series `''` and `C`). Joining `model/predictions_test.parquet` on `order_code` gave 31,677 matches for 31,140 scores, so 537 scores could attach to the wrong line.
+- **Decision:**
+  - `order_code` is for display and search only, never a join key.
+  - The prediction export now carries the full PO-line key `(a, s, n, r)`, unique per row and with unchanged scores, and the read model joins on it (`readmodel/store.py`).
+  - The earlier `order_code + item` join is removed, and no `order_code + supplier + item` workaround is used.
+- **Old files are rejected:** a predictions file without `a, s, n, r` raises `DataUnavailableError` with a clear message, rather than silently showing "no score".
+- **Synthetic data:** the synthetic generator writes the same key.
+- **Applied 27 Oct:** the new `predictions_test.parquet` (31,140 rows, unique `(a, s, n, r)`, scores identical to the old file, every key matching a PO line) and the updated dictionary are in `~/Downloads/Innova_Work` and `docs/`.
+- **Only the named file is read:** the read model opens exactly `model/predictions_test.parquet`. Older copies such as `predictions_test_v1_ordercode_only.parquet` are ignored even if they are in the folder.
+
+## Phase 1 decisions (overnight run, 27 Oct 2026)
+- **Read path stays on DuckDB, read-only, as of a date.** Screens read the analytics store in `DATA_DIR` directly (attached `READ_ONLY`, Parquet read in place), as CLAUDE.md's stack describes.
+  - `make import` loads into Postgres only what the operational side refers to: `po_line_ref` (key a-s-n-r), `supplier_ref`, `model_score`, plus the `import_run` log. No email text or names are copied into Postgres.
+  - *Why:* one source of truth for facts; nothing personal duplicated; lists answer in < 1 s.
+- **Raw `emails.parquet`.** The real file is the raw mailbox parse (`i`, `date` text, `from_`, `to`). `importer/sources.py` maps it to `email_id`, `sent_at`, `sender`, `recipients` for every reader. `i` equals the clean `email_id` for all 35,827 emails; 2 dates are empty and become NULL.
+- **Promise history:**
+  - It follows dictionary §4 (event list, `affects_delivery ≠ 'no'`, `known_on` = email date).
+  - "Plausible year" is implemented as the window [order − 60 d, order + 730 d].
+  - The ERP original date is not added as a promise point. It is already shown as the need date (v1 `need_date = d_original`), and adding it would mark every line as confirmed.
+- **Impact v1 (as built, generic):**
+  - A PO line links to production orders whose components need the PO item between the order date and the ERP promise (`d_original`) + 30 d, not yet issued, and whose production order existed by as_of.
+  - Customer lines link through the production-order header (a, s, n) when not shipped by as_of.
+  - `source = 'as_built'`, `confidence = 'medium'`.
+  - *Expected receipt* = `d_original` (conservative; the live promise needs per-date email logic).
+  - **Bug fixed:** the old join compared production-order codes in two formats and never matched on the real data.
+- **Impact coverage at 2025-06-30** (open, received-later lines): 57.1 % to production, 52.2 % to customers (plan ≈ 63 / 57). Reported, not tuned. The gap comes from the as_of filters (production order must exist; customer line not yet shipped).
+- **"At risk" covers 87 % of open lines** (3,527 / 4,054 at 2025-06-30) under the documented rule. It matches the independent SQL exactly. Not tuned; flagged for review with the Phase 2 backtest.
+- **Planner:** the `planner_assignment` table is empty by default and the filter is hidden while it is empty. Only supplier scopes filter lines; item-group scopes are stored but not applied (grouping to be confirmed). **Open question for Innova:** who plans which suppliers or items?
+- **Performance:** working days use cached per-year prefix counts. Suppliers went from 6.6 s to 0.8 s on the real data.
+- **`.env`:** `DATA_DIR` now points at `~/Downloads/Innova_Work`, mounted read-only. Tests and e2e still use the synthetic set.
+- **`docs/` is git-ignored** (rule in `.gitignore` before this run). Decisions, progress and the overnight report therefore stay local and are not committed.
+
+## Phase 2 decisions (overnight run)
+- **Rules as config.** Thresholds and supplier closures live in `services/agent/config/rules.json`. `RULES_FILE` overrides the path. The do-not-chase list is the file list ∪ `DO_NOT_CHASE` in `.env` (seeded with 19013047). Unknown keys and invalid values are refused.
+- **`no_reply` ladder.** Count Innova chasers since the supplier last wrote: 1 → reminder 1, 2 → reminder 2, ≥ 3 → escalate to planner.
+- **`need_date_near`** no longer requires a known promise (spec: "within N wd, no shipping notice").
+- **Guards, in order:**
+  1. do-not-chase
+  2. shipped or closed
+  3. open follow-up on the line
+  4. open follow-up on the thread (also within one run)
+  5. supplier closure day
+  6. weekly cap: ≤ `max_per_supplier_week` in any 5 working days, counting Innova's real chasers from the data and follow-ups pending or sent.
+
+  Pending follow-ups count toward the cap; without that, a rerun handed a blocked line's slot to another line of the same supplier (found by the idempotency test).
+- **Priority** = risk × impact × urgency (`engine/priority.py`):
+  - risk = max(state weight, model score)
+  - impact = 1 + 0.5 per customer line (≤ 4) + 0.25 per production order (≤ 4)
+  - urgency = ×1 to ×2 as the earliest affected customer due date comes within 10 wd
+- **Persistence.** `follow_up` table. A partial unique index enforces one open follow-up per line. `make replay AS_OF=…` is idempotent.
+- **Backtest, Apr–Dec 2025** (`docs/backtest-2025.md`):
+  - 18,027 follow-ups in 189 wd (95 per day)
+  - recall 21.2 % of later-late lines
+  - median first follow-up 1 wd *after* the need date
+  - noise 59.1 %
+  - Driven mostly by `overdue_no_news`, and limited by the per-supplier weekly cap (the worst suppliers have hundreds of late lines). **Not tuned**; to review with the planners: per-supplier cap vs per-line chasing, and earlier triggers.
+
+## Phase 3 decisions (overnight run)
+- **Drafts.** Template (IT/EN) filled from facts, then `provider.rephrase`. The reworded text is kept only if every number-bearing token of the template is unchanged and none is added (`drafting.check_rephrase`); otherwise the template is stored and the reason goes to the audit log.
+- **Provider.** `LLM_PROVIDER=fake` by default (no LLM calls). The real Ollama path (`OllamaProvider.rephrase`, one `/api/generate` call) is tested without network only. **To run in the morning** with the GPU free.
+- **Send = approve.** Approval is the human decision. It marks the follow-up sent and exports an `.eml` to `OUTBOX_DIR` (`services/agent/var/outbox`, git-ignored, mounted into the read-only container). No SMTP, Gmail or Graph code exists.
+- **Undo** returns a follow-up to the queue and deletes its `.eml`. Each action is audited (`followup.edit|approve|sent|reject|undo`).
+- **Who decides.** Planners and admins approve, reject and edit; controllers read only. The web server action checks the role, and the agent trusts the internal token.
+- **The UI shows the queue.** Follow-ups and Today use the persisted queue once the engine has run; before that, the read-only preview (whose ids are not actionable).
+- **Security.** The API and worker connect as `innova_app`, which has SELECT and INSERT only on `audit_log`; UPDATE, DELETE, TRUNCATE, ALTER and DROP TRIGGER fail (tested). Migrations run as the owner. `APP_DB_PASSWORD` was added to `.env`, and `make env` generates it.
+
+## Impact chain — data contract (28 Oct 2026)
+- **One interchange format.** The data machine exports Parquet files to `$DATA_DIR/contract/` with a MANIFEST (`contract_version`). The importer validates the whole package (columns, types, keys, enums, counts) before writing anything. The synthetic generator writes the same package.
+- **Two tables added** beyond the brief:
+  - `production_customer_links`: production order → customer line. The brief lists the chain but no table for this hop.
+  - optional `reference/` files for names.
+- **Replay safety in the data.** Each link table carries `known_on`, and customer confirmations carry `d_confirmed_known_on` (null = known from the order date). Risk scores are keyed by scoring date.
+- **Stock-unknown mode** applies when `stock_projection` is absent, or an item has no snapshot ≤ as_of. Every later user of the item counts as affected and is flagged.
+- **Need date** comes from a setting `need_date_field`, default `d_original`; `d_need_mrp` is reserved for Innova's real MRP field.
+- **No prices** in the contract.
+
+## Plan v1 and handoff of 29 Oct adopted (29 Oct 2026)
+- **CLAUDE.md rewritten** around the one question and the chain. The plan and handoff are copied to `docs/impact-engine-plan.md` and `docs/handoff-2026-10-29.md`; the handoff wins where they differ.
+- **Two machines.** The silver Mac holds the real data. This laptop builds the app on synthetic data only.
+- **Rules now in CLAUDE.md:**
+  - "our estimate" labelling on history, never mixed with the MRP proposal
+  - lead time p80 per supplier × item (`ar_ggrior` is unusable)
+  - impact sources `as_built` / `bom` / `mrp`; phantom BOMs; item → BOM direction; `upper(trim())` on codes
+  - stock-unknown worst case
+  - low-confidence link → no draft without a planner check
+  - production capacity out of scope
+- **Role rename and per-planner scoping are on hold** until the chain works.
+- **Parked screens:** Inbox, supplier scorecard pages, user management, Gmail.
+- **`docs/data-contract.md` (draft 28 Oct) is now provisional.** The silver Mac will export the authoritative schemas and value ranges (handoff §5, step 3). Already-known differences:
+  - delay_events v3 uses `line_no`, `sent_date`, `qty_used`, `date_status`, `match_level`, `match_confidence` and `event_scope` (line / order)
+  - BOM tables (distbas / movdis / artico subset) and Cyberplan pegging need adding
+  - supplier × item lead times (p50/p80) need adding
+- **Silver exports stored (29 Oct, later).** `docs/silver/2026-10-29/` holds the silver Mac's CLAUDE.md, project-state, full handoff, generated contract and dictionary, exactly as received.
+  - `docs/data-dictionary.md` is replaced by the silver version (a superset: adds §8 BOM, §9 delay events, §10 Cyberplan).
+  - `docs/data-contract.md` is now v2: silver's generated contract verbatim (authoritative), plus app-side rules (replay, validation, missing tables, facts that shape the engine).
+  - The app's 28 Oct draft is moved to `docs/archive/`.
+- **Assumptions recorded in the contract (B2/B3), to confirm:**
+  - `customer_lines.d_confirmed` is treated as known from the order date (the export has no confirmation date).
+  - `supplier_item_leadtimes` is not replay-safe.
+  - The planned production duration is 0 in the export.
+
+## Answers of 29 Oct (evening)
+- **`.env` uses synthetic data.** `DATA_DIR` = `services/agent/var/synthetic`. The real folder stays on disk, untouched, for the local replay in the week of 30 Nov. Real-data gate tests skip when `INNOVA_REAL_DATA_DIR` is absent, but they still run on this laptop while the folder exists.
+- **`docs/` is committed now.**
+  - These stay ignored: `docs/silver/` (contains real account and email IDs) and `docs/screenshots/real/`.
+  - The earlier note "docs/ is git-ignored" no longer holds.
+- **Production planned dates.** In the export, `d_plan_start = d_plan_end` (duration 0). The engine uses:
+  - planned start = the earliest `d_needed` of the order's components
+  - planned end = the production order's `d_original` (Cyberplan due date at creation)
+  - planned duration = end − start, floored at 0
+- **Parked screens** (Inbox, Suppliers, user management) are hidden from the navigation and shortcuts. Their code and tests are kept. Done with the UI task.
+
+## Task 2: synthetic contract package (29 Oct 2026)
+- **One schema module** (`contract/schema.py`) is shared by the generator and the package check. A test parses Part A of `docs/data-contract.md` and fails if the code drifts from silver's columns or types. `HUGEINT` is accepted where we write BIGINT.
+- **Two synthetic worlds for now.** The legacy dataset still feeds the current screens. The new contract world (`fixtures/chain_*.py`) feeds the impact engine and later the new screens. They share supplier accounts and names but not PO lines. The legacy one goes once the screens read the engine output.
+- **How components join production orders.** Components join on the production-order header (`a, s, n`, `production_order` = `H` + year + 8 digits). In the export, the component `r` is the component line, not the production-order line. This matches the Phase 1 finding on real data.
+- **Synthetic choices:**
+  - production orders have `d_plan_start = d_plan_end = d_order`, as in the export
+  - stock projection is one constant free stock per item per snapshot (monthly, plus 13 Jun), 35 days ahead; items with no rows are stock-unknown
+  - completion = max(due, last supply receipt + 1 wd)
+  - shipment = completion + 2 wd
+- **Synthetic accounts changed.** Three synthetic supplier accounts (19011374, 19010640, 19011901) were the same as real accounts in the results pack. They are now 19019374, 19019640 and 19019901. The intermediary 19013047 stays, as the documented do-not-chase example.
+- **Not TDD-first.** The generator was written before its tests; the tests were added in the same step. Recorded honestly.
+- **Review follow-ups (29 Oct):**
+  - **Orphan links** (delay_events → po_lines, components → production orders on `a, s, n`, prod_to_customer → production orders and customer lines) are **warnings**, not errors: the real export may hold a few. Revisit once silver's package is checked.
+  - **Integer types are strict:** BIGINT/HUGEINT for 64-bit, INTEGER for 32-bit.
+  - **Synthetic stock** is one constant per item, valid at the anchor snapshot. The covered case is sized from the whole year's demand, so earlier snapshots "know" later demand. Use stock only from the anchor snapshot in tests, until silver or Innova defines a real projection.
+  - **Background delay events (backtest material):**
+    - announced date = receipt −12…+4 days, so it is imperfect
+    - one on-time confirmation for every four delays
+    - still drawn mostly from lines that did arrive late, so keep synthetic backtest numbers for plumbing checks only, never as results
+  - **Seeds:** the contract package has its own `--chain-seed` (default 7). The legacy dataset keeps `--seed` (default 42).
+
+## 30 Oct package from silver and plan answers (30 Oct 2026)
+- **Stored as received** in `docs/silver/2026-10-30/` (git-ignored): CLAUDE.md, docs, pipeline scripts, results, prompt, answers.
+- **Working docs updated:**
+  - `docs/handoff-2026-10-30.md` (new)
+  - `docs/data-dictionary.md` (adds §11–13)
+  - `docs/data-contract.md` → **v3**: Part A is silver's 30 Oct contract, which now includes `supply_demand_links.links`, `impact_links` and `impact_events`. Part B has the stable-date rule, extra-shortage attribution, link priority, and the tables still missing.
+- **CLAUDE.md "The chain"** is rewritten from the reference code (handoff §3). Changes from 29 Oct:
+  - need date = production `d_original` − 1 (replaces "earliest component `d_needed`")
+  - customer due = `d_original`, else requested
+  - delay counted as the extra shortage vs a baseline
+  - proposals `accept` / `ask_partial` / `chase_and_reconfirm_customers` / `chase`, with priority = (1 + late lines)(1 + max delay)/days to need
+  - no T terms in Phase 0
+  - real data never comes to this laptop: the planned local replay of 30 Nov is cancelled
+- **Agent plan approved** with 7 changes (see the top of `docs/agent-plan.md`):
+  - ContractData only
+  - assistant panel in scope
+  - new `run_daily_triage` tool
+- **Proposal value.** The stored value is silver's `chase_and_reconfirm_customers`. The answers file says `chase_reconfirm`; it is used only as the short UI label, so the stored value keeps output parity.
+
+## 31 Oct package from silver; contract schema export; Phase 0 start (31 Oct 2026)
+- **Stored as received** in `docs/silver/2026-10-31/` (git-ignored): prompt, impact evidence (30–31 Oct), risk-through-chain plan, 3 aggregate CSVs.
+- **Answers confirmed:** GO for Phase 0; silver exports the full contract package (`RealPathsData` dropped); T terms come as a table; the assistant panel + LLM loop are in scope for 23–28 Nov (cut the loop first, never the panel).
+- **New product decision (silver evidence, Apr–Dec 2025):** the email agent alone catches 11.7 % of supplier-caused late customer lines, the risk model 11.4 % (top 50/week) with little overlap; together 22 % (29 % at p ≥ 0.6), and the risk list warns a median 44–56 days before the customer due date. So the **risk model becomes a second input**: a `risk_scores` table (a, s, n, r, as_of, p_late, expected_slip_days, top_reasons), synthetic scores in the generator, and predicted-late lines through the same impact chain; Today shows one list marked announced / predicted. Scheduled 16–21 Nov, after parity. No code before Phase 0 is done.
+- **Contract schema export.** `docs/contract_v3_schema.md` is generated from `contract/schema.py` by `innova-agent contract-schema` (schema only, no data) and a test keeps it current. Silver writes the real package from it.
+- **`contract_version` is now `"3"`**, equal to the document revision, so the manifest and the doc say the same thing. The synthetic package was regenerated.
+- **UI guide:** `docs/ui-guide/Supplier-Followup-UI-Guide.pdf` is committed (synthetic screenshots only, 3.9 MB, one-off).
+- **Phase 0 plan:** `docs/phase0-plan.md`. Rule: port, do not improve. Post-parity improvements logged there: the `prodlt` hindsight filter, the phantom flag ignored by the where-used climb, the received-qty deduction disabled, components joined on the header `(a, s, n)`.
+
+## Phase 0 port: what the reference does that we kept for parity (31 Oct 2026)
+Ported as is, each marked `# reference:` in `services/agent/src/innova_agent/reference/`. Candidates for separate post-parity steps, each with its own tests and a silver re-run:
+- **Links.** `prodlt` (median production lead time for BOM demand) selects orders with `d_completed <= d_original + 7`: a final value. The where-used climb ignores `db_fantasma` (an `N` sub-assembly is climbed through like a phantom kit). `other_supply` uses the full line qty (the received deduction is multiplied by 0). `po_head` takes `any_value(item)` per header `(a, s, n)`. A production order pegged to several customer lines multiplies link rows. `need_date_final = min(d_needed)` is carried as an output column only.
+- **Impact.** Every link row is a demand: a production order with two customer lines consumes its `qty_needed` twice in the allocation. A zero-qty demand gets its own need date only while cumulative demand is still 0. Level-1 rows without a need date are dropped; BOM rows at any level count as level-1 demands. Propagation stops at the first empty level. Risk mode truncates p80 toward zero and treats negative or missing p80 as 0. `partial_qty` / `partial_by` are written on every proposal. `customer_lines_hit` counts a `(None, None, None)` line once.
+- **Deliberate divergences (documented in code):** the reference raises on an event whose links all lack a need date; the port returns an accept row with `max_delay_days = 0`. Outputs are `ORDER BY`-ed (events by id, links by all columns) because DuckDB's parallel row order is not stable; the row set is unchanged. Dates are DATE where the reference's pandas output has TIMESTAMP; `compare.py` normalises both.
+- **Invariant dropped:** "cover dates ≥ as_of" is false by construction (the baseline cover is the delayed line's original date, often before the email). The other 25 invariants run on every `run_reference`.
+- **Synthetic data gaps found by the tests:** no level-2 as-built demand exists (no production order makes a kit or sub-assembly), the `pegging_disagrees` and `non_phantom_bom` cases are not reached by any event's as_of, and no already-shipped linked line exists. The tests build those on copies of the package; the generator should gain them (post-parity, small).
+- **Review additions (31 Oct, python-reviewer):**
+  - `prodlt` also reads `d_plan_start` (the launch date, a final value) for the lead time, not only `d_completed`. Post-parity: restrict it to orders released by as_of and use stable dates.
+  - Every join on codes uses `upper(trim())` (the contract rule); the reference does so only for BOM joins. On real data with inconsistent case or whitespace the event or link count can differ from the reference; the report's `events` count and the compare's alignment section show it.
+  - Allocation tie-break: the reference orders equal need dates by DuckDB's physical row order, which is not stable; the port orders by all link columns. Demands with the same need date and partial cover can get different cover dates. The report counts the events with tied need dates so residual differences can be explained.
+  - A null BOM `qty_per` (from `TRY_CAST`) is NaN in the reference (poisons the allocation for that event) and 0 in the port. The contract's required-column checks make it unlikely.
+  - `compare.py` now checks every shared column and reports event misalignment (as_of / item differing on the same event_id); `impact-run` writes the outputs and the report before the invariant gate raises, so silver always gets diagnostics back; `--out` under the data dir is refused and `--aggregates-only` skips the row-level files.
+
+## bom_line key with md_riga; links outside the package (31 Oct 2026, #20, #8)
+- **`bom_line` key = `(md_coddb, md_codfigli, md_dtinval, md_riga)`.** The real data holds the same child twice in one BOM with the same validity (110 groups, 223 rows; 37 differ in quantity). The reference engine reads every row and the where-used keeps the largest quantity per top item, so the rows are never deduplicated: `md_riga` (the BOM line number, text as exported, required) makes the key unique. The generator adds product `PD0852AA` with one child twice; it is created after the demand is built so it is never ordered and the rest of the synthetic world is unchanged.
+- **`prod_to_customer` links to customer lines outside the package** (0.9 % of the real links: orders before the export window or lines missing from their order) stay: the production order is a demand, the customer fields are null, the line is never counted as late. The reader keeps reporting them as a warning. A synthetic case for it is still to add (post-parity, with the other generator gaps).
+
+## ChainData protocol, the nine tools, risk_scores (31 Oct 2026, #11 groundwork, #3)
+- **`ChainData` (`data/base.py`) is one method per question, as of a date.** A PO line counts when `d_order <= as_of` and is open while `d_received` is null or later; receipt fields are blanked while the receipt is not known; end-state fields (`d_due`, `date_changed`, `date_pushed_out`, `days_moved`) are never served; stock comes from the latest snapshot on or before `as_of`; `risk_scores` from the latest scoring date on or before it. Events, their demands and the other supply are the reference engine's own tables (`reference.links`), built once per package and served per event: the adapter adds no engine logic. `ContractData` is the only adapter (silver exports the real data in the contract format; `RealPathsData` was dropped on 31 Oct).
+- **Tools are `run(ctx, input) -> output`** with Pydantic models (`tools/models.py`); `ToolContext` carries the data, the LLM provider (fake in tests), the decision log and the engine config, because two tools need more than data (`draft_supplier_email` the provider, `log_decision` the audit log). The registry validates the payload, records a trace (tool, input hash, output hash, duration: never the payload) and turns a failure into a typed error record, so the assistant loop never sees an exception.
+- **No truth column leaves a tool.** `t_po_received`, `t_prod_completed`, `t_customer_shipped` are backtest-only; the tool outputs drop them and a test checks every output. The pipeline (#11) adds them back from `links` for the backtest report only.
+- **`impact` what-if uses the engine's own split fields.** An arrival override (one or two parts) is written into a copy of the event row (`new_date`, `qty_now/date_now`, `qty_later/date_later`, `split_status`, `date_kind = arrival`) and `impact_event` runs unchanged. More than two parts is not supported: neither is it by the reference.
+- **`propose_action` keeps the reference proposal.** The action is the engine's `proposal`; the tool adds urgency and a trace. Urgency (CLAUDE.md "The chain"): High = a customer line is late; Medium = production hit with customers OK, or demand exists and the supplier's late share (> 7 days, received before as_of) is ≥ 0.5; Low = otherwise. The 0.5 is a named constant; Innova sets the thresholds.
+- **`supplier_history`** counts only lines received before `as_of`; late = received > 7 days after `d_original` (the backtest's definition); the p80 re-slip is `reference.impact.reslip`, the same number the risk arrival mode uses.
+- **`draft_supplier_email` refuses** on medium link confidence ("link by hand") and on `accept`; otherwise template → provider rewording → `drafting.check_rephrase` (every number-bearing token must survive). Draft only, never sent.
+- **`risk_scores` shape** = silver's five fields: key `(as_of, a, s, n, r)`, `p_late` (required, probability of > 7 days late), `expected_slip_days`, `top_reasons` (up to three feature names, `;`-joined). Optional table: absent = email delays only. The synthetic generator scores every open PO line on every Monday with a per-row seeded draw (the shared rng is untouched, so every other table is unchanged) and forces one `risk_predicted` case (p = 0.85 at the anchor Monday, no delay email) for the predicted-late path of #11. `model_version` waits for silver's export definition.
+- **Review notes (31 Oct).** (1) A what-if override in `with_slip` mode still gets the supplier's p80 re-slip added: the given date is the supplier's hypothesis, the mode is the planner's caution; `announced` takes the parts literally. (2) `closed_flag` is blanked with the receipt fields while `d_received > as_of`: the export closes a line on its receipt, so the flag is hindsight until then. (3) The forced `risk_predicted` row has `expected_slip_days` 17.8 (`round(0.85 × 21, 1)`), one formula for every row.
+
+## Parity fixes agreed with silver (2 Nov 2026, #10)
+First parity run (`cf18eb1`, real 816 events): announced 315 / 294 vs 314 / 293, proposals 501 / 226 / 68 / 21 vs 502 / 228 / 65 / 21; risk 424 / 390 vs 423 / 389; every invariant passed; `contract-check` on the real package passed (`md_riga` as text). Three changes:
+- **`impact-compare` joins `impact_links` on `need_item` too.** A parent order needing two children gives two level-2 rows with the same `(pa, ps, pn, ca, cn, cr)`; without `need_item` they were paired crosswise (103,594 joined rows for 100,076 on each side).
+- **Deterministic tie-break, both sides.** Level-1 / BOM demands are allocated in the order `(need_date, level, pa, ps, pn, pr, ca, cn, cr)`, nulls last (`reference.impact.DEMAND_ORDER`); supplies in `(date, qty)` order (`allocate` sorts the tuples). Silver re-runs its reference with exactly this rule into `impact_v0b*`; the port no longer depends on the links' row order. The report's tied-need-date count stays as a diagnostic.
+- **Other open PO lines keep their full quantity** (`qty - qty_received * 0`), partly received or not. The port already did this (`reference.links.other_supply`, marked `# reference:`); it stays until both sides change it together, post-parity.
+
+## risk_scores: two scored sets and the model version (2 Nov 2026, #3)
+- Silver's real export (risk model v2, 1 Nov) carries `scored_by` and `model_version`. Key is now `(as_of, a, s, n, r, scored_by)`: one line and week can be scored by both sets. `tuned_train_only` is the honest replay set (Apr–Dec 2025, weeks outside training). `v2_final_in_sample` covers every week, in-sample.
+- **The app reads the honest set by default** (`RISK_SCORED_BY`, `ChainData.risk_scores(as_of, scored_by=HONEST_SET)`), so the 2025 replay and the demo never show in-sample scores. Settings `RISK_TOP_K` = 50 and `RISK_P_MIN` = 0.6 choose the predicted-late lines (#11).
+- Synthetic scores now write both sets (the honest set from April, small extra noise), with `expected_slip_days = p × 14` to match the real median of about 4.
+
+## Daily pipeline and the 20 eval cases (2 Nov 2026, #11)
+- **`run_daily_triage(data, as_of, options)` is fixed code.** Triage (`read_email`, `find_po_line`) per email sent on `as_of`, then the chain per event in `PIPELINE_TOOL_ORDER`, every call through `registry.call` (traced). A tool error inside the run raises `PipelineError`: in fixed code it is a bug, not a branch. The email's link confidence is the lowest of its candidates (no candidate = low); below high = link by hand, no draft.
+- **Predicted-late lines are pseudo-events run by the ported engine.** The week's `risk_scores` list (latest Monday on or before `as_of`, honest set by default; `top_k` = first k rows, or `p_min`) minus lines not open at `as_of` (received, not yet ordered, open qty 0) and lines with a delay email sent on or before `as_of`. Each becomes an `events`-shaped row (`event_id` = 1,000,000 + rank, `email_id` = `risk:<Monday>`, `as_of` = the run day, `new_date` = `d_original` + max(ceil(expected_slip_days), 1) days: **our estimate**, never an ERP date). `ChainData.engine_tables_for(rows)` runs `build_links` + `other_supply` on them; the package's own event tables are built first and kept as rows, so they do not change (tested). `WithPseudoEvents` answers the tools for pseudo ids. `top_k` is applied before the open/announced filter, so a week may give fewer than k items.
+- **Run tables.** `impact_events` / `impact_links` of a run are rebuilt from each item's `ImpactOutput` in the engine shapes, pseudo-events included; `t_*` columns are null (the truth stays in the backtest).
+- **Eval cases (`evals/delay_cases.jsonl`, `make eval-cases`).** 15 named = the generator cases exercised by an event: the 12 with an email (first event of the email), `risk_predicted` (predicted at its anchor), then cases matched on an item (`bom_version`, `unit_mismatch`; `duplicate_bom_child` is the 16th and is cut). 5 new: `no_demand` is a **predicted** line (the default package has no announced event without demand); `medium_poor_supplier` and `low_confidence_link` run on **package copies** (`pipeline/case_copies.py`): the default package has no supplier with late share >= 0.5 and its only medium-confidence event is the named `medium_confidence` case. `copy:poor_supplier` moves `d_original` of the supplier's lines received before the email to receipt - 8 days (the event's impact is unchanged, tested); `copy:low_confidence` sets one event's `match_confidence` to medium (an action that would draft, so the case shows the draft withheld). The 0.5 constant is unchanged. `.gitignore` allows `evals/delay_cases.jsonl` only (synthetic, seed 7).
+- **Review note (2 Nov): a predicted arrival is never before the day after `as_of`.** An overdue open line got `d_original + slip` in the past, which the engine reads as already arrived and so under-states the impact. The estimate is now `max(d_original + slip, as_of + 1 day)`. The 20 cases are unchanged by this.
+- **The anchor day is dominated by predictions** (synthetic: 5 announced and 40 predicted items, 26 of them High). The Today screen (#12) needs the announced/predicted mark to be prominent, and the top-k / p_min thresholds may need tuning on real data.
+
+## Dashboard on the impact-events API (2 Nov 2026, #12, first part)
+- **Today = the day's run only** (`GET /ui/events`), in the API ranking; the urgency filter is applied in the page and keeps that order. The old Today blocks (KPI tiles, Approve now, At risk this week, Waiting on supplier) are gone: they came from the legacy `/today` read model, not from the engine.
+- **as_of after the export date** (the default "today" on synthetic data): Today says "The data ends on <export_date>" with a link to that day, instead of an empty list or a 422. The page never clamps the date by itself.
+- **Decisions: planners and admins, as for follow-ups**; controllers read (the role rename comes later). Edit and reject need a reason, accept does not (the API allows an empty reason; the rule lives in the UI and the server action).
+- **Decision log read endpoint** `GET /ui/events/{key}/decisions` (new, `api/events.py`): filtered on event id **and** `details.as_of` = the day, because a predicted event id is a rank of the day's list and means another PO line on another day.
+- **Impact tree**: a level n+1 link hangs under the level-n link whose `prod_item` it needs (`need_item`); a link without such a parent is shown as a root, never dropped.
+- **E2E data**: `make test-e2e` / `make screenshots` regenerate the synthetic data dir when `contract/risk_scores.parquet` is missing (an older seed had no predicted items).
+
+## Evidence simulations (2 Nov 2026, #22)
+- **Truth for scoring** is read directly from `customer_lines` and `po_lines`, using the reference backtest's definitions: late means more than 7 days after the customer due date or the PO `d_original`; unshipped or unreceived means not late. It is used only to score, never as input. Precision counts item-days.
+- **The replay confirms the known hindsight leak in the port.** The `prodlt` filter on `d_completed` (Phase 0 quirks above) moves BOM need dates. The "truth never feeds the run" test therefore shuffles every truth date except `d_completed`, with a comment. Fixing `prodlt` stays a post-parity step on both sides.
+- **The costs file is placeholders** (`config/costs.example.yaml`). Innova supplies the real figures (#15). Synthetic outputs are not evidence: only silver's run on the real package goes into the numbers register (#14).
+- **E2E flake (2 Nov).** One Playwright failure in six runs coincided with the local Postgres container restarting ("the database system is shutting down"). Five clean runs followed after `make db-up`. No test was changed for it.
+
+## Assistant panel, rule-based first (2 Nov 2026)
+- **Rule-based before any LLM.** `POST /ui/events/{key}/assistant` answers "why / what if / which customers" with the plan's fallback path (§4 flow 3): keyword router (en/it, accent-insensitive; specific phrases first, so "why … if …" stays a why) → fixed tool sequence through `registry.call` → it/en template. The LLM loop comes later and only adds wording and tool choice on top; this path stays as its fallback.
+- **One validator for both.** `assistant/validate.py` checks every number-bearing token of an answer (dates normalised to ISO, `a/b/c` codes part by part) against the tool outputs' `model_dump()` (numbers in the template format, dates, digit tokens of strings such as the engine's reason and trace), plus 0–10 and the "N more" count. The templates pass by construction (tested); the LLM loop will reuse `check()` and fall back to the template on a miss.
+- **A what-if is computed by the tools, never by a model.** The parser only turns the question into arrival parts (share on the date, rest at the current expected arrival); `impact(arrivals=…)` and `propose_action` give the numbers. The what-if impact runs in `announced` mode so the given dates are taken as arrivals (no ship days, no re-slip added on top); "now" is the day's run in the page's mode.
+- **"Why" and the what-if's "now" reuse the day's run outputs** (impact, supply, supplier history) as inputs to `propose_action`, shown by reference in `tools_called`, rather than calling those tools again.
+- **The engine's reason and trace lines stay in English** inside the Italian template (they are engine output, quoted as written).
+- **Anyone who can open the event can ask** (controllers too): the endpoint is read-only.
+
+## Assistant model loop behind the provider interface (2026-11-02, #12)
+- **Off by default.** `ASSISTANT_MODE=rules` (default) | `llm`. The endpoint runs the model loop only when `ASSISTANT_MODE=llm` **and** `LLM_PROVIDER=ollama`; anything else is the rule-based path, so e2e and the demo do not change. An explicit `what_if` form body always takes the rules (its fields are exact; the model would only re-derive them).
+- **Interface.** A separate `ChatProvider` protocol (`chat(messages, tools, timeout_s) -> ChatReply`), so the existing rephrase-only test providers still type-check. `OllamaProvider.chat` = one `POST {OLLAMA_URL}/api/chat`, `stream: false`, `temperature: 0`, tools in the function format. `FakeProvider.chat` answers nothing (no text, no tool call), so the loop always falls back to the rules. `ScriptedProvider` (`llm/scripted.py`) replays a script for tests and evals.
+- **Tool whitelist.** The model sees only the read-only tools: `read_email`, `find_po_line`, `expected_arrival`, `stock_and_supply`, `impact`, `supplier_history`, `propose_action`. `draft_supplier_email` and `log_decision` are never offered, and asking for them ends the loop. `propose_action` takes a whole impact output, so the model names one instead (`impact: "latest" | "day"`); the loop builds the payload from the latest impact of the answer (or the day's) plus the day's supply and supplier history, like the rules do.
+- **Scope guard (conservative).** Tool arguments must validate with the tool's input model, and stay on the item: `event_id` and `email_id` equal to the item's, any `as_of` on or before the replay day. Otherwise `bad_args`. A tool's own refusal (e.g. unknown supplier) goes back to the model as a JSON tool message, not a fallback; the numbers check still guards the final text.
+- **Limits.** `ASSISTANT_LLM_MAX_TOOLS=6` tool calls (the 7th ends the loop), `ASSISTANT_LLM_TIMEOUT_S=30` s wall clock for the whole answer; each provider call gets the remaining budget as its HTTP timeout. The API's DuckDB lock is held per tool call, never while the model runs, so a slow model does not block the other screens.
+- **Fallback rules.** timeout, provider error, too many tools, forbidden tool, unknown tool, bad args, empty answer, or a failed numbers check (`validate.check` over every tool output of the loop plus the day's item outputs: event, arrival, supply, impact, supplier, proposal, predicted line, as_of) → the rule-based `answer()`, with `fallback_reason` and `model` set. A model answer has `source: "llm"`, `facts: {}` and `tools_called` = the model's own calls.
+- **Evals.** `evals/assistant_tools.jsonl`: 11 hand-written cases on the synthetic anchor day 2025-06-16 (why / what if / which customers, it and en, announced and predicted). `innova-agent eval-assistant` (`make eval-assistant`) reports per case the tools vs expected, kind, language, numbers check, fallback and latency, then aggregates. `--provider scripted` builds a deterministic script from `expected_tools`, so it passes on this laptop; `--provider ollama` is refused unless `LLM_PROVIDER=ollama`.
+- **Real qwen2.5:14b check: run on silver when GPU free** (`make eval-assistant PROVIDER=ollama` with `LLM_PROVIDER=ollama ASSISTANT_MODE=llm`). It has not been run: no LLM runs on this laptop. The prompt, the tool schemas (pydantic JSON schemas with `$defs`) and the 30 s budget are untested against the real model.
+
+## Demo mode (2026-11-02, #12)
+- **Question: how does a demo "reset" clear decisions when the audit log is append-only?** Choice: an append-only **marker** row (`entity_type = "demo"`, `action = "demo_reset"`, details = the demo cases' `event_id` + `as_of`). The decision log hides decisions on a named item of that day logged before the latest marker naming it, and **only when the package is synthetic**. Why: the app's DB role may only SELECT/INSERT on `audit_log` and a trigger rejects UPDATE/DELETE; a separate clearable decision table would split the audit trail. Every decision row stays in the log (tested in pytest and e2e); on a real package a marker never hides anything.
+- **Scope of the reset = the demo cases only** (their item on their day), not every decision on the synthetic package: the issue asks to clear the demo's own side effects. The replay day is not stored anywhere (it lives in `?as_of=`), so "reset the day" = go back to the anchor in the URL.
+- **Demo cases are derived from the package, not hard-coded** (`GET /ui/demo-cases`, `innova_agent/demo.py`): anchor = busiest 2025 day of announced emails (synthetic: 2025-06-16, the e2e anchor); each role takes the first matching item of the day's ranking not already taken (announced drafted / predicted / High with most customer lines late / accept with no demand hit). Synthetic picks: `announced-22`, `predicted-1000002`, `predicted-1000006` (7 customer lines late), `announced-25`, all on 2025-06-16. A pytest checks each case still has its role on its day's list, so a generator change shows up as a failing test, not a wrong demo.
+- **Demo mode = `?demo=1` on Today, and only on a synthetic package** (no env flag: one switch fewer). A "Demo mode" link shows on synthetic data only. In demo mode the replay day is kept in the 2025 window (≤ export date, ≤ today): a day outside it redirects to the anchor. The event detail keeps `demo=1` on its back link.
+- **Who may reset: planners and admins** (the roles that log decisions); controllers see the demo cases but no reset button. Both endpoints answer 409 on a real package.
+
+## Real-size performance (2026-11-02, perf issue; details and numbers in docs/perf.md)
+- **Question: how to test at Innova's size with synthetic data only?** Choice: a second generator, `seed-synthetic --scale real [--scale-factor F]` (`fixtures/chain_scale.py`), written in DuckDB SQL with seeded hashes (deterministic, ~3 s for 4.4M component rows), into the git-ignored `services/agent/var/synthetic-real/`. It writes the contract package only (no analytics store, no named cases). Why: the small package's named cases are what the engine tests rely on, and they must not move. The default scale and the small package are unchanged.
+- **Load the contract package into DuckDB memory** (`open_contract(materialize=True)`, the default) instead of parquet views. Why: the sub-assembly climb re-read 4.3M parquet rows per join (10.5 s, 4.3 GB peak). In memory: 0.13 s, 1.1 GB. Same rows in file order, and the engine SQL is not touched. Cost: ~1.1–1.4 GB resident at real size, well inside the 32 GB on-prem minimum. `materialize=False` stays as the baseline for the equality tests.
+- **Per-line reads use normalised, sorted copies** (`data/lookup.py`) with the same SQL text, plus per-package memos (a supplier's received lines, stock per item and day, risk lists, pseudo-event engine tables, LRU 64). `ContractData(fast=False)` keeps the former path, and the equality tests compare the two. The package is read-only for the life of a `ContractData` (the API opens a new one per data version), so the memos never go stale.
+- **Assistant on a predicted item**: the engine tables come from the day's whole selection (memo hit), then are cut to the item's event. This relies on the links step treating each event on its own. A test checks it against the item run alone, answers included.
+- **`/links` paging is optional and additive** (`offset`, `limit` ≤ 5000, `total`; the default is every link). Why: even the largest event (1,884 links) serves in 5 ms, so the web is unchanged. `/ui/events` is not paged (≤ 64 items per day).
+- **Assumption:** silver's real export has about the same shape as the synthetic one (row counts given by Munir; component popularity as a power law). The bench should be run once on silver (`make bench` with `REAL_DIR` = the real package; it writes aggregates only) to confirm.
+
+## Nightly jobs: export, extract, score (2026-11-02, #23)
+- **One CLI job, three steps, one package swap.** `innova-agent nightly` (`make nightly CONFIG=…`) runs export → extract → score in that order and builds each night's package in a new folder under `output_root/packages/`. `current` (the app's `DATA_DIR`) moves to the new folder by `os.replace` of a fresh relative symlink, only after every step passed and the contract check is clean. The first failure deletes the new folder and keeps yesterday's. A real folder named `current` is never replaced. Details: `docs/nightly.md`.
+- **The extraction store stays outside the package.** Extract writes `extraction/extract.duckdb` (insert-only, keyed by message-id) and never changes the package. Turning usable lines into contract `delay_events` rows needs silver's full matching: sender supplier tag, relink rules, order-level events. Until then `delay_events` comes from a view of silver's output.
+- **Read-only source, enforced twice.** The connection is read-only: DuckDB `read_only=True`, Postgres `SET TRANSACTION READ ONLY` with rollback, SQLite `query_only`. On top of that, a guard lets only single SELECT/WITH statements through, with no write or session keyword. Dialects without a read-only switch (e.g. mssql) are refused unless the config states `trust_readonly_login: true`: the most conservative choice that still works with a SELECT-only login from IT.
+- **Prompt difference.** The repo's copy of silver's v3 system prompt has the three example PO numbers replaced by invented ones, so no real order number enters the repo. `system_prompt_file` lets silver run its exact text. Everything else is ported verbatim: schema, enums, cut, user-prompt layout, Ollama options.
+- **Provider interface.** A third protocol, `JsonExtractor.extract_json(system, user, schema, timeout_s) -> str`, joins `LLMProvider` and `ChatProvider`:
+  - Ollama: `/api/chat` with `format` = schema
+  - Fake: a valid reading with no facts, so nothing is ever invented
+  - `ScriptedExtractor`: tests
+  The existing protocols are unchanged.
+- **Failures are codes, not text.** A failed reading stores `provider_error:<Class>`, `invalid_json`, `invalid_output:<field>/<type>`, `missing_date` or `error:<Class>`, never the exception text (silver stores `str(exc)[:200]`, which can quote the email). Failures are retried up to `max_attempts` (default 3), where silver retries forever: a poisoned email should not cost GPU time every night.
+- **Silver quirk kept for parity:** `parse_order("456 del 23/01/2025")` returns year 2023, number 1, because the `YY/N` rule matches the order date's "23/01" first. Kept so the port gives silver's outputs; to report to silver (it lowers `llm_order` matches on that wording).
+- **Model card format (ours).** Silver has no card file yet. The card is JSON: `model_version`, `booster` (xgboost JSON), `calibrator` (joblib `IsotonicRegression`), optional `regressor`, `features` (input order) and `categories` (training category order, so the job encodes categoricals itself as `feature_types = "c"`). Without a regressor, `expected_slip_days` is null (the contract allows it).
+- **Pickle safety.** joblib loading runs code, but silver's training saves the calibrator that way. The job loads only the card's files and refuses any that is writable by group or others.
+- **Features: model A only.** The 22 BASE features of `train_asof.py` are mirrored. A card listing anything else (e.g. model B's `em_*`) is refused with the list.
+- **Receipt features.** Receipts by `t` are exact only when `t` is on or after the export date. Earlier, n = 1 if the first receipt is on or before `t`, and the fraction is null after a first receipt. No end-state value is used in a replay.
+- **Open lines** = ordered by `t` and not fully received by `t`, excluding never-received lines closed `S` (data dictionary rule). Overdue lines are skipped by default (train_asof's main task).
+- **Weekly and idempotent.** Scores are written for the Monday of `as_of`'s week. Rows for (Monday, `scored_by`) replace earlier ones; on other weekdays the week is scored only if missing. When the export has no `risk_scores` view, the previous package's scores are carried forward, so the weekly history survives the nightly re-export.
+- **Dependencies:** `xgboost`, `scikit-learn`, `joblib` as the optional extra `risk` (and in the dev group for tests). `make nightly` runs with `--extra risk`. On macOS xgboost needs the OpenMP runtime: `brew install libomp` was installed on this laptop for the tests, and silver needs the same.
+- **IMAP / Graph** are stubs (TODO) until IT grants read-only mailbox access. mbox and maildir work today; mbox is read `rb`, because `mailbox.mbox` opens `rb+`.
+
+## Italian UI by default, English on a toggle (2026-11-03, #12)
+- **Question: next-intl or our own dictionary?** Choice: a small typed dictionary (`apps/web/src/lib/i18n/`), no new dependency. Why: two languages, no routing by locale (URLs stay shareable as they are), and the App Router setup already reads cookies on the server. `en.ts` is the union of area files (`messages/<area>.ts`); every area's `it` is typed `AreaMessages<typeof en>`, so a missing or extra Italian key fails `tsc`. A unit test also checks that both languages have the same keys and the same `{placeholders}`.
+- **The choice lives in a cookie** (`innova_lang`, 1 year, `SameSite=Lax`, not httpOnly because the toggle writes it). Server components and server actions read it (`getT()`); the root layout passes the locale to a client context (`useT()`), so server and client render the same text. Anything other than `it`/`en` in the cookie (missing, tampered) gives Italian. The toggle (IT/EN in the top bar) writes the cookie and calls `router.refresh()`.
+- **Dates are dd/mm/yyyy in both languages**, always with the year (the old "12 Mar" form dropped the year). Weekday names, the calendar (react-day-picker `it` locale) and times follow the language; times are Europe/Rome. **Numbers**: Italian `1.234,5` (grouping forced also for 4-digit numbers, as planners write them), English `1,234.5`. All formatting is in one module, `lib/format.ts`; `lib/dates.ts` and the ad-hoc `toLocaleString("en-GB")` / `toFixed` calls are gone.
+- **Machine values stay machine values.** The agent API still returns `High`, `chase_and_reconfirm_customers`, `announced`, `mrp`…; the web maps them to labels (`urgency.*`, `proposal.*`, `source.*`, `linkSource.*`, `plannerAction.*`, `state.*`). Values read back from the audit log that the dictionary does not know pass through unchanged. Reject reasons of follow-ups are stored in English as before (they go to the agent); only their label is translated.
+- **Not translated: texts the agent writes.** The proposal's `reason` and `trace`, the predicted item's `top_reasons`, the demo cases' `label`, the follow-up and supplier drafts, and the agent's CSV export headers come as the agent writes them. Translating them belongs in the agent (drafts: step 4 of #12). `p_late` keeps its name in both languages (it is the model's term).
+- **Assistant language.** The suggestion buttons send their label in the UI language ("Perché questa urgenza?"), and the what-if question is built in it, so the router answers in that language. The request also carries the UI language as `lang`: the agent uses it only when the question is ambiguous (as many Italian as English marker words, e.g. a bare date); a question clearly in one language is still answered in that language. Absent `lang` = English, as before. No engine, pipeline or tool output changed.
+- **Shared display components became client components** (`StatePill`, `RelDate`, `GapBadge`, `RiskBar`, `TickField`, `KpiTile`, the event badges, the line detail view) so they can read the language from context wherever they are rendered; the impact tree stays a server component (`getT()`).
+- **Tests.** Most Playwright specs start with the EN cookie (`storageState` in `playwright.config.ts`), so their English assertions keep working; only date assertions changed to dd/mm/yyyy. `e2e/i18n.spec.ts` starts without a cookie and checks the Italian default (Today, event detail, dd/mm/yyyy, `1,50`-style numbers, the assistant answering in Italian) and the toggle (switch, remembered after reload, switch back). `make screenshots` takes `LANG=it|en` (default `it`; English shots keep the old folder, Italian ones go to `<set>-it`).
+
+## Supplier drafts per action and language (2026-11-03, #12)
+- **One draft per action and language** (`tools/draft_supplier_email.py`): `chase`, `ask_partial`, `chase_and_reconfirm_customers` in Italian and English; `accept` has none. Facts only from tool outputs: PO number and line, item, quantity, original date, announced date, partial quantity and date, the count of customer order lines hit (no customer name or code ever goes to a supplier), our requested date. Dates are dd/mm/yyyy in both languages, numbers in the validator's plain format (`25`, `7.5`) so the numbers check can read them.
+- **"Our requested date"** = the earliest need date of a hit level-1 demand, used only when it falls after the email date and before the new arrival; otherwise the draft asks for the earliest possible date. Why: it is the date the shortage starts, it comes from the impact links, and a date in the past or after the announced one would be a meaningless request. Assumption to confirm with the buyers.
+- **Predicted items**: the draft says "by our estimate the delivery may be late" and gives no date of ours (the supplier never announced one).
+- **Numbers check on every draft**: after the template (and any LLM rewording, still checked by `check_rephrase`), `assistant/validate.unknown_numbers` runs on subject + body against the proposal, the event, the impact and the PO number (the display form of the event's PO key). Any unknown token refuses the draft (`numbers check failed`) instead of showing it.
+- **Drafts come from a new endpoint** `GET /ui/events/{key}/draft?lang=` that calls the tool through the registry on the day's item, with the impact as a new optional tool input. The daily run's own `draft` is left as it is (pipeline untouched); the tool's templates are shared, so its text changed too. The event detail fetches both languages and switches instantly.
+- **Draft language default**: the supplier's language if the data knows it (the contract has no such field yet), else the UI language. The switch is on the draft box.
+- **Copy / Open in mail app**: Copy puts subject + blank line + body on the clipboard; Open is a `mailto:` link with subject and body and **no recipient** (no supplier address in the contract). No send button anywhere. Each use appends a `draft_copied` / `draft_opened` audit row (`POST /ui/events/{key}/draft-use`: key, as_of, proposal, language, actor; no draft text). A failed log shows a small warning and does not block the copy.
+
+## Exports of Today and the decision log, CSV and PDF (2026-11-03, #12)
+- **Built by the agent, streamed by the web.** `GET /ui/exports/today.{csv|pdf}` and `/ui/exports/decisions.{csv|pdf}` (`api/exports.py`, package `exports/`), internal token as every `/ui` endpoint; the web route `/api/exports/[kind]` checks the session, validates the query, adds the token and the UI language, and streams the file back. Read-only: the package and the audit log.
+- **CSV separator follows the language**: `;` in Italian (Italian Excel uses `,` as the decimal mark and expects `;`), `,` in English; UTF-8 with a BOM so Excel reads accents. One header row only, so the file round-trips through any CSV reader.
+- **PDF with fpdf2** (pure Python, added with `uv add fpdf2`; it pulls Pillow). A4 landscape, greys and hairline rules like the app, **Geist** embedded (the app's font, copied from the `geist` npm package with its SIL Open Font License into `exports/fonts/`): the core PDF fonts cannot print `—`, `−` or non-Latin-1 names.
+- **Today export = what Today shows**: the run's ranking, the same source and urgency filters and mode, plus the latest planner decision of the day per item (the same demo-reset rule as the event detail). Predicted rows and estimated arrivals say "nostra stima" / "our estimate"; the PDF repeats it in a note.
+- **Decision log range** is on the time the decision was logged (Italian calendar days, both ends included), at most 366 days, at most 10,000 rows. Every decision is exported (the demo-reset markers hide decisions only in the event view); predicted keys carry the our-estimate mark. Default range in the UI: the 30 days up to the as_of.
+- **Names**: supplier accounts and actors appear in the files, as in the app; nothing about the export content is logged. The UI is an "Export" popover on Today (Today CSV / PDF with the current filters; decision log with from/to dates).
+
+## Agent text in Italian: parallel display fields from the agent (2026-11-03, #12)
+- **Question: translate the agent's English strings in the web (pattern map) or in the agent?** Choice: (a), the agent. `api/localize.py` adds `{it, en}` display text next to the untouched machine fields: `text.reason`, `text.trace[]`, `text.top_reasons[]` on `GET /ui/events/{key}`, and `label_text` on the demo cases. Why: the strings come from a handful of templates in the agent (`reference/impact.py` reasons, `tools/propose_action.py` trace lines, `demo.label`), so the templates and their translations live side by side; the web stays a dumb renderer and does not parse English.
+- **How**: each template is matched exactly (the fixed reasons by the reference constants, the others by a full-match regex) and re-said from its numbers, with correct plurals in both languages ("1 riga cliente andrebbe in ritardo" / "1 customer line would ship late"; the machine reason still says "1 customer lines"). Dates in reasons become dd/mm/yyyy, quantities and percentages use the language's number format. An unknown string passes through unchanged in both languages, so a new engine message is shown, never hidden. Risk features (`top_reasons`) map to words from a table (synthetic and nightly feature names); unknown names pass through.
+- **Machine fields unchanged**: `reference/` and the pipeline/tools are not touched. The API test checks the detail minus `text` equals the run's `DayItem` dump byte for byte, and that `text` equals the helpers' output; the demo test checks `label` is unchanged. Proposal, urgency, priority and reason values are what the parity kit compares, and they are identical.
+- **Enum labels stay in the web dictionary** (as before): link confidence `high/medium/low` → alta/media/bassa; demand source `as_built` → "da distinta montata" / "as built", `bom` → "da distinta base" / "BOM"; customer link `as_built` the same; `mrp` stays "pegging MRP" (the planners' term). `p_late` is shown as "Probabilità di ritardo" / "Late probability"; the API field keeps its name.
+- **Plurals**: `t.n()` now picks the form with `Intl.PluralRules` (`pluralForm`, folding CLDR `many`/`few` onto the dictionary's `other`); `formatDayCount` uses the same helper. Today's "N righe cliente in ritardo" and the tree's "N fabbisogni" go through it.
+- **Demo cards**: the event key (`announced-22`) moved to the card's `title` tooltip; the visible text is the localized label and the day.
+
+## Design critique of the Italian UI (2026-11-03, #12)
+- **Today: the emails first.** The day's list is split into "Email di oggi" (announced, always first, with an empty state) and "Previsti in ritardo (nostra stima)" (first 10, "Mostra tutti (N)"). Each keeps the API ranking; rows are grouped by urgency under small headers ("Alta · 3") and the per-row urgency pill became a coloured left edge (Low has none). Why: 5 real emails were buried among 40 model rows. The urgency group header counts the rows shown in that group. j/k walk both sections; the source filter hides the other section; "Mostra tutti" stays open across filter changes. The CSV/PDF export keeps its single ranked order.
+- **Event detail: the decision is the hero.** One card, top-right and sticky from `lg` (max height = viewport, scrolls inside), holds urgency, action, the localized reason, the key numbers, the "why" lines, a "Bozza" anchor to the draft box and the Accept / Edit / Reject panel. The PO summary card became one row of facts under the title. DOM order puts the card before the impact tree, so on mobile (and for screen readers) the decision comes first.
+- **Counters are filters**, URL-backed: Annunciato / Previsto set `source`, Alta / Media / Bassa toggle `urgency` (multi), Collega a mano sets `link=hand` (new filter, also in `parseTodayFilters`). `aria-pressed` shows the state; "Azzera filtri" clears all three. The urgency dropdown chip is gone (the counters do it). The segmented controls now show their labels, "Fonte" and "Arrivo"; "Arrivo" stayed inline (an "Opzioni" popover would hide the mode the demo talks about). Counters are an even grid: 2 columns on phones, 3 on small screens, 6 from `lg`.
+- **Colour: amber only for replay.** `--risk` (Media, at risk, link by hand) moved from amber to orange (`#ad3a0b` light, `#fb923c` dark); `--replay*` keeps amber. Alta is red, Bassa neutral.
+- **Chips**: source tags ("Annunciato", "Previsto") are outline badges (Previsto dashed); the action is a filled secondary chip right after the PO code, the most important column. In the announced section the redundant "Annunciato" tag is not repeated on each row.
+- **Contrast (WCAG AA 4.5:1)**, measured as the text token on its ground; pills on their 11% tint, blended per sRGB channel (the CSS mixes in oklab, within a few hundredths). Before → after, light theme: `muted-foreground` on `muted` 4.89 → 5.68 (`#6b6b6b` → `#616161`; on white 5.33 → 6.19); `late` on its tint 4.38 → 5.37 (`#d32222` → `#b91c1c`); `risk` on its tint 4.32 (amber) → 5.24 (orange); `ok` on its tint 4.33 → 4.88 (`#15803d` → `#15763a`); `idle` on its tint 4.62 → 5.32; `destructive` (Reject button) on its tint 4.07 → 5.37 (`#dc2626` → `#b91c1c`). Dark theme already passed: `muted-foreground` on `muted` 5.86, `late` on tint 5.76, `risk` on tint 6.85 (orange), `destructive` 5.76. The unit test `tokens-contrast.test.ts` now also checks every tone on its own tint and muted text on a hovered row.
+- **axe in Playwright** (`@axe-core/playwright`, dev dependency; `e2e/a11y.spec.ts`): WCAG 2.0/2.1 A and AA rules on Today and the event detail, light and dark, must report no violation. It found two things beyond contrast: the row links and the search button had an `aria-label` different from their visible text (WCAG 2.5.3); the rows now carry the urgency and source as sr-only text inside the link, and the search button's name is its (sr-only on phones) text.
+- **Touch targets**: segmented chips, chip menus, the IT/EN switch and the draft language switch are 32 px, 40 px tall on coarse pointers (inner buttons ≥ 36 px wide); action buttons use the default size (32 px) and 36 px on touch.
+- **Phones (390 px)**: the sidebar rail is hidden below `md` (it took 52 px of 390); a menu button in the top bar opens the navigation in a left sheet (with theme and sign-out). Checked with the screenshot spec at 390 and an e2e test (no horizontal scroll, menu navigates).
+- **Not done**: no "Opzioni" popover for Arrivo (see above); the counters keep showing the whole day's counts (not the filtered ones), so they still answer "how many today"; the urgency group header counts the rows shown, not the section total.
+
+## prodlt without hindsight (3 Nov 2026, post-parity; merged 3 Nov after #10 closed, silver re-run pending)
+- **Branch `fix/prodlt-hindsight`, waits for the parity report (#10).** Details, measured effect and silver re-run: `docs/post-parity/prodlt-hindsight.md`.
+- **Question: which production orders may the BOM lead time (`prodlt`) read at an event's as_of?** Choice: the reference's on-time orders (`d_completed <= d_original + 7`) **completed on or before as_of**, per `(event_id, top item)`; none = the 14-day default. Why: `d_completed` and `d_plan_start` (launch) are final values; for an order completed by as_of both are past facts, so one condition removes both leaks and keeps the reference's statistic. "Released by as_of, planned dates only" was rejected: the export has no stable planned start and an open order cannot pass the on-time filter.
+- Synthetic effect (65 events): 49 BOM `need_date`s on 20 events move (±1 day, or +7 where no on-time order was completed yet), 2 proposals change in announced mode, 3 in risk. Four eval cases change (`stock_unknown`, `bom_version`, `ask_partial`, `low_confidence_link`), listed in the doc. `test_evidence_replay` now shifts `d_completed` too.
+
+## Other supply at its open qty (3 Nov 2026, post-parity; merged 3 Nov after #10 closed, silver re-run pending)
+- **Branch `fix/open-qty-other-supply`, waits for the parity report (#10).** Details, sizing query and silver re-run: `docs/post-parity/open-qty.md`.
+- **Question: how much does another open PO line supply at as_of?** Choice: `qty` minus the receipts known at as_of, by the ContractData rule (`qty_received` / `closed_flag` known once `d_received <= as_of`); a line received by as_of stays supply while short and not `S`, and drops out when full, over-received or closed. Why: under that rule every line of the reference's open set (`d_received` null or after as_of) has no known receipt, so changing only the `* 0` would be a no-op; the line the reference got wrong is the short, still-open one, which it dropped entirely.
+- **Not changed (recorded):** a partial receipt before as_of whose last receipt is after it still counts the full qty (the contract has no per-receipt rows); lines closed without receipt (`S`, `d_received` null, likely cancelled) stay supply as in the reference; `ContractData.open_po_lines` (the `stock_and_supply` list) keeps the reference's open set.
+- Synthetic effect: none (`PARITY` both modes, eval cases identical): the generator has no line short at an event's as_of. Generator gap added to the post-parity list.
+
+## Small open items of #12 (2026-11-03)
+- **Today group count.** Question: the urgency group header counted only the rows shown (the predicted section shows its first 10). Choice: the header gives the section's true total of that urgency, and the shown count when part is hidden: "Alta · 26 (10 mostrate)" / "High · 26 (10 shown)"; once "Mostra tutti" is open, or when nothing is hidden, "Alta · 26". A group with no row in the preview is not shown until the section is expanded (its rows are behind "Mostra tutti (N)"). Why: the header answers "how many High lines today" without opening the list. `groupByUrgency(shown, all)` + `groupHeader` in `lib/events.ts`.
+- **Agent CSVs in the UI language.** Question: which agent CSVs are user-facing? Only `GET /suppliers.csv` (Suppliers screen). Choice: it now takes `lang` (`it` default, as the other exports) and is written by the exports' `to_csv`: UTF-8 BOM, CRLF, Italian headers with `;` and decimal comma, English with `,` and decimal point; file `kpi-fornitori-…` / `supplier-kpis-…`. The column set is unchanged (no names). Not changed: `evidence/` and `labels/` CSVs (offline analysis reports in long format, read by scripts and by silver, not downloaded from the UI): they stay English with `,`.
+- **Supplier language: which table?** The contract has no suppliers table (supplier accounts live in `po_lines.supplier`, `item_master.ar_forn`). Choice: a small optional table `supplier_profile(supplier, language)` keyed by the 8-digit account, ISO 639-1 values `it/en/de/fr/es`, contract Part B7. As-of agnostic reference data, read by `ChainData.supplier_language` (also delegated by the predicted items' wrapper). Why a new table and not a column on `po_lines`: the language is a property of the supplier, not of a line, and silver can export it without touching the authoritative Part A tables.
+- **Draft default language.** The supplier's language if `it` or `en`; English for another known language (we write to a German supplier in English, not in Italian); else (unknown) the UI language. The draft box shows "lingua fornitore: EN" ("non nota" when unknown). The draft text itself is unchanged.
+- **Silver must export `supplier_profile`** (recorded, nothing asked): one row per supplier with a known language, as an optional view `supplier_profile` in the nightly export config. Source: a language/country field of the ERP supplier registry if there is one; else the most frequent language of the supplier's own emails (last 12 months, ≥ 3 emails). Until then the draft opens in the UI language, as before.
+- **Synthetic package regenerated** with the new table: every other table is byte-identical in content (checked table by table), so no engine output changes.
+
+## Role model v2 and planner scoping, behind settings (2026-11-03, #12)
+- **Settings, env only:** `ROLE_MODEL=legacy|v2` (default legacy) and `PLANNER_SCOPING=off|on` (default off). With the defaults the app behaves as before (all existing e2e pass unchanged, except one message now role-neutral: "Your role can read this item but not decide").
+- **One permission table** in `innova_agent/roles.py`: role → capabilities (`act_on_events`, `approve_drafts`, `reset_demo`, `export`, `manage_users`, `view_customers`). The agent sends the capabilities with the user (`/auth/verify`, `/auth/users/{id}`); the web checks capabilities, never role names, for actions (decision, draft use, follow-up approval, demo reset, exports, assignments). Routes stay a role table in the web (deny by default); sales is kept out of Follow-ups and Inbox (supplier mail), the rest is read-only for it. Why: one place decides what a role may do; the web cannot drift from the API.
+- **Storage uses the v2 names.** Migration 0006 maps planner → buyer and controller → mrp_controller (adds `buyer`, `mrp_controller`, `sales` to `user_role`, outside the migration transaction as Postgres requires); downgrade maps back (sales → controller: read-only like sales) and rebuilds the 3-value enum, no user lost. `create_user` stores v2 names. `effective_role` names the stored role in the running model, so legacy reads buyer as planner. Why unconditional mapping and not one that depends on ROLE_MODEL at migration time: a migration whose effect depends on an env var is surprising; the setting only changes the vocabulary and permissions at the boundary.
+- **Who acts:** buyer and mrp_controller act (decide, approve, reset), as the legacy planner; sales and the legacy controller read (export and customer impact only); admin all. mrp_controller, sales and admin see every supplier.
+- **Scoping mapping.** Question: user → suppliers from where? Choice: the admin-managed `planner_assignment` table (existing, empty until filled), on a new admin page Settings → Supplier assignments (shadcn table + searchable multi-select). Two kinds, applied as a union: `supplier` (the 8-digit PO-line supplier account) and `buyer_code` (`item_master.ar_codappr`, the buyer code on the item, which the contract has: "probably the preferential material planner"; values 0, 128, 154, 145, …, where 0 on 58,589 items probably means unassigned — **to confirm with Innova**). Migration 0006 lets one supplier be assigned to several users (a buyer and a backup) and adds the `buyer_code` kind. No assignment = nothing in scope, and Today says so.
+- **Where the scope applies:** as a filter over the cached day's run in the API (`scoping.scoped_run`, `api/events.run_for`), never inside the pipeline: `run_daily_triage`, its ranking, ids and outputs are identical with scoping on or off (test `test_the_pipeline_is_identical_with_scoping_on`). Every item endpoint goes through the scoped run, so an out-of-scope item is 404 (not 403: existence does not leak). Today's summary is recounted on the visible items. The decision export keeps the decisions on items visible in their own day's scoped run (predicted ids are per-day ranks). Demo cases are picked from the visible items (cache per scope).
+- **Caller identity:** the web sends `X-User-Id` (from the signed Auth.js session) with the internal token, server-side. Without it the agent treats the caller as an internal tool (no capability check); with scoping on the scoped endpoints need it (401). The user is looked up only when scoping is on or a capability is checked, so read endpoints keep working without the database as before.
+- **Not scoped yet (recorded):** the older read-model screens (Orders `/lines`, Suppliers, Customer deliveries, Follow-ups queue). They are parked until the chain works; `/lines?planner=` already filters by the same table.
+- **e2e:** a second Playwright pass (`E2E_SCOPING=1`, part of `pnpm test:e2e`) starts the agent with `ROLE_MODEL=v2 PLANNER_SCOPING=on` and runs `e2e/scoping.spec.ts` only: the admin assigns a supplier in the UI, the buyer sees only it and another supplier's item is not found, sales cannot decide.
+
+## Demo mode on real data, behind DEMO_REAL_DATA (2026-11-03, #12)
+- **Setting, env only:** `DEMO_REAL_DATA=false` (default) keeps the 409 on a non-synthetic package; `true` (the silver Mac) lets the same demo run on a real package. No UI toggle. `DEMO_ANCHOR_DAY=YYYY-MM-DD` (optional) sets the first replay day; it must be inside the window (2025, cut at the export date and today), else the demo endpoints answer 409 with the reason; unset = the busiest 2025 day of announced emails, as before.
+- **Same rules, nothing hard-coded:** the four roles (announced, predicted, High with customers late, accept) are picked by the existing `demo.pick_cases` rules, scanning the anchor first, then the busiest days (at most 10). A role with no match is returned in `missing` and the panel says "Nessun caso trovato nei giorni esaminati per: …" instead of failing.
+- **Reset:** the same append-only marker row (no change to the audit trail); the decision log and the Today export hide decisions before the latest marker in demo mode, i.e. a synthetic package or `DEMO_REAL_DATA=true`. With the setting off again the marker hides nothing on a real package (tested).
+- **Badge:** "Dati reali" / "Real data" in the top bar (from `/ui/meta.demo_real_data` on a non-synthetic store) and in the demo panel, instead of "Dati sintetici"; the panel note says real data, replayed, our estimates.
+- **Privacy:** the case labels are fixed templates with counts; the only demo log line (`demo plan`) holds counts, the anchor date, event keys (`announced-22`) and the missing roles, never a name (tested).
+- **Tested on this laptop** on a temp copy of the synthetic package with the manifest flag set to `"synthetic": false` (`tests/test_demo_real_data.py`): refusal with the default, cases with the setting, anchor from the setting and outside the window, reset and hide. Never on real data. How silver runs it: `docs/demo.md`.

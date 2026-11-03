@@ -122,7 +122,15 @@ def test_auth_verify_success_and_failure(client: TestClient, clean_db: str) -> N
         "id": uid,
         "email": "planner@innova.example",
         "display_name": "P",
-        "role": "planner",
+        "role": "planner",  # ROLE_MODEL=legacy (default): stored buyer, named planner
+        "capabilities": [
+            "act_on_events",
+            "approve_drafts",
+            "export",
+            "reset_demo",
+            "view_customers",
+        ],
+        "scoped": False,
     }
     bad = client.post(
         "/auth/verify",

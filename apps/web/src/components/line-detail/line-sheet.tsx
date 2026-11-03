@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useShell } from "@/components/shell/shell-context";
 import { LineDetail } from "@/lib/api/schemas";
 import { withAsOf } from "@/lib/asof";
+import { useT } from "@/lib/i18n/client";
 import { setSearchParam } from "@/lib/url-state";
 
 import { DetailSheet } from "./detail-sheet";
@@ -22,6 +23,7 @@ type Load = { key: string; asOf: string } & (
 
 /** Detail sheet driven by ?line=. Fetches only that line; the list stays as it is. */
 export function LineSheet() {
+  const t = useT();
   const { asOf, today } = useShell();
   const raw = useSearchParams().get("line");
   const key = raw && LINE_KEY.test(raw) ? raw : null;
@@ -49,7 +51,7 @@ export function LineSheet() {
   return (
     <DetailSheet title={title} fullHref={withAsOf(`/orders/${key}`, asOf, today)} onClose={() => setSearchParam("line", null)}>
       {!current ? (
-        <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading PO line">
+        <div className="flex flex-col gap-4" aria-busy="true" aria-label={t("line.loading")}>
           <Skeleton className="h-7 w-56" />
           <Skeleton className="h-24 w-full" />
           <Skeleton className="h-40 w-full" />
@@ -58,7 +60,7 @@ export function LineSheet() {
         <LineDetailView line={current.line} asOf={asOf} />
       ) : (
         <p className="text-sm text-muted-foreground">
-          {current.status === "missing" ? "This PO line does not exist as of the selected date." : "Could not load this PO line. Try again."}
+          {current.status === "missing" ? t("line.missing") : t("line.loadError")}
         </p>
       )}
     </DetailSheet>

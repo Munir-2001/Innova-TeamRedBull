@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { FollowUp } from "@/lib/api/schemas";
-import { formatDay, formatLongDay } from "@/lib/dates";
+import { formatDate, formatNumber } from "@/lib/format";
+import { useT } from "@/lib/i18n/client";
 
 export type ComposerDraft = Pick<FollowUp, "trigger_label" | "line" | "language" | "subject" | "body" | "facts" | "thread">;
 
@@ -26,27 +27,28 @@ export function missingFacts(draft: Pick<FollowUp, "facts">, body: string): stri
 /** Side by side: draft editor left; thread context and the facts used right. */
 export function Composer({
   draft,
-  asOf,
   open,
   onOpenChange,
   onApprove,
 }: {
   draft: ComposerDraft;
-  asOf: string;
+  /** Kept for callers; dates are shown absolute (dd/mm/yyyy), so it is not needed. */
+  asOf?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onApprove: (edited: { subject: string; body: string }) => void;
 }) {
+  const t = useT();
   const [subject, setSubject] = useState(draft.subject);
   const [body, setBody] = useState(draft.body);
   const missing = missingFacts(draft, `${subject}\n${body}`);
   const facts: [string, string][] = [
-    ["PO line", draft.facts.po],
-    ["Line", draft.facts.line],
-    ["Item", draft.facts.item],
-    ["Quantity", draft.facts.qty.toLocaleString("en-GB")],
-    ["Need date", formatLongDay(draft.facts.need_date)],
-    ["Last promise", draft.facts.last_promise ? formatLongDay(draft.facts.last_promise) : "none"],
+    [t("followups.factPoLine"), draft.facts.po],
+    [t("followups.factLine"), draft.facts.line],
+    [t("followups.factItem"), draft.facts.item],
+    [t("followups.factQty"), formatNumber(draft.facts.qty, t.locale)],
+    [t("followups.factNeedDate"), formatDate(draft.facts.need_date)],
+    [t("followups.factLastPromise"), draft.facts.last_promise ? formatDate(draft.facts.last_promise) : t("followups.none")],
   ];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -66,11 +68,11 @@ export function Composer({
               </DialogDescription>
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="composer-subject">Subject</Label>
+              <Label htmlFor="composer-subject">{t("followups.subject")}</Label>
               <Input id="composer-subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
             </div>
             <div className="flex flex-1 flex-col gap-1.5">
-              <Label htmlFor="composer-body">Message</Label>
+              <Label htmlFor="composer-body">{t("followups.message")}</Label>
               <Textarea
                 id="composer-body"
                 value={body}
@@ -80,22 +82,24 @@ export function Composer({
             </div>
             {missing.length ? (
               <p role="alert" className="text-sm text-late">
-                The text no longer mentions the {missing.join(" and ")}. Keep the facts so the supplier knows which line you mean.
+                {t("followups.missing", {
+                  facts: missing.map((m) => t(m === "PO" ? "followups.fact.PO" : "followups.fact.item")).join(t("followups.and")),
+                })}
               </p>
             ) : null}
             <div className="flex items-center gap-2">
               <Button type="submit" disabled={missing.length > 0}>
-                Approve
+                {t("followups.approve")}
               </Button>
               <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-                Cancel
+                {t("common.cancel")}
               </Button>
-              <span className="ml-auto text-xs text-muted-foreground">Preview — sending arrives in Phase 3.</span>
+              <span className="ml-auto text-xs text-muted-foreground">{t("followups.previewPhase3")}</span>
             </div>
           </form>
           <aside className="flex min-h-0 flex-col gap-5 overflow-y-auto border-t bg-muted/40 p-6 md:border-t-0 md:border-l">
             <section className="flex flex-col gap-2">
-              <h3 className="text-sm font-medium text-muted-foreground">Facts used</h3>
+              <h3 className="text-sm font-medium text-muted-foreground">{t("followups.factsUsed")}</h3>
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
                 {facts.map(([label, value]) => (
                   <div key={label} className="contents">
@@ -106,7 +110,7 @@ export function Composer({
               </dl>
             </section>
             <section className="flex flex-col gap-2">
-              <h3 className="text-sm font-medium text-muted-foreground">Thread</h3>
+              <h3 className="text-sm font-medium text-muted-foreground">{t("followups.thread")}</h3>
               {draft.thread.length ? (
                 <ol className="flex flex-col gap-3">
                   {draft.thread.map((m) => {
@@ -114,9 +118,9 @@ export function Composer({
                     const Icon = inbound ? MailOpenIcon : MailIcon;
                     return (
                       <li key={m.email_id} className="flex gap-2 text-sm">
-                        <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-label={inbound ? "Supplier" : "Innova"} />
+                        <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-label={inbound ? t("followups.supplier") : t("followups.innova")} />
                         <div className="flex flex-col">
-                          <span className="text-xs text-muted-foreground tabular-nums">{formatDay(m.sent_at.slice(0, 10), asOf)}</span>
+                          <span className="text-xs text-muted-foreground tabular-nums">{formatDate(m.sent_at.slice(0, 10))}</span>
                           <span>{m.summary ?? "—"}</span>
                         </div>
                       </li>
@@ -124,7 +128,7 @@ export function Composer({
                   })}
                 </ol>
               ) : (
-                <p className="text-sm text-muted-foreground">No earlier messages.</p>
+                <p className="text-sm text-muted-foreground">{t("followups.noEarlier")}</p>
               )}
             </section>
           </aside>
