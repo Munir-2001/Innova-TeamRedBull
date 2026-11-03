@@ -304,7 +304,10 @@ class ReadService:
     ) -> s.LinesResponse:
         horizon = self.cfg.horizon_wd if horizon_wd is None else horizon_wd
         if scope == "all":
-            views = self.all_views(as_of)
+            # all_views skips the downstream join (it is costly over every line); reuse the
+            # open views, which carry it, so an open line shows the same counts in every scope.
+            with_downstream = {v.facts.key: v for v in self.open_views(as_of)}
+            views = [with_downstream.get(v.facts.key, v) for v in self.all_views(as_of)]
         else:
             views = self.open_views(as_of)
             if scope == "at_risk":
