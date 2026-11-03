@@ -44,6 +44,12 @@ Row = dict[str, Any]
 CONFIDENCE_RANK = "CASE confidence WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END"
 
 
+def _sql_str(value: object) -> str:
+    """A single-quoted SQL string literal (paths cannot be bound as parameters in ATTACH or
+    read_parquet), so a DATA_DIR such as /Users/o'neil/data still works."""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 class DataUnavailableError(RuntimeError):
     """DATA_DIR is missing or incomplete."""
 
@@ -92,7 +98,7 @@ class DataStore:
         self._con = duckdb.connect(":memory:")
         self._lock = threading.Lock()
         self._con.execute("SET TimeZone = 'Europe/Rome'")
-        self._con.execute(f"ATTACH '{data_dir / ANALYTICS_DB}' AS a (READ_ONLY)")
+        self._con.execute(f"ATTACH {_sql_str(data_dir / ANALYTICS_DB)} AS a (READ_ONLY)")
         self._create_views()
         self._materialise()
         self.meta = self._meta()
@@ -101,7 +107,7 @@ class DataStore:
 
     # -- setup ----------------------------------------------------------------------------
     def _parquet(self, rel: str) -> str:
-        return f"read_parquet('{self.data_dir / rel}', union_by_name = true)"
+        return f"read_parquet({_sql_str(self.data_dir / rel)}, union_by_name = true)"
 
     def _create_views(self) -> None:
         con = self._con
