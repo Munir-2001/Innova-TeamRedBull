@@ -170,7 +170,7 @@
   - impact = 1 + 0.5 per customer line (≤ 4) + 0.25 per production order (≤ 4)
   - urgency = ×1 to ×2 as the earliest affected customer due date comes within 10 wd
 - **Persistence.** `follow_up` table. A partial unique index enforces one open follow-up per line. `make replay AS_OF=…` is idempotent.
-- **Backtest, Apr–Dec 2025** (`docs/backtest-2025.md`):
+- **Backtest, Apr–Dec 2025** (`docs/archive/backtest-2025.md`):
   - 18,027 follow-ups in 189 wd (95 per day)
   - recall 21.2 % of later-late lines
   - median first follow-up 1 wd *after* the need date
@@ -485,3 +485,47 @@ First parity run (`cf18eb1`, real 816 events): announced 315 / 294 vs 314 / 293,
 ## results/ stays in the repo (3 Nov 2026)
 
 Question: `results/` (aggregates from the real export: supplier accounts, item codes; no names, text or prices) conflicts with the synthetic-only rule. Decision (Munir): keep it in the private repo as the agreed exception, no history rewrite. README and CONTRIBUTING label it; nothing else real may be added.
+
+## Repo cleanup part B: unused v1 code (2026-11-03)
+
+Question: which v1 code (the follow-up tracker of phases 1–4, 26–27 Oct) can go? Owner's rule: delete what is truly unused; move what is parked but planned to `legacy/` with a note; git history keeps everything; `results/` and `pipeline/export_results.py` stay. Usage was mapped with an `ast` import graph of `innova_agent` (with tests), vulture, knip on the web, and a grep of the routes the web calls.
+
+| Candidate | Who uses it today | Decision |
+|---|---|---|
+| `engine/rules.py`, `guards.py`, `priority.py` (v1 trigger rules) | `readmodel/service.py`: line states, the Follow-ups preview, the `/counts` badges; `api/ui.rules_config` | keep (v1) |
+| `engine/run.py`, `innova-agent replay`, `make replay` | writes `follow_up` rows for the Follow-ups queue; the e2e global setup runs it | keep (v1) |
+| `engine/backtest.py`, `innova-agent backtest`, `make backtest` | nothing (it replayed the v1 triggers; the impact backtest runs on silver) | **delete**; its last report moves to `docs/archive/backtest-2025.md` |
+| `importer/`, `innova-agent import`, `make import` | `run.py` fills `po_line_ref`, which `follow_up` references; `sources.py` is read by `readmodel/store.py`; e2e global setup | keep (v1) |
+| `readmodel/` (incl. `supplier_stats.py`) | `api/ui.py` (Orders, Customers, Follow-ups, Inbox, Suppliers, Settings, search, line sheet, `/counts`, supplier-KPI CSV), `api/events.py` (DataStore), the v1 engine | keep (v1) |
+| `queue.py`, `api/queue.py` | Follow-ups approve / edit / reject / undo (`e2e/approvals.spec.ts`) | keep (v1) |
+| `drafting.py` | `tools/draft_supplier_email.py` (engine tool), readmodel, engine run | keep |
+| `planners.py` | `api/access.py`, `api/admin.py` (scoping), `/lines?planner=`, `/planners` | keep |
+| `worker.py`, `innova-agent worker`, compose `agent-worker` | nothing: it only ever ran a `noop` handler | **delete** |
+| `jobs.py` | `/health` (last import) | keep, slimmed to `last_succeeded` (queue mechanics deleted with the worker) |
+| `GET /today` (+ `ReadService.today`, `TodayResponse`/`Kpis`; web `api.today`, `getToday`, `Today` schema) | nothing: Today reads `/ui/events` | **delete** |
+| Other `api/ui.py` routes (`/ui/meta`, `/counts`, `/lines`, `/lines/{key}`, `/emails/{id}`, `/followups`, `/inbox`, `/suppliers*`, `/planners`, `/customer-deliveries`, `/search`, `/settings/overview`) | web screens, sidebar badges, search | keep |
+| Web `orders`, `orders/[key]`, `customers` | final screens 3 and 4 of CLAUDE.md | keep |
+| Web `followups`, `inbox` | sidebar (with badges) | keep in place, documented as v1 / parked |
+| Web `suppliers`, `suppliers/[account]` | sidebar; supplier-KPI CSV | keep in place, documented as parked (scorecard) |
+| Web `settings`, `settings/assignments` | sidebar (admin); planner scoping | keep |
+| Web `dev/ui` | not in the sidebar, hidden in production; asked for by `docs/ui-design-brief.md`; e2e | keep (dev tool) |
+| Web `components/layout/coming-soon.tsx`; `components/ui/` avatar, scroll-area, select, separator, switch, tabs; `@fontsource/ibm-plex-*` | nothing (knip) | **delete** |
+
+**Moved to `legacy/`: nothing.** Every parked screen (Follow-ups, Inbox, Suppliers, Settings) is still in the sidebar and shares `readmodel/` with final screens (Orders, Customers) and the `/counts` badges, so moving it would break navigation or the final screens. Following the brief, they stay in place and are documented as v1 in `docs/architecture.md`. No `legacy/` folder was created, since an empty one with only a README would add a place to look without holding anything.
+
+## Customer margin with T2 (2026-11-03, #7, post-parity)
+- **Question: how does the margin take the time terms?** Choice: T1 stays the engine rule (need = planned completion − 1 day, so the new completion already holds the arrival → production-end time); T2 (production completed → customer shipped) per product family of the produced item is subtracted from the slack: as-built `due − (new completion + T2)`, BOM `−delay_days − T2`. Why: silver's #7 finding; it is the proposal's formula without counting T1 twice. Details and numbers: `docs/post-parity/time-terms.md`.
+- **Which item's family?** The produced item whose completion the margin reads: the link's own production order (`prod_item`) for as-built demand (the customer is linked to that order), the customer line's item for BOM demand. Why: that order ships to the customer, so its family sets the end → shipment time.
+- **Setting `MARGIN_T2=median|p80|off`, default `median`.** `off`, no `time_terms` table, no family, or no row for it: T2 = 0, which is the reference slack exactly (parity mode, proven by a whole-package test and `impact-compare` = PARITY). `EngineConfig.margin_t2` defaults to `off` (the reference constants); `ContractData` and `impact-run` take the setting, so `docs/parity-kit.md` now runs with `--margin-t2 off`.
+- **Rounding:** fractional terms round up to whole days (the cautious side: a smaller margin).
+- **No T2 without a slack:** links with no customer slack (no customer, already shipped) carry `t2_days = 0`, `t2_source = 'none'`, so the invariant "slack recomputes from its parts" stays exact.
+- **Only extra lateness counts, as before:** an unhit link (delay 0) with a negative margin is not counted late (the reference's `hit` rule); T2 can turn a hit link late, never an unhit one.
+- **Replay and hindsight (accepted):** `time_terms` is an aggregate over the history, so a 2025 replay reads terms that include later shipments. Treated as a calibration constant, like the risk model's training; T2 is never per-order truth.
+- **Contract:** optional table `time_terms(family, t2_median_days, t2_p80_days, n_links)` (B8, ≥ 0 checked) and the **optional column** `item_master.ar_famprod`: the contract had no family; the reader gained `optional_columns` (missing = read as all null) so packages without it still pass. Silver must export both.
+- **Synthetic:** families HP / FC (2 / 8), AH (5 / 14), CH (11 / 32), KT without terms (fallback 0), assigned by code without the rng. Effect (median vs off, announced): 4 more events with a late customer (41 → 45), 4 proposals `chase` → `ask_partial`, 24 more late hit links; eval cases: 14 of 20 change (listed in the doc).
+
+## Supplier reliability, one-line reason, email text (2026-11-03, #12)
+- **Chip wording: "ritardi 28%" / "late 28%", not "affidabilità 72%".** Question: which of the two reads clearer on a Today row? Choice: the late share. Why: it is the number the tool measures (`supplier_history.late_share`, lines received > 7 days after the original date), the one the urgency rule reads (poor supplier at ≥ 50%) and the "Tasso di ritardo" of the supplier KPIs, so the row, the detail and the KPI screen say the same thing; a higher number is worse, which matches the other red/orange numbers of the row; "affidabilità 72%" sounds good while hiding that it only means "within 7 days", and planners would have to invert it to compare with the KPI screen. The chip turns orange at the same 50% threshold (`supplier_poor` from the API, so the web never re-implements the rule); no chip without history. The title gives the basis ("28% delle 25 righe ricevute…").
+- **Supplier card on the detail:** late share, mean days late, p80 re-slip and lines received, as of the email date (the `supplier_history` output the `DayItem` already carries); "no line received before …" when there is no history.
+- **One-line reason:** presentation text in `api/localize.py` (`reason_line`, `{it, en}`), never a change to the engine's machine `reason`. From the worst link: the most negative customer margin among hit links (ties: earliest need date), else the earliest hit need date; none when nothing is hit. It names the production order (or, for BOM demand, the customer line), the need date, the last announced arrival and the customer margin **including T2** (with "spedizione N gg inclusa" when T2 > 0). Shown as the first line under the proposal on the Today row and in the detail's proposal card.
+- **Email text:** optional table `email_bodies(email_id, body)` (contract B9) and setting `SHOW_EMAIL_TEXT=false` by default. Only `GET /ui/events/{key}/email-text` returns it (404 when off, predicted, or missing); the web asks only when `events-meta.show_email_text` is true and shows a collapsed native `<details>` card ("Testo dell'email"), so there is no extra client JS. Never logged, never in the cards, detail, links or exports (tested, including the CSV/PDF exports and every log record). Synthetic package: one short fake Italian text per email; silver may export the real text only for the on-prem or demo run.

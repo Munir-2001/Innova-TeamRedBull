@@ -23,7 +23,6 @@ import {
   SettingsOverview,
   SupplierDetail,
   SuppliersPage,
-  Today,
 } from "@/lib/api/schemas";
 import {
   AssistantAnswer,
@@ -33,6 +32,7 @@ import {
   DecisionsResponse,
   DemoCasesResponse,
   DemoResetResponse,
+  EmailText,
   EventDetail,
   EventsMeta,
   EventsResponse,
@@ -107,7 +107,6 @@ const enc = encodeURIComponent;
 export const api = {
   meta: () => get("/ui/meta", Meta),
   health: () => get("/health", Health),
-  today: (asOf: string) => get("/today", Today, { as_of: asOf }),
   counts: (asOf: string) => get("/counts", Counts, { as_of: asOf }),
   lines: (asOf: string, filters: Params = {}) => get("/lines", LinesPage, { as_of: asOf, ...filters }),
   line: (asOf: string, key: string) => get(`/lines/${enc(key)}`, LineDetail, { as_of: asOf }),
@@ -136,6 +135,8 @@ export const api = {
   eventLinks: (asOf: string, key: string, mode: ArrivalMode) =>
     get(`/ui/events/${enc(key)}/links`, LinksResponse, { as_of: asOf, mode }),
   eventDecisions: (asOf: string, key: string) => get(`/ui/events/${enc(key)}/decisions`, DecisionsResponse, { as_of: asOf }),
+  // the email's text (#12): only with SHOW_EMAIL_TEXT on (404 otherwise); never logged or exported
+  eventEmailText: (asOf: string, key: string) => get(`/ui/events/${enc(key)}/email-text`, EmailText, { as_of: asOf }),
   eventDecide: (asOf: string, key: string, mode: ArrivalMode, body: { planner_action: PlannerAction; reason: string; actor: string }) =>
     post(`/ui/events/${enc(key)}/decision`, DecisionResponse, body, { as_of: asOf, mode }),
   // demo mode (#12): synthetic package only (409 otherwise)

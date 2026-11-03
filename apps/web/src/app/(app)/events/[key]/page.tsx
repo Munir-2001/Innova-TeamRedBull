@@ -12,7 +12,7 @@ import { DraftBox } from "@/components/events/draft-box";
 import { ImpactTree } from "@/components/events/impact-tree";
 import { FilterChips, type ChipDef } from "@/components/table/filter-chips";
 import { api, NotFoundError } from "@/lib/api/client";
-import { DRAFT_LANGUAGES, type ArrivalMode, type DecisionEntry, type EventDetail, type SupplierDraft } from "@/lib/api/events";
+import { DRAFT_LANGUAGES, type ArrivalMode, type DecisionEntry, type EmailText, type EventDetail, type SupplierDraft } from "@/lib/api/events";
 import { defaultDraftLanguage } from "@/lib/drafts";
 import type { Locale } from "@/lib/i18n/config";
 import { withAsOf } from "@/lib/asof";
@@ -158,6 +158,11 @@ function ProposalCard({
           <UrgencyBadge urgency={p.urgency} />
         </div>
         <p className="text-xl font-semibold tracking-tight first-letter:uppercase">{proposalLabel(p.action, t)}</p>
+        {item.text.reason_line ? (
+          <p data-testid="reason-line" className="text-sm font-medium">
+            {localized(item.text.reason_line, t)}
+          </p>
+        ) : null}
         <p className="text-sm">{localized(item.text.reason, t)}</p>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
           <Field label={t("event.customerLinesLate")}>
@@ -197,6 +202,45 @@ function ProposalCard({
         {decision}
       </div>
     </section>
+  );
+}
+
+/** The supplier's track record as of the email date (supplier_history): late share, slip, lines. */
+function SupplierCard({ item, t }: { item: EventDetail; t: T }) {
+  const s = item.supplier;
+  if (!s) return null;
+  const note =
+    s.n_lines === 0
+      ? t("supplier.noHistory", { date: formatDate(s.as_of) })
+      : t("supplier.basis", { date: formatDate(s.as_of), n: formatNumber(s.n_reslip_events, t.locale) });
+  return (
+    <div className="flex flex-col gap-3 px-5 py-4">
+      <dl data-testid="supplier-card" className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+        <Field label={t("supplier.lateShare")}>
+          {s.late_share === null ? "—" : formatPercent(s.late_share, t.locale)}
+        </Field>
+        <Field label={t("supplier.meanDaysLate")}>{s.mean_days_late === null ? "—" : formatSignedDays(s.mean_days_late, t.locale)}</Field>
+        <Field label={t("supplier.p80Slip")}>{s.p80_reslip_days === null ? "—" : formatSignedDays(s.p80_reslip_days, t.locale)}</Field>
+        <Field label={t("supplier.lines")}>{formatNumber(s.n_lines, t.locale)}</Field>
+      </dl>
+      <p className="text-xs text-muted-foreground">{note}</p>
+    </div>
+  );
+}
+
+/** The supplier's email, collapsed (SHOW_EMAIL_TEXT on and a body exported); read-only text. */
+function EmailTextCard({ email, t }: { email: EmailText; t: T }) {
+  return (
+    <details data-testid="email-text" className="group rounded-xl border bg-card shadow-xs">
+      <summary className="flex h-12 cursor-pointer list-none items-center justify-between gap-2 px-5 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+        <span>{t("email.title")}</span>
+        <span className="text-xs font-normal text-muted-foreground group-open:hidden">{t("email.show")}</span>
+      </summary>
+      <div className="flex flex-col gap-2 border-t px-5 py-4">
+        <pre className="font-sans text-sm whitespace-pre-wrap">{email.body}</pre>
+        <p className="text-xs text-muted-foreground">{t("email.note")}</p>
+      </div>
+    </details>
   );
 }
 
@@ -270,11 +314,20 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
     if (error instanceof NotFoundError) notFound();
     throw error;
   };
-  const [item, links, decisions] = await Promise.all([
+  const [item, links, decisions, meta] = await Promise.all([
     api.event(asOf, key, mode).catch(notFoundOn404),
     api.eventLinks(asOf, key, mode).catch(notFoundOn404),
     api.eventDecisions(asOf, key).catch(notFoundOn404),
+    api.eventsMeta().catch(() => null),
   ]);
+  // the email's text only when the agent says it is on (SHOW_EMAIL_TEXT) and it exists
+  const email =
+    meta?.show_email_text && item.source === "announced"
+      ? await api.eventEmailText(asOf, key).catch((error: unknown) => {
+          if (error instanceof NotFoundError) return null;
+          throw error;
+        })
+      : null;
   // both languages up front: the switch in the draft box is instant (drafts only, never sent)
   const wantsDraft = !item.link_by_hand && item.proposal.action !== "accept";
   const draftList = wantsDraft
@@ -329,6 +382,10 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
             </div>
             <ImpactTree links={links.items} />
           </section>
+          <Panel title={t("supplier.card")}>
+            <SupplierCard item={item} t={t} />
+          </Panel>
+          {email ? <EmailTextCard email={email} t={t} /> : null}
           <Panel title={t("event.draft")} id="draft">
             <DraftSection item={item} drafts={drafts} t={t} mode={mode} asOf={asOf} />
           </Panel>

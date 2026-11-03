@@ -28,6 +28,7 @@ from innova_agent.api.events_schemas import (
     DecisionRequest,
     DecisionResponse,
     DecisionsResponse,
+    EmailText,
     EventCard,
     EventDetail,
     EventsMeta,
@@ -178,6 +179,7 @@ def events_meta(data: DataDep, settings: Annotated[Settings, Depends(get_setting
         export_date=data.export_date,
         synthetic=data.synthetic,
         demo_available=data.synthetic or settings.demo_real_data,
+        show_email_text=settings.show_email_text and "email_bodies" in data.tables,
         tables=data.tables,
         risk=RiskMeta(scored_by=options.risk_scored_by, selection=options.risk_selection_text),
     )
@@ -207,6 +209,27 @@ def events(
 def event_detail(key: str, run: RunDep) -> EventDetail:
     """The run's item, unchanged, plus `text` (it/en display text of its English strings)."""
     return EventDetail.of(item_of(run, key))
+
+
+@router.get("/ui/events/{key}/email-text", response_model=EmailText)
+def event_email_text(
+    key: str,
+    run: RunDep,
+    data: DataDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> EmailText:
+    """The text of the item's email (optional `email_bodies`, on-prem / demo only). 404 unless
+    SHOW_EMAIL_TEXT=true and the body exists. Never logged: no log line names the body."""
+    if not settings.show_email_text:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "email text is off")
+    item = item_of(run, key)
+    if item.source != "announced":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no email for this item")
+    with _lock:
+        body = data.email_body(item.event.email_id)
+    if body is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no email text")
+    return EmailText(key=item.key, email_id=item.event.email_id, body=body)
 
 
 MAX_LINKS_PAGE = 5000

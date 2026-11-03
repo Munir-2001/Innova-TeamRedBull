@@ -49,8 +49,13 @@ test.describe("Italian UI by default, English on the toggle", () => {
 
     // the agent's English text is shown in Italian (the API keeps the machine strings)
     const proposal = page.getByRole("region", { name: "Proposta" });
-    await expect(proposal).toContainText("1 riga cliente andrebbe in ritardo.");
-    await expect(proposal).toContainText("1 riga cliente in ritardo → Alta");
+    await expect(proposal).toContainText("2 righe cliente andrebbero in ritardo.");
+    await expect(proposal).toContainText("2 righe cliente in ritardo → Alta");
+    // the one-line reason (#12): who needs it, when it arrives, the margin including T2
+    await expect(proposal.getByTestId("reason-line")).toHaveText(
+      /^Serve all'ordine di produzione \S+.* il \d{2}\/\d{2}\/\d{4}, arriva il \d{2}\/\d{2}\/\d{4}, margine cliente −\d+ giorn[oi] \(spedizione \d+ gg inclusa\)\.$/,
+    );
+    await expect(page.getByTestId("supplier-card")).toContainText("Righe in ritardo > 7 giorni");
     await expect(proposal).toContainText("azione dalla proposta di riferimento: sollecita + riconferma");
     await expect(proposal).not.toContainText("would ship late");
     await expect(fieldValue(page, "Affidabilità del legame")).toHaveText("alta");
@@ -75,7 +80,8 @@ test.describe("Italian UI by default, English on the toggle", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.getByRole("list", { name: "Impact tree" })).toBeVisible();
     await expect(fieldValue(page, "Priority")).toHaveText(/^\d+(,\d{3})*\.\d{2}$/);
-    await expect(page.getByRole("region", { name: "Proposal" })).toContainText("1 customer line would ship late.");
+    await expect(page.getByRole("region", { name: "Proposal" })).toContainText("2 customer lines would ship late.");
+    await expect(page.getByRole("region", { name: "Proposal" }).getByTestId("reason-line")).toContainText("customer margin −");
     expect((await page.context().cookies()).find((c) => c.name === "innova_lang")?.value).toBe("en");
 
     await page.reload();

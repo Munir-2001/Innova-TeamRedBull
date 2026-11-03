@@ -128,24 +128,6 @@ def _import(args: argparse.Namespace) -> int:
     return 0
 
 
-def _backtest(args: argparse.Namespace) -> int:
-    from datetime import date
-
-    from innova_agent.api.ui import rules_config
-    from innova_agent.engine.backtest import render_markdown, run_backtest
-    from innova_agent.readmodel.service import ReadService
-    from innova_agent.readmodel.store import DataStore
-
-    settings = get_settings()
-    data_dir = Path(args.data_dir or settings.data_dir).expanduser()
-    service = ReadService(DataStore(data_dir), rules_config(settings))
-    result = run_backtest(service, date.fromisoformat(args.start), date.fromisoformat(args.end))
-    text = render_markdown(result)
-    Path(args.out).write_text(text, encoding="utf-8")
-    print(text)
-    return 0
-
-
 def _replay(args: argparse.Namespace) -> int:
     from datetime import date
 
@@ -206,7 +188,9 @@ def _impact_run(args: argparse.Namespace) -> int:
     try:
         result = run_reference(
             data_dir,
-            EngineConfig(arrival=args.arrival),
+            EngineConfig(
+                arrival=args.arrival, margin_t2=args.margin_t2 or get_settings().margin_t2
+            ),
             out_dir,
             aggregates_only=args.aggregates_only,
         )
@@ -309,13 +293,6 @@ def _eval_assistant(args: argparse.Namespace) -> int:
     return 0
 
 
-def _worker(_args: argparse.Namespace) -> int:
-    from innova_agent.worker import run_forever
-
-    run_forever()
-    return 0
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="innova-agent")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -361,13 +338,6 @@ def build_parser() -> argparse.ArgumentParser:
     imp.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
     imp.set_defaults(func=_import)
 
-    bt = sub.add_parser("backtest", help="replay the trigger engine day by day (aggregates only)")
-    bt.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
-    bt.add_argument("--start", default="2025-04-01")
-    bt.add_argument("--end", default="2025-12-31")
-    bt.add_argument("--out", default="backtest.md")
-    bt.set_defaults(func=_backtest)
-
     rp = sub.add_parser("replay", help="run the engine for one as_of date and persist candidates")
     rp.add_argument("--as-of", required=True)
     rp.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
@@ -387,6 +357,13 @@ def build_parser() -> argparse.ArgumentParser:
     ir.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
     ir.add_argument("--out", required=True, help="output folder (parquet files + report.md)")
     ir.add_argument("--arrival", choices=["announced", "risk"], default="announced")
+    ir.add_argument(
+        "--margin-t2",
+        choices=["median", "p80", "off"],
+        default=None,
+        help="T2 in the customer margin (default: MARGIN_T2, median); 'off' = the reference "
+        "slack (parity runs)",
+    )
     ir.add_argument(
         "--aggregates-only",
         action="store_true",
@@ -428,8 +405,6 @@ def build_parser() -> argparse.ArgumentParser:
     add_evidence(sub)
     add_nightly(sub)
 
-    worker = sub.add_parser("worker", help="run the job worker")
-    worker.set_defaults(func=_worker)
     return parser
 
 

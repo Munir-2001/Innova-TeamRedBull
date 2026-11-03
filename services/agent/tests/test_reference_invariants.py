@@ -1,7 +1,8 @@
 """Invariants of the reference engine outputs: a clean set passes, each broken rule is named.
 
-Hand-built synthetic tables (two events): event 1 hits one production order and one BOM demand,
-event 2 has no demand. Assertions use ids and counts only.
+Hand-built synthetic tables (two events): event 1 hits one production order (with a T2 of 2 days
+in its customer margin) and one BOM demand, event 2 has no demand. Assertions use ids and counts
+only.
 """
 
 from collections.abc import Callable
@@ -65,7 +66,14 @@ def _links() -> pa.Table:
 
 
 def _impact_links() -> pa.Table:
-    base = {"event_id": 1, "as_of": AS_OF, "level": 1, "qty_needed": 10.0}
+    base = {
+        "event_id": 1,
+        "as_of": AS_OF,
+        "level": 1,
+        "qty_needed": 10.0,
+        "t2_days": 0,
+        "t2_source": "none",
+    }
     return _table(
         IMPACT_LINK_COLUMNS,
         [
@@ -80,7 +88,9 @@ def _impact_links() -> pa.Table:
                 "new_completion": date(2026, 3, 16),
                 "customer_due": date(2026, 3, 14),
                 "customer_link_source": "mrp",
-                "customer_slack": -2.0,
+                "customer_slack": -4.0,  # due - new completion (-2) - T2 (2)
+                "t2_days": 2,
+                "t2_source": "median",
                 "hit": True,
                 "ca": "1234567",
             },
@@ -113,7 +123,7 @@ def _impact_events() -> pa.Table:
                 "customer_lines_hit": 1,
                 "customers_hit": 1,
                 "short_qty": 10.0,
-                "worst_slack": -2.0,
+                "worst_slack": -4.0,
                 "max_delay_days": 5,
                 "proposal": "chase_and_reconfirm_customers",
                 "priority": round(2 * 6 / 9, 3),  # (1 + 1 line) * (1 + 5 days) / 9 days to the need
@@ -167,6 +177,7 @@ BREAKERS: dict[str, Breaker] = {
     ),
     "customer_slack_as_built": lambda t: _set(t, "impact_links", 0, "customer_slack", 0.0),
     "customer_slack_bom": lambda t: _set(t, "impact_links", 1, "customer_slack", 3.0),
+    "t2_days": lambda t: _set(t, "impact_links", 1, "t2_source", "mean"),
     "new_completion": lambda t: _set(t, "impact_links", 0, "new_completion", date(2026, 3, 17)),
     "hit_flag": lambda t: _set(t, "impact_links", 1, "hit", True),
     "links_p_order_after_as_of": lambda t: _set(t, "links", 0, "p_order", date(2026, 3, 2)),

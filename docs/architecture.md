@@ -61,7 +61,8 @@ flowchart LR
 | 5 | **Read** as of a day (nothing known later) | `agent/data/base.py` (protocol), `contract_data.py`, `lookup.py` | `test_data_contract.py`, `test_perf_equality.py` | — |
 | 6 | **Links:** demands of each event (production orders, BOM, customer lines) | `agent/reference/links.py` | `test_reference_links.py`, `test_reference_prodlt.py`, `test_reference_open_qty.py` | `make impact-run` |
 | 7 | **Impact:** allocate supply, extra delay vs baseline, customer slack, proposal, priority | `agent/reference/allocate.py`, `impact.py`, `invariants.py`, `run.py` | `test_reference_impact.py`, `test_reference_run.py` | `make impact-run` |
-| 8 | **Parity:** compare with silver's reference output | `agent/reference/compare.py` | `test_reference_compare.py` | `make impact-compare` (`docs/parity-kit.md`) |
+| 7b | **Margin (post-parity, #7):** customer margin minus T2 (production end → shipment) of the produced item's family; `MARGIN_T2=median\|p80\|off`, `off` = the reference slack | `agent/reference/margin.py` (called from `impact.py`) | `test_reference_margin.py` | `make impact-run` (`--margin-t2`) |
+| 8 | **Parity:** compare with silver's reference output (with `--margin-t2 off`) | `agent/reference/compare.py` | `test_reference_compare.py` | `make impact-compare` (`docs/parity-kit.md`) |
 | 9 | **Daily run:** the day's emails + predicted-late lines, ranked | `agent/pipeline/run.py`, `triage.py`, `predicted.py`, `pseudo_data.py`, `chain.py` | `test_pipeline*.py` | `make eval-cases` |
 | 10 | **Tools:** typed wrappers the UI and the assistant call | `agent/tools/registry.py` + one file per tool | `test_tools*.py` | — |
 | 11 | **API** for the screens | `agent/api/events.py`, `drafts.py`, `assistant.py`, `exports.py`, `demo.py`, `access.py` | `test_api_*.py` | `make dev` |
@@ -82,6 +83,21 @@ flowchart LR
 | Labelling scorer for the hand-labelled emails | `agent/labels/` | `docs/label-score.md` |
 | Performance bench | `agent/bench.py` | `docs/perf.md` |
 | Italian / English UI | `web/lib/i18n/`, `web/lib/format.ts`; agent side `api/localize.py` | `docs/decisions.md` |
+
+## v1 screens and code (kept in place)
+
+Before the impact chain, the app was a follow-up tracker (phases 1–4, 26–27 Oct). Part of it is still live:
+
+| What | Code | Status |
+|---|---|---|
+| Orders at risk, Customer deliveries at risk | `web/app/(app)/orders`, `customers`; `agent/api/ui.py` → `agent/readmodel/` | final screens 3 and 4 (CLAUDE.md); not yet on the impact outputs |
+| Follow-ups (preview + approval queue) | `web/app/(app)/followups`; `agent/api/queue.py`, `queue.py`, `engine/` (trigger rules, `run.py`), `importer/`; `make import`, `make replay` | v1, parked; in the sidebar with a badge |
+| Inbox | `web/app/(app)/inbox`; `agent/readmodel/` | v1, parked; in the sidebar with a badge |
+| Suppliers + supplier page, supplier-KPI CSV | `web/app/(app)/suppliers`; `agent/readmodel/supplier_stats.py` | parked (scorecard pages) |
+| Settings (thresholds read-only, users, supplier assignments) | `web/app/(app)/settings`; `agent/api/admin.py`, `planners.py` | assignments drive planner scoping; the rest parked |
+| Component gallery | `web/app/(app)/dev/ui` | dev tool, hidden in production builds |
+
+These are parked under CLAUDE.md "Parked until the chain works end to end". They stay in `app/` because they are in the sidebar and share `readmodel/` with the final screens; the cleanup of 3 Nov removed only what nothing used (`docs/decisions.md`, "Repo cleanup part B").
 
 ## Silver Mac vs this repo
 
