@@ -34,7 +34,7 @@ export function TodayCounters({ counters }: { counters: CounterView[] }) {
 
   return (
     <div className={cn("flex flex-col gap-2", pending && "opacity-70")} aria-busy={pending}>
-      <div role="group" aria-label={t("today.counters")} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+      <div role="group" aria-label={t("today.counters")} className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:max-w-4xl lg:grid-cols-6">
         {counters.map((c) => {
           const active = counterActive(params, c.counter);
           return (
@@ -44,7 +44,7 @@ export function TodayCounters({ counters }: { counters: CounterView[] }) {
               aria-pressed={active}
               onClick={() => go(toggleCounter(params, c.counter))}
               className={cn(
-                "flex min-w-32 flex-col items-start gap-0.5 rounded-lg border bg-card px-3.5 py-2 text-left shadow-xs transition-colors outline-none hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                "flex min-w-0 flex-col items-start gap-0.5 rounded-lg border bg-card px-3.5 py-2 text-left shadow-xs transition-colors outline-none hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50",
                 active && "border-foreground/60 bg-muted ring-1 ring-foreground/60",
               )}
             >
@@ -57,8 +57,7 @@ export function TodayCounters({ counters }: { counters: CounterView[] }) {
       {anyActive ? (
         <Button
           variant="ghost"
-          size="sm"
-          className="w-fit"
+          className="w-fit pointer-coarse:h-9"
           onClick={() => {
             const next = new URLSearchParams(params.toString());
             ["source", "urgency", "link"].forEach((p) => next.delete(p));

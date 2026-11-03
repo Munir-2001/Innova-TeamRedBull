@@ -67,7 +67,7 @@ export function DecisionPanel({ eventKey, asOf, mode }: { eventKey: string; asOf
         {(["accept", "edit", "reject"] as const).map((action) => (
           <Button
             key={action}
-            size="sm"
+            className="pointer-coarse:h-9"
             variant={action === "accept" ? "default" : action === "reject" ? "destructive" : "outline"}
             disabled={pending}
             onClick={() => decide(action)}

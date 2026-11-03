@@ -25,7 +25,7 @@ export function LanguageToggle() {
       role="radiogroup"
       aria-label={t("lang.label")}
       aria-busy={pending}
-      className={cn("inline-flex h-8 items-stretch gap-0.5 rounded-lg bg-muted p-0.5", pending && "opacity-70")}
+      className={cn("inline-flex h-8 items-stretch gap-0.5 rounded-lg bg-muted p-0.5 pointer-coarse:h-10", pending && "opacity-70")}
     >
       {LOCALES.map((value) => (
         <button
@@ -37,7 +37,7 @@ export function LanguageToggle() {
           title={t(`lang.${value}`)}
           onClick={() => choose(value)}
           className={cn(
-            "rounded-md px-2 text-xs font-medium uppercase text-muted-foreground transition-all hover:text-foreground",
+            "min-w-8 rounded-md px-2 text-xs font-medium uppercase pointer-coarse:min-w-9 text-muted-foreground transition-all hover:text-foreground",
             locale === value && "bg-background text-foreground shadow-xs",
           )}
         >

@@ -23,7 +23,7 @@ test.describe("Today and the delay event detail (impact events)", () => {
     await expect(emails.getByRole("link")).toHaveCount(5);
     await expect(predicted.getByRole("link")).toHaveCount(10);
     await expect(rows).toHaveCount(15);
-    await expect(rows.first()).toHaveAttribute("aria-label", /· Announced ·/);
+    await expect(rows.first()).toHaveAccessibleName(/^High · Announced · /);
     await expect(emails.getByRole("heading", { level: 4 }).first()).toHaveText(/^High · \d+$/);
     await predicted.getByRole("button", { name: "Show all (40)" }).click();
     await expect(rows).toHaveCount(45);
@@ -252,7 +252,7 @@ test.describe("Today and the delay event detail (impact events)", () => {
     await signIn(page, "planner");
     await page.goto(`/?as_of=${ANCHOR}&source=announced`);
     const first = todayRows(page).first();
-    await expect(first).toHaveAttribute("aria-label", /^High ·/);
+    await expect(first).toHaveAccessibleName(/^High · Announced · /);
     await first.click();
     await expect(page).toHaveURL(/\/events\/announced-\d+/);
     const answer = page.getByTestId("assistant-answer");

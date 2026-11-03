@@ -42,7 +42,7 @@ export async function AppShell({
           signOutAction={signOutAction}
         />
         <div className="flex min-w-0 flex-1 flex-col">
-          <TopBar />
+          <TopBar nav={nav} signOutAction={signOutAction} />
           <ReplayBanner />
           <main id="main" className="mx-auto w-full max-w-[1440px] min-w-0 flex-1 px-4 py-6 md:px-6 lg:px-8">
             {children}
