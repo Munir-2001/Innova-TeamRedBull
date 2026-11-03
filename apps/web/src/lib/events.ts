@@ -104,7 +104,11 @@ export function customerCode(ca: string | null, cn: string | null, cr: string | 
 // ---------------------------------------------------------------- filters (URL)
 export const SOURCE_FILTERS = ["all", "announced", "predicted"] as const;
 export type SourceFilter = (typeof SOURCE_FILTERS)[number];
-export type TodayFilters = { source: SourceFilter; mode: ArrivalMode; urgency: Urgency[] };
+export type TodayFilters = { source: SourceFilter; mode: ArrivalMode; urgency: Urgency[]; linkByHand: boolean };
+
+/** `link=hand`: only the items whose email → PO link needs a planner check. */
+export const LINK_BY_HAND_PARAM = "link";
+export const LINK_BY_HAND_VALUE = "hand";
 
 type Raw = Record<string, string | string[] | undefined>;
 
@@ -121,12 +125,49 @@ export function parseTodayFilters(raw: Raw): TodayFilters {
     source: (SOURCE_FILTERS as readonly string[]).includes(source ?? "") ? (source as SourceFilter) : "all",
     mode: (MODES as readonly string[]).includes(mode ?? "") ? (mode as ArrivalMode) : "announced",
     urgency: URGENCIES.filter((u) => urgencyList.includes(u)),
+    linkByHand: first(raw[LINK_BY_HAND_PARAM]) === LINK_BY_HAND_VALUE,
   };
 }
 
 /** Keep the API's ranking; drop what the urgency filter excludes (empty = all). */
 export function filterByUrgency<T extends { urgency: Urgency }>(items: readonly T[], urgency: readonly Urgency[]): T[] {
   return urgency.length ? items.filter((i) => urgency.includes(i.urgency)) : [...items];
+}
+
+/** Today's list after the urgency and link-by-hand filters, in the API's ranking. */
+export function filterToday<T extends { urgency: Urgency; link_by_hand: boolean }>(
+  items: readonly T[],
+  filters: Pick<TodayFilters, "urgency" | "linkByHand">,
+): T[] {
+  return filterByUrgency(items, filters.urgency).filter((i) => !filters.linkByHand || i.link_by_hand);
+}
+
+// ---------------------------------------------------------------- counters as filters
+/** A Today counter that filters the list: source, one urgency, or link by hand. */
+export type TodayCounter =
+  | { param: "source"; value: "announced" | "predicted" }
+  | { param: "urgency"; value: Urgency }
+  | { param: typeof LINK_BY_HAND_PARAM; value: typeof LINK_BY_HAND_VALUE };
+
+type Params = Pick<URLSearchParams, "get" | "getAll" | "toString">;
+
+export function counterActive(params: Params, c: TodayCounter): boolean {
+  return c.param === "urgency" ? params.getAll("urgency").includes(c.value) : params.get(c.param) === c.value;
+}
+
+/** The query after a click: urgencies toggle in and out; source and link toggle on and off. */
+export function toggleCounter(params: Params, c: TodayCounter): URLSearchParams {
+  const next = new URLSearchParams(params.toString());
+  if (c.param === "urgency") {
+    const values = next.getAll("urgency");
+    const kept = values.includes(c.value) ? values.filter((v) => v !== c.value) : [...values, c.value];
+    next.delete("urgency");
+    kept.forEach((v) => next.append("urgency", v));
+    return next;
+  }
+  if (next.get(c.param) === c.value) next.delete(c.param);
+  else next.set(c.param, c.value);
+  return next;
 }
 
 /** Predicted rows shown before "Show all": the emails come first, the model's list stays short. */

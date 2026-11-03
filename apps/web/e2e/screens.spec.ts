@@ -10,7 +10,7 @@ test.describe("screens on synthetic data (replay)", () => {
     await expect(page.getByRole("status")).toContainText("Viewing 30/06/2025 as it looked then");
     await expect(page.getByText(/delays? announced, \d+ lines? predicted late/)).toBeVisible();
     for (const label of ["Announced", "Predicted", "High", "Medium", "Low", "Link by hand"]) {
-      await expect(page.locator("dt", { hasText: new RegExp(`^${label}$`, "i") })).toBeVisible();
+      await expect(page.getByRole("group", { name: /^Today's counts/ }).getByRole("button", { name: new RegExp(`^${label} \\d+$`, "i") })).toBeVisible();
     }
     await expect(page.getByRole("region", { name: "Today's items" })).toBeVisible();
     await page.getByRole("link", { name: "Back to today" }).click();

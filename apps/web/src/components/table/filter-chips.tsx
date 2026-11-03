@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 
 export type ChipOption = { value: string; label: string };
 export type ChipDef =
-  | { kind: "segmented"; param: string; label: string; options: ChipOption[]; defaultValue: string }
+  | { kind: "segmented"; param: string; label: string; options: ChipOption[]; defaultValue: string; showLabel?: boolean }
   | { kind: "multi"; param: string; label: string; options: ChipOption[] }
   | { kind: "single"; param: string; label: string; options: ChipOption[] };
 
@@ -55,7 +55,13 @@ export function FilterChips({ chips, viewsKey }: { chips: ChipDef[]; viewsKey?: 
     <div className={cn("flex flex-wrap items-center gap-2", pending && "opacity-70")} aria-busy={pending}>
       {chips.map((chip) =>
         chip.kind === "segmented" ? (
-          <div key={chip.param} role="group" aria-label={chip.label} className="inline-flex h-8 items-stretch gap-0.5 rounded-lg bg-muted p-0.5">
+          <div key={chip.param} className="inline-flex items-center gap-1.5">
+          {chip.showLabel ? (
+            <span aria-hidden className="text-xs font-medium text-muted-foreground">
+              {chip.label}
+            </span>
+          ) : null}
+          <div role="group" aria-label={chip.label} className="inline-flex h-8 items-stretch gap-0.5 rounded-lg bg-muted p-0.5">
             {chip.options.map((o) => {
               const current = params.get(chip.param) ?? chip.defaultValue;
               return (
@@ -75,6 +81,7 @@ export function FilterChips({ chips, viewsKey }: { chips: ChipDef[]; viewsKey?: 
                 </button>
               );
             })}
+          </div>
           </div>
         ) : (
           <ChipMenu key={chip.param} chip={chip} values={params.getAll(chip.param)} onChange={(values) =>

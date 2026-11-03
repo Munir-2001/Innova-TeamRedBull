@@ -11,7 +11,10 @@ import {
   demandSourceLabel,
   decisionError,
   eventHref,
+  counterActive,
   filterByUrgency,
+  filterToday,
+  toggleCounter,
   groupByUrgency,
   splitBySource,
   isEventKey,
@@ -165,7 +168,7 @@ describe("number formatting", () => {
 
 describe("filters", () => {
   it("defaults to all sources, announced mode, every urgency", () => {
-    expect(parseTodayFilters({})).toEqual({ source: "all", mode: "announced", urgency: [] });
+    expect(parseTodayFilters({})).toEqual({ source: "all", mode: "announced", urgency: [], linkByHand: false });
   });
 
   it("reads valid values and drops the rest", () => {
@@ -173,13 +176,51 @@ describe("filters", () => {
       source: "predicted",
       mode: "with_slip",
       urgency: ["High", "Low"],
+      linkByHand: false,
     });
     expect(parseTodayFilters({ source: ["announced"], mode: "bogus", urgency: "Medium" })).toEqual({
       source: "announced",
       mode: "announced",
       urgency: ["Medium"],
+      linkByHand: false,
     });
     expect(parseTodayFilters({ source: "nope" }).source).toBe("all");
+    expect(parseTodayFilters({ link: "hand" }).linkByHand).toBe(true);
+    expect(parseTodayFilters({ link: "other" }).linkByHand).toBe(false);
+  });
+
+  it("filters by urgency and link by hand, keeping the ranking", () => {
+    const items = [
+      { k: 1, urgency: "High" as const, link_by_hand: false },
+      { k: 2, urgency: "Low" as const, link_by_hand: true },
+      { k: 3, urgency: "High" as const, link_by_hand: true },
+    ];
+    expect(filterToday(items, { urgency: [], linkByHand: false })).toEqual(items);
+    expect(filterToday(items, { urgency: [], linkByHand: true })).toEqual([items[1], items[2]]);
+    expect(filterToday(items, { urgency: ["High"], linkByHand: true })).toEqual([items[2]]);
+  });
+
+  it("counters toggle their filter in the URL", () => {
+    const empty = new URLSearchParams("as_of=2025-06-16&line=x");
+    const high = { param: "urgency", value: "High" } as const;
+    const low = { param: "urgency", value: "Low" } as const;
+    const announced = { param: "source", value: "announced" } as const;
+    const hand = { param: "link", value: "hand" } as const;
+
+    const withHigh = toggleCounter(empty, high);
+    expect(withHigh.getAll("urgency")).toEqual(["High"]);
+    expect(withHigh.get("as_of")).toBe("2025-06-16");
+    expect(counterActive(withHigh, high)).toBe(true);
+    expect(counterActive(withHigh, low)).toBe(false);
+    expect(toggleCounter(withHigh, low).getAll("urgency")).toEqual(["High", "Low"]);
+    expect(toggleCounter(withHigh, high).getAll("urgency")).toEqual([]);
+
+    const onlyAnnounced = toggleCounter(empty, announced);
+    expect(onlyAnnounced.get("source")).toBe("announced");
+    expect(counterActive(onlyAnnounced, announced)).toBe(true);
+    expect(toggleCounter(onlyAnnounced, announced).has("source")).toBe(false);
+    expect(toggleCounter(onlyAnnounced, { param: "source", value: "predicted" }).get("source")).toBe("predicted");
+    expect(counterActive(toggleCounter(empty, hand), hand)).toBe(true);
   });
 
   it("urgency filter keeps the API ranking", () => {

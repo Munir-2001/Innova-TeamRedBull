@@ -14,7 +14,7 @@ test.describe("Today and the delay event detail (impact events)", () => {
     await page.goto(`/?as_of=${ANCHOR}`);
     await expect(page.getByText("5 delays announced, 40 lines predicted late")).toBeVisible();
     for (const label of ["Announced", "Predicted", "High", "Medium", "Low", "Link by hand"]) {
-      await expect(page.locator("dt", { hasText: new RegExp(`^${label}$`, "i") })).toBeVisible();
+      await expect(page.getByRole("group", { name: /^Today's counts/ }).getByRole("button", { name: new RegExp(`^${label} \\d+$`, "i") })).toBeVisible();
     }
     const rows = todayRows(page);
     const emails = page.getByRole("region", { name: /^Today's emails/ });
@@ -43,6 +43,39 @@ test.describe("Today and the delay event detail (impact events)", () => {
     await expect(rows).toHaveCount(40);
     await predicted.getByRole("button", { name: "Show fewer" }).click();
     await expect(rows).toHaveCount(10);
+  });
+
+  test("the counters filter the list, show their state and clear", async ({ page }) => {
+    await signIn(page, "planner");
+    await page.goto(`/?as_of=${ANCHOR}`);
+    const counters = page.getByRole("group", { name: /^Today's counts/ });
+    const rows = todayRows(page);
+    await expect(rows).toHaveCount(15);
+    // the controls carry visible labels
+    await expect(page.getByText("Source", { exact: true })).toBeVisible();
+    await expect(page.getByText("Arrival", { exact: true })).toBeVisible();
+
+    const high = counters.getByRole("button", { name: /^High \d+$/ });
+    await expect(high).toHaveAttribute("aria-pressed", "false");
+    await high.click();
+    await expect(page).toHaveURL(/urgency=High/);
+    await expect(high).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("heading", { level: 4 }).filter({ hasText: /^(Medium|Low) ·/ })).toHaveCount(0);
+
+    await counters.getByRole("button", { name: /^Announced \d+$/ }).click();
+    await expect(page).toHaveURL(/source=announced/);
+    await expect(page.getByRole("region", { name: /^Predicted late/ })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: /^Today's emails/ }).getByRole("link")).toHaveCount(3);
+
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(page).not.toHaveURL(/urgency=|source=/);
+    await expect(rows).toHaveCount(15);
+    await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
+
+    // link by hand is a filter too (none on the anchor day: the emails section says so)
+    await counters.getByRole("button", { name: /^Link by hand \d+$/ }).click();
+    await expect(page).toHaveURL(/link=hand/);
+    await expect(rows).toHaveCount(0);
   });
 
   test("keyboard: j moves down the list and Enter opens the item", async ({ page }) => {
@@ -199,7 +232,7 @@ test.describe("Today and the delay event detail (impact events)", () => {
     await signIn(page, "planner");
     await page.goto(`/?as_of=${ANCHOR}&source=announced`);
     await todayRows(page).first().click();
-    await page.getByRole("group", { name: "Arrival mode" }).getByRole("button", { name: "With slip" }).click();
+    await page.getByRole("group", { name: "Arrival" }).getByRole("button", { name: "With slip" }).click();
     await expect(page).toHaveURL(/mode=with_slip/);
     await expect(page.getByRole("list", { name: "Impact tree" })).toBeVisible();
   });
