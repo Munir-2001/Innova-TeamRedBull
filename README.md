@@ -1,52 +1,61 @@
 # Innova Supplier Follow-up
 
-Internal, on-prem web app for Innova's material-planning team: tracks open PO lines against MRP need dates, reads supplier emails, drafts follow-ups for planner approval, and shows what is pending and at risk.
+An internal, on-prem web app for Innova's material planners. It answers one question:
 
-- Spec: [`docs/spec.md`](docs/spec.md) · Agent rules: [`CLAUDE.md`](CLAUDE.md) · Decisions: [`docs/decisions.md`](docs/decisions.md) · Progress: [`docs/progress.md`](docs/progress.md)
+> *A supplier announced a delay. Does it hurt anyone, whom, by how much, and what should I do?*
 
-## Quick start (laptop)
+Every morning it reads the suppliers' delay emails and the risk model's list of PO lines likely to be late. It pushes each delay through the chain PO line → production orders → customer lines, and proposes an action:
+- accept
+- chase
+- ask for a partial quantity
+- chase and reconfirm the customers
 
-Needs Docker Desktop, [uv](https://docs.astral.sh/uv/), pnpm, and Ollama on the host.
+The planner decides. The tool only advises: it never changes ERP or Cyberplan dates and never sends email without a click.
+
+**How it fits together:** [`docs/architecture.md`](docs/architecture.md) has the system diagram, plus the file, test and command for every pipeline step.
+
+## Run it (synthetic data)
+
+Needs Docker Desktop, [uv](https://docs.astral.sh/uv/) and pnpm.
 
 ```bash
 make env          # .env with generated secrets (git-ignored)
 make setup        # Python + Node deps, Playwright browser
 make dev          # synthetic data (first run) + full stack
-make create-admin EMAIL=you@innova.example NAME="Your Name"
-ollama pull qwen2.5:14b
+make create-admin EMAIL=you@example.com NAME="Your Name"
 ```
 
-Web: http://localhost:3000 · API docs: http://localhost:8000/docs
+- **Web:** http://localhost:3000. Open `/?demo=1` for the demo.
+- **API docs:** http://localhost:8000/docs.
+- **Other laptops:** [`infra/docker/README.md`](infra/docker/README.md).
+- **Innova's own server:** [`docs/deploy/innova-onprem.md`](docs/deploy/innova-onprem.md).
 
-**Setting it up on another laptop:** see [`infra/docker/README.md`](infra/docker/README.md) (Docker setup, settings, real data, first login).
+`make test` runs everything (lint, types, pytest, Vitest, Playwright) and must pass before any merge. `make help` lists all commands.
 
-Real data: set `DATA_DIR` in `.env` to the folder **outside the repo** holding `innova_analytics.duckdb` etc. It is mounted read-only.
-
-## Layout
+## Repo map
 
 ```
-apps/web/          Next.js 16 (App Router), Auth.js, Tailwind + shadcn/ui
-services/agent/    FastAPI API, worker, Alembic migrations, synthetic data generator
-infra/docker/      Docker Compose stack + setup guide for colleagues
-infra/postgres/    init SQL (creates the test database)
-pipeline/          export_results.py: rebuilds results/ from DATA_DIR (read-only)
-results/           aggregated results pack (no raw data)
-docs/              spec, decisions, progress
+apps/web/                 Next.js app: Today, event detail, assistant, exports (Italian / English)
+services/agent/           Python: the engine and the API
+  src/innova_agent/
+    nightly/              nightly jobs: export → extract (LLM) → score (risk model)
+    contract/  data/      the contract package and as_of-safe reads
+    reference/            the impact engine (ported from silver, parity-checked)
+    pipeline/  tools/     the daily run and the 9 tools
+    assistant/  api/      assistant panel and HTTP API
+    fixtures/             synthetic data generator
+    evidence/  labels/    evidence and labelling tools
+  tests/                  pytest
+infra/                    Docker Compose stack, Postgres init
+config/                   example config for the nightly jobs (costs example: services/agent/config/)
+evals/                    eval cases (pipeline, assistant)
+docs/                     docs (start at docs/README.md)
+pipeline/                 export_results.py: rebuilds results/ from real data (silver only)
+results/                  aggregates pack from real data (team only, private repo)
 ```
 
-## Results
+## Working on it
 
-Aggregated findings from Innova's ERP export (Jan 2024 – Dec 2025) and the planning mailbox are in `results/`. They cover supplier scorecards, lead times, lateness by month, the impact chain, email linking and the late-delivery model. The pack holds only aggregates and internal IDs (supplier account numbers, item codes). There is no email text, no names and no prices or spend. See [`results/README.md`](results/README.md) for what each file contains and how terms are defined. **Confidential: private repo only.**
-
-To rebuild or verify the pack from the real data (opened read-only):
-
-```bash
-uv run --project services/agent python pipeline/export_results.py --data-dir "$DATA_DIR" --out results
-uv run --project services/agent python pipeline/export_results.py --data-dir "$DATA_DIR" --check results
-```
-
-`--check` reproduces 14 of the 15 files exactly (the two scorecards match as row sets). `llm_reason_mix_change_emails.csv` is a snapshot from a local-LLM run that was still in progress, so it is reported as drift.
-
-## Tests
-
-`make test` = lint/type checks + pytest (needs Postgres, started automatically) + Vitest + Playwright. A phase is done only when it passes.
+- Branch from `main`, open a PR, and pass `make test`: see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- **This repo holds code and synthetic data only.** Real data stays on the silver Mac and comes in only as aggregates, reported in the GitHub issues.
+- Status lives in the GitHub issues. The project overview is issue #19.

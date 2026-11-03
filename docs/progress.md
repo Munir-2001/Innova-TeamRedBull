@@ -27,7 +27,7 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 - Agent read API for every screen (`docs/ui-api-contract.md`), computed strictly as of the chosen date.
 - Design tokens, app shell (collapsible sidebar, top bar, search/⌘K palette, as_of picker, replay band), light/dark/system theme.
 - Screens: Today, Orders at risk (filter chips, saved views, column chooser, virtualised table, j/k/enter), PO line sheet + full page (risk reasons, promise chart, timeline with email expand, downstream), Follow-ups (to approve / sent, bulk approve, undo, reject with reason, side-by-side composer that flags dropped facts), Inbox, Suppliers + supplier page, Settings, `/dev/ui` component gallery in light and dark.
-- Screenshots: `docs/screenshots/phase-0.5/` (`make screenshots`).
+- Screenshots: `docs/archive/screenshots/phase-0.5/` (`make screenshots`).
 
 **Tests (`make test`)** — lint/type checks both apps; pytest 165 (98%); Vitest 114 (≈98% of covered UI logic); Playwright 16 flows incl. every screen at as_of 2025-06-30 and a "no console errors on any screen" check.
 
@@ -37,7 +37,7 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 - Italian UI toggle not done yet (EN only).
 
 ## Visual redesign "Bolla · DDT carbon set" — 27 Oct 2026
-- **Demo:** `make dev`, open http://localhost:3000?as_of=2025-06-30, or see `docs/screenshots/redesign-bolla/` (light and dark at 1440, plus Today at 1024 and 390). The Phase 0.5 screenshots in `docs/screenshots/phase-0.5/` are kept for comparison.
+- **Demo:** `make dev`, open http://localhost:3000?as_of=2025-06-30, or see `docs/archive/screenshots/redesign-bolla/` (light and dark at 1440, plus Today at 1024 and 390). The Phase 0.5 screenshots in `docs/archive/screenshots/phase-0.5/` are kept for comparison.
 - **Checks:**
   - lint and tsc clean
   - Vitest 180 tests, 97% coverage, including new token-contrast and carbon-stack tests
@@ -80,7 +80,7 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
   - Lighthouse a11y 100 × 6 ✓
   - `make test` ✓
 - **Not done:** IT/EN UI toggle.
-- See `docs/overnight-report.md`.
+- See `docs/archive/overnight-report.md`.
 
 ## Impact chain — task 1: data contract (28 Oct 2026, draft)
 - `docs/data-contract.md` lists the tables the app will import from the data machine:
@@ -192,3 +192,4 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 - 2026-11-03, #12 small open items: Today's urgency group headers count the whole section ("Alta · 26 (10 mostrate)"); the supplier-KPI CSV follows the UI language (IT headers, `;`, decimal comma; EN with `,`), like the Today/decision exports; optional contract table `supplier_profile(supplier, language)` (Part B7, schema doc regenerated, generator: 12 it / 4 en / 1 de / 3 missing), read through ChainData; the draft opens in the supplier's language (it/en; English for de/fr/es; else the UI language) and shows "lingua fornitore: EN". Silver export of `supplier_profile` pending.
 - 2026-11-03, #12 role model v2 and planner scoping behind settings (`ROLE_MODEL=legacy|v2`, `PLANNER_SCOPING=off|on`, defaults unchanged): one permission table (`roles.py`, capabilities sent to the web), migration 0006 (planner → buyer, controller → mrp_controller, reversible; shared supplier assignments, buyer-code kind), scoping as a filter over the day's run in every item endpoint, exports and demo cases (out of scope = 404), admin page Settings → Supplier assignments, Today note "Solo i tuoi fornitori". e2e second pass with v2 + scoping.
 - 2026-11-03, #12 demo mode on real data behind `DEMO_REAL_DATA` (default false = 409 as before) and optional `DEMO_ANCHOR_DAY`: same data-driven cases on a real package, missing roles named in the panel, reset marker unchanged (append-only), "Dati reali" badge, logs with counts and keys only. Tested on a synthetic copy marked non-synthetic; silver instructions in `docs/demo.md`.
+- 2026-11-03: repo cleanup part C: new README, `docs/architecture.md` (system diagram + pipeline file table), `docs/README.md` index, `CONTRIBUTING.md` (branch flow); superseded docs and old screenshot sets moved to `docs/archive/`.
