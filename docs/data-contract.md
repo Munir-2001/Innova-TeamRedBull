@@ -504,4 +504,17 @@ Silver's weekly supplier risk list (`docs/silver/2026-10-31/docs/plan-risk-throu
 - **Optional until silver exports it; absent table = email delays only.**
 - **Synthetic scores.** The generator scores every open PO line (`d_order <= monday`, not fully received on or before it) on every Monday from the first Monday on or after the start date to the export date: `p_late` = 0.10 + 0.55 × supplier late rate + 0.25 × (received > 7 days late, hindsight) + noise in ±0.08, clipped to [0.01, 0.99]; `expected_slip_days = round(p_late × 14, 1)`; `top_reasons` = three names drawn from a fixed vocabulary. The `v2_final_in_sample` set holds every Monday; the `tuned_train_only` set only the Mondays from 1 April of the start year on (the honest window), with the same draw plus its own noise in ±0.05 (seeded separately), so the two sets differ a little. `model_version = risk_v2_synthetic`. Each row has its own seeded rng, so the other tables are unchanged. One named case, `risk_predicted` (`truth/chain_cases.json`), is a line with no delay email, open at the anchor Monday and feeding a demand, forced to `p_late = 0.85` in both sets.
 
+## B7. supplier_profile (app side, 3 Nov 2026, #12)
+Optional reference data: the language each supplier writes in, so the supplier draft opens in it. Not dated (as-of agnostic: the same on every replay day). File `contract/supplier_profile.parquet`, key `(supplier)`, no link check (a profile row without PO lines is harmless).
+
+| column | type | rule | meaning |
+|---|---|---|---|
+| supplier | VARCHAR | key | supplier account, 8 digits, as `po_lines.supplier` (compared with `upper(trim())`) |
+| language | VARCHAR | required, one of `it`, `en`, `de`, `fr`, `es` | ISO 639-1, lower case |
+
+- **Use.** `ChainData.supplier_language(account)`; `GET /ui/events/{key}/draft` returns it as `supplier_language`. The draft opens in the supplier's language if `it` or `en`, in English for another listed language, else (no table, no row) in the UI language. The engine never reads it.
+- **Absent table or account = unknown.** A value outside the list fails the contract check (as every enum); a duplicated account too.
+- **Silver must export it** (not yet): one row per supplier account with a known language. Candidate sources on the silver Mac, in order: a language or country field of the supplier registry if the ERP has one (Italy → `it`); else the most frequent language of the supplier's own emails (`sender_role = 'supplier'`, last 12 months, at least 3 emails; a language check on the text, not a field the contract has today). Exported by the nightly job as an optional view named `supplier_profile` in the export config (`docs/nightly.md`), like `risk_scores`.
+- **Synthetic.** The catalog language (`it` for the 1901 group, `en` for 1902/1906), `de` for the one GmbH, and every 6th account (sorted) left out: 12 `it`, 4 `en`, 1 `de`, 3 missing of 20. The real-scale package: 1901 → `it`, else `en`, every 6th account left out. No other table changes.
+
 **Real data never comes to this laptop.** Silver runs the app's engine on its own contract-format export.

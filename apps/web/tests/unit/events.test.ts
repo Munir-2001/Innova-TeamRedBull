@@ -16,6 +16,7 @@ import {
   filterToday,
   toggleCounter,
   groupByUrgency,
+  groupHeader,
   splitBySource,
   isEventKey,
   localized,
@@ -247,10 +248,25 @@ describe("filters", () => {
       { k: 3, urgency: "High" as const },
     ];
     expect(groupByUrgency(items)).toEqual([
-      { urgency: "High", items: [items[0], items[2]] },
-      { urgency: "Low", items: [items[1]] },
+      { urgency: "High", items: [items[0], items[2]], total: 2 },
+      { urgency: "Low", items: [items[1]], total: 1 },
     ]);
     expect(groupByUrgency([])).toEqual([]);
+  });
+
+  it("counts the whole section in the group total when only a preview is shown", () => {
+    const all = [
+      { k: 1, urgency: "High" as const },
+      { k: 2, urgency: "High" as const },
+      { k: 3, urgency: "Low" as const },
+      { k: 4, urgency: "High" as const },
+      { k: 5, urgency: "Medium" as const },
+    ];
+    const preview = all.slice(0, 2);
+    expect(groupByUrgency(preview, all)).toEqual([{ urgency: "High", items: [all[0], all[1]], total: 3 }]);
+    expect(groupHeader("Alta", 2, 3, IT)).toBe("Alta · 3 (2 mostrate)");
+    expect(groupHeader("High", 2, 3, EN)).toBe("High · 3 (2 shown)");
+    expect(groupHeader("Alta", 3, 3, IT)).toBe("Alta · 3");
   });
 
   it("labels the link confidence, the demand source and the agent's display text per language", () => {

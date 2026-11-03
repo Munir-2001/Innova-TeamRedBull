@@ -25,8 +25,14 @@ test.describe("Today and the delay event detail (impact events)", () => {
     await expect(rows).toHaveCount(15);
     await expect(rows.first()).toHaveAccessibleName(/^High · Announced · /);
     await expect(emails.getByRole("heading", { level: 4 }).first()).toHaveText(/^High · \d+$/);
+    // a collapsed group header counts the whole section ("High · 26 (10 shown)")
+    const groupHeads = predicted.getByRole("heading", { level: 4 });
+    const totals = (texts: string[]) => texts.map((s) => Number(/· (\d+)/.exec(s)?.[1] ?? 0)).reduce((a, b) => a + b, 0);
+    await expect(groupHeads.first()).toHaveText(/^\w+ · \d+( \(\d+ shown\))?$/);
     await predicted.getByRole("button", { name: "Show all (40)" }).click();
     await expect(rows).toHaveCount(45);
+    expect(totals(await groupHeads.allTextContents())).toBe(40);
+    await expect(groupHeads.filter({ hasText: "shown" })).toHaveCount(0);
     await expect(predicted.getByRole("button", { name: "Show fewer" })).toBeVisible();
     await expect(rows.filter({ hasText: "our estimate" }).first()).toBeVisible();
 
@@ -189,9 +195,14 @@ test.describe("Today and the delay event detail (impact events)", () => {
     const copiedBefore = count("draft_copied");
     const openedBefore = count("draft_opened");
 
-    // English UI -> English draft first; the switch shows the Italian one
+    // the draft starts in the supplier's language (IT / EN; English for another known one), else
+    // in the UI language (English here); the switch shows the other one
     const language = page.getByRole("radiogroup", { name: "Draft language" });
-    await expect(language.getByRole("radio", { name: "English" })).toHaveAttribute("aria-checked", "true");
+    const supplierLanguage = page.getByTestId("supplier-language");
+    await expect(supplierLanguage).toHaveText(/^supplier language: ([A-Z]{2}|unknown)$/);
+    const first = (await supplierLanguage.textContent())?.endsWith(": IT") ? "Italiano" : "English";
+    await expect(language.getByRole("radio", { name: first })).toHaveAttribute("aria-checked", "true");
+    await language.getByRole("radio", { name: "English" }).click();
     await expect(page.getByTestId("draft-body")).toContainText("Dear supplier,");
     await expect(page.getByTestId("draft-subject")).toContainText(/^Order O\d{12} \/\d+:/);
     await language.getByRole("radio", { name: "Italiano" }).click();

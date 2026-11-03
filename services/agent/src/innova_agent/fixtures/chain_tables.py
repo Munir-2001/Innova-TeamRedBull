@@ -493,6 +493,26 @@ def _clip_p(raw: float) -> float:
     return round(min(RISK_P_MAX, max(RISK_P_MIN, raw)), 3)
 
 
+# supplier_profile: the catalog language ('it' domestic, 'en' abroad), 'de' for a GmbH (a known
+# language that is not a draft language: the draft starts in English), and a few accounts left
+# out (unknown language: the draft starts in the UI language).
+PROFILE_MISSING_EVERY = 6
+PROFILE_SUFFIX_LANGUAGE = (("GmbH", "de"),)
+
+
+def supplier_profile_rows(w: World) -> list[Row]:
+    rows: list[Row] = []
+    for i, sup in enumerate(sorted(w.suppliers, key=lambda x: x.account)):
+        if i % PROFILE_MISSING_EVERY == PROFILE_MISSING_EVERY - 1:
+            continue
+        language = next(
+            (lang for suffix, lang in PROFILE_SUFFIX_LANGUAGE if sup.name.endswith(suffix)),
+            sup.language,
+        )
+        rows.append({"supplier": sup.account, "language": language})
+    return rows
+
+
 def build_contract_tables(w: World) -> dict[str, list[Row]]:
     done = completions(w)
     headers, lines = bom_rows(w)
@@ -511,5 +531,6 @@ def build_contract_tables(w: World) -> dict[str, list[Row]]:
         cs.BOM_LINE.name: lines,
         cs.STOCK_PROJECTION.name: stock_rows(w),
         cs.RISK_SCORES.name: risk_rows(w),
+        cs.SUPPLIER_PROFILE.name: supplier_profile_rows(w),
     }
     return tables

@@ -9,12 +9,23 @@ export function isDraftUse(value: unknown): value is DraftUse {
   return typeof value === "string" && (DRAFT_USES as readonly string[]).includes(value);
 }
 
+/** Languages a supplier may have in `supplier_profile` (ISO 639-1). */
+export const KNOWN_SUPPLIER_LANGUAGES = ["it", "en", "de", "fr", "es"] as const;
+
 /**
- * The draft's first language: the supplier's when the data knows it (the contract has no such
- * field yet), else the UI language.
+ * The draft's first language: the supplier's when it is a draft language (it, en); English for
+ * another known supplier language (de, fr, es: we write to them in English); else (unknown) the
+ * UI language.
  */
 export function defaultDraftLanguage(uiLocale: Locale, supplierLanguage?: string | null): Locale {
-  return isLocale(supplierLanguage) ? supplierLanguage : uiLocale;
+  if (isLocale(supplierLanguage)) return supplierLanguage;
+  if ((KNOWN_SUPPLIER_LANGUAGES as readonly string[]).includes(supplierLanguage ?? "")) return "en";
+  return uiLocale;
+}
+
+/** "EN" for the draft box's "lingua fornitore: EN"; null when the language is unknown. */
+export function supplierLanguageCode(supplierLanguage?: string | null): string | null {
+  return supplierLanguage && /^[a-z]{2}$/.test(supplierLanguage) ? supplierLanguage.toUpperCase() : null;
 }
 
 /** What Copy puts on the clipboard: the subject, a blank line, the body. */

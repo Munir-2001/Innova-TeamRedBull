@@ -226,6 +226,7 @@ export const SupplierDraft = z.object({
   as_of: z.string(),
   action: Proposal,
   language: z.enum(DRAFT_LANGUAGES),
+  supplier_language: z.string().nullable().optional(),
   drafted: z.boolean(),
   refused_reason: z.string().nullable(),
   subject: z.string(),

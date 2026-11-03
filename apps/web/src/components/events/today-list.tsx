@@ -11,6 +11,7 @@ import type { ArrivalMode, EventCard, Urgency } from "@/lib/api/events";
 import {
   eventHref,
   groupByUrgency,
+  groupHeader,
   marginText,
   PREDICTED_PREVIEW,
   sourceLabel,
@@ -107,6 +108,7 @@ export function TodayList({
           hint={t("today.section.predictedHint")}
           total={predicted.length}
           items={shown}
+          all={predicted}
           mode={mode}
           footer={
             predicted.length > PREDICTED_PREVIEW ? (
@@ -128,6 +130,7 @@ function TodaySection({
   hint,
   total,
   items,
+  all = items,
   mode,
   empty,
   footer,
@@ -136,6 +139,8 @@ function TodaySection({
   hint: string;
   total: number;
   items: EventCard[];
+  /** every row of the section (the shown `items` may be a preview) */
+  all?: EventCard[];
   mode: ArrivalMode;
   empty?: React.ReactNode;
   footer?: React.ReactNode;
@@ -152,21 +157,41 @@ function TodaySection({
       </div>
       {items.length === 0
         ? empty
-        : groupByUrgency(items).map((group) => (
-            <UrgencyGroup key={group.urgency} urgency={group.urgency} items={group.items} mode={mode} label={urgencyLabel(group.urgency, t)} />
+        : groupByUrgency(items, all).map((group) => (
+            <UrgencyGroup
+              key={group.urgency}
+              urgency={group.urgency}
+              items={group.items}
+              total={group.total}
+              mode={mode}
+              label={urgencyLabel(group.urgency, t)}
+            />
           ))}
       {footer}
     </section>
   );
 }
 
-function UrgencyGroup({ urgency, items, mode, label }: { urgency: Urgency; items: EventCard[]; mode: ArrivalMode; label: string }) {
+function UrgencyGroup({
+  urgency,
+  items,
+  total,
+  mode,
+  label,
+}: {
+  urgency: Urgency;
+  items: EventCard[];
+  total: number;
+  mode: ArrivalMode;
+  label: string;
+}) {
+  const t = useT();
   const tone = URGENCY_TONE[urgency];
   return (
     <div className="flex flex-col">
       <h4 className="flex items-center gap-1.5 border-y bg-background px-5 py-1 text-xs font-medium text-muted-foreground">
         <span aria-hidden className={cn("size-1.5 rounded-full", TONE_CLASS[tone].dot)} />
-        <span className={cn("tabular-nums", urgency !== "Low" && TONE_CLASS[tone].text)}>{`${label} · ${items.length}`}</span>
+        <span className={cn("tabular-nums", urgency !== "Low" && TONE_CLASS[tone].text)}>{groupHeader(label, items.length, total, t)}</span>
       </h4>
       <ul aria-label={label} className="flex flex-col">
         {items.map((c) => (

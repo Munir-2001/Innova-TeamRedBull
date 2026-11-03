@@ -181,9 +181,25 @@ export function splitBySource<T extends { source: Source }>(items: readonly T[])
   };
 }
 
-/** Rows grouped by urgency (High, Medium, Low; empty groups dropped), ranking kept inside a group. */
-export function groupByUrgency<T extends { urgency: Urgency }>(items: readonly T[]): { urgency: Urgency; items: T[] }[] {
-  return URGENCIES.map((urgency) => ({ urgency, items: items.filter((i) => i.urgency === urgency) })).filter((g) => g.items.length > 0);
+/**
+ * Rows grouped by urgency (High, Medium, Low; empty groups dropped), ranking kept inside a group.
+ * `total` is the group's size in `all` (the whole section, default: the rows given), so a collapsed
+ * section still says how many rows of that urgency it holds.
+ */
+export function groupByUrgency<T extends { urgency: Urgency }>(
+  items: readonly T[],
+  all: readonly T[] = items,
+): { urgency: Urgency; items: T[]; total: number }[] {
+  return URGENCIES.map((urgency) => ({
+    urgency,
+    items: items.filter((i) => i.urgency === urgency),
+    total: all.filter((i) => i.urgency === urgency).length,
+  })).filter((g) => g.items.length > 0);
+}
+
+/** Group header: "Alta · 26 (10 mostrate)" when part of the group is hidden, else "Alta · 26". */
+export function groupHeader(label: string, shown: number, total: number, t: T): string {
+  return shown < total ? t("today.groupPartial", { label, total, shown }) : `${label} · ${total}`;
 }
 
 /** Valid item key: `announced-<id>` or `predicted-<id>`. */

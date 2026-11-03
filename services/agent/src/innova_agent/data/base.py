@@ -133,6 +133,21 @@ class ChainData(Protocol):
         the set has no scoring date yet (`docs/data-contract.md` B6)."""
         ...
 
+    # ---- reference data (as-of agnostic) -----------------------------------------------------
+    def supplier_language(self, supplier: str) -> str | None:
+        """The supplier's language (ISO 639-1, `supplier_profile`); None = unknown (no table or
+        no row). Reference data: not dated, the same on every as_of."""
+        ...
+
+    def items_of_buyer_codes(self, codes: frozenset[str]) -> frozenset[str]:
+        """Items whose buyer code (`item_master.ar_codappr`) is in `codes` (planner scoping by
+        buyer code). Reference data: not dated."""
+        ...
+
+    def supplier_accounts(self) -> tuple[str, ...]:
+        """Every supplier account of `po_lines`, sorted (the admin's assignment list)."""
+        ...
+
     def close(self) -> None: ...
 
 

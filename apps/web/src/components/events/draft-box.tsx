@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { buttonVariants, Button } from "@/components/ui/button";
 import type { SupplierDraft } from "@/lib/api/events";
-import { draftText, mailtoHref, type DraftUse } from "@/lib/drafts";
+import { draftText, mailtoHref, supplierLanguageCode, type DraftUse } from "@/lib/drafts";
 import { LOCALES, type Locale } from "@/lib/i18n/config";
 import { useT } from "@/lib/i18n/client";
 import { cn } from "@/lib/utils";
@@ -22,12 +22,15 @@ type Drafts = Partial<Record<Locale, SupplierDraft>>;
 export function DraftBox({
   drafts,
   defaultLanguage,
+  supplierLanguage,
   eventKey,
   asOf,
   mode,
 }: {
   drafts: Drafts;
   defaultLanguage: Locale;
+  /** the supplier's language from the data (ISO 639-1); null = unknown */
+  supplierLanguage?: string | null;
   eventKey: string;
   asOf: string;
   mode: string;
@@ -62,7 +65,12 @@ export function DraftBox({
   return (
     <div className="flex flex-col gap-3 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-xs font-medium text-muted-foreground">{t("draft.only")}</span>
+        <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+          <span className="font-medium">{t("draft.only")}</span>
+          <span data-testid="supplier-language">
+            {t("draft.supplierLanguage", { code: supplierLanguageCode(supplierLanguage) ?? t("draft.supplierLanguageUnknown") })}
+          </span>
+        </span>
         <div role="radiogroup" aria-label={t("draft.language")} className="inline-flex h-8 items-stretch gap-0.5 rounded-lg bg-muted p-0.5 pointer-coarse:h-10">
           {LOCALES.map((value) => (
             <button

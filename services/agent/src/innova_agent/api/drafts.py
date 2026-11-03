@@ -45,6 +45,9 @@ class SupplierDraft(_Out):
     as_of: str
     action: Proposal
     language: Language
+    supplier_language: str | None = Field(
+        description="the supplier's language (ISO 639-1, `supplier_profile`); null = unknown"
+    )
     drafted: bool = Field(description="false: no draft (see refused_reason)")
     refused_reason: str | None
     subject: str
@@ -74,12 +77,15 @@ def event_draft(
     lang: Language = "it",
 ) -> SupplierDraft:
     item = item_of(run, key)
+    with events_api.lock():  # the package's DuckDB connection is not shared between threads
+        supplier_language = data.supplier_language(item.event.po_supplier)
     base = {
         "key": item.key,
         "event_id": item.event_id,
         "as_of": run.as_of.isoformat(),
         "action": item.proposal.action,
         "language": lang,
+        "supplier_language": supplier_language,
     }
     if item.link_by_hand:  # never a draft without a planner check of the email -> PO link
         return SupplierDraft(
