@@ -44,7 +44,7 @@ db-up: ## Start Postgres and make sure the test database exists
 seed-synthetic: ## Generate the synthetic analytics store into DATA_DIR (refuses real data)
 	cd $(AGENT) && uv run innova-agent seed-synthetic --out "$(DATA_DIR)"
 
-dev: ## Build and start the full stack (postgres, migrate, agent-api, agent-worker, web)
+dev: ## Build and start the full stack (postgres, migrate, agent-api, web)
 	@test -f .env || (echo "run 'make env' first" && exit 1)
 	@test -f "$(DATA_DIR)/innova_analytics.duckdb" || $(MAKE) seed-synthetic
 	$(COMPOSE) up --build -d --wait

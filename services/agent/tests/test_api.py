@@ -1,16 +1,18 @@
 """HTTP API: /health and /auth/verify."""
 
+from datetime import UTC, datetime
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 
-from innova_agent import jobs, users
+from innova_agent import users
 from innova_agent.api import auth as auth_api
 from innova_agent.api.deps import get_llm
 from innova_agent.api.main import create_app
 from innova_agent.db import session_scope
 from innova_agent.llm.provider import ProviderStatus
-from innova_agent.models import AuditLog, Role
+from innova_agent.models import AuditLog, Job, JobStatus, Role
 from tests.conftest import TEST_TOKEN
 
 PASSWORD = "correct horse battery"
@@ -62,9 +64,12 @@ def test_health_reports_llm_down_with_real_provider(client: TestClient, clean_db
 @pytest.mark.db
 def test_health_ok_and_reports_last_import(client: TestClient, clean_db: str) -> None:
     with session_scope() as s:
-        job_id = jobs.enqueue(s, "import").id
-        jobs.claim_next(s)
-        jobs.record(s, job_id, jobs.execute("import", {}, {"import": lambda p: {"rows": 1}}))
+        job = Job(
+            kind="import", params={}, status=JobStatus.SUCCEEDED, finished_at=datetime.now(UTC)
+        )
+        s.add(job)
+        s.flush()
+        job_id = job.id
     body = _with_llm(client, True).get("/health").json()
     assert body["status"] == "ok"
     assert body["last_import"]["job_id"] == job_id
