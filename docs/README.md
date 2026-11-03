@@ -1,6 +1,6 @@
 # Docs index
 
-Start with **[architecture.md](architecture.md)**: the system diagram and where each pipeline step lives.
+Start with **[team-guide.md](team-guide.md)**: each step from email to decision, with its input, code, output and command, plus the team checklist. Then **[architecture.md](architecture.md)** for the diagram and the code map.
 
 ## Living docs: read these
 
