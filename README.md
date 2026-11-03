@@ -35,7 +35,8 @@ make create-admin EMAIL=you@example.com NAME="Your Name"
 ## Repo map
 
 ```
-apps/web/                 Next.js app: Today, event detail, assistant, exports (Italian / English)
+apps/web/                 Next.js app: Today, event detail, assistant, exports (Italian / English),
+                          plus the v1 screens (docs/architecture.md)
 services/agent/           Python: the engine and the API
   src/innova_agent/
     nightly/              nightly jobs: export → extract (LLM) → score (risk model)
@@ -45,6 +46,8 @@ services/agent/           Python: the engine and the API
     assistant/  api/      assistant panel and HTTP API
     fixtures/             synthetic data generator
     evidence/  labels/    evidence and labelling tools
+    readmodel/  engine/   v1 follow-up tracker (Orders, Customers, Follow-ups, Inbox, Suppliers):
+    importer/  queue.py   still in use, see "v1 screens" in docs/architecture.md
   tests/                  pytest
 infra/                    Docker Compose stack, Postgres init
 config/                   example config for the nightly jobs (costs example: services/agent/config/)

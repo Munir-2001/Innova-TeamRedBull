@@ -30,7 +30,7 @@ Status, 2 Nov 2026: the app stack runs today with `make dev`. The nightly job (�
  ┌─────────────────────────────── app machine ───────────────────────────────┐
  │  Docker compose (infra/docker/compose.yaml)          host                 │
  │   web (Next.js) ─── agent-api (FastAPI) ─── Postgres  Ollama (GPU)        │
- │                         │      agent-worker            qwen2.5:14b        │
+ │                         │                              qwen2.5:14b        │
  │                         └── DATA_DIR (read-only): nightly contract package│
  └───────────────────────────────────────────────────────────────────────────┘
         ▲ browser (planners, port 3000 via reverse proxy)    ▲ read-only views / mailbox
@@ -43,7 +43,6 @@ Status, 2 Nov 2026: the app stack runs today with `make dev`. The nightly job (�
   | Postgres 16 | Our own tables: follow-ups, decisions, drafts, audit log, users |
   | migrations | Brings the database schema up to date |
   | agent API | The impact engine and the tools |
-  | worker | Background jobs |
   | web | The planners' app |
 
   The app containers run with a read-only root filesystem, no Linux capabilities and no privilege escalation. All ports bind to `127.0.0.1`.
