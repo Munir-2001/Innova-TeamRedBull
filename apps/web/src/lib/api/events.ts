@@ -82,6 +82,8 @@ export const EventsResponse = z.object({
   mode: ArrivalMode,
   summary: RunSummary,
   items: z.array(EventCard),
+  /** planner scoping (#12): null = every supplier; else the caller's assignment */
+  scope: z.object({ suppliers: z.number().int(), buyer_codes: z.number().int() }).nullable().optional(),
 });
 export type EventsResponse = z.infer<typeof EventsResponse>;
 

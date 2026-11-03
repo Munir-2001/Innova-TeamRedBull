@@ -113,7 +113,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
           asOf={asOf}
           window={replayDays}
           cases={demoCases?.cases ?? []}
-          canReset={canResetDemo(user.role)}
+          canReset={canResetDemo(user)}
           exitHref={withAsOf("/", asOf, today)}
         />
       ) : null}
@@ -128,6 +128,13 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
           </>
         }
       />
+      {data.scope ? (
+        <p className="-mt-3 text-sm text-muted-foreground" data-testid="scope-note">
+          {data.scope.suppliers + data.scope.buyer_codes > 0
+            ? t("today.scoped", { suppliers: data.scope.suppliers, codes: data.scope.buyer_codes })
+            : t("today.scopedNone")}
+        </p>
+      ) : null}
       <TodayCounters
         counters={[
           { counter: { param: "source", value: "announced" }, label: sourceLabel("announced", t), value: s.announced },

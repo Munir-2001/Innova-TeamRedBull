@@ -18,10 +18,9 @@ import { isDraftUse, type DraftUse } from "@/lib/drafts";
 import { decisionError, isEventKey } from "@/lib/events";
 import { isLocale, type Locale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
+import { can } from "@/lib/roles";
 import { requireAccess } from "@/lib/session";
 
-/** Who may decide on a proposal: the same roles as follow-ups (controllers read). */
-const DECIDERS = new Set(["planner", "admin"]);
 
 export type DecisionResult =
   | { ok: true; entryId: number; loggedAt: string }
@@ -40,7 +39,7 @@ export async function decideEvent(input: {
 }): Promise<DecisionResult> {
   const user = await requireAccess("/events");
   const t = await getT();
-  if (!DECIDERS.has(user.role)) return { ok: false, error: t("decision.onlyDeciders") };
+  if (!can(user, "act_on_events")) return { ok: false, error: t("decision.onlyDeciders") };
   if (!isEventKey(input.key)) return { ok: false, error: t("decision.unknownItem") };
   if (!(PLANNER_ACTIONS as readonly string[]).includes(input.action)) return { ok: false, error: t("decision.unknownDecision") };
   const mode: ArrivalMode = (MODES as readonly string[]).includes(input.mode) ? input.mode : "announced";
@@ -116,6 +115,7 @@ export async function logDraftUse(input: {
 }): Promise<DraftUseResult> {
   const user = await requireAccess("/events");
   const t = await getT();
+  if (!can(user, "act_on_events")) return { ok: false, error: t("draft.notLogged") };
   if (!isEventKey(input.key)) return { ok: false, error: t("decision.unknownItem") };
   if (!isDraftUse(input.kind) || !isLocale(input.language)) return { ok: false, error: t("draft.notLogged") };
   const mode: ArrivalMode = (MODES as readonly string[]).includes(input.mode) ? (input.mode as ArrivalMode) : "announced";
@@ -137,7 +137,7 @@ export type DemoResetResult = { ok: true; anchor: string; hidden: number } | { o
 export async function resetDemo(): Promise<DemoResetResult> {
   const user = await requireAccess("/");
   const t = await getT();
-  if (!canResetDemo(user.role)) return { ok: false, error: t("demo.onlyResetters") };
+  if (!canResetDemo(user)) return { ok: false, error: t("demo.onlyResetters") };
   try {
     const out = await api.demoReset(user.email);
     revalidatePath("/");

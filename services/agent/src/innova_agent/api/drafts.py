@@ -18,12 +18,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
 
 from innova_agent import audit
+from innova_agent.api import access
 from innova_agent.api import events as events_api
 from innova_agent.api.deps import SessionDep, require_internal_token
 from innova_agent.api.events import DataDep, RunDep, item_of
 from innova_agent.config import Settings, get_settings
 from innova_agent.llm.provider import build_provider
 from innova_agent.pipeline.calls import dump
+from innova_agent.roles import Capability
 from innova_agent.tools import registry
 from innova_agent.tools.context import DECISION_ENTITY, ToolContext
 from innova_agent.tools.draft_supplier_email import REFUSE_CONFIDENCE
@@ -119,7 +121,11 @@ def event_draft(
     )
 
 
-@router.post("/ui/events/{key}/draft-use", response_model=DraftUseResponse)
+@router.post(
+    "/ui/events/{key}/draft-use",
+    response_model=DraftUseResponse,
+    dependencies=[Depends(access.require(Capability.ACT_ON_EVENTS))],
+)
 def event_draft_use(
     key: str, body: DraftUseRequest, run: RunDep, session: SessionDep
 ) -> DraftUseResponse:

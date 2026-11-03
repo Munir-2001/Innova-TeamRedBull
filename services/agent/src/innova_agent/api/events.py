@@ -17,10 +17,11 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from innova_agent.api import access
 from innova_agent.api.deps import SessionDep, require_internal_token
 from innova_agent.api.events_schemas import (
     DecisionEntry,
@@ -33,6 +34,7 @@ from innova_agent.api.events_schemas import (
     EventsResponse,
     LinksResponse,
     RiskMeta,
+    ScopeInfo,
     SourceFilter,
 )
 from innova_agent.api.ui import as_of_param
@@ -46,6 +48,8 @@ from innova_agent.pipeline.models import DailyRun, DayItem
 from innova_agent.pipeline.options import PipelineOptions
 from innova_agent.pipeline.run import run_daily_triage
 from innova_agent.readmodel.store import signature
+from innova_agent.roles import Capability
+from innova_agent.scoping import Scope, scoped_run
 from innova_agent.tools import registry
 from innova_agent.tools.context import (
     DECISION_ACTION,
@@ -130,14 +134,31 @@ def day_run(
     return run
 
 
+def scope_of(
+    data: DataDep,
+    session: SessionDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+    x_user_id: Annotated[str | None, Header()] = None,
+) -> Scope | None:
+    """The caller's planner scope (`api.access.user_scope`); None = every supplier."""
+    with _lock:  # the buyer-code items are read from the package
+        return access.user_scope(session, settings, data, x_user_id)
+
+
+ScopeDep = Annotated[Scope | None, Depends(scope_of)]
+
+
 def run_for(
     data: DataDep,
     as_of: AsOfDep,
     settings: Annotated[Settings, Depends(get_settings)],
+    scope: ScopeDep,
     mode: ArrivalMode = "announced",
 ) -> DailyRun:
+    """The day's run as the caller may see it: out-of-scope items are dropped, so every endpoint
+    on an item answers 404 for them (never 403: their existence does not leak)."""
     options = replace(PipelineOptions.from_settings(settings), mode=mode)
-    return day_run(data, as_of, options, settings)
+    return scoped_run(day_run(data, as_of, options, settings), scope)
 
 
 RunDep = Annotated[DailyRun, Depends(run_for)]
@@ -164,6 +185,7 @@ def events_meta(data: DataDep, settings: Annotated[Settings, Depends(get_setting
 @router.get("/ui/events", response_model=EventsResponse)
 def events(
     run: RunDep,
+    scope: ScopeDep,
     mode: ArrivalMode = "announced",
     source: SourceFilter = "all",
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 200,
@@ -174,6 +196,9 @@ def events(
         mode=mode,
         summary=run.summary,
         items=tuple(EventCard.of(i) for i in kept[:limit]),
+        scope=None
+        if scope is None
+        else ScopeInfo(suppliers=len(scope.suppliers), buyer_codes=len(scope.buyer_codes)),
     )
 
 
@@ -209,7 +234,11 @@ def event_links(
     )
 
 
-@router.post("/ui/events/{key}/decision", response_model=DecisionResponse)
+@router.post(
+    "/ui/events/{key}/decision",
+    response_model=DecisionResponse,
+    dependencies=[Depends(access.require(Capability.ACT_ON_EVENTS))],
+)
 def event_decision(
     key: str, body: DecisionRequest, run: RunDep, data: DataDep, session: SessionDep
 ) -> DecisionResponse:

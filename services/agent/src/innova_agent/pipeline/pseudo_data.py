@@ -111,5 +111,8 @@ class WithPseudoEvents:
     def supplier_accounts(self) -> tuple[str, ...]:
         return self._data.supplier_accounts()
 
+    def buyer_codes(self) -> tuple[str, ...]:
+        return self._data.buyer_codes()
+
     def close(self) -> None:
         """The wrapped data belongs to the caller."""

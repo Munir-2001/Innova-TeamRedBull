@@ -3,7 +3,7 @@
 from fastapi import FastAPI
 
 from innova_agent import __version__
-from innova_agent.api import assistant, auth, demo, drafts, events, exports, health, ui
+from innova_agent.api import admin, assistant, auth, demo, drafts, events, exports, health, ui
 from innova_agent.api import queue as queue_api
 from innova_agent.config import get_settings
 from innova_agent.logging_setup import configure_logging
@@ -25,6 +25,7 @@ def create_app() -> FastAPI:
     app.include_router(drafts.router)
     app.include_router(exports.router)
     app.include_router(queue_api.router)
+    app.include_router(admin.router)
     return app
 
 

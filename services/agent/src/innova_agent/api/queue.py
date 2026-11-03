@@ -7,13 +7,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from innova_agent import queue
+from innova_agent.api import access
 from innova_agent.api.deps import SessionDep, require_internal_token
 from innova_agent.api.ui import AsOfDep, ServiceDep
 from innova_agent.config import Settings, get_settings
 from innova_agent.readmodel import schemas as s
+from innova_agent.roles import Capability
 from innova_agent.workdays import add_working_days
 
 router = APIRouter(tags=["queue"], dependencies=[Depends(require_internal_token)])
+APPROVE = Depends(access.require(Capability.APPROVE_DRAFTS))
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 SENT_WINDOW_WD = 20
 
@@ -63,14 +66,14 @@ def list_queue(
     return s.FollowUpsResponse(as_of=as_of, items=service.queued(rows, as_of))
 
 
-@router.post("/queue/{fid}/approve", response_model=ActionResult)
+@router.post("/queue/{fid}/approve", dependencies=[APPROVE], response_model=ActionResult)
 def approve(fid: int, body: Actor, session: SessionDep, settings: SettingsDep) -> ActionResult:
     row = _guard(lambda: queue.approve(session, fid, actor=body.actor, outbox=settings.outbox_dir))
     session.commit()
     return ActionResult(id=row.id, status=row.status)
 
 
-@router.post("/queue/approve", response_model=list[ActionResult])
+@router.post("/queue/approve", dependencies=[APPROVE], response_model=list[ActionResult])
 def bulk_approve(body: BulkBody, session: SessionDep, settings: SettingsDep) -> list[ActionResult]:
     rows = _guard(
         lambda: queue.bulk_approve(session, body.ids, actor=body.actor, outbox=settings.outbox_dir)
@@ -79,14 +82,14 @@ def bulk_approve(body: BulkBody, session: SessionDep, settings: SettingsDep) -> 
     return [ActionResult(id=r.id, status=r.status) for r in rows]
 
 
-@router.post("/queue/{fid}/reject", response_model=ActionResult)
+@router.post("/queue/{fid}/reject", dependencies=[APPROVE], response_model=ActionResult)
 def reject(fid: int, body: RejectBody, session: SessionDep) -> ActionResult:
     row = _guard(lambda: queue.reject(session, fid, actor=body.actor, reason=body.reason))
     session.commit()
     return ActionResult(id=row.id, status=row.status)
 
 
-@router.post("/queue/{fid}/edit", response_model=ActionResult)
+@router.post("/queue/{fid}/edit", dependencies=[APPROVE], response_model=ActionResult)
 def edit(fid: int, body: EditBody, session: SessionDep) -> ActionResult:
     row = _guard(
         lambda: queue.edit(session, fid, actor=body.actor, subject=body.subject, body=body.body)
@@ -95,7 +98,7 @@ def edit(fid: int, body: EditBody, session: SessionDep) -> ActionResult:
     return ActionResult(id=row.id, status=row.status)
 
 
-@router.post("/queue/{fid}/undo", response_model=ActionResult)
+@router.post("/queue/{fid}/undo", dependencies=[APPROVE], response_model=ActionResult)
 def undo(fid: int, body: Actor, session: SessionDep) -> ActionResult:
     row = _guard(lambda: queue.undo(session, fid, actor=body.actor))
     session.commit()

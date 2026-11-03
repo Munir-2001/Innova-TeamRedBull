@@ -144,6 +144,10 @@ class ChainData(Protocol):
         buyer code). Reference data: not dated."""
         ...
 
+    def buyer_codes(self) -> tuple[str, ...]:
+        """Every buyer code of `item_master.ar_codappr`, sorted (the admin's assignment list)."""
+        ...
+
     def supplier_accounts(self) -> tuple[str, ...]:
         """Every supplier account of `po_lines`, sorted (the admin's assignment list)."""
         ...

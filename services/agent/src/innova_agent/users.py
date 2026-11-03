@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from innova_agent import audit
 from innova_agent.models import Role, User
+from innova_agent.roles import stored_role
 
 MIN_PASSWORD_LENGTH = 12
 _hasher = PasswordHasher()
@@ -42,7 +43,7 @@ def create_user(
     user = User(
         email=normalised,
         display_name=display_name.strip(),
-        role=role,
+        role=stored_role(role),
         password_hash=_hasher.hash(password),
     )
     session.add(user)
@@ -53,7 +54,7 @@ def create_user(
         action="user.create",
         entity_type="user",
         entity_id=str(user.id),
-        details={"role": role.value},
+        details={"role": stored_role(role).value},
     )
     return user
 

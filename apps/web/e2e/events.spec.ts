@@ -299,6 +299,6 @@ test.describe("Today and the delay event detail (impact events)", () => {
     await page.goto(`/?as_of=${ANCHOR}&source=announced`);
     await todayRows(page).first().click();
     await page.getByRole("button", { name: "Accept" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "Only planners and admins can decide" })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "Your role can read this item but not decide" })).toBeVisible();
   });
 });

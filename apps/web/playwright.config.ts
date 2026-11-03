@@ -15,12 +15,17 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 // Synthetic analytics store (make seed-synthetic). Never point E2E at real data.
 // E2E_DATA_DIR: another synthetic folder (make bench-web: the real-scale package).
 const dataDir = path.resolve(process.env.E2E_DATA_DIR ?? path.resolve(__dirname, "../../services/agent/var/synthetic"));
+// E2E_SCOPING=1: a second pass with the v2 role model and planner scoping on (e2e/scoping.spec.ts
+// only); the default pass runs every other spec with the defaults (legacy, scoping off).
+const scoping = process.env.E2E_SCOPING === "1";
+const SCOPING_SPEC = "scoping.spec.ts";
 if (!databaseUrl) {
   throw new Error("TEST_DATABASE_URL must be set (run via `make test-e2e`)");
 }
 
 export default defineConfig({
   testDir: "./e2e",
+  ...(scoping ? { testMatch: SCOPING_SPEC } : { testIgnore: SCOPING_SPEC }),
   fullyParallel: false,
   workers: 1,
   retries: 0,
@@ -46,6 +51,8 @@ export default defineConfig({
         INTERNAL_API_TOKEN: E2E_TOKEN,
         OLLAMA_URL: "http://127.0.0.1:9",
         LOG_LEVEL: "WARNING",
+        ROLE_MODEL: scoping ? "v2" : "legacy",
+        PLANNER_SCOPING: scoping ? "on" : "off",
       },
       reuseExistingServer: false,
       timeout: 60_000,

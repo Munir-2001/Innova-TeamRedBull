@@ -152,6 +152,44 @@ aperte;…" / "Supplier account,Supplier group,Open lines,…"), `;` and decimal
    preview_last_week: Record<trigger, number>, do_not_chase: SupplierRef[], holidays: string[] /* current year */,
    users: { id, email, display_name, role, is_active }[] }`
 
+## Roles, capabilities and planner scoping (3 Nov 2026, #12)
+Settings (agent env only): `ROLE_MODEL=legacy|v2` (default legacy) and `PLANNER_SCOPING=off|on`
+(default off). With the defaults every endpoint answers as before.
+
+- **Caller.** The web adds `X-User-Id: <user id>` (from the signed session) to every agent call,
+  next to `X-Internal-Token`, server-side only. Without the header the caller is an internal tool:
+  no capability check; with `PLANNER_SCOPING=on` the scoped endpoints below answer 401 without it.
+  A malformed, unknown or deactivated id is 401.
+- **Roles.** Stored with the v2 names (migration 0006: planner → buyer, controller →
+  mrp_controller). `/auth/verify` and `/auth/users/{id}` return the role named in the running
+  model (legacy: planner / controller / admin; a stored `sales` reads as controller) plus
+  `capabilities: Capability[]` and `scoped: boolean`.
+- **Capabilities** (`innova_agent/roles.py`, the one table; the web checks these, never role
+  names): `act_on_events` (decision, draft use), `approve_drafts` (queue), `reset_demo`, `export`,
+  `manage_users`, `view_customers`. planner / buyer / mrp_controller: all but `manage_users`;
+  controller / sales: `export`, `view_customers`; admin: all. Missing → 403 on `POST .../decision`,
+  `POST .../draft-use`, `POST /ui/demo/reset`, `POST /queue/*`, `GET /ui/exports/*`.
+- **Scope.** With `PLANNER_SCOPING=on` a buyer (legacy planner) sees only the items whose PO
+  line supplier is assigned to them, or whose item's buyer code (`item_master.ar_codappr`) is.
+  mrp_controller, sales and admin see all. Applied to the day's run (never to the pipeline):
+  `GET /ui/events` (items and `summary` counted on the visible items; `scope: {suppliers,
+  buyer_codes}` or null), the detail, `/links`, `/decisions`, `/decision`, `/draft`, `/draft-use`,
+  `/assistant`, `GET /ui/exports/today.*`, `GET /ui/exports/decisions.*` (decisions on visible
+  items of their day), `GET /ui/demo-cases` and the reset (cases picked from the visible items).
+  **Out of scope is 404, never 403.** Not scoped (yet): the older read-model screens (`/lines`,
+  `/suppliers`, `/customer-deliveries`, `/queue`).
+
+### `GET /ui/admin/assignments` (needs `manage_users`)
+`{ role_model, scoping: boolean, users: AssignedUser[], supplier_accounts: string[], buyer_codes:
+string[] }`, `AssignedUser = { id, display_name, email, role, scoped, suppliers: string[],
+buyer_codes: string[] }` (active users; `scoped` = the role is limited when scoping is on).
+Without `X-User-Id` 401, without the capability 403.
+
+### `PUT /ui/admin/assignments/{user_id}` (needs `manage_users`)
+Body `{ suppliers: string[] /* 8 digits, known accounts */, buyer_codes: string[] }` replaces
+the user's assignment → `AssignedUser`. Unknown account or bad format 422, unknown user 404. One
+audit row `planner_assignment.update` with the counts only.
+
 ## Impact events (#11)
 
 The day's items of the daily run (`pipeline.run.run_daily_triage`): **announced** delays (a

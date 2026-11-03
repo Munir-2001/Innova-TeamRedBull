@@ -10,6 +10,7 @@ from pathlib import Path
 
 from innova_agent.config import get_settings
 from innova_agent.logging_setup import configure_logging
+from innova_agent.models import Role
 
 log = logging.getLogger("innova_agent.cli")
 
@@ -94,7 +95,6 @@ def _contract_check(args: argparse.Namespace) -> int:
 def _create_user(args: argparse.Namespace) -> int:
     from innova_agent import users
     from innova_agent.db import session_scope
-    from innova_agent.models import Role
 
     password = os.environ.get("INNOVA_NEW_USER_PASSWORD") or getpass.getpass("Password: ")
     try:
@@ -352,7 +352,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     user.add_argument("--email", required=True)
     user.add_argument("--name", required=True)
-    user.add_argument("--role", choices=["planner", "controller", "admin"], required=True)
+    user.add_argument("--role", choices=[r.value for r in Role], required=True)
     user.set_defaults(func=_create_user)
 
     imp = sub.add_parser(

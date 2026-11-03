@@ -327,6 +327,13 @@ class ContractData:
         )
         return frozenset(str(r["item"]) for r in rows)
 
+    def buyer_codes(self) -> tuple[str, ...]:
+        rows = self._rows(
+            "SELECT DISTINCT upper(trim(ar_codappr)) AS c FROM item_master "
+            "WHERE ar_codappr IS NOT NULL AND trim(ar_codappr) <> '' ORDER BY 1"
+        )
+        return tuple(str(r["c"]) for r in rows)
+
     def supplier_accounts(self) -> tuple[str, ...]:
         rows = self._rows(
             "SELECT DISTINCT upper(trim(supplier)) AS s FROM po_lines WHERE supplier IS NOT NULL "
