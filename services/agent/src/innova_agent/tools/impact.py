@@ -5,6 +5,7 @@ no engine logic lives here."""
 
 from innova_agent.data.base import Row
 from innova_agent.reference.impact import delayed_arrivals, impact_event
+from innova_agent.reference.margin import NO_TERMS
 from innova_agent.reference.schema import IMPACT_EVENT_COLUMNS, IMPACT_LINK_COLUMNS
 from innova_agent.tools._common import arrival_parts, engine_config, require_event, slip_for
 from innova_agent.tools.context import ToolContext
@@ -27,6 +28,7 @@ SOURCES = (
     "item_master",
     "bom_header",
     "bom_line",
+    "time_terms",
 )
 _DROPPED = ("event_id", "as_of")
 LINK_FIELDS = tuple(
@@ -67,7 +69,12 @@ def run(ctx: ToolContext, inp: ImpactInput) -> ImpactOutput:
     slip = slip_for(ctx, event, cfg)
     used = what_if_event(event, inp.arrivals) if inp.arrivals else event
     out_links, out_event = impact_event(
-        used, ctx.data.links(inp.event_id), ctx.data.other_supply(inp.event_id), cfg, slip
+        used,
+        ctx.data.links(inp.event_id),
+        ctx.data.other_supply(inp.event_id),
+        cfg,
+        slip,
+        ctx.data.margin_terms() if cfg.margin_t2 != "off" else NO_TERMS,
     )
     return ImpactOutput(
         as_of=event["as_of"],

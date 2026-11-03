@@ -37,9 +37,9 @@ A JSON object with exactly these fields (other fields are ignored):
 
 1. Manifest present, valid JSON object, version equal, fields as above.
 2. Every non-optional table file present.
-3. Every listed column present with the listed type.
+3. Every listed column present with the listed type (an `optional column` may be absent: it is read as all null).
 4. Key columns not null, unique together; required columns not null.
-5. Enum columns hold only the allowed values.
+5. Enum columns hold only the allowed values; `>= 0` columns hold no negative value.
 6. Row count of each table equals `row_counts[table]`.
 7. Links below: rows whose parent is missing are reported as warnings (not fatal).
 
@@ -72,6 +72,8 @@ All problems are reported together; nothing is read before the check passes.
 - `stock_projection` (optional)
 - `risk_scores` (optional)
 - `supplier_profile` (optional)
+- `time_terms` (optional)
+- `email_bodies` (optional)
 
 ## delay_events
 
@@ -332,6 +334,7 @@ File `contract/item_master.parquet`. Key: (ar_codart).
 | ar_forn2 | VARCHAR |  |  |
 | ar_codappr | VARCHAR |  |  |
 | ar_unmis | VARCHAR |  |  |
+| ar_famprod | VARCHAR | optional column |  |
 
 ## bom_header
 
@@ -397,3 +400,23 @@ File `contract/supplier_profile.parquet` (optional: may be absent). Key: (suppli
 |---|---|---|---|
 | supplier | VARCHAR | key |  |
 | language | VARCHAR | required | de, en, es, fr, it |
+
+## time_terms
+
+File `contract/time_terms.parquet` (optional: may be absent). Key: (family).
+
+| column | type | rule | allowed values |
+|---|---|---|---|
+| family | VARCHAR | key |  |
+| t2_median_days | DOUBLE | required, >= 0 |  |
+| t2_p80_days | DOUBLE | required, >= 0 |  |
+| n_links | BIGINT | >= 0 |  |
+
+## email_bodies
+
+File `contract/email_bodies.parquet` (optional: may be absent). Key: (email_id).
+
+| column | type | rule | allowed values |
+|---|---|---|---|
+| email_id | VARCHAR | key |  |
+| body | VARCHAR | required |  |

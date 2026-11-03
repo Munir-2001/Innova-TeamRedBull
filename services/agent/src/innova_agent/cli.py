@@ -188,7 +188,9 @@ def _impact_run(args: argparse.Namespace) -> int:
     try:
         result = run_reference(
             data_dir,
-            EngineConfig(arrival=args.arrival),
+            EngineConfig(
+                arrival=args.arrival, margin_t2=args.margin_t2 or get_settings().margin_t2
+            ),
             out_dir,
             aggregates_only=args.aggregates_only,
         )
@@ -355,6 +357,13 @@ def build_parser() -> argparse.ArgumentParser:
     ir.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
     ir.add_argument("--out", required=True, help="output folder (parquet files + report.md)")
     ir.add_argument("--arrival", choices=["announced", "risk"], default="announced")
+    ir.add_argument(
+        "--margin-t2",
+        choices=["median", "p80", "off"],
+        default=None,
+        help="T2 in the customer margin (default: MARGIN_T2, median); 'off' = the reference "
+        "slack (parity runs)",
+    )
     ir.add_argument(
         "--aggregates-only",
         action="store_true",

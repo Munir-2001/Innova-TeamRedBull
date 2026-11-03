@@ -142,11 +142,14 @@ _COERCE: dict[pa.DataType, Callable[[Any], Any]] = {
 def to_arrow(spec: cs.TableSpec, columns: list[str], rows: Sequence[Sequence[Any]]) -> pa.Table:
     """Pick the contract columns by name and coerce each value to the contract type."""
     index = {c: i for i, c in enumerate(columns)}
-    missing = [c for c, _ in spec.columns if c not in index]
+    missing = [c for c, _ in spec.columns if c not in index and c not in spec.optional_columns]
     if missing:
         raise ExportError(f"{spec.name}: the query lacks columns {missing}")
     arrays = []
     for column, kind in spec.columns:
+        if column not in index:  # an optional column the view does not have: all null
+            arrays.append(pa.nulls(len(rows), type=kind))
+            continue
         i, coerce = index[column], _COERCE[kind]
         try:
             values = [coerce(row[i]) for row in rows]

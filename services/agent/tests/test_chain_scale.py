@@ -37,7 +37,8 @@ def test_the_package_passes_the_contract_check(scaled: tuple[Path, dict[str, int
     package = check_package(out)
     assert package.synthetic
     assert package.row_counts == counts
-    assert set(counts) == {t.name for t in cs.TABLES}
+    # every table but the optional email_bodies (demo text, not generated at real scale)
+    assert set(counts) == {t.name for t in cs.TABLES} - {cs.EMAIL_BODIES.name}
     assert package.warnings == ()  # every link points at a row
 
 

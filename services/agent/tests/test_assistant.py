@@ -358,6 +358,8 @@ def _link(cn: str, slack: float | None, hit: bool = True) -> ImpactLink:
             "customer_due": date(2025, 7, 1),
             "customer_slack": slack,
             "hit": hit,
+            "t2_days": 0,
+            "t2_source": "none",
         }
     )
 
