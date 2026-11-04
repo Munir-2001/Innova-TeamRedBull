@@ -1,8 +1,8 @@
-# The stack is defined in infra/docker/compose.yaml (see infra/docker/README.md).
+# The stack is defined in system/infra/docker/compose.yaml (see system/infra/docker/README.md).
 # This file only includes it, so `docker compose …` and `make dev` work from the repo root.
 # Same project name as before, so the existing database volume (innova-followup_pgdata) is reused.
 name: innova-followup
 
 include:
-  - path: infra/docker/compose.yaml
+  - path: system/infra/docker/compose.yaml
     env_file: .env

@@ -1,0 +1,379 @@
+"""`ContractData`: `ChainData` over a contract package (`$DATA_DIR/contract/`).
+
+Opens the package read-only through `contract.reader.open_contract` (the whole package is
+checked first). The reference engine's event, demand and other-supply tables are built once,
+lazily, with `reference.links` and served per event: this adapter adds no engine logic, it only
+slices what the ported engine computes. The per-line reads are SQL on the contract views with
+the as_of rules of `base.py`.
+
+Speed (docs/reference/perf.md): by default (`fast=True`) the package is loaded into DuckDB memory,
+the per-line reads go to normalised, sorted copies of `po_lines` and `stock_projection`
+(`data.lookup`), and answers that cannot change for a package are memoised (a supplier's received
+lines, stock per item and day, the week's risk list, the engine tables of a set of pseudo-events).
+`fast=False` is the former path (parquet views, `upper(trim())` on every row, no memo): the
+output-equality tests compare the two.
+"""
+
+from bisect import bisect_left
+from collections import OrderedDict, defaultdict
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+import pyarrow as pa
+
+from innova_agent.config import get_settings
+from innova_agent.contract import schema as cs
+from innova_agent.contract.reader import ContractPackage, open_contract
+from innova_agent.data.base import HONEST_SET, AsOfError, PoLineKey, Row, norm, norm_key
+from innova_agent.data.lookup import BASELINE, INDEXED, Lookup, build_indexes
+from innova_agent.reference.impact import Arrival, History
+from innova_agent.reference.links import build_events, build_links, other_supply
+from innova_agent.reference.margin import MarginTerms, load_margin_terms
+from innova_agent.reference.schema import EVENT_COLUMNS, EngineConfig, arrow_schema
+
+RECEIPT_COLUMNS = (
+    "d_first_receipt",
+    "d_received",
+    "n_receipts",
+    "qty_received",
+    "lt_actual_days",
+    "days_late_vs_original",
+    "days_late_vs_due",
+    "received",
+    "late_vs_original",
+    "late_vs_due",
+    "partial_delivery",
+    "short_quantity",
+    "closed_flag",  # the export closes a line on its receipt: unknown until then
+)
+"""`po_lines` columns that describe the receipt: blanked while `d_received > as_of`."""
+
+FINAL_DATE_COLUMNS = ("d_due", "date_changed", "date_pushed_out", "days_moved")
+"""End-state fields (CLAUDE.md "Stable dates only"): never served, whatever the as_of."""
+
+
+MEMO_SIZE = 64
+"""Entries kept per memo of pseudo-event engine tables and risk lists (LRU)."""
+
+EngineTables = tuple[list[Row], dict[int, list[Row]], dict[int, list[Arrival]]]
+
+
+@dataclass
+class _Engine:
+    """The reference engine's tables for the whole package, built on first use."""
+
+    events: list[Row] = field(default_factory=list)
+    by_id: dict[int, Row] = field(default_factory=dict)
+    links: dict[int, list[Row]] = field(default_factory=lambda: defaultdict(list))
+    other: dict[int, list[Arrival]] = field(default_factory=lambda: defaultdict(list))
+
+
+class ContractData:
+    """See the module doc. Use as a context manager or call `close()`."""
+
+    def __init__(
+        self, data_dir: Path, cfg: EngineConfig | None = None, *, fast: bool = True
+    ) -> None:
+        # the app's engine settings: the T2 margin from MARGIN_T2 (default median, #7)
+        self._cfg = cfg or EngineConfig(margin_t2=get_settings().margin_t2)
+        self._fast = fast
+        self._package, self._con = open_contract(Path(data_dir), materialize=fast)
+        self._engine: _Engine | None = None
+        self._history: tuple[History, ...] | None = None
+        self._lookup: Lookup | None = None if fast else BASELINE
+        self._received: dict[str | None, tuple[list[date], list[tuple[date, date]]]] = {}
+        self._stock: dict[tuple[str | None, date], float | None] = {}
+        self._risk: OrderedDict[tuple[date, str], list[Row]] = OrderedDict()
+        self._pseudo: OrderedDict[tuple[tuple[Any, ...], ...], EngineTables] = OrderedDict()
+        self._supplier_languages: dict[str, str] | None = None
+        self._margin: MarginTerms | None = None
+
+    def __enter__(self) -> "ContractData":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        self._con.close()
+
+    # ---- package facts ------------------------------------------------------------------------
+    @property
+    def package(self) -> ContractPackage:
+        return self._package
+
+    @property
+    def synthetic(self) -> bool:
+        return self._package.synthetic
+
+    @property
+    def export_date(self) -> date:
+        return date.fromisoformat(str(self._package.manifest["export_date"]))
+
+    @property
+    def config(self) -> EngineConfig:
+        return self._cfg
+
+    @property
+    def tables(self) -> tuple[str, ...]:
+        return self._package.tables
+
+    # ---- SQL helpers --------------------------------------------------------------------------
+    def _src(self) -> Lookup:
+        """The lookup source of the per-line reads; the indexed copies are built on first use."""
+        if self._lookup is None:
+            build_indexes(self._con, self._package.tables)
+            self._lookup = INDEXED
+        return self._lookup
+
+    def _rows(self, sql: str, params: list[Any] | None = None) -> list[Row]:
+        table: pa.Table = self._con.sql(sql, params=params or []).to_arrow_table()
+        rows: list[Row] = table.to_pylist()
+        return rows
+
+    # ---- delay events and the engine tables ---------------------------------------------------
+    def delay_events(self, email_id: str, as_of: date | None = None) -> list[Row]:
+        rows = self._rows(
+            "SELECT * FROM delay_events WHERE upper(trim(email_id)) = ? ORDER BY line_no, a, n, r",
+            [norm(email_id)],
+        )
+        if as_of is not None and any(r["sent_date"] > as_of for r in rows):
+            raise AsOfError(f"email {email_id} was sent after {as_of.isoformat()}")
+        return rows
+
+    def _run_engine(self, events: pa.Table) -> _Engine:
+        """The links step and the other supply of the ported engine for `events`. Both register
+        `events` and rebuild their temp tables on the package connection: the results are kept
+        as rows, so a later call never changes an earlier answer."""
+        links = build_links(self._con, events, self._cfg)
+        other = other_supply(self._con, events)
+        built = _Engine(events=events.to_pylist())
+        built.by_id = {int(e["event_id"]): e for e in built.events}
+        for row in links.to_pylist():
+            built.links[int(row["event_id"])].append(row)
+        for row in other.to_pylist():
+            if row["arr"] is not None:  # reference: `if pd.notna(r.arr)`
+                built.other[int(row["event_id"])].append((row["arr"], float(row["qty"])))
+        return built
+
+    def _built(self) -> _Engine:
+        if self._engine is None:
+            self._engine = self._run_engine(build_events(self._con))
+        return self._engine
+
+    def engine_tables_for(self, events: list[Row]) -> EngineTables:
+        self._built()  # the package's own events first: cached before the views are reused
+        if not events:
+            return [], {}, {}
+        schema = arrow_schema(EVENT_COLUMNS)
+        shaped = [{name: e.get(name) for name in schema.names} for e in events]
+        key = tuple(tuple(row.values()) for row in shaped)
+        if self._fast and key in self._pseudo:
+            self._pseudo.move_to_end(key)
+            return _copy_tables(self._pseudo[key])
+        built = self._run_engine(pa.Table.from_pylist(shaped, schema=schema))
+        tables: EngineTables = (built.events, dict(built.links), dict(built.other))
+        if self._fast:
+            _remember(self._pseudo, key, tables)
+            return _copy_tables(tables)
+        return tables
+
+    def events(self) -> list[Row]:
+        return [dict(e) for e in self._built().events]
+
+    def event(self, event_id: int) -> Row | None:
+        row = self._built().by_id.get(int(event_id))
+        return dict(row) if row is not None else None
+
+    def links(self, event_id: int) -> list[Row]:
+        return [dict(r) for r in self._built().links.get(int(event_id), [])]
+
+    def other_supply(self, event_id: int) -> list[Arrival]:
+        return list(self._built().other.get(int(event_id), []))
+
+    def reslip_history(self) -> tuple[History, ...]:
+        if self._history is None:
+            rows = self._con.execute(
+                "SELECT po_supplier, new_date, d_received FROM delay_events"
+            ).fetchall()
+            self._history = tuple((s, n, r) for s, n, r in rows)
+        return self._history
+
+    # ---- PO lines -----------------------------------------------------------------------------
+    @staticmethod
+    def _as_of_line(row: Row, as_of: date) -> Row:
+        out = {k: v for k, v in row.items() if k not in FINAL_DATE_COLUMNS}
+        received = out.get("d_received")
+        if received is not None and received > as_of:
+            for column in RECEIPT_COLUMNS:
+                out[column] = None
+            out["received"] = False
+        return out
+
+    def po_line(self, key: PoLineKey, as_of: date) -> Row | None:
+        src = self._src()
+        rows = self._rows(
+            f"SELECT {src.po_cols} FROM {src.po} p WHERE {src.key_sql()} AND p.d_order <= ? "  # noqa: S608
+            f"{src.po_tie}",
+            [*norm_key(key), as_of],
+        )
+        return self._as_of_line(rows[0], as_of) if rows else None
+
+    def open_po_lines(self, item: str, as_of: date) -> list[Row]:
+        src = self._src()
+        rows = self._rows(
+            f"""SELECT {src.po_cols} FROM {src.po} p
+               WHERE {src.item} = ? AND p.d_order <= ?
+                 AND (p.d_received IS NULL OR p.d_received > ?)
+               ORDER BY p.d_original, p.a, p.s, p.n, p.r""",  # noqa: S608
+            [norm(item), as_of, as_of],
+        )
+        return [self._as_of_line(r, as_of) for r in rows]
+
+    def find_po_lines(self, order_n: str, item: str | None, as_of: date) -> list[Row]:
+        src = self._src()
+        sql = f"SELECT {src.po_cols} FROM {src.po} p WHERE {src.n} = ? AND p.d_order <= ?"  # noqa: S608
+        params: list[Any] = [norm(order_n), as_of]
+        if item is not None:
+            sql += f" AND {src.item} = ?"
+            params.append(norm(item))
+        rows = self._rows(sql + " ORDER BY p.a, p.s, p.n, p.r", params)
+        return [self._as_of_line(r, as_of) for r in rows]
+
+    def _received_sql(self, supplier: str | None, as_of: date | None) -> list[tuple[date, date]]:
+        src = self._src()
+        before = "" if as_of is None else "AND p.d_received < ?"
+        rows = self._con.execute(
+            f"""SELECT p.d_original, p.d_received FROM {src.po} p
+               WHERE {src.supplier} = ? AND p.d_received IS NOT NULL {before}
+               ORDER BY p.d_received, p.d_original""",  # noqa: S608
+            [supplier] if as_of is None else [supplier, as_of],
+        ).fetchall()
+        return [(original, received) for original, received in rows]
+
+    def received_lines(self, supplier: str, as_of: date) -> list[tuple[date, date]]:
+        if not self._fast:
+            return self._received_sql(norm(supplier), as_of)
+        key = norm(supplier)
+        if key not in self._received:  # every received line of the supplier, by receipt date
+            rows = self._received_sql(key, None)
+            self._received[key] = ([received for _o, received in rows], rows)
+        dates, rows = self._received[key]
+        return rows[: bisect_left(dates, as_of)]  # received strictly before as_of
+
+    # ---- stock and risk -----------------------------------------------------------------------
+    def stock(self, item: str, as_of: date) -> float | None:
+        if cs.STOCK_PROJECTION.name not in self._package.tables:
+            return None
+        key = (norm(item), as_of)
+        if self._fast and key in self._stock:
+            return self._stock[key]
+        src, code = self._src(), norm(item)
+        rows = self._con.execute(
+            f"""WITH snap AS (SELECT max(snapshot_on) AS s FROM {src.stock}
+                            WHERE snapshot_on <= ? AND {src.stock_item} = ?),
+                    day AS (SELECT max(day) AS d FROM {src.stock}, snap
+                            WHERE snapshot_on = snap.s AND {src.stock_item} = ? AND day <= ?)
+               SELECT sum(on_hand) FROM {src.stock}, snap, day
+               WHERE snapshot_on = snap.s AND day = day.d AND {src.stock_item} = ?""",  # noqa: S608
+            [as_of, code, code, as_of, code],
+        ).fetchall()
+        value = rows[0][0] if rows else None
+        out = float(value) if value is not None else None
+        if self._fast:
+            self._stock[key] = out
+        return out
+
+    def risk_scores(self, as_of: date, scored_by: str = HONEST_SET) -> list[Row]:
+        if "risk_scores" not in self._package.tables:
+            return []
+        key = (as_of, scored_by)
+        if self._fast and key in self._risk:
+            self._risk.move_to_end(key)
+            return [dict(r) for r in self._risk[key]]
+        rows = self._rows(
+            """SELECT * FROM risk_scores
+               WHERE scored_by = ?
+                 AND as_of = (SELECT max(as_of) FROM risk_scores
+                              WHERE scored_by = ? AND as_of <= ?)
+               ORDER BY p_late DESC, a, s, n, r""",
+            [scored_by, scored_by, as_of],
+        )
+        if self._fast:
+            _remember(self._risk, key, rows)
+            return [dict(r) for r in rows]
+        return rows
+
+    # ---- reference data (as-of agnostic) -------------------------------------------------------
+    def _languages(self) -> dict[str, str]:
+        if self._supplier_languages is None:
+            rows = (
+                self._rows("SELECT upper(trim(supplier)) AS s, language FROM supplier_profile")
+                if "supplier_profile" in self._package.tables
+                else []
+            )
+            self._supplier_languages = {str(r["s"]): str(r["language"]) for r in rows}
+        return self._supplier_languages
+
+    def margin_terms(self) -> MarginTerms:
+        if self._margin is None:
+            self._margin = load_margin_terms(self._con, self._package.tables)
+        return self._margin
+
+    def email_body(self, email_id: str) -> str | None:
+        if "email_bodies" not in self._package.tables:
+            return None
+        rows = self._con.execute(
+            "SELECT body FROM email_bodies WHERE upper(trim(email_id)) = ?", [norm(email_id)]
+        ).fetchall()
+        return str(rows[0][0]) if rows else None
+
+    def supplier_language(self, supplier: str) -> str | None:
+        return self._languages().get(norm(supplier) or "")
+
+    def items_of_buyer_codes(self, codes: frozenset[str]) -> frozenset[str]:
+        wanted = sorted({c for c in (norm(x) for x in codes) if c})
+        if not wanted:
+            return frozenset()
+        rows = self._rows(
+            "SELECT DISTINCT upper(trim(ar_codart)) AS item FROM item_master "
+            "WHERE upper(trim(ar_codappr)) IN (SELECT unnest(?::VARCHAR[]))",
+            [wanted],
+        )
+        return frozenset(str(r["item"]) for r in rows)
+
+    def buyer_codes(self) -> tuple[str, ...]:
+        rows = self._rows(
+            "SELECT DISTINCT upper(trim(ar_codappr)) AS c FROM item_master "
+            "WHERE ar_codappr IS NOT NULL AND trim(ar_codappr) <> '' ORDER BY 1"
+        )
+        return tuple(str(r["c"]) for r in rows)
+
+    def supplier_accounts(self) -> tuple[str, ...]:
+        rows = self._rows(
+            "SELECT DISTINCT upper(trim(supplier)) AS s FROM po_lines WHERE supplier IS NOT NULL "
+            "ORDER BY 1"
+        )
+        return tuple(str(r["s"]) for r in rows)
+
+
+def _remember[K, V](memo: "OrderedDict[K, V]", key: K, value: V) -> None:
+    memo[key] = value
+    while len(memo) > MEMO_SIZE:
+        memo.popitem(last=False)
+
+
+def _copy_tables(tables: EngineTables) -> EngineTables:
+    events, links, other = tables
+    return (
+        [dict(e) for e in events],
+        {k: [dict(r) for r in v] for k, v in links.items()},
+        {k: list(v) for k, v in other.items()},
+    )
+
+
+def open_data(data_dir: Path, cfg: EngineConfig | None = None) -> ContractData:
+    """The package at `data_dir` as `ChainData` (checked first; raises `ContractError`)."""
+    return ContractData(data_dir, cfg)

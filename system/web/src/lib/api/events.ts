@@ -1,0 +1,359 @@
+/** Zod mirror of docs/reference/ui-api-contract.md "Impact events (#11)". Screens import only these types. */
+import { z } from "zod";
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** Display text in both UI languages, written by the agent next to an English machine string. */
+export const Localized = z.object({ it: z.string(), en: z.string() });
+export type Localized = z.infer<typeof Localized>;
+
+export const SOURCES = ["announced", "predicted"] as const;
+export const Source = z.enum(SOURCES);
+export type Source = z.infer<typeof Source>;
+
+export const URGENCIES = ["High", "Medium", "Low"] as const;
+export const Urgency = z.enum(URGENCIES);
+export type Urgency = z.infer<typeof Urgency>;
+
+export const PROPOSALS = ["accept", "ask_partial", "chase_and_reconfirm_customers", "chase"] as const;
+export const Proposal = z.enum(PROPOSALS);
+export type Proposal = z.infer<typeof Proposal>;
+
+export const MODES = ["announced", "with_slip"] as const;
+export const ArrivalMode = z.enum(MODES);
+export type ArrivalMode = z.infer<typeof ArrivalMode>;
+
+export const PLANNER_ACTIONS = ["accept", "edit", "reject"] as const;
+export const PlannerAction = z.enum(PLANNER_ACTIONS);
+export type PlannerAction = z.infer<typeof PlannerAction>;
+
+export const CustomerLinkSource = z.enum(["mrp", "as_built", "none", "bom", "already_shipped"]);
+export type CustomerLinkSource = z.infer<typeof CustomerLinkSource>;
+
+export const PoLineRef = z.object({ a: z.string(), s: z.string(), n: z.string(), r: z.string() });
+export type PoLineRef = z.infer<typeof PoLineRef>;
+
+export const RunSummary = z.object({
+  as_of: isoDate,
+  announced: z.number().int(),
+  predicted: z.number().int(),
+  link_by_hand: z.number().int(),
+  by_urgency: z.record(z.string(), z.number().int()),
+  by_proposal: z.record(z.string(), z.number().int()),
+  risk_scoring_date: isoDate.nullable(),
+  risk_selection: z.string(),
+});
+export type RunSummary = z.infer<typeof RunSummary>;
+
+export const EventCard = z.object({
+  key: z.string(),
+  source: Source,
+  event_id: z.number().int(),
+  as_of: isoDate,
+  po_line: PoLineRef,
+  order_code: z.string(),
+  item: z.string().nullable(),
+  supplier: z.string(),
+  urgency: Urgency,
+  action: Proposal,
+  reason: z.string(),
+  priority: z.number(),
+  worst_slack: z.number().nullable(),
+  customer_lines_hit: z.number().int(),
+  customers_hit: z.number().int(),
+  prod_orders_hit: z.number().int(),
+  short_qty: z.number(),
+  partial_qty: z.number().nullable(),
+  partial_by: isoDate.nullable(),
+  link_by_hand: z.boolean(),
+  drafted: z.boolean(),
+  new_arrival: isoDate.nullable(),
+  d_original: isoDate.nullable(),
+  delay_days: z.number().int().nullable(),
+  p_late: z.number().nullable(),
+  expected_slip_days: z.number().nullable(),
+  top_reasons: z.array(z.string()).nullable(),
+  estimated: z.boolean(),
+  /** it/en one-line reason of the proposal (worst link, margin incl. T2); null when nothing is hit */
+  reason_line: Localized.nullable().default(null),
+  /** supplier reliability from the supplier_history tool: share of received lines > 7 days late */
+  supplier_late_share: z.number().nullable().default(null),
+  supplier_p80_slip_days: z.number().nullable().default(null),
+  supplier_lines: z.number().int().default(0),
+  supplier_poor: z.boolean().default(false),
+});
+export type EventCard = z.infer<typeof EventCard>;
+
+export const EventsResponse = z.object({
+  as_of: isoDate,
+  mode: ArrivalMode,
+  summary: RunSummary,
+  items: z.array(EventCard),
+  /** planner scoping (#12): null = every supplier; else the caller's assignment */
+  scope: z.object({ suppliers: z.number().int(), buyer_codes: z.number().int() }).nullable().optional(),
+});
+export type EventsResponse = z.infer<typeof EventsResponse>;
+
+export const EventsMeta = z.object({
+  demo_available: z.boolean().default(false),
+  export_date: isoDate,
+  synthetic: z.boolean(),
+  tables: z.array(z.string()),
+  risk: z.object({ scored_by: z.string(), selection: z.string() }),
+  /** SHOW_EMAIL_TEXT on and an email_bodies table in the package (#12) */
+  show_email_text: z.boolean().default(false),
+});
+export type EventsMeta = z.infer<typeof EventsMeta>;
+
+export const ImpactLink = z.object({
+  level: z.number().int(),
+  need_item: z.string().nullable(),
+  demand_source: z.enum(["as_built", "bom"]),
+  pa: z.string().nullable(),
+  ps: z.string().nullable(),
+  pn: z.string().nullable(),
+  pr: z.string().nullable(),
+  prod_code: z.string().nullable(),
+  prod_item: z.string().nullable(),
+  qty_needed: z.number().nullable(),
+  need_date: isoDate.nullable(),
+  cover_base: isoDate.nullable(),
+  cover_new: isoDate.nullable(),
+  delay_days: z.number().int(),
+  d_plan_start: isoDate.nullable(),
+  d_plan_end: isoDate.nullable(),
+  new_completion: isoDate.nullable(),
+  ca: z.string().nullable(),
+  cn: z.string().nullable(),
+  cr: z.string().nullable(),
+  customer: z.string().nullable(),
+  customer_due: isoDate.nullable(),
+  customer_link_source: CustomerLinkSource.nullable(),
+  customer_slack: z.number().nullable(),
+  hit: z.boolean(),
+  confidence: z.enum(["high", "medium", "low"]).nullable(),
+  /** T2 (production end -> shipment) subtracted from customer_slack, and where it came from (#7) */
+  t2_days: z.number().int().default(0),
+  t2_source: z.enum(["median", "p80", "none"]).default("none"),
+});
+export type ImpactLink = z.infer<typeof ImpactLink>;
+
+export const LinksResponse = z.object({
+  as_of: isoDate,
+  mode: ArrivalMode,
+  key: z.string(),
+  event_id: z.number().int(),
+  items: z.array(ImpactLink),
+});
+
+const ArrivalPart = z.object({ on: isoDate, qty: z.number() });
+export type ArrivalPart = z.infer<typeof ArrivalPart>;
+
+/** The parts of the run's `DayItem` the detail screen shows (unknown keys are dropped). */
+export const EventDetail = z.object({
+  key: z.string(),
+  source: Source,
+  event_id: z.number().int(),
+  as_of: isoDate,
+  event: z.object({
+    po_line: PoLineRef,
+    item: z.string().nullable(),
+    po_supplier: z.string(),
+    qty_used: z.number().nullable(),
+    po_qty: z.number().nullable(),
+    d_original: isoDate.nullable(),
+    new_date: isoDate,
+    date_kind: z.string(),
+    split_status: z.string(),
+  }),
+  predicted: z
+    .object({
+      as_of: isoDate,
+      p_late: z.number(),
+      expected_slip_days: z.number().nullable(),
+      top_reasons: z.array(z.string()),
+      rank: z.number().int(),
+    })
+    .nullable(),
+  link_confidence: z.enum(["high", "medium", "low"]),
+  link_by_hand: z.boolean(),
+  /** the supplier_history tool output: lateness on lines received before as_of */
+  supplier: z
+    .object({
+      as_of: isoDate,
+      supplier: z.string(),
+      n_lines: z.number().int(),
+      late_share: z.number().nullable(),
+      mean_days_late: z.number().nullable(),
+      p80_reslip_days: z.number().nullable(),
+      n_reslip_events: z.number().int(),
+    })
+    .nullable()
+    .default(null),
+  arrival: z.object({
+    mode: ArrivalMode,
+    d_original: isoDate.nullable(),
+    arrivals: z.array(ArrivalPart),
+    delay_days: z.number().int().nullable(),
+    shift_days: z.number().int(),
+    estimated: z.boolean(),
+  }),
+  impact: z.object({
+    summary: z.object({
+      demands: z.number().int(),
+      demands_hit: z.number().int(),
+      prod_orders_hit: z.number().int(),
+      customer_lines_hit: z.number().int(),
+      customers_hit: z.number().int(),
+      short_qty: z.number(),
+      worst_slack: z.number().nullable(),
+      max_delay_days: z.number().nullable(),
+    }),
+  }),
+  proposal: z.object({
+    action: Proposal,
+    urgency: Urgency,
+    reason: z.string(),
+    partial_qty: z.number().nullable(),
+    partial_by: isoDate.nullable(),
+    priority: z.number(),
+    trace: z.array(z.string()),
+  }),
+  /** it/en display text of `proposal.reason`, `proposal.trace` and `predicted.top_reasons`. */
+  text: z.object({
+    reason: Localized,
+    /** the proposal's one-line reason (worst link, margin incl. T2); null when nothing is hit */
+    reason_line: Localized.nullable().default(null),
+    trace: z.array(Localized),
+    top_reasons: z.array(Localized).nullable(),
+  }),
+  draft: z
+    .object({
+      drafted: z.boolean(),
+      refused_reason: z.string().nullable(),
+      subject: z.string(),
+      body: z.string(),
+      source: z.string(),
+      draft_only: z.literal(true),
+    })
+    .nullable(),
+});
+export type EventDetail = z.infer<typeof EventDetail>;
+
+/** The email's text (optional email_bodies table), only when SHOW_EMAIL_TEXT is on. */
+export const EmailText = z.object({ key: z.string(), email_id: z.string(), body: z.string() });
+export type EmailText = z.infer<typeof EmailText>;
+
+export const DecisionResponse = z.object({
+  entry_id: z.number().int(),
+  logged_at: z.string(),
+  event_id: z.number().int(),
+  proposal: Proposal,
+});
+export type DecisionResponse = z.infer<typeof DecisionResponse>;
+
+// ---------------------------------------------------------------- supplier draft (#12 step 4)
+export const DRAFT_LANGUAGES = ["it", "en"] as const;
+export const SupplierDraft = z.object({
+  key: z.string(),
+  event_id: z.number().int(),
+  as_of: z.string(),
+  action: Proposal,
+  language: z.enum(DRAFT_LANGUAGES),
+  supplier_language: z.string().nullable().optional(),
+  drafted: z.boolean(),
+  refused_reason: z.string().nullable(),
+  subject: z.string(),
+  body: z.string(),
+  source: z.enum(["llm", "template", "none"]),
+  fallback_reason: z.string().nullable(),
+  draft_only: z.literal(true),
+});
+export type SupplierDraft = z.infer<typeof SupplierDraft>;
+
+export const DraftUseResponse = z.object({ entry_id: z.number().int(), kind: z.enum(["draft_copied", "draft_opened"]) });
+export type DraftUseResponse = z.infer<typeof DraftUseResponse>;
+
+export const DecisionEntry = z.object({
+  id: z.number().int(),
+  at: z.string(),
+  actor: z.string(),
+  planner_action: z.string(),
+  reason: z.string(),
+  proposal: z.string(),
+});
+export type DecisionEntry = z.infer<typeof DecisionEntry>;
+
+export const DecisionsResponse = z.object({
+  as_of: isoDate,
+  key: z.string(),
+  event_id: z.number().int(),
+  items: z.array(DecisionEntry),
+});
+
+// ---------------------------------------------------------------- assistant panel
+export const ASSISTANT_KINDS = ["why", "what_if", "customers", "unknown"] as const;
+export const AssistantKind = z.enum(ASSISTANT_KINDS);
+export type AssistantKind = z.infer<typeof AssistantKind>;
+
+export const WhatIfInput = z.object({
+  date: isoDate,
+  qty: z.number().positive().optional(),
+  fraction: z.number().positive().max(1).optional(),
+});
+export type WhatIfInput = z.infer<typeof WhatIfInput>;
+
+export const AssistantAnswer = z.object({
+  kind: AssistantKind,
+  text: z.string(),
+  language: z.enum(["it", "en"]),
+  tools_called: z.array(z.object({ name: z.string(), input: z.record(z.string(), z.unknown()) })),
+  numbers_ok: z.boolean(),
+  facts: z.record(z.string(), z.union([z.string(), z.number(), z.null()])),
+  as_of: isoDate,
+  key: z.string(),
+  estimated: z.boolean(),
+  /** "llm" = the model loop answered; "rules" = the templates (default, or the model's fallback). */
+  source: z.enum(["rules", "llm"]),
+  fallback_reason: z.string().nullable().default(null),
+  model: z.string().nullable().default(null),
+});
+export type AssistantAnswer = z.infer<typeof AssistantAnswer>;
+
+// ---------------------------------------------------------------- demo mode (synthetic package only)
+export const DEMO_ROLES = ["announced", "predicted", "high_customer_impact", "accept"] as const;
+export const DemoRole = z.enum(DEMO_ROLES);
+export type DemoRole = z.infer<typeof DemoRole>;
+
+export const DemoCase = z.object({
+  role: DemoRole,
+  label: z.string(),
+  label_text: Localized,
+  key: z.string(),
+  event_id: z.number().int(),
+  as_of: isoDate,
+  source: Source,
+  urgency: Urgency,
+  action: Proposal,
+  customer_lines_hit: z.number().int(),
+});
+export type DemoCase = z.infer<typeof DemoCase>;
+
+export const DemoCasesResponse = z.object({
+  missing: z.array(DemoRole).default([]),
+  real_data: z.boolean().default(false),
+  anchor: isoDate,
+  window_start: isoDate,
+  window_end: isoDate,
+  cases: z.array(DemoCase),
+});
+export type DemoCasesResponse = z.infer<typeof DemoCasesResponse>;
+
+export const DemoResetResponse = z.object({
+  entry_id: z.number().int(),
+  logged_at: z.string(),
+  anchor: isoDate,
+  keys: z.array(z.string()),
+  hidden: z.number().int(),
+});
+export type DemoResetResponse = z.infer<typeof DemoResetResponse>;

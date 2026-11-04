@@ -19,4 +19,4 @@ Contains only aggregates and internal IDs (supplier account numbers, item codes)
 | model_metrics.json, model_importance_*.csv | XGBoost late-delivery model: test metrics (Apr–Dec 2025) and feature importance |
 
 Definitions: late = more than 7 days after the reference date; actual date = date of the receiving/shipping document. Details in `docs/context/06-analytics-pipeline.md` and `09-model-and-impact-results.md`.
-To regenerate: run the pipeline on the real data (`$DATA_DIR`), then the export queries (to be added as `pipeline/export_results.py`).
+To regenerate: run the pipeline on the real data (`$DATA_DIR`), then the export queries (`system/silver/export_results.py`, silver only).
