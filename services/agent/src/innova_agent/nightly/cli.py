@@ -17,6 +17,7 @@ def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
 
 
 def _run(args: argparse.Namespace) -> int:
+    from innova_agent.machine import MachineLockError
     from innova_agent.nightly.config import NightlyConfigError, load_config, parse_steps
     from innova_agent.nightly.runner import NightlyError, run_nightly
 
@@ -25,7 +26,7 @@ def _run(args: argparse.Namespace) -> int:
         steps = parse_steps(args.steps)
         as_of = date.fromisoformat(args.as_of) if args.as_of else date.today()
         outcome = run_nightly(cfg, steps, as_of)
-    except (NightlyConfigError, NightlyError, ValueError) as exc:
+    except (NightlyConfigError, NightlyError, MachineLockError, ValueError) as exc:
         print(f"nightly refused: {exc}", file=sys.stderr)
         return 2
     for step, counts in outcome.steps.items():

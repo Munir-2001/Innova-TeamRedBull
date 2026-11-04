@@ -111,6 +111,7 @@ Real numbers come back only as aggregates in the GitHub issues and the numbers r
 - [ ] Record any non-obvious choice in [decisions.md](decisions.md).
 
 **Silver Mac (real data), next runs**
+- [ ] Once: `make env PROFILE=silver DATA_DIR=/abs/path/to/real-data` (or, with an existing `.env`, set `MACHINE=silver`, `DATA_DIR`, `DEMO_REAL_DATA=true` by hand), then `make whereami` shows ✓.
 - [ ] Re-run `impact-run` and `impact-compare` on `main` for the post-parity fixes and the time terms (#10, #7): [post-parity/](post-parity/).
 - [ ] Export `time_terms`, `item_master.ar_famprod` and `supplier_profile` (#7, #12).
 - [ ] Run `make nightly` on real data and share risk_v2's model card (#23): [nightly.md](nightly.md).

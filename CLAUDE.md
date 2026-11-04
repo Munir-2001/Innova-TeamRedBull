@@ -33,6 +33,7 @@ Anything else waits.
 | Data | real Innova data, read-only originals | **synthetic data only** |
 | Work | email extraction (local LLM), delay_events, supply_demand_links, BOM / Cyberplan exports, risk model, backtest on real history | the app: synthetic generator, importer, impact engine, UI |
 | Shares | schemas and value ranges, never rows | code |
+| `.env` | `MACHINE=silver` (`make env PROFILE=silver DATA_DIR=…`) | `MACHINE=laptop` (default when unset): the lock refuses any data not marked synthetic (`innova_agent/machine.py`) |
 
 - The silver Mac shares only schemas and value ranges (`docs/silver/`). Ask Munir for a new silver export when the contract must change.
 - Real data never enters this repo, its tests, fixtures, logs or commits.

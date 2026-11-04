@@ -190,6 +190,7 @@ def test_fill_ins_complete_the_named_cases(package_dir: Path, tmp_path: Path) ->
     assert all(c["name"] in truth for c in named)
 
 
+@pytest.mark.usefixtures("silver")  # past the machine lock: the command's own refusal
 def test_cli_and_copies_refuse_a_real_package(package_dir: Path, tmp_path: Path) -> None:
     real = tmp_path / "real"
     shutil.copytree(package_dir / cs.CONTRACT_DIR, real / cs.CONTRACT_DIR)
