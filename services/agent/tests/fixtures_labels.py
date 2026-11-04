@@ -166,10 +166,16 @@ def default_columns(part: int) -> list[str]:
     return [*reversed(cols), "extra_col"] if part == 2 else cols
 
 
+def mark_synthetic(folder: Path) -> None:
+    """The marker MACHINE=laptop needs before label-score reads a folder."""
+    (folder / "MANIFEST.json").write_text('{"synthetic": true}\n', encoding="utf-8")
+
+
 def build_labelling_set(root: Path) -> tuple[Path, Path]:
     """Write the 4 parts into `root/sheets` and the key into `root/labelling_key.csv`."""
     sheets = root / "sheets"
     sheets.mkdir(parents=True, exist_ok=True)
+    mark_synthetic(sheets)
     key = {r["sample_id"]: r for r in KEY_ROWS}
     for part, rows in PARTS.items():
         edits = {sid: e for (p, sid), e in SHEET_EDITS.items() if p == part}

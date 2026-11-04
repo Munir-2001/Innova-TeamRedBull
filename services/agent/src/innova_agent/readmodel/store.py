@@ -18,6 +18,7 @@ from typing import Any
 import duckdb
 
 from innova_agent.importer.sources import SourceShapeError, canonical_emails_sql
+from innova_agent.machine import ensure_store_allowed
 from innova_agent.readmodel.domain import EmailFact, LineFacts
 
 log = logging.getLogger(__name__)
@@ -95,6 +96,7 @@ class DataStore:
         ]
         if missing:
             raise DataUnavailableError(f"DATA_DIR is missing {', '.join(missing)}")
+        ensure_store_allowed(data_dir)  # MACHINE=laptop: synthetic only (innova_agent.machine)
         self._con = duckdb.connect(":memory:")
         self._lock = threading.Lock()
         self._con.execute("SET TimeZone = 'Europe/Rome'")

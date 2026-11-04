@@ -1,6 +1,7 @@
 """`innova-agent label-score`: registered by `cli.build_parser`.
 
-Prints only the report path and a one-line summary; never a row value.
+Prints only the report path and a one-line summary; never a row value. On MACHINE=laptop the
+sheets folder must carry a `MANIFEST.json` with `"synthetic": true` (`innova_agent.machine`).
 """
 
 import argparse
@@ -35,6 +36,12 @@ def _run(args: argparse.Namespace) -> int:
     from innova_agent.labels.read import load_sample
     from innova_agent.labels.report import write_report
     from innova_agent.labels.score import score, summary_line
+    from innova_agent.machine import (
+        MANIFEST,
+        MachineLockError,
+        ensure_allowed,
+        read_synthetic_flag,
+    )
 
     sheets_dir, key_path, out_dir = Path(args.dir), Path(args.key), Path(args.out)
     if not sheets_dir.is_dir():
@@ -47,6 +54,11 @@ def _run(args: argparse.Namespace) -> int:
         print(
             "label-score refused: --out must be outside --dir (the sheets folder)", file=sys.stderr
         )
+        return 2
+    try:  # MACHINE=laptop: only a folder marked synthetic (MANIFEST.json) is read
+        ensure_allowed(read_synthetic_flag(sheets_dir / MANIFEST), sheets_dir, "labelling folder")
+    except MachineLockError as exc:
+        print(f"label-score refused: {exc}", file=sys.stderr)
         return 2
     try:
         sample = load_sample(sheets_dir, key_path)

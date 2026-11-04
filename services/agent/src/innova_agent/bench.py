@@ -33,6 +33,8 @@ from typing import Any
 
 import duckdb
 
+from innova_agent.machine import ensure_package_allowed
+
 Result = dict[str, Any]
 Runner = Callable[[str, dict[str, Any]], Result]
 
@@ -255,6 +257,7 @@ def run_child(step: str, args: dict[str, Any]) -> Result:  # pragma: no cover - 
 # ---- the whole bench --------------------------------------------------------------------------
 def run_bench(cfg: BenchConfig, runner: Runner = run_child) -> Result:
     data_dir = str(Path(cfg.data_dir).resolve())
+    ensure_package_allowed(Path(data_dir))  # MACHINE=laptop: synthetic packages only
     day = cfg.day or busiest_day(Path(data_dir))
     base = {"data_dir": data_dir, "day": day.isoformat()}
     impact = {m: runner("impact", {"data_dir": data_dir, "mode": m}) for m in MODES}

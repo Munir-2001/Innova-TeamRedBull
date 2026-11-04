@@ -46,12 +46,14 @@ This writes `.env` (git-ignored, readable only by you) with freshly generated se
 
 It never overwrites an existing `.env`.
 
-**Choose the data the app shows** with `DATA_DIR` in `.env`. **Always use an absolute path.**
+**Choose the machine and the data** with `MACHINE` and `DATA_DIR` in `.env`. **Always use an absolute path.**
 
-- **Demo data** (default): `make env` points `DATA_DIR` at the synthetic dataset, which `make dev` creates automatically. No real company data is needed.
-- **Real Innova data:** copy the `Innova_Work` folder to your laptop **outside the repo** (for example `~/Downloads/Innova_Work`) and set
-  `DATA_DIR=/Users/<you>/Downloads/Innova_Work`.
-  The folder is mounted **read-only**; the app cannot change it. Never copy it into the repo, and never put it on a shared drive or cloud folder.
+- **Laptop, demo data** (default): `make env` writes `MACHINE=laptop` and points `DATA_DIR` at the synthetic dataset, which `make dev` creates automatically. No real company data is needed. On `MACHINE=laptop` the app **refuses** any data not marked synthetic (the API answers 503 with the path and the fix), so real data cannot be opened by accident.
+- **Silver Mac, real Innova data:** keep the data **outside the repo** and run
+  `make env PROFILE=silver DATA_DIR=/Users/<you>/innova-data`.
+  This writes `MACHINE=silver` and `DEMO_REAL_DATA=true`; `LLM_PROVIDER` stays `fake` until the GPU is free. Real data belongs on the silver Mac only: never copy it to a laptop, into the repo, or onto a shared drive or cloud folder. The folder is mounted **read-only**; the app cannot change it.
+- **An existing `.env`** is never overwritten: `make env PROFILE=…` prints the lines to change by hand.
+- **Check before starting:** `make whereami` prints the profile, `DATA_DIR`, whether the data is synthetic or real, the LLM and the feature flags, and a ✓/✗ line (no data shown). Compose passes `MACHINE` to the agent container.
 
 ## 4. Start everything
 

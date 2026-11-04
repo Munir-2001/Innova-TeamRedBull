@@ -33,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from innova_agent.contract import schema as cs
 from innova_agent.contract.reader import check_package
+from innova_agent.machine import ensure_package_allowed
 from innova_agent.nightly.config import ScoreConfig
 from innova_agent.nightly.features import CATEGORICAL, FEATURES, FeatureRows, build_features
 from innova_agent.nightly.package import read_manifest, replace_table
@@ -174,6 +175,7 @@ def _same_week(table: pa.Table, monday: date, scored_by: str) -> pa.ChunkedArray
 def run_score(cfg: ScoreConfig, data_dir: Path, as_of: date) -> ScoreResult:
     """Score the open lines as of the Monday of `as_of`'s week and append them to the package.
     On another weekday the week is scored only if the package has no rows for it yet."""
+    ensure_package_allowed(data_dir)  # MACHINE=laptop: never score a real package
     monday = as_of - timedelta(days=as_of.weekday())
     existing = _existing(data_dir)
     same = _same_week(existing, monday, cfg.scored_by)

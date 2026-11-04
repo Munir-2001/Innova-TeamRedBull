@@ -34,6 +34,21 @@ def _isolated_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     _clear_caches()
 
 
+@pytest.fixture
+def silver(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Play the silver Mac (MACHINE=silver): packages marked real open (innova_agent.machine).
+    Only ever with a synthetic copy whose manifest flag is flipped, never real data."""
+    monkeypatch.setenv("MACHINE", "silver")
+    _clear_caches()
+
+
+@pytest.fixture
+def laptop(monkeypatch: pytest.MonkeyPatch) -> None:
+    """MACHINE=laptop explicitly (the default when unset)."""
+    monkeypatch.setenv("MACHINE", "laptop")
+    _clear_caches()
+
+
 @pytest.fixture(scope="session")
 def migrated_db() -> str:
     url = os.environ.get("TEST_DATABASE_URL")
