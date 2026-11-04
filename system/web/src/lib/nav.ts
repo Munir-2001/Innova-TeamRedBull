@@ -4,7 +4,7 @@ import { canAccess, type Role } from "@/lib/roles";
 export type NavKey = "today" | "orders" | "customers" | "settings";
 export type NavItem = { key: NavKey; href: string; label: string; shortcut?: string };
 
-/** Sidebar order from docs/reference/ui-design-brief.md §3. Labels come from the dictionary (`nav.<key>`). */
+/** Sidebar order from archive/docs/ui-design-brief.md §3. Labels come from the dictionary (`nav.<key>`). */
 export const NAV_ITEMS: readonly Omit<NavItem, "label">[] = [
   { key: "today", href: "/", shortcut: "G T" },
   { key: "orders", href: "/orders", shortcut: "G R" },

@@ -2,7 +2,7 @@
 
 Deterministic by seed. Builds a year of background demand (customer lines → production orders
 → exploded BOM components → PO lines bucketed per component) plus named cases the engine tests
-rely on (`previous-materials/docs-archive/impact-engine-plan.md` §3.6): the fan-out (1 supplier → 3
+rely on (`archive/docs/impact-engine-plan.md` §3.6): the fan-out (1 supplier → 3
 components → 4 production orders → 4 customers), stock covering / short / unknown, partial split,
 ship vs arrival date, forwarder ETA, order-level event, two POs for one item, shared / phantom /
 non-phantom BOMs, a BOM version change, a missing unit conversion and a customer line whose

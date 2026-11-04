@@ -41,15 +41,15 @@ gh pr create --base main                    # say what and why; link the issue (
 - **Record non-obvious choices** in `docs/reference/decisions.md` and progress in `docs/reference/progress.md`.
 - **Status lives in the GitHub issues.** Keep a status label and a "Current status" on each, with aggregates only.
 
-## Where things go
+## Current vs archive
 
-- **Running code, queries and config go in `system/`** (agent, web, infra, config, evals, silver). It is the only folder that is built, linted and tested.
-- **`previous-materials/` is read-only history.** Never import from it and never add to it except to retire something; say why in its README.
-- **A new business step gets a row in `docs/how-it-works.md`** (rule, code, test, screen); a new file gets a line in `docs/repo-map.md`.
+- **Current** = everything outside `archive/`: reachable from an entry point (CLI, API route, web route, make target, nightly job, compose, Alembic), a test of such a file, or a living doc. Running code, queries and config live in `system/`, the only folder that is built, linted and tested.
+- **`archive/` is history.** New work never imports from it, and nothing builds, lints, type-checks or tests it. To bring something back, move it out with its tests in its own PR and drop its row from `archive/README.md`.
+- To retire something, `git mv` it under `archive/parked/` (code that could come back, with a note on what would bring it back) or `archive/docs/` (superseded docs), and add a row to `archive/README.md`: old file, what it was, why, what replaced it, date.
 
 ## UI rules
 
-Kept from the retired design brief (`previous-materials/design-tooling/`):
+Kept from the retired design brief (`archive/docs/DESIGN.md`):
 
 - Standard shadcn/ui in the Vercel style: neutral palette, black/white primary, Geist fonts served locally (no CDN). No bespoke themed looks.
 - Colour only carries state (on time, at risk, late, waiting). The tokens live in `system/web/src/app/globals.css`; a unit test checks their AA contrast in light and dark.
