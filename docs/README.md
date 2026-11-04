@@ -1,12 +1,14 @@
 # Docs index
 
-Four entry points. Start with the first one that matches your question.
+Start with the first entry that matches your question.
 
 | Doc | Answers |
 |---|---|
 | [README.md](../README.md) | What the app does, how to run it, the short tree |
-| `steps/` (next PR) | The nine process steps, each with its files, code walkthrough, checks and status |
-| [repo-map.md](repo-map.md) | Every folder and file, one line each |
+| [follow-one-email.md](follow-one-email.md) | How it works in 5 minutes: one synthetic email through every hop (`make trace`) |
+| [system-map.md](system-map.md) | The whole pipeline on one diagram (`make step-docs`) |
+| [steps/](../steps/) | The nine process steps, each with its files, code walkthrough, checks and status |
+| [file-index.md](file-index.md) | Every file, its home, its tests and who imports it (`docs/file-index.yaml`) |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | How we work, `make test`, the rules that never bend, the UI rules |
 
 ## reference/: everything deeper
