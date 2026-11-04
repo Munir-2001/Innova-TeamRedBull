@@ -52,43 +52,7 @@ test.describe("screens on synthetic data (replay)", () => {
     }
   });
 
-  test("Follow-ups: approve with undo, reject with reason, composer facts", async ({ page }) => {
-    await page.goto(`/followups?as_of=${AS_OF}`);
-    const cards = page.getByRole("article");
-    await expect(cards.first()).toBeVisible();
-    const before = await cards.count();
-    expect(before).toBeGreaterThan(1);
-    await cards.first().getByRole("button", { name: "Approve" }).click();
-    await expect(cards).toHaveCount(before - 1);
-    await page.getByRole("button", { name: "Undo" }).click();
-    await expect(cards).toHaveCount(before);
-
-    await cards.first().getByRole("button", { name: "Edit" }).click();
-    const composer = page.getByRole("dialog");
-    await expect(composer.getByText("Facts used")).toBeVisible();
-    await composer.getByLabel("Message").fill("Hello");
-    await expect(composer.getByRole("alert")).toContainText("no longer mentions");
-    await composer.getByRole("button", { name: "Cancel" }).click();
-
-    await cards.first().getByRole("button", { name: "Reject" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Reject" }).click();
-    await expect(cards).toHaveCount(before - 1);
-
-    await page.getByRole("link", { name: /^Sent/ }).click();
-    await expect(page).toHaveURL(/tab=sent/);
-  });
-
-  test("Inbox, Suppliers, supplier page and Settings", async ({ page }) => {
-    await page.goto(`/inbox?as_of=${AS_OF}`);
-    await expect(page.getByText(/supplier threads waiting for our answer/)).toBeVisible();
-
-    await page.goto(`/suppliers?as_of=${AS_OF}`);
-    const rows = page.getByRole("grid", { name: "Suppliers" }).locator("tbody tr");
-    await expect(rows).toHaveCount(20);
-    await rows.first().click();
-    await expect(page).toHaveURL(/\/suppliers\/\d+/);
-    await expect(page.getByText("Late rate, last 12 weeks")).toBeVisible();
-
+  test("Settings", async ({ page }) => {
     await page.goto(`/settings?as_of=${AS_OF}`);
     await expect(page.getByText("Trigger thresholds")).toBeVisible();
     await expect(page.getByText("System status")).toBeVisible();
@@ -114,9 +78,9 @@ test.describe("screens on synthetic data (replay)", () => {
       await page.keyboard.press("ControlOrMeta+k");
       await expect(palette).toBeVisible({ timeout: 1000 });
     }).toPass();
-    await palette.getByPlaceholder(/Search PO number/).fill("Suppliers");
-    await palette.getByRole("option", { name: /Suppliers/ }).first().click();
-    await expect(page).toHaveURL(/\/suppliers/);
+    await palette.getByPlaceholder(/Search PO number/).fill("Customer deliveries");
+    await palette.getByRole("option", { name: /Customer deliveries/ }).first().click();
+    await expect(page).toHaveURL(/\/customers/);
   });
 
   test("as_of picker presets and theme toggle", async ({ page }) => {
@@ -133,12 +97,5 @@ test.describe("screens on synthetic data (replay)", () => {
     await expect(page.locator("html")).toHaveClass(/dark/);
     await page.getByRole("radio", { name: "Light" }).click();
     await expect(page.locator("html")).not.toHaveClass(/dark/);
-  });
-
-  test("component gallery renders in both themes", async ({ page }) => {
-    await page.goto("/dev/ui");
-    await expect(page.getByText("Component gallery")).toBeVisible();
-    await expect(page.locator(".light").first()).toBeVisible();
-    await expect(page.locator(".dark").first()).toBeVisible();
   });
 });

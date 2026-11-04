@@ -2,20 +2,17 @@
 
 import {
   CalendarCheckIcon,
-  InboxIcon,
   LogOutIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
-  SendIcon,
   SettingsIcon,
   TriangleAlertIcon,
   TruckIcon,
-  UsersIcon,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useT } from "@/lib/i18n/client";
@@ -23,7 +20,6 @@ import { hasMessage } from "@/lib/i18n/translate";
 import { isActive, type NavItem, type NavKey } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
-import { useShell } from "./shell-context";
 import { ThemeToggle } from "./theme-toggle";
 import { useAsOfHref } from "./use-as-of-href";
 
@@ -31,40 +27,18 @@ export const NAV_ICONS: Record<NavKey, LucideIcon> = {
   today: CalendarCheckIcon,
   orders: TriangleAlertIcon,
   customers: TruckIcon,
-  followups: SendIcon,
-  inbox: InboxIcon,
-  suppliers: UsersIcon,
   settings: SettingsIcon,
 };
 
 export const SIDEBAR_COOKIE = "innova_sidebar";
 
-/** Badges for the current as_of: server values first, refetched when the date changes. */
-function useCountsFor(initial: { asOf: string; values: Partial<Record<NavKey, number>> }) {
-  const { asOf } = useShell();
-  const [fetched, setFetched] = useState<{ asOf: string; values: Partial<Record<NavKey, number>> } | null>(null);
-  useEffect(() => {
-    if (asOf === initial.asOf) return;
-    const controller = new AbortController();
-    fetch(`/api/counts?as_of=${asOf}`, { signal: controller.signal })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((values: Partial<Record<NavKey, number>> | null) => values && setFetched({ asOf, values }))
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [asOf, initial.asOf]);
-  if (asOf === initial.asOf) return initial.values;
-  return fetched?.asOf === asOf ? fetched.values : {};
-}
-
 export function Sidebar({
   items,
-  counts: initialCounts,
   user,
   initialCollapsed,
   signOutAction,
 }: {
   items: readonly NavItem[];
-  counts: { asOf: string; values: Partial<Record<NavKey, number>> };
   user: { name: string; role: string };
   initialCollapsed: boolean;
   signOutAction: () => Promise<void>;
@@ -73,7 +47,6 @@ export function Sidebar({
   const pathname = usePathname();
   const href = useAsOfHref();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
-  const counts = useCountsFor(initialCounts);
 
   function toggle() {
     const next = !collapsed;
@@ -118,7 +91,6 @@ export function Sidebar({
         {items.map((item) => {
           const Icon = NAV_ICONS[item.key];
           const active = isActive(pathname, item.href);
-          const count = counts[item.key];
           const link = (
             <Link
               key={item.key}
@@ -139,25 +111,12 @@ export function Sidebar({
               ) : (
                 <span className="flex-1 truncate max-md:sr-only">{item.label}</span>
               )}
-              {!collapsed && count ? (
-                <span
-                  key={count}
-                  aria-hidden
-                  className="animate-pop flex h-5 min-w-5 items-center justify-center rounded-md bg-background px-1.5 text-xs font-medium tabular-nums text-muted-foreground shadow-xs ring-1 ring-sidebar-border max-md:hidden"
-                >
-                  {count}
-                </span>
-              ) : null}
-              {count ? <span className="sr-only">{t("nav.open", { n: count })}</span> : null}
             </Link>
           );
           return collapsed ? (
             <Tooltip key={item.key}>
               <TooltipTrigger render={link} />
-              <TooltipContent side="right">
-                {item.label}
-                {count ? ` · ${count}` : ""}
-              </TooltipContent>
+              <TooltipContent side="right">{item.label}</TooltipContent>
             </Tooltip>
           ) : (
             link

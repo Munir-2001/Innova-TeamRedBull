@@ -76,10 +76,6 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.getByRole("dialog").getByText(L.promises)).toBeVisible();
       await page.waitForTimeout(300); // sheet slide-in
       await shot("po-line-sheet");
-
-      await page.goto(`/followups?as_of=${AS_OF}`);
-      await expect(page.getByRole("article").first()).toBeVisible();
-      await shot("followups");
     });
   });
 }

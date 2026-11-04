@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
     return [{ source: "/:path*", headers: [...SECURITY_HEADERS] }];
   },
   // Every view is per-user and per-as_of, so pages render at request time.
-  // Cache Components stays off until a screen benefits from it (docs/decisions.md).
+  // Cache Components stays off until a screen benefits from it (docs/reference/decisions.md).
   output: "standalone",
   poweredByHeader: false,
   devIndicators: false,

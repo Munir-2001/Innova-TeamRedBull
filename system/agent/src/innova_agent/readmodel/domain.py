@@ -1,7 +1,7 @@
 """Pure, as_of-aware domain rules for PO lines. No I/O; every input is already filtered to
 facts known on or before `as_of` (the store guarantees it, tests check both sides).
 
-Rules follow `docs/data-dictionary.md` §2/§4 and `docs/spec.md` §2.
+Rules follow `docs/reference/data-dictionary.md` §2/§4 and `docs/reference/spec.md` §2.
 """
 
 from dataclasses import dataclass, field

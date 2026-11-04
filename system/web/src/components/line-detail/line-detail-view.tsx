@@ -73,7 +73,7 @@ export function LineDetailView({ line, asOf, headingLevel = "h2" }: { line: Line
           </Fact>
           <Fact label={t("line.received")}>{line.received_on ? formatDate(line.received_on) : "—"}</Fact>
         </dl>
-        <LineActions lineKey={line.key} display={line.display} supplierLabel={supplierLabel} />
+        <LineActions display={line.display} supplierLabel={supplierLabel} />
       </header>
 
       <Section title={t("line.risk")}>

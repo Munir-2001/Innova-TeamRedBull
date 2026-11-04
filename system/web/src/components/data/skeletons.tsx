@@ -45,17 +45,3 @@ export function PageHeaderSkeleton() {
     </div>
   );
 }
-
-export function CardsSkeleton({ count = 4 }: { count?: number }) {
-  return (
-    <div className="flex flex-col gap-3">
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="flex h-36 flex-col gap-3 rounded-xl border bg-card shadow-xs p-4">
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-3 w-full" />
-          <Skeleton className="h-3 w-3/4" />
-        </div>
-      ))}
-    </div>
-  );
-}

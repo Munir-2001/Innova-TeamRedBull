@@ -6,7 +6,7 @@ import { PageIntro } from "@/components/data/page-intro";
 import { FilterChips, type ChipDef } from "@/components/table/filter-chips";
 import { api } from "@/lib/api/client";
 import { STATES } from "@/lib/api/schemas";
-import { parseLineFilters } from "@/lib/filters";
+import { parseLineFilters, supplierOptions } from "@/lib/filters";
 import { getT } from "@/lib/i18n/server";
 import { getAsOf } from "@/lib/request-context";
 import { requireAccess } from "@/lib/session";
@@ -22,9 +22,12 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   const { asOf } = await getAsOf();
   const filters = parseLineFilters(raw);
   const t = await getT();
-  const [page, suppliers, planners] = await Promise.all([
+  // Supplier / group options come from the same lines without the supplier and group filters,
+  // so picking one supplier does not hide the others from the chip.
+  const bySupplier = filters.supplier.length > 0 || filters.group !== undefined;
+  const [page, unfiltered, planners] = await Promise.all([
     api.lines(asOf, filters),
-    api.suppliers(asOf),
+    bySupplier ? api.lines(asOf, { ...filters, supplier: [], group: undefined }) : null,
     api.planners(),
   ]);
 
@@ -32,7 +35,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
   const overdue = lines.filter((l) => l.state === "overdue").length;
   const late = lines.filter((l) => l.state === "confirmed_late").length;
   const highRisk = lines.filter((l) => (l.risk.score ?? 0) >= 70).length;
-  const groups = [...new Set(suppliers.items.map((s) => s.group))].sort();
+  const { suppliers, groups } = supplierOptions((unfiltered ?? page).items, filters.supplier);
 
   const chips: ChipDef[] = [
     {
@@ -60,7 +63,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/orders">)
       kind: "multi",
       param: "supplier",
       label: t("orders.supplier"),
-      options: suppliers.items.map((s) => ({ value: s.account, label: s.name ?? s.account })),
+      options: suppliers,
     },
     { kind: "single", param: "group", label: t("orders.group"), options: groups.map((g) => ({ value: g, label: g })) },
     // Hidden until planner_assignment has rows (the ERP export has no planner field).

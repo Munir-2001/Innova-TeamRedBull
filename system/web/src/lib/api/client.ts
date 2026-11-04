@@ -7,12 +7,9 @@ import { agentConfig } from "@/lib/api/config";
 import { userHeader } from "@/lib/api/user-header";
 
 import {
-  Counts,
   CustomerDeliveriesPage,
   EmailBody,
-  FollowUpsPage,
   Health,
-  InboxPage,
   LineDetail,
   LinesPage,
   AssignedUser,
@@ -21,8 +18,6 @@ import {
   Meta,
   SearchResult,
   SettingsOverview,
-  SupplierDetail,
-  SuppliersPage,
 } from "@/lib/api/schemas";
 import {
   AssistantAnswer,
@@ -43,7 +38,6 @@ import {
 } from "@/lib/api/events";
 
 const TIMEOUT_MS = 10_000;
-const QueueResult = z.object({ id: z.number(), status: z.string() });
 
 export class AgentError extends Error {
   constructor(
@@ -107,24 +101,11 @@ const enc = encodeURIComponent;
 export const api = {
   meta: () => get("/ui/meta", Meta),
   health: () => get("/health", Health),
-  counts: (asOf: string) => get("/counts", Counts, { as_of: asOf }),
   lines: (asOf: string, filters: Params = {}) => get("/lines", LinesPage, { as_of: asOf, ...filters }),
   line: (asOf: string, key: string) => get(`/lines/${enc(key)}`, LineDetail, { as_of: asOf }),
   email: (asOf: string, id: number) => get(`/emails/${id}`, EmailBody, { as_of: asOf }),
-  followups: (asOf: string, status: "to_approve" | "sent") =>
-    get("/followups", FollowUpsPage, { as_of: asOf, status }),
-  inbox: (asOf: string) => get("/inbox", InboxPage, { as_of: asOf }),
-  suppliers: (asOf: string) => get("/suppliers", SuppliersPage, { as_of: asOf }),
   planners: () => get("/planners", PlannersPage, {}),
-  queue: (asOf: string, status: "to_approve" | "sent") => get("/queue", FollowUpsPage, { as_of: asOf, status }),
-  queueApprove: (id: number, actor: string) => post(`/queue/${id}/approve`, QueueResult, { actor }),
-  queueBulkApprove: (ids: number[], actor: string) => post("/queue/approve", z.array(QueueResult), { ids, actor }),
-  queueReject: (id: number, actor: string, reason: string) => post(`/queue/${id}/reject`, QueueResult, { actor, reason }),
-  queueEdit: (id: number, actor: string, subject: string, body: string) =>
-    post(`/queue/${id}/edit`, QueueResult, { actor, subject, body }),
-  queueUndo: (id: number, actor: string) => post(`/queue/${id}/undo`, QueueResult, { actor }),
   customerDeliveries: (asOf: string) => get("/customer-deliveries", CustomerDeliveriesPage, { as_of: asOf }),
-  supplier: (asOf: string, account: string) => get(`/suppliers/${enc(account)}`, SupplierDetail, { as_of: asOf }),
   search: (asOf: string, q: string) => get("/search", SearchResult, { as_of: asOf, q }),
   settings: (asOf: string) => get("/settings/overview", SettingsOverview, { as_of: asOf }),
   // impact events (#11): the day's announced and predicted items

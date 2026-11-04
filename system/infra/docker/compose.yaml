@@ -1,5 +1,5 @@
 # Innova Supplier Follow-up — full stack: Postgres, migrations, agent API, web.
-# Ollama (optional) runs on the host. Setup guide: infra/docker/README.md
+# Ollama (optional) runs on the host. Setup guide: system/infra/docker/README.md
 # Relative paths below are relative to THIS folder; set DATA_DIR in .env to an ABSOLUTE path.
 name: innova-followup
 
@@ -12,7 +12,6 @@ x-agent-env: &agent-env
   LLM_MODEL: ${LLM_MODEL:-qwen2.5:14b}
   INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?set INTERNAL_API_TOKEN in .env}
   LLM_PROVIDER: ${LLM_PROVIDER:-fake}
-  OUTBOX_DIR: /outbox
   ROLE_MODEL: ${ROLE_MODEL:-legacy}
   PLANNER_SCOPING: ${PLANNER_SCOPING:-off}
   DEMO_REAL_DATA: ${DEMO_REAL_DATA:-false}
@@ -69,7 +68,6 @@ services:
       <<: [*app-db, *agent-env]  # first map wins: the app-role URL
     volumes:
       - ${DATA_DIR:-../../agent/var/synthetic}:/data:ro
-      - ../../agent/var/outbox:/outbox  # approved follow-ups as .eml (git-ignored)
     ports:
       - "127.0.0.1:${AGENT_PORT:-8000}:8000"
     extra_hosts:

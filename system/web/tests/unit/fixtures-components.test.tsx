@@ -2,27 +2,16 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { GapBadge } from "@/components/data/gap-badge";
-import { RateBar, lateTone } from "@/components/data/rate-bar";
 import { RelDate } from "@/components/data/rel-date";
 import { RiskBar } from "@/components/data/risk-bar";
 import { StatePill, StateDot, TonePill } from "@/components/data/state";
 import { EmptyState } from "@/components/data/empty-state";
 import { PageIntro } from "@/components/data/page-intro";
-import { missingFacts } from "@/components/followups/composer";
-import { previewLines } from "@/components/followups/draft-card";
-import { removeDrafts, restoreDrafts } from "@/components/followups/draft-list";
 import { promiseChartModel, PromiseChart } from "@/components/line-detail/promise-chart";
 import { nextIndex } from "@/components/table/data-table";
 import { LocaleProvider } from "@/lib/i18n/client";
-import { FollowUp, InboxItem, LineDetail, LineRow, SupplierRow } from "@/lib/api/schemas";
-import {
-  FIXTURE_AS_OF,
-  FIXTURE_FOLLOWUPS,
-  FIXTURE_INBOX,
-  FIXTURE_LINE_DETAIL,
-  FIXTURE_LINES,
-  FIXTURE_SUPPLIERS,
-} from "@/lib/fixtures";
+import { LineDetail, LineRow } from "@/lib/api/schemas";
+import { FIXTURE_AS_OF, FIXTURE_LINE_DETAIL, FIXTURE_LINES } from "@/lib/fixtures";
 
 function English({ children }: { children: React.ReactNode }) {
   return <LocaleProvider locale="en">{children}</LocaleProvider>;
@@ -34,9 +23,6 @@ describe("fixtures follow the API contract", () => {
   it("parse with the zod schemas", () => {
     FIXTURE_LINES.forEach((l) => LineRow.parse(l));
     LineDetail.parse(FIXTURE_LINE_DETAIL);
-    FIXTURE_FOLLOWUPS.forEach((f) => FollowUp.parse(f));
-    FIXTURE_INBOX.forEach((i) => InboxItem.parse(i));
-    FIXTURE_SUPPLIERS.forEach((s) => SupplierRow.parse(s));
   });
 });
 
@@ -96,12 +82,6 @@ describe("display components", () => {
     expect(container).toHaveTextContent("tra 3 gg lav.· 03/07/2025");
   });
 
-  it("RateBar and lateTone", () => {
-    render(<RateBar value={0.22} label="Late rate" />);
-    expect(screen.getByRole("meter", { name: "Late rate" })).toHaveAttribute("aria-valuenow", "22");
-    expect([lateTone(null), lateTone(0.05), lateTone(0.2), lateTone(0.4)]).toEqual(["idle", "ok", "risk", "late"]);
-  });
-
   it("EmptyState and PageIntro", () => {
     render(
       <>
@@ -141,37 +121,6 @@ describe("promise chart", () => {
   it("renders in Italian by default", () => {
     render(<PromiseChart orderDate="2025-05-02" needDate="2025-06-24" asOf={FIXTURE_AS_OF} receivedOn={null} promises={[]} />);
     expect(screen.getByRole("img", { name: /Nessuna promessa del fornitore; fabbisogno 24\/06\/2025/ })).toBeInTheDocument();
-  });
-});
-
-describe("follow-up helpers", () => {
-  it("previews the first three non-empty lines", () => {
-    expect(previewLines("a\n\nb\nc\nd")).toEqual(["a", "b", "c"]);
-  });
-
-  it("flags edits that drop a fact", () => {
-    const draft = FIXTURE_FOLLOWUPS[0];
-    expect(missingFacts(draft, draft.body)).toEqual([]);
-    expect(missingFacts(draft, "Hello")).toEqual(["PO", "item"]);
-  });
-
-  it("removes and restores drafts at their positions", () => {
-    const items = [...FIXTURE_FOLLOWUPS, { ...FIXTURE_FOLLOWUPS[0], id: "fu-3" }];
-    const { kept, removed } = removeDrafts(items, new Set(["fu-1", "fu-3"]));
-    expect(kept.map((d) => d.id)).toEqual(["fu-2"]);
-    expect(restoreDrafts(kept, removed).map((d) => d.id)).toEqual(["fu-1", "fu-2", "fu-3"]);
-  });
-
-  it("keeps the original order whatever the order of undos", () => {
-    const [a, b] = FIXTURE_FOLLOWUPS;
-    const c = { ...a, id: "fu-3" };
-    const all = [a, b, c];
-    const first = removeDrafts(all, new Set([b.id])); // approve B
-    const second = removeDrafts(first.kept, new Set([a.id])); // approve A
-    const undoB = restoreDrafts(second.kept, first.removed, all);
-    const undoA = restoreDrafts(undoB, second.removed, all);
-    expect(undoA.map((d) => d.id)).toEqual(["fu-1", "fu-2", "fu-3"]);
-    expect(restoreDrafts(undoA, second.removed, all)).toHaveLength(3); // no duplicates
   });
 });
 
