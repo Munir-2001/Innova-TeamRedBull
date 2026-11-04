@@ -1,4 +1,4 @@
-/** Italian working days (weekends + national holidays), mirroring services/agent workdays.py. */
+/** Italian working days (weekends + national holidays), mirroring system/agent workdays.py. */
 
 const DAY_MS = 86_400_000;
 

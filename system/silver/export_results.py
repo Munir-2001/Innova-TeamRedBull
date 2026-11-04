@@ -6,9 +6,9 @@ rates and day counts. Never email text, LLM summaries, people or company names, 
 prices or spend (enforced by `assert_shareable`).
 
 Usage (from the repo root, with the agent environment that has duckdb):
-    uv run --project services/agent python pipeline/export_results.py \
+    uv run --project system/agent python system/silver/export_results.py \
         --data-dir "$DATA_DIR" --out results
-    uv run --project services/agent python pipeline/export_results.py \
+    uv run --project system/agent python system/silver/export_results.py \
         --data-dir "$DATA_DIR" --check results
 
 --check compares a freshly computed pack with an existing one and exits 1 on a mismatch.

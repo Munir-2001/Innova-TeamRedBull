@@ -1,4 +1,4 @@
-"""The nightly YAML config (`config/nightly.example.yaml`), validated with pydantic.
+"""The nightly YAML config (`system/config/nightly.example.yaml`), validated with pydantic.
 
 Relative paths are resolved against the config file's folder. Unknown keys are refused so a
 typo never silently disables a setting. Secrets never live in the file: the source password is

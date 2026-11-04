@@ -23,7 +23,7 @@ from innova_agent.pipeline.run import run_daily_triage
 from innova_agent.tools.propose_action import POOR_SUPPLIER_LATE_SHARE
 from tests.tools_helpers import load_cases, make_package
 
-CASES_PATH = Path(__file__).resolve().parents[3] / "evals" / "delay_cases.jsonl"
+CASES_PATH = Path(__file__).resolve().parents[2] / "evals" / "delay_cases.jsonl"
 CASES: list[dict[str, Any]] = [
     json.loads(line) for line in CASES_PATH.read_text("utf-8").splitlines() if line.strip()
 ]

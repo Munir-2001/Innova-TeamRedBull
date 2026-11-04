@@ -56,7 +56,7 @@ class Settings(BaseSettings):
         description="Where approved follow-ups are exported as .eml (v1 sends no email).",
     )
     rules_file: Path | None = Field(
-        default=None, description="Rule thresholds JSON (default: services/agent/config/rules.json)"
+        default=None, description="Rule thresholds JSON (default: system/agent/config/rules.json)"
     )
     log_level: str = "INFO"
     risk_scored_by: str = Field(

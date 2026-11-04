@@ -47,7 +47,7 @@ from tests.conftest import TEST_TOKEN
 ANCHOR = "2025-06-16"
 AS_OF = date.fromisoformat(ANCHOR)
 HEADERS = {"X-Internal-Token": TEST_TOKEN}
-CASES_FILE = Path(__file__).resolve().parents[3] / "evals" / "assistant_tools.jsonl"
+CASES_FILE = Path(__file__).resolve().parents[2] / "evals" / "assistant_tools.jsonl"
 
 
 @pytest.fixture(scope="module")

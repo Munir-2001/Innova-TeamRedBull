@@ -45,7 +45,7 @@ test.describe("Today page load (perf)", () => {
       warm_p95_s: p95(warm),
       n: warm.length,
     };
-    const out = process.env.PERF_OUT ?? path.resolve(__dirname, "../../../services/agent/var/bench/today-web.json");
+    const out = process.env.PERF_OUT ?? path.resolve(__dirname, "../../agent/var/bench/today-web.json");
     mkdirSync(path.dirname(out), { recursive: true });
     writeFileSync(out, `${JSON.stringify(result, null, 2)}\n`);
     console.log(JSON.stringify(result));
