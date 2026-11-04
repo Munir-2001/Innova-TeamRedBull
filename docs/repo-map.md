@@ -48,7 +48,7 @@ flowchart TD
   PKG --> TOOLS["tools<br/>nine typed tools"]
   PKG --> ASSIST["assistant<br/>why and what-if"]
   PKG --> API["api<br/>HTTP endpoints"]
-  PKG --> V1["v1 group<br/>readmodel, engine, queue"]
+  PKG --> V1["v1 origin<br/>readmodel, engine rules"]
 ```
 
 ---
@@ -62,8 +62,6 @@ flowchart TD
 | ⭐ [`README.md`](../README.md) | What the app does, how to run it on synthetic data, the short repo map |
 | ⭐ [`CLAUDE.md`](../CLAUDE.md) | Project rules for the coding agent and for people: data and privacy rules, the engine spec, the chain, the UI scope |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | How we work: branch from `main`, PR, `make test` must pass |
-| [`PRODUCT.md`](../PRODUCT.md) | Product brief used by the design tooling: who the users are, their job, the platform |
-| [`DESIGN.md`](../DESIGN.md) | The design system: standard shadcn/ui in the Vercel style; tokens live in `web/app/globals.css` |
 | ⭐ [`Makefile`](../Makefile) | Every developer command (`make help` lists them): setup, dev stack, tests, seeding, engine runs, evals, nightly |
 | [`docker-compose.yml`](../docker-compose.yml) | Only includes `infra/docker/compose.yaml`, so `docker compose` works from the root |
 | [`.env.example`](../.env.example) | Template of the environment settings; `make env` copies it to `.env` with generated secrets |
@@ -81,8 +79,7 @@ flowchart TD
 | [`docs/`](../docs/) | Plans, contracts, how-tos, decisions and progress; index in [`docs/README.md`](README.md) |
 | [`results/`](../results/) | Aggregated numbers from the real data (no rows), for the team only |
 | [`pipeline/`](../pipeline/) | The script that rebuilds `results/` from real data (runs on silver only) |
-| [`.claude/`](../.claude/) | Claude Code project skills (the design skill), see the last section |
-| [`.impeccable/`](../.impeccable/) | Working files of the design tool, see the last section |
+| [`archive/`](../archive/) | Retired material, kept for history and never built or tested: see [`archive/README.md`](../archive/README.md) |
 
 There is no `.github/` folder: CI is `make test`, run locally before a merge.
 
@@ -262,8 +259,7 @@ Rule-based first; the LLM loop is behind a setting.
 | `localize.py` | Italian and English display text for the engine's English strings, and the one-line reason |
 | `auth.py` | Internal endpoints the web uses to check credentials and re-check the session |
 | `health.py` | `GET /health`: DB, Ollama and last import status |
-| `ui.py` | v1 read API (lines, suppliers, inbox, customer deliveries, settings, search); still used by Orders, Customers, Suppliers, Inbox and Settings |
-| `queue.py` | v1 follow-up queue endpoints (approve, edit, reject, undo); used by the Follow-ups screen |
+| `ui.py` | v1-origin read API (lines, customer deliveries, settings, search); used by Orders at risk, Customer deliveries and Settings |
 
 #### `services/agent/src/innova_agent/llm/`: the LLM behind an interface
 
@@ -341,9 +337,9 @@ Every name and code here is invented.
 
 #### v1 packages and files (before the impact chain)
 
-The follow-up tracker of 26–27 Oct. Still used by the Orders, Customers, Follow-ups, Inbox, Suppliers and Settings screens (see [architecture.md](architecture.md), "v1 screens").
+The follow-up tracker of 26–27 Oct. Still used by Orders at risk, Customer deliveries and Settings; its Inbox, Follow-ups and Suppliers screens are in `archive/parked/` (see [architecture.md](architecture.md), "v1 screens").
 
-##### `services/agent/src/innova_agent/readmodel/`: v1 read model, used by `agent/api/ui.py` (Orders, Customers, Suppliers, Inbox, Settings)
+##### `services/agent/src/innova_agent/readmodel/`: v1 read model, used by `agent/api/ui.py` (Orders, Customers, Settings)
 
 | File | What it does |
 |---|---|
@@ -351,18 +347,16 @@ The follow-up tracker of 26–27 Oct. Still used by the Orders, Customers, Follo
 | `service.py` | Builds every v1 read-API response from the store and the domain rules |
 | `domain.py` | Pure rules per PO line: open or not, promises, state, thread state, risk reasons |
 | `followups.py` | Follow-up preview rules and templates |
-| `supplier_stats.py` | Supplier scorecard metrics as of a date |
 | `config.py` | Thresholds for state, risk and follow-up preview |
 | `schemas.py` | Response models of the v1 read API |
 
-##### `services/agent/src/innova_agent/engine/`: v1 trigger engine, used by Follow-ups (`make replay`)
+##### `services/agent/src/innova_agent/engine/`: v1 trigger rules, still behind the Orders line-detail follow-up preview and Settings
 
 | File | What it does |
 |---|---|
 | `rules.py` | Loads the trigger thresholds from `services/agent/config/rules.json` |
 | `guards.py` | Which trigger candidates may become follow-ups today |
 | `priority.py` | v1 priority = risk × impact × urgency |
-| `run.py` | `innova-agent replay --as-of`: runs the engine for a date and stores the candidates |
 
 ##### `services/agent/src/innova_agent/importer/`: v1 importer (`make import`)
 
@@ -375,7 +369,6 @@ The follow-up tracker of 26–27 Oct. Still used by the Orders, Customers, Follo
 
 | File | What it does |
 |---|---|
-| `queue.py` | v1 follow-up queue actions (approve, edit, reject, undo), each audited |
 | `drafting.py` | v1 follow-up draft text from facts; its rephrase check is also used by `agent/tools/draft_supplier_email.py` |
 | `planners.py` | Planner assignments (supplier account, buyer code → user); used by scoping and Settings |
 | `jobs.py` | The jobs table; `/health` reads the last import from it |
@@ -411,9 +404,8 @@ pytest, synthetic data only. Grouped by what they test.
 | fixtures | `test_fixtures.py`: v1 synthetic store (schema, determinism, as_of) · `test_chain_scale.py`: real-scale generator on a tiny factor · `test_export_results.py`: `pipeline/export_results.py` on a tiny synthetic store |
 | machine | `test_machine_lock.py`: laptop / silver × synthetic / real at every opening point, `whereami` |
 | llm, logging, cli, workdays | `test_llm_provider.py`: Ollama status and rephrase calls (mocked) · `test_logging.py`: email scrubbing in logs · `test_cli.py`: seed and create-user commands · `test_workdays.py`: Italian calendar and closures |
-| v1 read model and API | `test_ui_api.py`: v1 read API shapes · `test_readmodel_domain.py` · `test_readmodel_followups.py` · `test_readmodel_impact.py` · `test_readmodel_scores.py` · `test_readmodel_cache.py` · `test_supplier_stats.py` · `test_lines_sort.py` · `test_lines_scope_all.py` · `test_counts.py`: sidebar badges · `test_search_wildcards.py` · `test_sent_thread.py` · `test_data_dir_paths.py` · `test_data_signature.py` · `test_planners.py` |
-| v1 engine, queue, importer | `test_engine.py` · `test_engine_run.py` · `test_queue.py` · `test_drafting.py` · `test_importer_run.py` · `test_importer_sources.py` |
-| Real-data gates (skipped here) | `test_gate1_real_data.py` · `test_gate4_real_data.py`: run only where the real export exists |
+| v1 read model and API | `test_ui_api.py`: v1 read API shapes · `test_readmodel_domain.py` · `test_readmodel_followups.py` · `test_readmodel_impact.py` · `test_readmodel_scores.py` · `test_readmodel_cache.py` · `test_lines_sort.py` · `test_lines_scope_all.py` · `test_search_wildcards.py` · `test_data_dir_paths.py` · `test_data_signature.py` · `test_planners.py` |
+| v1 trigger rules, drafting, importer | `test_engine.py` · `test_drafting.py` · `test_importer_run.py` · `test_importer_sources.py` |
 
 ---
 
@@ -456,8 +448,6 @@ flowchart LR
 | `Dockerfile` | Production image of the web app |
 | `.dockerignore`, `.gitignore` | Files left out of the image and of git |
 | `public/.gitkeep` | Keeps the empty `public/` folder |
-| `scripts/lighthouse-a11y.mjs` | Lighthouse accessibility check of a few screens, light and dark |
-| `scripts/real-screenshots.mjs` | Screenshots on real data into a git-ignored folder (silver only) |
 
 ### `apps/web/src/` top files
 
@@ -479,18 +469,9 @@ flowchart LR
 | `(app)/orders/[key]/page.tsx` | One PO line on its own page | v1 |
 | `(app)/orders/loading.tsx` | Loading skeleton of Orders | v1 |
 | `(app)/customers/page.tsx` | **Customer deliveries at risk**: read-only, for sales | final (screen 4), still on the v1 read model |
-| `(app)/followups/page.tsx` | Follow-ups: approval queue, or the read-only preview | v1, parked |
-| `(app)/followups/actions.ts` | Server actions: approve, edit, reject, undo a follow-up | v1, parked |
-| `(app)/followups/loading.tsx` | Loading skeleton | v1, parked |
-| `(app)/inbox/page.tsx` | Inbox: supplier threads waiting for our answer | v1, parked |
-| `(app)/inbox/loading.tsx` | Loading skeleton | v1, parked |
-| `(app)/suppliers/page.tsx` | Suppliers list with late rates | parked (scorecard) |
-| `(app)/suppliers/[account]/page.tsx` | One supplier: KPIs, trend, delay reasons | parked (scorecard) |
-| `(app)/suppliers/loading.tsx` | Loading skeleton | parked |
 | `(app)/settings/page.tsx` | Settings: thresholds (read-only), users, do-not-chase list, holidays and closures, system status | parked, admin only |
 | `(app)/settings/assignments/page.tsx` | Which suppliers or buyer codes each buyer sees | in use when scoping is on |
 | `(app)/settings/actions.ts` | Server action: save one user's assignments | in use |
-| `(app)/dev/ui/page.tsx` | Component gallery, light and dark side by side | dev tool, hidden in production |
 | `(app)/forbidden/page.tsx` | "Your role cannot open this page" | shell |
 | `(app)/layout.tsx` | The signed-in shell: sidebar, top bar, badges, replay banner | shell |
 | `(app)/template.tsx` | Re-mounts each screen for a short entry animation | shell |
@@ -503,11 +484,9 @@ flowchart LR
 | `session-ended/route.ts` | Clears the session of a deactivated user, then shows login | shell |
 | `api/auth/[...nextauth]/route.ts` | Auth.js endpoints | shell |
 | `api/exports/[kind]/route.ts` | CSV / PDF download of the Today list or decision log | final |
-| `api/counts/route.ts` | Sidebar badges for a replay date | shell |
 | `api/search/route.ts` | Command-palette search (lines, suppliers, items) | shell |
 | `api/lines/[key]/route.ts` | One PO line for the detail sheet | v1 |
 | `api/emails/[id]/route.ts` | Email text for the PO line timeline expand | v1 |
-| `api/suppliers-csv/route.ts` | Supplier KPIs as CSV | parked |
 
 ### `apps/web/src/components/`
 
@@ -519,8 +498,8 @@ flowchart LR
 | `table/` | The shared data table and URL filter chips |
 | `lines/`, `line-detail/` | Orders at risk: the PO line table and the line detail |
 | `customers/` | Customer deliveries table |
-| `followups/`, `inbox/`, `suppliers/`, `settings/` | The v1 / parked screens' parts |
-| `providers/`, `dev/` | App-wide React providers; the component gallery |
+| `settings/` | Settings parts: supplier assignments, thresholds |
+| `providers/` | App-wide React providers |
 | `ui/` | shadcn/ui primitives |
 
 ##### `apps/web/src/components/events/`: Today and the event detail
@@ -545,12 +524,10 @@ flowchart LR
 | `page-intro.tsx` | The sentence and numbers at the top of each screen |
 | `panel.tsx` | A titled card section, linkable by anchor |
 | `empty-state.tsx` | The "nothing here" block |
-| `stat-tile.tsx`, `kpi-tile.tsx` | A labelled number; a metric card with trend and sparkline |
 | `state.tsx` | State and tone dots and pills |
 | `gap-badge.tsx` | Promise minus need in working days |
 | `rel-date.tsx` | A date both relative and absolute, with the superseded one struck through |
-| `risk-bar.tsx`, `rate-bar.tsx`, `tick-field.tsx` | Score, share and the slim meter both use |
-| `sparkline.tsx` | Tiny trend line |
+| `risk-bar.tsx`, `tick-field.tsx` | Score and the slim meter it uses |
 | `skeletons.tsx` | Loading placeholders in the final layout |
 
 ##### `apps/web/src/components/shell/`: the frame around every screen
@@ -597,24 +574,14 @@ flowchart LR
 | File | What it does |
 |---|---|
 | `customers/customer-deliveries-table.tsx` | Customer deliveries at risk table |
-| `followups/followups-board.tsx` | v1 approval queue with undo |
-| `followups/draft-card.tsx` | v1 one draft in the queue |
-| `followups/composer.tsx` | v1 draft editor with the facts that must stay |
-| `followups/draft-list.ts` | v1 list helpers for remove / undo |
-| `followups/reject-dialog.tsx` | v1 reject with a reason |
-| `inbox/inbox-list.tsx` | v1 inbox list |
-| `suppliers/suppliers-table.tsx` | Suppliers table |
-| `suppliers/trend-chart.tsx` | Weekly late-rate chart |
-| `suppliers/reasons-bars.tsx` | Delay reasons as bars |
 | `settings/assignments-table.tsx` | One row per user with supplier / buyer-code pickers |
 | `settings/multi-select.tsx` | Searchable multi-select |
 | `settings/thresholds-form.tsx` | Trigger thresholds (read-only) |
 | `providers/app-providers.tsx` | Language, theme and tooltip providers around the app |
-| `dev/gallery-client.tsx` | Client parts of the component gallery |
 
 ##### `apps/web/src/components/ui/`: shadcn/ui primitives
 
-As generated by shadcn, not edited by hand: `badge.tsx`, `button.tsx`, `calendar.tsx`, `card.tsx`, `checkbox.tsx`, `command.tsx`, `dialog.tsx`, `dropdown-menu.tsx`, `input-group.tsx`, `input.tsx`, `label.tsx`, `popover.tsx`, `sheet.tsx`, `skeleton.tsx`, `table.tsx`, `textarea.tsx`, `tooltip.tsx`.
+As generated by shadcn, not edited by hand: `badge.tsx`, `button.tsx`, `calendar.tsx`, `card.tsx`, `command.tsx`, `dialog.tsx`, `dropdown-menu.tsx`, `input-group.tsx`, `input.tsx`, `label.tsx`, `popover.tsx`, `sheet.tsx`, `skeleton.tsx`, `table.tsx`, `textarea.tsx`, `tooltip.tsx`.
 
 ### `apps/web/src/lib/`
 
@@ -643,27 +610,24 @@ As generated by shadcn, not edited by hand: `badge.tsx`, `button.tsx`, `calendar
 | `format.ts` | Every date and number shown in the UI (Italian or English format) |
 | `workdays.ts` | Italian working days, mirroring `agent/workdays.py` |
 | `state.ts`, `state-order.ts` | PO line state labels, tones, and their sort order |
-| `line-actions.ts` | Generic v1 follow-up text for a line |
 | `shortcuts.ts` | Key-sequence matcher for the shortcuts |
-| `use-reduced-motion.ts` | Respects the reduced-motion setting |
-| `fixtures.ts` | Invented data for the gallery and unit tests |
+| `fixtures.ts` | Invented data for the unit tests |
 | `utils.ts` | `cn()` class-name helper |
 | `i18n/config.ts`, `i18n/server.ts`, `i18n/client.tsx` | UI language: Italian default, cookie toggle, server and client access |
 | `i18n/translate.ts` | `t()` lookup with placeholders |
 | `i18n/en.ts`, `i18n/it.ts` | The English and Italian dictionaries (same keys, tested) |
 | `i18n/day-picker.ts` | Calendar locale |
-| `i18n/messages/` | Message files per area: `common`, `events`, `orders`, `customers`, `followups`, `inbox`, `suppliers`, `settings`, `shell`, `table`, `dev` |
+| `i18n/messages/` | Message files per area: `common`, `events`, `orders`, `customers`, `settings`, `shell`, `table`, `dev` |
 
 ### `apps/web/e2e/`: Playwright, synthetic data
 
 | File | What it checks |
 |---|---|
-| `global-setup.ts` | Fresh DB, one user per role, an engine run so the queue has drafts |
+| `global-setup.ts` | Fresh DB, one user per role, the reference import |
 | `helpers.ts`, `lang.ts`, `users.ts` | Replay date, English-language cookie, test users per role model |
 | `auth.spec.ts` | Login, wrong password, role blocks, sign-out, deactivation |
 | `events.spec.ts` | Today ranking and counters, keyboard, event detail, decision logged |
-| `screens.spec.ts` | Every screen on the replay date, including v1 screens |
-| `approvals.spec.ts` | v1: edit, approve, audit; controller cannot approve |
+| `screens.spec.ts` | Every screen on the replay date |
 | `exports.spec.ts` | CSV and PDF downloads and their checks |
 | `demo.spec.ts` | Demo replay, cases, decision and reset |
 | `i18n.spec.ts` | Italian by default, English toggle |
@@ -689,14 +653,12 @@ As generated by shadcn, not edited by hand: `badge.tsx`, `button.tsx`, `calendar
 | `roles-nav.test.ts` | Roles, nav per role, page titles |
 | `agent.test.ts` | Credential check and active-user fetch |
 | `security-headers.test.ts` | Security headers on every path |
-| `counts-schema.test.ts` | `/counts` response parsing |
 | `asof-state-shortcuts.test.ts` | as_of rules, state labels, shortcuts, URL filters |
 | `format-workdays.test.ts` | Date and number formats, Italian working days |
 | `i18n.test.tsx` | Both dictionaries have the same keys and placeholders |
 | `tokens-contrast.test.ts` | Design tokens reach WCAG AA contrast |
 | `fixtures-components.test.tsx` | Fixtures parse; display components render |
 | `carbon-stack.test.tsx` | Carbon-copy promise stack |
-| `use-reduced-motion.test.tsx` | Reduced-motion hook |
 
 ---
 
@@ -764,7 +726,6 @@ Index: [docs/README.md](README.md).
 | `repo-map.md` | This page |
 | [`handoff-2026-10-30.md`](handoff-2026-10-30.md) | Latest handoff from silver: data rules and the reference engine; wins over older docs |
 | [`agent-plan.md`](agent-plan.md) | The approved build plan: engine, tools, pipelines, dashboard, assistant |
-| [`phase0-plan.md`](phase0-plan.md) | How the reference engine was ported and checked for parity |
 | [`spec.md`](spec.md) | Original v1 spec: domain rules (states, triggers, guards, drafting) |
 | [`data-contract.md`](data-contract.md) | The tables the app imports: Part A from silver, Part B app rules |
 | [`contract_v3_schema.md`](contract_v3_schema.md) | Column list of the contract, generated from code |
@@ -778,8 +739,6 @@ Index: [docs/README.md](README.md).
 | [`perf.md`](perf.md) | Performance bench and results |
 | [`label-score.md`](label-score.md) | Scoring the hand-labelled email sample |
 | [`evidence-sims.md`](evidence-sims.md) | Replay, workload, what-if and value simulations |
-| [`ui-design-brief.md`](ui-design-brief.md) | The UI brief: screens and working rules |
-| `ui-guide/Supplier-Followup-UI-Guide.pdf` | The UI guide as a PDF |
 | [`deploy/innova-onprem.md`](deploy/innova-onprem.md) | Running the app on Innova's server (for IT) |
 | `post-parity/open-qty.md` | Fix: other open PO lines supply their open qty |
 | `post-parity/prodlt-hindsight.md` | Fix: production lead time without hindsight |
@@ -788,15 +747,16 @@ Index: [docs/README.md](README.md).
 | `presentation/architecture.svg` | The architecture picture |
 
 **Folders described as a whole:**
-- [`archive/`](archive/): superseded docs (old handoff, old engine plan, the v1 backtest report, the overnight report, an early contract draft) and an old screenshot set. History only.
 - [`screenshots/`](screenshots/): the presentation screenshots in English and Italian (`make screenshots`), synthetic data.
 - `docs/silver/`: exports from the silver Mac exactly as received. It is git-ignored (it holds real IDs), so it exists only on the machines that received an export. Never edit it.
 
 ---
 
-## .claude/ and .impeccable/: tool folders
+## archive/
 
-These are not app code. You can ignore them unless you work on the UI design.
+Retired material, never imported, built, linted or tested. One row per moved file in [`archive/README.md`](../archive/README.md):
 
-- [`.claude/skills/impeccable/`](../.claude/skills/impeccable/): a Claude Code **skill** (version 4.8) for UI design work: shaping, critique, audit, polish, accessibility and so on. `.claude/skills/impeccable/SKILL.md` is its entry point; `.claude/skills/impeccable/reference/` holds one guide per command (adapt, audit, polish, typeset and others), and `.claude/skills/impeccable/scripts/` holds its launcher, browser scripts for live mode and a font index. Claude Code loads it when asked for design work in this repo.
-- [`.impeccable/`](../.impeccable/): the working files that skill wrote for this app. `.impeccable/brief-body.md` and `.impeccable/surfaces/apps-web.md` hold the design direction of `apps/web/` (standard shadcn at Vercel-dashboard polish). `.impeccable/mocks/decision/` holds the candidate visual directions as HTML mock-ups and `.impeccable/mocks/decision/payload.json`; the team picked `.impeccable/mocks/decision/canon.html`, the standard look that [DESIGN.md](../DESIGN.md) now describes.
+- `archive/parked/`: code parked by owner decision (4 Nov): the Inbox, Follow-ups and Suppliers screens, the `/dev/ui` gallery, the follow-up queue and `replay`, the supplier scorecard, the real-data gate tests.
+- `archive/docs/`: superseded docs, old screenshot sets, the design-tool files (`DESIGN.md`, `PRODUCT.md`, `impeccable/`), the UI brief and guide, two manual web scripts.
+
+`.claude/skills/` left git on 4 Nov (git-ignored, local only).

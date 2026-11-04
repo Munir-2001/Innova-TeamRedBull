@@ -18,7 +18,7 @@ Anything else waits.
 | `docs/handoff-2026-10-30.md` | Latest status: data rules (§2) and **the reference engine (§3)**. Wins over everything older |
 | `docs/agent-plan.md` | The approved build plan: Phase 0 reference-engine port, tools, pipelines, dashboard, assistant; with the answers of 30 Oct |
 | `docs/silver/2026-10-30/pipeline/build_supply_demand_links.py`, `build_impact_v0.py` | **The reference engine is this code, not a description.** Port it; Phase 0 parity = the same outputs on silver's 816 real events |
-| `docs/archive/handoff-2026-10-29.md`, `docs/archive/impact-engine-plan.md` | Earlier handoff and the plan (v1, 29 Oct): structure and timeline still useful, details superseded by the 30 Oct handoff |
+| `archive/docs/handoff-2026-10-29.md`, `archive/docs/impact-engine-plan.md` | Earlier handoff and the plan (v1, 29 Oct): structure and timeline still useful, details superseded by the 30 Oct handoff |
 | `docs/data-contract.md` | The tables the app imports. Part A is generated on the silver Mac and authoritative; Part B holds the app-side rules (replay, validation, missing tables) |
 | `docs/silver/<date>/` | Exports from the silver Mac exactly as received: CLAUDE-silver.md, project-state.md, handoff, contract, dictionary. **Never edit them**; on a new export, add a new dated folder and refresh the working docs (see `docs/silver/README.md`) |
 | `docs/spec.md` | The original v1 spec (26 Oct). Its domain rules (states, triggers, guards, drafting) still hold; its scope and screens are narrowed by the plan |
@@ -225,4 +225,4 @@ When the user says "overnight" or is away:
 
 **Personal data:** never print, log, snapshot or commit real email bodies, subjects, senders, or supplier, customer or people's names.
 
-**Reporting:** keep `docs/progress.md` updated. At the end, write `docs/overnight-report.md (move the previous one to docs/archive/)`: per task, done or not, test results, decisions and assumptions, problems, and what to check in the morning. Short and plain.
+**Reporting:** keep `docs/progress.md` updated. At the end, write `docs/overnight-report.md (move the previous one to archive/docs/)`: per task, done or not, test results, decisions and assumptions, problems, and what to check in the morning. Short and plain.

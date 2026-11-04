@@ -41,6 +41,22 @@ gh pr create --base main                    # say what and why; link the issue (
 - **Record non-obvious choices** in `docs/decisions.md` and progress in `docs/progress.md`.
 - **Status lives in the GitHub issues.** Keep a status label and a "Current status" on each, with aggregates only.
 
+## Current vs archive
+
+- **Current** = everything outside `archive/`: reachable from an entry point (CLI, API route, web route, make target, nightly job, compose, Alembic), a test of such a file, or a living doc.
+- **`archive/` is history.** New work never imports from it, and nothing builds, lints or tests it. To bring something back, move it out with its tests in its own PR and remove its row from `archive/README.md`.
+- To retire something, `git mv` it under `archive/parked/` (code that could come back) or `archive/docs/` (superseded docs), and add a row to `archive/README.md`: old file, what it was, why, what replaced it, date.
+
+## UI rules
+
+Kept from the retired design brief (`archive/docs/DESIGN.md`):
+
+- Standard shadcn/ui in the Vercel style: neutral palette, black/white primary, Geist served locally (no CDN). No bespoke themed looks.
+- Colour only carries state (on time, at risk, late, waiting). Tokens live in `apps/web/src/app/globals.css`; a unit test checks their AA contrast in light and dark.
+- Tables first; keyboard first (`j/k`, Enter, `g` chords, ⌘K); detail in a right-hand sheet.
+- Dates are shown relative and absolute, in Italian working days; every screen takes an `as_of` replay date.
+- An element that shows no engine output and leads to no planner decision is removed (CLAUDE.md, "UI").
+
 More context:
 - `CLAUDE.md`: the full project rules
 - `docs/README.md`: which document says what

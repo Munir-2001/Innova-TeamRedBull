@@ -33,10 +33,9 @@ Start with **[team-guide.md](team-guide.md)**: each step from email to decision,
 
 ## Background
 
-- [phase0-plan.md](phase0-plan.md): how the reference engine was ported and checked for parity.
-- [ui-design-brief.md](ui-design-brief.md), [ui-guide/](ui-guide/): the UI brief and guide.
+- The port plan, the UI brief and the UI guide are in [archive/docs/](../archive/docs/).
 
 ## Do not edit
 
 - [silver/](silver/): exports from the silver Mac exactly as received. Add a new dated folder for a new export.
-- [archive/](archive/): superseded docs and screenshot sets, kept for history.
+- [archive/README.md](../archive/README.md): everything retired (code and docs), one row per file, with what replaced it.

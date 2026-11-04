@@ -18,7 +18,7 @@
 **Sources:**
 - `CLAUDE.md`
 - `docs/data-contract.md`
-- `docs/archive/impact-engine-plan.md`
+- `archive/docs/impact-engine-plan.md`
 - the "Supplier Delay Agent — Pipeline, Scope & Milestones" note (30 Oct), read from the Downloads folder and not copied into the repo because it names real orders and accounts
 
 **Received 30 Oct:** `docs/handoff-2026-10-30.md` and the silver package (`docs/silver/2026-10-30/`). §2 of this plan below was written from the note; **CLAUDE.md "The chain" now holds the authoritative steps from the reference code.**

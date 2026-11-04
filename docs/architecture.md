@@ -84,20 +84,16 @@ flowchart LR
 | Performance bench | `agent/bench.py` | `docs/perf.md` |
 | Italian / English UI | `web/lib/i18n/`, `web/lib/format.ts`; agent side `api/localize.py` | `docs/decisions.md` |
 
-## v1 screens and code (kept in place)
+## v1-origin code still in use
 
-Before the impact chain, the app was a follow-up tracker (phases 1–4, 26–27 Oct). Part of it is still live:
+Before the impact chain, the app was a follow-up tracker (phases 1–4, 26–27 Oct). The restructure of 4 Nov retired its Inbox, Follow-ups, Suppliers and `/dev/ui` screens to `archive/parked/`. What the final screens still use stays here:
 
 | What | Code | Status |
 |---|---|---|
 | Orders at risk, Customer deliveries at risk | `web/app/(app)/orders`, `customers`; `agent/api/ui.py` → `agent/readmodel/` | final screens 3 and 4 (CLAUDE.md); not yet on the impact outputs |
-| Follow-ups (preview + approval queue) | `web/app/(app)/followups`; `agent/api/queue.py`, `queue.py`, `engine/` (trigger rules, `run.py`), `importer/`; `make import`, `make replay` | v1, parked; in the sidebar with a badge |
-| Inbox | `web/app/(app)/inbox`; `agent/readmodel/` | v1, parked; in the sidebar with a badge |
-| Suppliers + supplier page, supplier-KPI CSV | `web/app/(app)/suppliers`; `agent/readmodel/supplier_stats.py` | parked (scorecard pages) |
-| Settings (thresholds read-only, users, supplier assignments) | `web/app/(app)/settings`; `agent/api/admin.py`, `planners.py` | assignments drive planner scoping; the rest parked |
-| Component gallery | `web/app/(app)/dev/ui` | dev tool, hidden in production builds |
-
-These are parked under CLAUDE.md "Parked until the chain works end to end". They stay in `app/` because they are in the sidebar and share `readmodel/` with the final screens; the cleanup of 3 Nov removed only what nothing used (`docs/decisions.md`, "Repo cleanup part B").
+| Line detail follow-up preview, trigger thresholds, line priority | `agent/readmodel/followups.py`, `agent/engine/` (`rules.py`, `guards.py`, `priority.py`) | shown in the Orders line detail and on Settings |
+| Settings (thresholds read-only, users, supplier assignments) | `web/app/(app)/settings`; `agent/api/admin.py`, `planners.py` | assignments drive planner scoping |
+| Reference import into Postgres | `agent/importer/`; `make import` | `/health` and Settings show the last import |
 
 ## Silver Mac vs this repo
 
