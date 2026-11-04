@@ -1,6 +1,7 @@
-"""Assistant panel (rule-based, docs/agent-plan.md §4 flow 3): the keyword router, the what-if
-parser, the numbers validator, the answers on the synthetic anchor day (each equal to the tools'
-own outputs) and the endpoint. Assertions on kinds, counts, dates and codes only (no names)."""
+"""Assistant panel (rule-based, docs/reference/agent-plan.md §4 flow 3): the keyword router, the
+what-if parser, the numbers validator, the answers on the synthetic anchor day (each equal to the
+tools' own outputs) and the endpoint. Assertions on kinds, counts, dates and codes only (no
+names)."""
 
 from collections.abc import Iterator
 from datetime import date

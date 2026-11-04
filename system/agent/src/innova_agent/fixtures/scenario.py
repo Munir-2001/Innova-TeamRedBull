@@ -2,8 +2,8 @@
 
 This module is the simulation core: it produces internal records (`Sim`) in which every fact
 carries the day it became known. `fixtures/export.py` turns them into the exact tables of
-`docs/data-dictionary.md`. All randomness comes from one seeded `random.Random`, so the same
-seed always produces the same dataset.
+`docs/reference/data-dictionary.md`. All randomness comes from one seeded `random.Random`, so the
+same seed always produces the same dataset.
 """
 
 import random

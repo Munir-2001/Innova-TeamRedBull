@@ -1,6 +1,6 @@
-"""The nine tools by name (docs/agent-plan.md §3): schemas for the assistant and one `call` entry
-point that validates the payload, runs the tool, records a `ToolTrace` (hashes only) and turns a
-tool's refusal into a `ToolErrorOutput` instead of an exception."""
+"""The nine tools by name (docs/reference/agent-plan.md §3): schemas for the assistant and one
+`call` entry point that validates the payload, runs the tool, records a `ToolTrace` (hashes only)
+and turns a tool's refusal into a `ToolErrorOutput` instead of an exception."""
 
 import hashlib
 import json

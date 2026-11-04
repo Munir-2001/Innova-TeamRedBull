@@ -20,7 +20,7 @@ The proposal promises: margin = customer delivery date − (new arrival + T1 arr
 - **Outputs.** `impact_links` gains `t2_days` (int) and `t2_source` (`median` / `p80` / `none`) as its last two columns; `customer_slack` is the margin including T2. Everything that reads the slack follows: `customer_lines_hit`, `customers_hit`, `worst_slack`, `earliest_due_hit`, the proposal (`chase` → `ask_partial` / `chase_and_reconfirm_customers` when a customer turns late), its reason, the priority, and the urgency (High = a customer line late).
 - **Unchanged:** allocation, cover dates, `delay_days`, new completion, `short_qty`, `partial_qty` / `partial_by`, `demands_hit`, `max_delay_days`.
 - **Where.** `reference/margin.py` (family lookup, T2 choice, `apply_t2`), called once from `reference/impact.py::_link_row`. `run_reference` loads the terms (`load_margin_terms`) only when `margin_t2 != off`; the `impact` tool reads them through `ChainData.margin_terms()`. `EngineConfig.margin_t2` defaults to `off` (the reference constants); the app (`ContractData`) and `impact-run` take it from the setting.
-- **Contract.** Optional table `time_terms(family, t2_median_days, t2_p80_days, n_links)` and the optional column `item_master.ar_famprod` (`docs/data-contract.md` B8). Missing either = T2 of 0.
+- **Contract.** Optional table `time_terms(family, t2_median_days, t2_p80_days, n_links)` and the optional column `item_master.ar_famprod` (`docs/reference/data-contract.md` B8). Missing either = T2 of 0.
 - **Invariants.** `customer_slack_as_built` / `customer_slack_bom` now recompute the slack with `− t2_days`; a new `t2_days` check: `t2_days >= 0`, `t2_source` known, `none` ⇒ 0 days, no slack ⇒ `none`.
 
 ## Tests
@@ -66,7 +66,7 @@ Terms: HP 2 / 8, FC 2 / 8, AH 5 / 14, CH 11 / 32 (median / p80 days). 375 links 
 
 T2 only takes margin away, so it can only add late customer lines; it never changes what is hit. On the synthetic package production is due 3 working days before the customer, so a T2 of 2 days already turns the tight ones late.
 
-**Eval cases** (`evals/delay_cases.jsonl`, regenerated with the default `median`): 14 of 20 cases change.
+**Eval cases** (`system/evals/delay_cases.jsonl`, regenerated with the default `median`): 14 of 20 cases change.
 - 11 named cases keep their event; only `worst_slack` moves by the T2 (−2 to −11 days), and for `fan_out`, `risk_predicted`, `unit_mismatch` `customer_lines_hit` goes from 1 to 2.
 - `forwarder_eta`: a customer turns late, urgency Medium → High, action `chase` → `ask_partial`.
 - `ask_partial` and `low_confidence_link` are picked by rule, and the rule now picks other events (the first `ask_partial` event and the first medium-confidence event change with the proposals).
@@ -77,7 +77,7 @@ T2 only takes margin away, so it can only add late customer lines; it never chan
 After silver exports `time_terms` and `item_master.ar_famprod` (B8), on the real contract package:
 
 ```bash
-cd services/agent
+cd system/agent
 git checkout feat/margin-time-terms && uv sync
 uv run innova-agent contract-check --data-dir <pkg>
 for mode in announced risk; do

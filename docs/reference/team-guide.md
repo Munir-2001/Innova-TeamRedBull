@@ -7,9 +7,9 @@ This page follows one supplier delay from the email to the planner's decision. E
 - the **command** that runs it
 - **who** runs it
 
-The checklist at the end says who does what next. For the code-level map, see [architecture.md](architecture.md); for every folder and file explained, see [repo-map.md](repo-map.md).
+The checklist at the end says who does what next. For the code-level map, see [architecture.md](architecture.md); for every folder and file explained, see [repo-map.md](../repo-map.md).
 
-Paths: `agent/` = `services/agent/src/innova_agent/`, `web/` = `apps/web/src/`.
+Paths: `agent/` = `system/agent/src/innova_agent/`, `web/` = `system/web/src/`.
 
 ## The flow in one line
 
@@ -68,7 +68,7 @@ Pure, tested code. It reads the package **as of the email date**, so it never us
 | **9. Daily run** | The day's delay emails (announced) and the Monday risk list, top 50 (predicted) | `agent/pipeline/run.py`, `triage.py`, `predicted.py` | **Today's list**: every item through steps 5–8, ranked by urgency, then worst margin, then priority. Predicted items are marked *our estimate* |
 | **10. Draft** | The proposal, the event and the supplier's language | `agent/tools/draft_supplier_email.py` | A draft email (Italian or English) with the PO, item, quantity and dates; **never sent** |
 
-- **Checks:** `make eval-cases` writes the 20 fixed test cases (`evals/delay_cases.jsonl`). `make eval-assistant` checks the assistant's tool use (`evals/assistant_tools.jsonl`).
+- **Checks:** `make eval-cases` writes the 20 fixed test cases (`system/evals/delay_cases.jsonl`). `make eval-assistant` checks the assistant's tool use (`system/evals/assistant_tools.jsonl`).
 
 ---
 
@@ -101,7 +101,7 @@ Real numbers come back only as aggregates in the GitHub issues and the numbers r
 ## Team checklist
 
 **Everyone, once**
-- [ ] Read this page, then [architecture.md](architecture.md) and [CONTRIBUTING.md](../CONTRIBUTING.md).
+- [ ] Read this page, then [architecture.md](architecture.md) and [CONTRIBUTING.md](../../CONTRIBUTING.md).
 - [ ] Run it: `make setup`, then `make dev`, then open `/?demo=1` and click the 4 demo cases.
 
 **Every change**

@@ -1,5 +1,5 @@
 """Assistant tool-use evals (`innova-agent eval-assistant`): run the model loop on the cases of
-`evals/assistant_tools.jsonl` and report, per case, the tools called vs expected, the numbers
+`system/evals/assistant_tools.jsonl` and report, per case, the tools called vs expected, the numbers
 check, the fallback and the latency. Aggregates only: no answer text, no names.
 
 `scripted_steps(case, item, day)` turns a case's `expected_tools` into a deterministic script

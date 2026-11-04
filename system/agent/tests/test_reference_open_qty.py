@@ -1,7 +1,7 @@
 """`reference.links.other_supply`: other open PO lines supply their open qty as of the event.
 
-Post-parity fix (docs/post-parity/open-qty.md). The reference counts every other line open at
-as_of (`d_received` null or after as_of) for its full qty (`qty - qty_received * 0`) and drops
+Post-parity fix (docs/reference/post-parity/open-qty.md). The reference counts every other line open
+at as_of (`d_received` null or after as_of) for its full qty (`qty - qty_received * 0`) and drops
 every line whose last receipt is on or before as_of. The port subtracts the receipts known at
 as_of (the ContractData rule: `qty_received` and `closed_flag` are known once `d_received <=
 as_of`), keeps a short line that is not closed for its open qty, and never subtracts a receipt

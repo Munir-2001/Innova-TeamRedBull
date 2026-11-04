@@ -1,4 +1,5 @@
-"""The 20 synthetic delay cases (`evals/delay_cases.jsonl`, docs/agent-plan.md §8, #11).
+"""The 20 synthetic delay cases (`system/evals/delay_cases.jsonl`, docs/reference/agent-plan.md §8,
+#11).
 
 `build_cases(data, cases_truth, work_dir)` picks the cases on a synthetic package and records
 what the daily pipeline (default options) gives for each: one dict per case with `name`, `kind`

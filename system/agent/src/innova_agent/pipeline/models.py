@@ -1,10 +1,10 @@
-"""Shapes of the daily run (docs/agent-plan.md §4, flows 1 and 2; #11).
+"""Shapes of the daily run (docs/reference/agent-plan.md §4, flows 1 and 2; #11).
 
 `run_daily_triage(as_of)` produces one `DailyRun`: the day's items, each an announced delay
 (an email) or a predicted-late PO line (the weekly risk list), both pushed through the same
 chain of tools in the fixed order. Items are ranked by urgency, then margin, then priority.
-The two engine tables of the run (`impact_events`, `impact_links`, docs/data-contract.md B4)
-are kept as Arrow tables on the run, the only impact tables the UI reads.
+The two engine tables of the run (`impact_events`, `impact_links`, docs/reference/data-contract.md
+B4) are kept as Arrow tables on the run, the only impact tables the UI reads.
 """
 
 from dataclasses import dataclass

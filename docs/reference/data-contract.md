@@ -2,7 +2,7 @@
 
 - **Part A** is the contract generated on the silver Mac (`pipeline/make_data_contract.py`, package of 30 Oct), copied verbatim from `docs/silver/2026-10-30/docs/data-contract.md`. **It is authoritative** for table names, columns, types and value formats. The synthetic generator, the importer and the engine follow it.
 - **Part B** holds the app-side rules: how the app reads the tables, replay safety, validation, and the tables still missing.
-- Earlier versions are in `docs/silver/2026-10-29/` and `docs/archive/`.
+- Earlier versions are in `docs/silver/2026-10-29/` and `previous-materials/docs-archive/`.
 
 ---
 
@@ -514,11 +514,11 @@ Optional reference data: the language each supplier writes in, so the supplier d
 
 - **Use.** `ChainData.supplier_language(account)`; `GET /ui/events/{key}/draft` returns it as `supplier_language`. The draft opens in the supplier's language if `it` or `en`, in English for another listed language, else (no table, no row) in the UI language. The engine never reads it.
 - **Absent table or account = unknown.** A value outside the list fails the contract check (as every enum); a duplicated account too.
-- **Silver must export it** (not yet): one row per supplier account with a known language. Candidate sources on the silver Mac, in order: a language or country field of the supplier registry if the ERP has one (Italy → `it`); else the most frequent language of the supplier's own emails (`sender_role = 'supplier'`, last 12 months, at least 3 emails; a language check on the text, not a field the contract has today). Exported by the nightly job as an optional view named `supplier_profile` in the export config (`docs/nightly.md`), like `risk_scores`.
+- **Silver must export it** (not yet): one row per supplier account with a known language. Candidate sources on the silver Mac, in order: a language or country field of the supplier registry if the ERP has one (Italy → `it`); else the most frequent language of the supplier's own emails (`sender_role = 'supplier'`, last 12 months, at least 3 emails; a language check on the text, not a field the contract has today). Exported by the nightly job as an optional view named `supplier_profile` in the export config (`docs/reference/nightly.md`), like `risk_scores`.
 - **Synthetic.** The catalog language (`it` for the 1901 group, `en` for 1902/1906), `de` for the one GmbH, and every 6th account (sorted) left out: 12 `it`, 4 `en`, 1 `de`, 3 missing of 20. The real-scale package: 1901 → `it`, else `en`, every 6th account left out. No other table changes.
 
 ## B8. time_terms and item_master.ar_famprod (app side, 3 Nov 2026, #7)
-The customer margin the proposal promises is `customer due − (new arrival + T1 + T2)`. Silver's #7 finding: **T1** (arrival → production end) is already the engine rule (need date = planned completion − 1 day, so the new completion carries it); **T2** (production completed → customer shipped) is measured per product family of the produced item. The engine subtracts it in a separate post-parity step (`reference/margin.py`, `docs/post-parity/time-terms.md`).
+The customer margin the proposal promises is `customer due − (new arrival + T1 + T2)`. Silver's #7 finding: **T1** (arrival → production end) is already the engine rule (need date = planned completion − 1 day, so the new completion carries it); **T2** (production completed → customer shipped) is measured per product family of the produced item. The engine subtracts it in a separate post-parity step (`reference/margin.py`, `docs/reference/post-parity/time-terms.md`).
 
 File `contract/time_terms.parquet`, optional, key `(family)`, reference data (as-of agnostic).
 
@@ -531,7 +531,7 @@ File `contract/time_terms.parquet`, optional, key `(family)`, reference data (as
 
 - **`item_master.ar_famprod`** (VARCHAR, `artico.ar_famprod`): a new **optional column** of the contract item table. A package without it passes the check and is read as "no family" (all null). **Silver must add it to the item_master export.**
 - **Use.** Margin of an as-built link = `customer_due − (new_completion + T2)`; of a BOM link = `−delay_days − T2`. The produced item is the link's production order item (`prod_item`) for as-built demand, the customer line's item for BOM demand. T2 = the family's median (setting `MARGIN_T2=median`, the default) or p80 (`MARGIN_T2=p80`), rounded up to whole days. `MARGIN_T2=off`, no table, no family or no row for the family: T2 = 0, i.e. the reference slack (parity mode). `impact_links` carries `t2_days` and `t2_source` (`median`, `p80` or `none`).
-- **Silver must export it** (not yet): one row per family from the as-built history (production completed → customer line shipped), median and p80 in days and the number of links. Silver's #7 numbers: overall median 2 d, p80 8 d; slower families medians 3–13 d, p80s 14–38 d. Exported by the nightly job as an optional view named `time_terms` (`docs/nightly.md`), like `risk_scores`. The values are aggregates over the history, so a replay of 2025 reads terms that include later shipments: accepted as a calibration constant, like the risk model's training (decisions, 3 Nov).
+- **Silver must export it** (not yet): one row per family from the as-built history (production completed → customer line shipped), median and p80 in days and the number of links. Silver's #7 numbers: overall median 2 d, p80 8 d; slower families medians 3–13 d, p80s 14–38 d. Exported by the nightly job as an optional view named `time_terms` (`docs/reference/nightly.md`), like `risk_scores`. The values are aggregates over the history, so a replay of 2025 reads terms that include later shipments: accepted as a calibration constant, like the risk model's training (decisions, 3 Nov).
 - **Synthetic.** Families on produced items: fan products `FC`, kits and the sub-assembly `KT` (no `time_terms` row: T2 falls back to 0), `PD0816AA` and `PD0832AA` `AH`, `PD0824AA` `CH`, the other products `HP`; components have none. Terms: HP 2 / 8 (1,840 links), FC 2 / 8 (610), AH 5 / 14 (220), CH 11 / 32 (64). Assigned by code, without the rng: no other table changes. The real-scale package: products `HP`, 1 in 10 `AH`, 1 in 20 `CH`, kits and subs `KT`; the same four terms.
 
 ## B9. email_bodies (app side, 3 Nov 2026, #12)

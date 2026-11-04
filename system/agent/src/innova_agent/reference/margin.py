@@ -1,4 +1,5 @@
-"""Customer margin with the time terms (post-parity step, #7; docs/post-parity/time-terms.md).
+"""Customer margin with the time terms (post-parity step, #7;
+docs/reference/post-parity/time-terms.md).
 
 The proposal promises: margin = customer delivery date - (new arrival + T1 + T2), per product
 family. Silver's #7 finding:

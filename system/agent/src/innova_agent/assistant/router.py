@@ -1,4 +1,5 @@
-"""Keyword router (docs/agent-plan.md §4 flow 3 fallback): question -> kind, and the language.
+"""Keyword router (docs/reference/agent-plan.md §4 flow 3 fallback): question -> kind, and the
+language.
 
 Rules are tried tier by tier, so a specific phrase wins over a generic word: "what if" beats
 "which customers", and "why ... if ..." stays a "why" (bare "if"/"se" only counts after "why").

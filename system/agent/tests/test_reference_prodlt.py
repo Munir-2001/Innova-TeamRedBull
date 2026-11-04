@@ -1,9 +1,9 @@
 """`reference.links._prod_lead_time`: the BOM lead time reads only orders completed by as_of.
 
-Post-parity fix (docs/post-parity/prodlt-hindsight.md). The reference takes the median planned
-lead time (`d_original - d_plan_start`) of every on-time order (`d_completed <= d_original + 7`),
-whenever it finished. The port keeps the on-time rule and adds `d_completed <= as_of`. Each case
-gives the reference's value next to the port's, so the hindsight it removes is visible.
+Post-parity fix (docs/reference/post-parity/prodlt-hindsight.md). The reference takes the median
+planned lead time (`d_original - d_plan_start`) of every on-time order (`d_completed <= d_original +
+7`), whenever it finished. The port keeps the on-time rule and adds `d_completed <= as_of`. Each
+case gives the reference's value next to the port's, so the hindsight it removes is visible.
 """
 
 from datetime import date, timedelta

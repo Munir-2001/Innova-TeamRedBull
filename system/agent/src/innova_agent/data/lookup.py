@@ -1,4 +1,4 @@
-"""Where `ContractData`'s per-line reads look (docs/perf.md).
+"""Where `ContractData`'s per-line reads look (docs/reference/perf.md).
 
 `BASELINE` reads the contract relations directly and normalises every row of the scanned table
 on each call (`upper(trim(col)) = ?`). `INDEXED` reads copies built once per package

@@ -28,7 +28,7 @@ Status, 2 Nov 2026: the app stack runs today with `make dev`. The nightly job (�
 ```
  Innova network
  ┌─────────────────────────────── app machine ───────────────────────────────┐
- │  Docker compose (infra/docker/compose.yaml)          host                 │
+ │  Docker compose (system/infra/docker/compose.yaml)          host                 │
  │   web (Next.js) ─── agent-api (FastAPI) ─── Postgres  Ollama (GPU)        │
  │                         │                              qwen2.5:14b        │
  │                         └── DATA_DIR (read-only): nightly contract package│
@@ -65,7 +65,7 @@ Everything we need is **read** access. We never need write access to an Innova s
 
 ## 4. Data flow
 
-1. The nightly job reads the views and the new emails, and writes a **contract package** (`docs/data-contract.md`) to `DATA_DIR` on the app machine.
+1. The nightly job reads the views and the new emails, and writes a **contract package** (`docs/reference/data-contract.md`) to `DATA_DIR` on the app machine.
 2. The app mounts `DATA_DIR` **read-only**. The engine reads only the package, each read limited to what was known at its `as_of` date.
 3. Planners' decisions, drafts and the audit log go to the app's own Postgres. MRP dates stay where they are. Our estimates are stored and labelled as **our estimate**.
 
@@ -77,7 +77,7 @@ The job runs once a night (suggested 02:00, after the ERP's own batch), as one s
 make nightly CONFIG=/etc/innova/nightly.yaml      # = innova-agent nightly --config …
 ```
 
-Steps 1–3 are one CLI job in this repo (`innova_agent/nightly/`, #23). `docs/nightly.md` covers what each step reads and writes, the config (`config/nightly.example.yaml`) and the differences from silver's scripts. They are tested on synthetic data; silver tests them on real data before go-live. Point the app's `DATA_DIR` at `<output_root>/current`.
+Steps 1–3 are one CLI job in this repo (`innova_agent/nightly/`, #23). `docs/reference/nightly.md` covers what each step reads and writes, the config (`system/config/nightly.example.yaml`) and the differences from silver's scripts. They are tested on synthetic data; silver tests them on real data before go-live. Point the app's `DATA_DIR` at `<output_root>/current`.
 
 | Step | What it does | Where the code is |
 |---|---|---|

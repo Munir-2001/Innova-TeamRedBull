@@ -1,4 +1,4 @@
-"""Pydantic input and output models of the nine tools (docs/agent-plan.md §3).
+"""Pydantic input and output models of the nine tools (docs/reference/agent-plan.md §3).
 
 Every output carries `as_of` (the date the answer is valid for) and `sources` (the contract
 tables read). Field names copy the contract and engine columns (`contract/schema.py`,

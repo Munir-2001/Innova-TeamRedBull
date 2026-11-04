@@ -1,4 +1,4 @@
-"""Turns the simulation into the exact tables of `docs/data-dictionary.md`.
+"""Turns the simulation into the exact tables of `docs/reference/data-dictionary.md`.
 
 Column names and types follow the dictionary. Everything that describes the END state
 (`d_due`, `d_received`, `days_*`, `late_*`, ...) is computed at the export date, exactly like

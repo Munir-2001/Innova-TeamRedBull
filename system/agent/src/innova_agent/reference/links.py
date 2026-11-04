@@ -3,11 +3,12 @@
 Port of silver's `build_supply_demand_links.py` (docs/silver/2026-10-30/pipeline), step by step,
 plus the `other` supply query of `build_impact_v0.py`. Phase 0 = parity: where the reference does
 something questionable it is kept and marked `# reference:` (post-parity list in
-docs/phase0-plan.md). The SQL runs on the contract connection (`contract.reader.open_contract`):
-inputs are registered as views and every step is a temp table, so the connection must belong to
-the engine. Only data known on `as_of` is read: orders created on or before it, not completed /
-shipped / issued at it, Cyberplan exports on or before it. Truth columns (`t_*`) are outputs for
-the backtest, never inputs. Codes are compared with upper(trim()) (contract rule).
+docs/reference/phase0-plan.md). The SQL runs on the contract connection
+(`contract.reader.open_contract`): inputs are registered as views and every step is a temp table, so
+the connection must belong to the engine. Only data known on `as_of` is read: orders created on or
+before it, not completed / shipped / issued at it, Cyberplan exports on or before it. Truth columns
+(`t_*`) are outputs for the backtest, never inputs. Codes are compared with upper(trim()) (contract
+rule).
 """
 
 import duckdb
@@ -219,8 +220,8 @@ def _prod_lead_time(con: duckdb.DuckDBPyConnection) -> None:
 
     The reference keeps orders finished on time (`d_completed <= d_original + 7`) and takes the
     median of `d_original - d_plan_start` over all of them, whenever they finished: hindsight
-    (post-parity fix, docs/post-parity/prodlt-hindsight.md). Here the same on-time rule is applied
-    only to orders completed on or before the event's as_of, so every date it reads (launch,
+    (post-parity fix, docs/reference/post-parity/prodlt-hindsight.md). Here the same on-time rule is
+    applied only to orders completed on or before the event's as_of, so every date it reads (launch,
     planned completion, actual completion) is already known. No such order = the default lead
     time, as in the reference. Only the BOM top items of each event are computed (the only rows
     `_bom_links` joins). Grouped on the normalised code, as the join compares it."""
@@ -324,7 +325,7 @@ _KNOWN_RECEIPT = "CASE WHEN p.d_received <= e.as_of THEN coalesce(p.qty_received
 
 def other_supply(con: duckdb.DuckDBPyConnection, events: pa.Table) -> pa.Table:
     """Open PO lines for the event item at as_of, other than the delayed line, at their original
-    date, for their open qty (post-parity fix, docs/post-parity/open-qty.md).
+    date, for their open qty (post-parity fix, docs/reference/post-parity/open-qty.md).
 
     Receipts follow the ContractData rule: `qty_received` (and `closed_flag`) are known only once
     the last receipt `d_received` is on or before as_of. So a line whose last receipt is after

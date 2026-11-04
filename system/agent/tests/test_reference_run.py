@@ -321,7 +321,7 @@ def test_production_orders_after_the_last_as_of_do_not_move_the_outputs(
     """Production orders released after the latest as_of (+1 day), with their components, are
     removed from a copy: the outputs do not move. Before the post-parity `prodlt` fix the BOM
     need dates moved here, because the median production lead time read orders completed after
-    as_of (docs/post-parity/prodlt-hindsight.md)."""
+    as_of (docs/reference/post-parity/prodlt-hindsight.md)."""
     cutoff = _cutoff(result)
     kept: set[tuple[str, str, str]] = set()
 

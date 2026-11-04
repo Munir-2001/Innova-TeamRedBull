@@ -1,7 +1,7 @@
 """Link candidates: the PO lines one extracted line may talk about, from the contract package.
 
 Port of silver's `build_delay_events.py` steps 1–2 and the quantity scope, limited to what the
-package holds (`docs/nightly.md`, gaps):
+package holds (`docs/reference/nightly.md`, gaps):
 - item fix: `catalogue_prefix` and `unique_extension` against `item_master` (the supplier-code
   map needs the sender's supplier tag, which the nightly does not have yet);
 - candidates: same item, ordered on or before email + 30 d, not fully received before the email;

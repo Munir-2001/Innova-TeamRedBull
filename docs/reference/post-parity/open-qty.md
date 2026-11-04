@@ -36,23 +36,23 @@ Under the ContractData rule, every line in the reference's open set (`d_received
 
 **None.** `impact-compare` of this branch against `impact-chain` (4aab76a) says `PARITY` in both modes. 0 links and 0 events change in `need_date`, `delay_days`, `customer_slack` or `proposal`. Other supply has 104 rows before and after.
 
-Why: the generator has no line short at an event's as_of. All 462 PO lines are either fully received (`S`, `qty_received = qty`) or not received at all (`C`). Only one line has two receipts, and no other-supply row has a first receipt before as_of. **Eval cases and goldens: unchanged** (`evals/delay_cases.jsonl` regenerated, identical).
+Why: the generator has no line short at an event's as_of. All 462 PO lines are either fully received (`S`, `qty_received = qty`) or not received at all (`C`). Only one line has two receipts, and no other-supply row has a first receipt before as_of. **Eval cases and goldens: unchanged** (`system/evals/delay_cases.jsonl` regenerated, identical).
 
-Generator gap (post-parity, with the other gaps in `docs/decisions.md`): a PO line partly received before an event's as_of and still open, and a short-closed line, so that a package-level test reaches this rule.
+Generator gap (post-parity, with the other gaps in `docs/reference/decisions.md`): a PO line partly received before an event's as_of and still open, and a short-closed line, so that a package-level test reaches this rule.
 
 ## Expected effect on real data
 
-- **New supply rows: very few.** The real `po_lines` have 1,242 `C` lines, and 1,216 of them were never received (`docs/data-dictionary.md`). At most about 26 lines are short and open with a known receipt, and only for events on their item after their last receipt. Direction: more supply, so cover dates move earlier and `delay_days` / hits can only go down for those events.
+- **New supply rows: very few.** The real `po_lines` have 1,242 `C` lines, and 1,216 of them were never received (`docs/reference/data-dictionary.md`). At most about 26 lines are short and open with a known receipt, and only for events on their item after their last receipt. Direction: more supply, so cover dates move earlier and `delay_days` / hits can only go down for those events.
 - **The real over-count is not reachable with the contract.** A line partly received before as_of whose last receipt is after it (`d_first_receipt <= as_of < d_received`) still counts its full qty: the contract carries only the cumulative `qty_received` and its last date, not each receipt. Fixing that needs a receipt-level table from silver (one row per receipt: key, date, qty). The query below sizes it.
 - **A bigger, separate candidate:** the reference's open filter keeps lines closed without any receipt (`closed_flag = 'S'`, `d_received` null: 5,424 real lines, probably cancelled) as supply forever. This branch does not change that, because the close date is not in the export. The data dictionary recommends excluding them. Size it with the query below before deciding.
 - The `stock_and_supply` tool (`ContractData.open_po_lines`) still lists only the reference's open set. It will miss the few short open lines until it gets the same condition. That is display only; the engine reads `other_supply`.
 
 ## Silver re-run
 
-After the parity report, against the parity runs of `impact-chain` (same package, same commands as `docs/parity-kit.md`):
+After the parity report, against the parity runs of `impact-chain` (same package, same commands as `docs/reference/parity-kit.md`):
 
 ```bash
-cd services/agent
+cd system/agent
 git checkout impact-chain && uv sync
 uv run innova-agent impact-run --data-dir <pkg> --out <out>/parity/announced --arrival announced --aggregates-only
 uv run innova-agent impact-run --data-dir <pkg> --out <out>/parity/risk      --arrival risk      --aggregates-only
@@ -98,4 +98,4 @@ WHERE p.d_order <= e.as_of
   AND NOT (p.a = e.a AND p.s = e.s AND p.n = e.n AND p.r = e.r)
 ```
 
-The compare key and columns do not change (`docs/parity-kit.md` is unchanged).
+The compare key and columns do not change (`docs/reference/parity-kit.md` is unchanged).

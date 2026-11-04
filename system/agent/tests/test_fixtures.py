@@ -17,7 +17,7 @@ from innova_agent.workdays import add_working_days, is_working_day
 CFG = GeneratorConfig()
 Rows = list[dict[str, object]]
 
-# Column lists copied from docs/data-dictionary.md §3–§5.
+# Column lists copied from docs/reference/data-dictionary.md §3–§5.
 DICTIONARY_COLUMNS = {
     "po_lines": "order_code a s n r supplier supplier_group item warehouse qty price line_value "
     "closed_flag d_order d_original d_due d_first_receipt d_received n_receipts qty_received "

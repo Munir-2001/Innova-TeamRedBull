@@ -2,8 +2,8 @@
 
 Each case is recorded in `World.cases` with the keys a test needs; the cases go to the truth
 folder, never into the contract package. Delay events follow the silver `delay_events` columns
-(`docs/data-contract.md` Part A). End-state fields (receipts, `actual_minus_new_date`) agree with
-the announced dates, so the backtest can score them.
+(`docs/reference/data-contract.md` Part A). End-state fields (receipts, `actual_minus_new_date`)
+agree with the announced dates, so the backtest can score them.
 """
 
 from __future__ import annotations

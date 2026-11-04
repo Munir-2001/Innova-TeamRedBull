@@ -1,42 +1,36 @@
 # Docs index
 
-Start with **[team-guide.md](team-guide.md)**: each step from email to decision, with its input, code, output and command, plus the team checklist. Then **[architecture.md](architecture.md)** for the diagram and the code map.
+Four entry points. Start with the first one that matches your question.
 
-## Living docs: read these
+| Doc | Answers |
+|---|---|
+| [README.md](../README.md) | What the app does, how to run it, the short tree |
+| `how-it-works.md` (next PR) | The supply-chain process step by step: rule, worked example, code, test, output and screen of each step; the requirements traceability table |
+| [repo-map.md](repo-map.md) | Every folder and file, one line each |
+| [CONTRIBUTING.md](../CONTRIBUTING.md) | How we work, `make test`, the rules that never bend, the UI rules |
+
+## reference/: everything deeper
 
 | Doc | What it answers |
 |---|---|
-| [architecture.md](architecture.md) | How the pieces fit; the file, test and command for each pipeline step |
-| [repo-map.md](repo-map.md) | Every folder and file in the repo, one line each, with folder and data-flow diagrams |
-| [handoff-2026-10-30.md](handoff-2026-10-30.md) | Data rules and the reference engine (§2, §3); wins over anything older |
-| [agent-plan.md](agent-plan.md) | The approved build plan: engine, tools, pipelines, dashboard, assistant |
-| [spec.md](spec.md) | The original domain rules (states, triggers, guards, drafting) |
-| [data-contract.md](data-contract.md) | The tables the app imports. Part A comes from silver; Part B holds the app rules |
-| [contract_v3_schema.md](contract_v3_schema.md) | Column list of the contract, generated from code |
-| [data-dictionary.md](data-dictionary.md) | The real export layout (BOM, delay events, Cyberplan, links) |
-| [ui-api-contract.md](ui-api-contract.md) | Every endpoint the web calls |
-| [decisions.md](decisions.md) | Every non-obvious choice, dated |
-| [progress.md](progress.md) | What was done when |
-
-## How-tos
-
-| Doc | For |
-|---|---|
-| [parity-kit.md](parity-kit.md) | Run the engine on a package and compare with silver's reference |
-| [nightly.md](nightly.md) | The three nightly jobs, their config and how silver tests them |
-| [demo.md](demo.md) | Demo mode, including real data on silver |
-| [deploy/innova-onprem.md](deploy/innova-onprem.md) | Running the app at Innova (for IT) |
-| [perf.md](perf.md) | The performance bench and its numbers |
-| [label-score.md](label-score.md), [evidence-sims.md](evidence-sims.md) | Evidence tools: labelling scorer, replay / workload / what-if / value |
-| [post-parity/](post-parity/) | The two engine fixes made after parity, with silver re-run commands |
-| [presentation/](presentation/README.md) | Architecture picture, screenshots and the 3-minute demo path |
-
-## Background
-
-- [phase0-plan.md](phase0-plan.md): how the reference engine was ported and checked for parity.
-- [ui-design-brief.md](ui-design-brief.md), [ui-guide/](ui-guide/): the UI brief and guide.
+| [architecture.md](reference/architecture.md) | System diagram; file, test and command per pipeline step |
+| [team-guide.md](reference/team-guide.md) | Every step from email to decision, with input, code, output and command; team checklist |
+| [handoff-2026-10-30.md](reference/handoff-2026-10-30.md) | Data rules and the reference engine (§2, §3); wins over anything older |
+| [agent-plan.md](reference/agent-plan.md) | The approved build plan: engine, tools, pipelines, dashboard, assistant |
+| [spec.md](reference/spec.md) | The original domain rules (states, triggers, guards, drafting) |
+| [data-contract.md](reference/data-contract.md), [contract_v3_schema.md](reference/contract_v3_schema.md) | The tables the app imports (Part A from silver, Part B app rules); column list generated from code |
+| [data-dictionary.md](reference/data-dictionary.md) | The real export layout (BOM, delay events, Cyberplan, links) |
+| [ui-api-contract.md](reference/ui-api-contract.md) | Every endpoint the web calls |
+| [decisions.md](reference/decisions.md), [progress.md](reference/progress.md) | Every non-obvious choice, dated; what was done when |
+| [parity-kit.md](reference/parity-kit.md), [phase0-plan.md](reference/phase0-plan.md), [post-parity/](reference/post-parity/) | Engine parity with silver and the fixes made after it |
+| [nightly.md](reference/nightly.md) | The three nightly jobs (export, extract, score) |
+| [demo.md](reference/demo.md), [presentation/](reference/presentation/README.md) | Demo mode; architecture picture, screenshots, 3-minute demo path |
+| [deploy/innova-onprem.md](reference/deploy/innova-onprem.md) | Running the app on Innova's server (for IT) |
+| [perf.md](reference/perf.md), [label-score.md](reference/label-score.md), [evidence-sims.md](reference/evidence-sims.md) | Performance bench; labelling scorer; replay / workload / what-if / value |
+| [ui-design-brief.md](reference/ui-design-brief.md), [ui-guide/](reference/ui-guide/) | The UI brief and guide |
 
 ## Do not edit
 
-- [silver/](silver/): exports from the silver Mac exactly as received. Add a new dated folder for a new export.
-- [archive/](archive/): superseded docs and screenshot sets, kept for history.
+- `silver/`: exports from the silver Mac exactly as received (git-ignored; it holds real IDs). Add a new dated folder for a new export.
+- `screenshots/`: generated by `make screenshots` (synthetic data).
+- Retired docs are in `previous-materials/docs-archive/`.

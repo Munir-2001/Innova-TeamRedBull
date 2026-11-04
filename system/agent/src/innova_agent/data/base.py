@@ -1,4 +1,5 @@
-"""`ChainData`: the only way the tools read the chain (docs/agent-plan.md §1, "Data access").
+"""`ChainData`: the only way the tools read the chain (docs/reference/agent-plan.md §1, "Data
+access").
 
 One method per question, every read restricted to what was known at `as_of`:
 - a PO line counts when `d_order <= as_of`; it is open while `d_received` is null or later
@@ -12,7 +13,8 @@ Rows are plain dicts keyed by the contract column names (`contract/schema.py`,
 `reference/schema.py`); dates are `datetime.date`; missing = None. Codes are compared with
 `upper(trim())`. Implementations open their source read-only and never write.
 `ContractData` (`contract_data.py`) reads the contract package; it is the only adapter
-(silver exports the real data in the same package format, docs/agent-plan.md §10, answer 3).
+(silver exports the real data in the same package format, docs/reference/agent-plan.md §10, answer
+3).
 """
 
 from collections.abc import Iterator
@@ -28,12 +30,13 @@ Row = dict[str, Any]
 PoLineKey = tuple[str, str, str, str]  # (a, s, n, r)
 
 HONEST_SET = "tuned_train_only"
-"""The `risk_scores` set the app reads by default (`docs/data-contract.md` B6): scored only on
-weeks outside the model's training data, so the 2025 replay/demo sees no in-sample scores."""
+"""The `risk_scores` set the app reads by default (`docs/reference/data-contract.md` B6): scored
+only on weeks outside the model's training data, so the 2025 replay/demo sees no in-sample
+scores."""
 
 TRUTH_COLUMNS = frozenset({"t_po_received", "t_prod_completed", "t_customer_shipped"})
-"""Backtest-only columns (`docs/data-contract.md` B4). The engine carries them for the backtest
-report; a tool output never holds them."""
+"""Backtest-only columns (`docs/reference/data-contract.md` B4). The engine carries them for the
+backtest report; a tool output never holds them."""
 
 
 def norm(code: str | None) -> str | None:
@@ -131,7 +134,7 @@ class ChainData(Protocol):
     def risk_scores(self, as_of: date, scored_by: str = HONEST_SET) -> list[Row]:
         """`risk_scores` rows of the set `scored_by` (default: the honest set) at the latest
         scoring date on or before `as_of` within that set; empty when the table is absent or
-        the set has no scoring date yet (`docs/data-contract.md` B6)."""
+        the set has no scoring date yet (`docs/reference/data-contract.md` B6)."""
         ...
 
     # ---- reference data (as-of agnostic) -----------------------------------------------------

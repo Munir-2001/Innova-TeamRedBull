@@ -1,4 +1,4 @@
-# Nightly jobs (docs/nightly.md). Copy to a private path, fill the placeholders, then:
+# Nightly jobs (docs/reference/nightly.md). Copy to a private path, fill the placeholders, then:
 #   make nightly CONFIG=/path/to/nightly.yaml
 # Placeholders only: no real host, account, view or path names belong in this repo.
 # Relative paths are resolved against this file's folder.
@@ -17,7 +17,7 @@ export:
     password_env: ERP_READONLY_PASSWORD   # the password is read from this env variable
     trust_readonly_login: false
   synthetic: false
-  # One entry per contract table (docs/contract_v3_schema.md): `view` (SELECT * FROM view) or
+  # One entry per contract table (docs/reference/contract_v3_schema.md): `view` (SELECT * FROM view) or
   # `sql` (one SELECT/WITH statement). Columns must carry the contract names; extra columns
   # are ignored. stock_projection and risk_scores are optional.
   tables:
@@ -55,7 +55,7 @@ extract:
   # system_prompt_file: <path/to/silver_llm_v3_system.txt>   # silver's exact prompt text
 
 score:
-  model_card: <path/to/risk_v2/card.json>   # see docs/nightly.md, "Model card"
+  model_card: <path/to/risk_v2/card.json>   # see docs/reference/nightly.md, "Model card"
   scored_by: tuned_train_only               # tuned_train_only | v2_final_in_sample
   # model_version: risk_v2_2026-11-01       # default: the card's model_version
   include_overdue: false                    # silver's model A skips lines past d_original

@@ -199,3 +199,12 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 - 2026-11-03: `docs/team-guide.md`: every step from email to decision with its input, code, output and command, plus the team checklist; linked from README and the docs index.
 - 2026-11-03: `docs/repo-map.md`: every folder and file of the repo with a one-line description (checked by hand, every path verified against `git ls-files`), a folder diagram, the agent data flow and the web screen → component → API diagram; linked from README, the docs index and the team guide.
 - 2026-11-03: machine profiles: `MACHINE=laptop|silver` in `.env` (unset = laptop). On a laptop every opening point (contract package, analytics store, importer, nightly export/score, evidence, bench, label-score, API → 503) refuses data not marked synthetic; `make env PROFILE=silver DATA_DIR=…` sets up the silver Mac; `make whereami` / `innova-agent whereami` prints the profile, the data's synthetic/real marker and the flags with a ✓/✗ line. Table-driven tests on synthetic copies with the flag flipped; the real-data gate tests run only on silver.
+
+## Repo restructure (4 Nov 2026)
+
+**What changed**
+- The running system is in `system/` (agent, web, infra, config, evals, silver); retired material in `previous-materials/` with a README per item. Paths updated in the Makefile, compose files, Playwright config, tests, CLAUDE.md, README, CONTRIBUTING and the living docs.
+- Inbox, Follow-ups, Suppliers and `/dev/ui` removed from the app, with their endpoints, CLI command and tests (`docs/reference/decisions.md`, "Repo restructure, 4 Nov").
+- Docs cut to four entry points; the rest under `docs/reference/`. `docs/repo-map.md` regenerated for the new tree.
+
+**How to see it:** `make test` (lint, mypy, pytest, Vitest, Playwright) and `make dev`.

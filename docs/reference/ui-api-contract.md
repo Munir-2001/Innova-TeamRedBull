@@ -89,51 +89,8 @@ LineRow & {
 `{ email_id, sent_at, direction, subject, body, sender_tag }` — only for the expand in the
 timeline. 404 if `sent_at > as_of`. Never logged.
 
-### `GET /followups?as_of&status=to_approve|sent`
-```ts
-type FollowUp = {
-  id: string; status: "to_approve" | "sent";
-  trigger: "no_confirmation" | "promise_after_need" | "no_reply" | "need_date_near" | "high_risk_confirmed" | "overdue_no_news";
-  trigger_label: string;          // e.g. "No reply for 3 wd"
-  line: LineLite; language: "it" | "en";
-  subject: string; body: string;
-  facts: { po: string; line: string; item: string; qty: number; need_date: string; last_promise: string | null };
-  created_on: string;             // date the trigger fired
-  thread: { email_id: number; sent_at: string; direction: string; summary: string | null }[];  // context, newest last, max 5
-};
-```
-Phase 0.5: `to_approve` = **preview** candidates from simple rules (the tested engine is
-Phase 2; approvals persist from Phase 3). `sent` = Innova's outbound emails in the 20 wd up to as_of.
-
-### `GET /inbox?as_of`
-Supplier emails waiting for an Innova answer (last message in the thread is from the
-supplier and is a question / proposal / partial delivery / anticipation), grouped by line:
-`{ as_of, items: { line: LineLite; thread_id: string; since: string; age_wd: number;
-  emails: { email_id; sent_at; event_type; summary: string | null }[];
-  suggested_reply: { language: "it" | "en"; body: string } }[] }`
-
-### `GET /suppliers?as_of`
-```ts
-type SupplierRow = SupplierRef & {
-  open_lines: number; at_risk: number; received_lines: number;
-  late_rate: number | null;                 // share received > 7 days after need date, received by as_of
-  median_reply_wd: number | null;           // Innova email -> supplier reply
-  confirmation_lag_wd: number | null;       // order -> first confirmation
-  warning_lead_wd: number | null;           // median wd between delay notice and the old promise
-  revised_promise_reliability: number | null; // share of revised promises met within 7 days
-};
-```
-### `GET /suppliers.csv?as_of&lang`
-The supplier KPIs of `GET /suppliers` as CSV (account and group, never a name), in `lang`
-(`it` default, or `en`; else 422), the same format as the Today / decision exports (3 Nov, #12):
-UTF-8 with a BOM, CRLF, headers in the language ("Conto fornitore;Gruppo fornitore;Righe
-aperte;…" / "Supplier account,Supplier group,Open lines,…"), `;` and decimal comma in Italian,
-`,` and decimal point in English; empty cell = null. File `kpi-fornitori-<as_of>.csv` /
-`supplier-kpis-<as_of>.csv`. The web route `/api/suppliers-csv` passes the UI language.
-
-### `GET /suppliers/{account}?as_of`
-`SupplierRow & { trend: { week: string; late_rate: number | null; received: number }[] /* 12 weeks */,
-  reasons: { category: string; count: number }[], open_line_items: LineRow[] }`  (`open_lines` stays the count from SupplierRow)
+### Retired endpoints (4 Nov 2026)
+`GET /followups`, `GET /inbox`, `GET /suppliers`, `GET /suppliers/{account}`, `GET /suppliers.csv`, `GET /counts` and the `/queue` endpoints were removed with the Inbox, Follow-ups and Suppliers screens. Their code is in `previous-materials/v1-follow-up-tracker/`. They now answer 404.
 
 ### `GET /search?q&as_of`
 `{ lines: LineLite[] (≤8), suppliers: SupplierRef[] (≤5), items: ItemRef[] (≤5) }`
@@ -159,7 +116,7 @@ Settings (agent env only): `ROLE_MODEL=legacy|v2` (default legacy) and `PLANNER_
   names): `act_on_events` (decision, draft use), `approve_drafts` (queue), `reset_demo`, `export`,
   `manage_users`, `view_customers`. planner / buyer / mrp_controller: all but `manage_users`;
   controller / sales: `export`, `view_customers`; admin: all. Missing → 403 on `POST .../decision`,
-  `POST .../draft-use`, `POST /ui/demo/reset`, `POST /queue/*`, `GET /ui/exports/*`.
+  `POST .../draft-use`, `POST /ui/demo/reset`, `GET /ui/exports/*`.
 - **Scope.** With `PLANNER_SCOPING=on` a buyer (legacy planner) sees only the items whose PO
   line supplier is assigned to them, or whose item's buyer code (`item_master.ar_codappr`) is.
   mrp_controller, sales and admin see all. Applied to the day's run (never to the pipeline):
@@ -168,7 +125,7 @@ Settings (agent env only): `ROLE_MODEL=legacy|v2` (default legacy) and `PLANNER_
   `/assistant`, `GET /ui/exports/today.*`, `GET /ui/exports/decisions.*` (decisions on visible
   items of their day), `GET /ui/demo-cases` and the reset (cases picked from the visible items).
   **Out of scope is 404, never 403.** Not scoped (yet): the older read-model screens (`/lines`,
-  `/suppliers`, `/customer-deliveries`, `/queue`).
+  `/customer-deliveries`).
 
 ### `GET /ui/admin/assignments` (needs `manage_users`)
 `{ role_model, scoping: boolean, users: AssignedUser[], supplier_accounts: string[], buyer_codes:
@@ -186,7 +143,7 @@ audit row `planner_assignment.update` with the counts only.
 The day's items of the daily run (`pipeline.run.run_daily_triage`): **announced** delays (a
 supplier email of `as_of`) and **predicted**-late PO lines (the week's `risk_scores` list), both
 pushed through the same tool chain and ranked by urgency, then worst slack, then priority.
-Module `services/agent/src/innova_agent/api/events.py`; internal token required.
+Module `system/agent/src/innova_agent/api/events.py`; internal token required.
 
 Rules:
 - `as_of` defaults to today, is never in the future and never after the package's
@@ -282,7 +239,7 @@ string passes through in both languages). 404 when `key` is not in that day's ru
 
 ### `GET /ui/events/{key}/links?as_of&mode[&offset&limit]`
 `{ as_of, mode, key, event_id, items: ImpactLink[], total }` — the impact tree of the detail
-screen, in engine order. Optional paging (2 Nov, docs/perf.md): `offset` (≥ 0, default 0) and
+screen, in engine order. Optional paging (2 Nov, docs/reference/perf.md): `offset` (≥ 0, default 0) and
 `limit` (1–5000, default: all); `total` = the event's links before paging. Without the two
 parameters the answer is unchanged (every link), so the web needs no change.
 
@@ -370,7 +327,7 @@ is always refused. There is no send endpoint.
 **Default language (3 Nov, #12).** The web opens the draft in the supplier's language when it is
 `it` or `en`, in English for another known language (`de`, `fr`, `es`), else (unknown) in the UI
 language; the draft box shows "lingua fornitore: EN" / "supplier language: EN" ("non nota" /
-"unknown" when null). `defaultDraftLanguage` in `apps/web/src/lib/drafts.ts`.
+"unknown" when null). `defaultDraftLanguage` in `system/web/src/lib/drafts.ts`.
 
 ### `POST /ui/events/{key}/draft-use?as_of&mode`
 Body `{ kind: "draft_copied" | "draft_opened", language: "it" | "en", actor: string /* 1..200 */ }`
@@ -405,7 +362,7 @@ numbers (`1.234,5` / `1,234.5`) and dates (dd/mm/yyyy) follow `lang`. `Content-D
 attachment`, `Cache-Control: no-store`.
 
 ### `POST /ui/events/{key}/assistant?as_of&mode`
-The assistant panel of the event detail (docs/agent-plan.md §4 flow 3), **rule-based by
+The assistant panel of the event detail (docs/reference/agent-plan.md §4 flow 3), **rule-based by
 default**: a keyword router (English and Italian) picks the kind, the tools run through the
 registry, a template renders the answer, and a validator checks that every number of the text
 comes from a tool output. Read-only: nothing is written, nothing is sent; the only log is the

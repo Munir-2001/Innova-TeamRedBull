@@ -42,12 +42,12 @@ open "http://localhost:3000/?demo=1"
 ```
 
 The real-data path is tested here on a copy of the synthetic package whose manifest says
-`"synthetic": false` (`services/agent/tests/test_demo_real_data.py`), never on real data.
+`"synthetic": false` (`system/agent/tests/test_demo_real_data.py`), never on real data.
 
 ## On the silver Mac (real data)
 
 Real data stays on the silver Mac. `DATA_DIR` points at the app's real data folder, read-only:
-the nightly output's `current` folder (`docs/deploy/innova-onprem.md` §5, `docs/nightly.md`),
+the nightly output's `current` folder (`docs/reference/deploy/innova-onprem.md` §5, `docs/reference/nightly.md`),
 which holds the contract package (`contract/MANIFEST.json` with `"synthetic": false`).
 
 ```bash

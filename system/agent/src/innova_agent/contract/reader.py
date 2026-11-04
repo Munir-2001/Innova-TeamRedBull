@@ -1,6 +1,6 @@
 """Checks a contract package in `$DATA_DIR/contract/` and opens it read-only.
 
-The whole package is checked before anything reads it (`docs/data-contract.md` B1):
+The whole package is checked before anything reads it (`docs/reference/data-contract.md` B1):
 manifest and version, every required table and column with its type, keys unique and not
 null, required columns not null, enum values known, row counts equal to the manifest. Every
 problem is collected and reported together; no values are printed, only names and counts.
@@ -175,7 +175,8 @@ def _check_count(name: str, count: int, expected: dict[str, Any], problems: list
 
 
 def _orphans(con: duckdb.DuckDBPyConnection, root: Path, counts: dict[str, int]) -> list[str]:
-    """Rows whose link points at nothing (`docs/data-contract.md` Part A, keys and links)."""
+    """Rows whose link points at nothing (`docs/reference/data-contract.md` Part A, keys and
+    links)."""
     for name in counts:
         con.register(name, con.read_parquet(str(root / cs.BY_NAME[name].file)))
     out = []
@@ -212,7 +213,7 @@ def open_contract(
     `materialize` (default) loads each table into DuckDB memory once, in file order: the same
     rows as the parquet files, but the engine's joins no longer re-read and decompress the
     files (on the real-scale package the sub-assembly climb drops from ~10 s to ~0.1 s and the
-    peak memory from ~4.3 GB to ~1 GB; docs/perf.md). `materialize=False` keeps the former
+    peak memory from ~4.3 GB to ~1 GB; docs/reference/perf.md). `materialize=False` keeps the former
     parquet views (the baseline the output-equality tests compare against)."""
     package = check_package(data_dir)
     con = duckdb.connect()

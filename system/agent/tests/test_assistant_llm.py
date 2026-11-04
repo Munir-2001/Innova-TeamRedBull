@@ -1,7 +1,7 @@
-"""Assistant model loop (#12, docs/agent-plan.md §4 flow 3) with the scripted provider only: no LLM
-and no network. The happy path, every fallback rule, the Ollama chat payload (httpx replaced),
-the endpoint in llm mode (dependency override) and the eval runner. Assertions on kinds, tool
-names, counts and reasons only (no names)."""
+"""Assistant model loop (#12, docs/reference/agent-plan.md §4 flow 3) with the scripted provider
+only: no LLM and no network. The happy path, every fallback rule, the Ollama chat payload (httpx
+replaced), the endpoint in llm mode (dependency override) and the eval runner. Assertions on kinds,
+tool names, counts and reasons only (no names)."""
 
 import json
 from collections.abc import Iterator, Sequence

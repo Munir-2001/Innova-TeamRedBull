@@ -1,4 +1,4 @@
-"""Flow (2), impact per item in the fixed order (docs/agent-plan.md §4):
+"""Flow (2), impact per item in the fixed order (docs/reference/agent-plan.md §4):
 
 `expected_arrival` -> `stock_and_supply` -> `impact` -> `supplier_history` -> `propose_action`
 -> `draft_supplier_email` (only when the action is not `accept` and the link confidence is high).

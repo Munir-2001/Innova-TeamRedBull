@@ -2,7 +2,7 @@
 
 Schema only, no data. The silver Mac writes the real package from this document, so what the
 reader checks and what the document says must be the same thing: both come from `schema.py`,
-and a test keeps `docs/contract_v3_schema.md` equal to this output.
+and a test keeps `docs/reference/contract_v3_schema.md` equal to this output.
 """
 
 import pyarrow as pa

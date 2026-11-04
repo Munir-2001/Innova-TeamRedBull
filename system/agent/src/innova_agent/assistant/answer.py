@@ -1,4 +1,5 @@
-"""`answer(ctx, item, question)`: the rule-based assistant (docs/agent-plan.md §4 flow 3 fallback).
+"""`answer(ctx, item, question)`: the rule-based assistant (docs/reference/agent-plan.md §4 flow 3
+fallback).
 
 The router picks the kind, the fixed tool sequence runs through `registry.call` (so every call is
 traced, hashes only), a template renders the answer and the validator checks its numbers:

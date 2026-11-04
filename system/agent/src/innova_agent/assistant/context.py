@@ -15,8 +15,8 @@ def item_data(data: ChainData, as_of: date, item: DayItem, options: PipelineOpti
 
     The engine tables are asked for the day's whole selection, the same list the daily run
     asked for (so `ContractData` answers from its memo instead of running the links step again,
-    docs/perf.md), then cut to the item's event: the links step treats every event on its own,
-    so the item's rows are the same as when it is run alone (the equality test checks it)."""
+    docs/reference/perf.md), then cut to the item's event: the links step treats every event on its
+    own, so the item's rows are the same as when it is run alone (the equality test checks it)."""
     if item.source != "predicted":
         return data
     selection = select_predicted(data, as_of, options)
