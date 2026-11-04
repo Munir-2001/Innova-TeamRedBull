@@ -1,0 +1,9 @@
+node_modules
+.next
+coverage
+test-results
+playwright-report
+e2e
+tests
+.env*
+playwright.config.ts

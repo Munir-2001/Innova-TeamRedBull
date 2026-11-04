@@ -1,0 +1,223 @@
+# Nightly jobs (#23)
+
+Silver's three nightly steps, ported into the repo as one configurable CLI job. It is built and tested here on synthetic data only. Silver tests it on real data (§6).
+
+```
+innova-agent nightly --config nightly.yaml [--steps export,extract,score] [--as-of YYYY-MM-DD]
+make nightly CONFIG=path/to/nightly.yaml [STEPS=export,score] [AS_OF=2026-11-02]
+```
+
+Code: `system/agent/src/innova_agent/nightly/`. Example config: `system/config/nightly.example.yaml` (placeholders only).
+
+**Install the scoring dependencies**: `uv sync --extra risk` (xgboost, scikit-learn, joblib). `make nightly` already passes `--extra risk`. On macOS, xgboost also needs the OpenMP runtime: `brew install libomp`.
+
+**What the jobs never do:**
+- write to the ERP, Cyberplan or the mailbox
+- send email
+- call the network, except Ollama on localhost when `extract.provider: ollama`
+- put an email body, subject, sender or data value in a log
+
+## 1. Layout and runner
+
+Everything the jobs write lives under `output_root`:
+
+| Path | What |
+|---|---|
+| `packages/<run_id>/contract/` | One contract package per successful night: the parquet files and `MANIFEST.json` (`docs/reference/contract_v3_schema.md`) |
+| `current -> packages/<run_id>` | A relative symlink. **Point the app's `DATA_DIR` here.** |
+| `extraction/extract.duckdb` | The insert-only extraction store (§3) |
+| `logs/nightly.jsonl` | One JSON line per step: `run_id`, `as_of`, `step`, `status`, `seconds`, `counts` or `error` |
+
+**Order of work**
+1. The night's package is built in a new folder: by `export`, or, when only `score` runs, as a copy of `current`.
+2. `extract` reads the mail and writes to the store. It links against the new package, or against `current` when there is no new package.
+3. `score` appends to the new package.
+4. The package is checked with the contract reader (`check_package`).
+5. `current` is replaced by `os.replace` of a fresh symlink. This is atomic on POSIX.
+6. Packages beyond `keep_packages` are pruned, never the current one.
+
+**On failure:**
+- The first failing step stops the run, and the new folder is deleted.
+- `current` stays on yesterday's package.
+- The log records the step as `failed`. The error message is kept only for the job's own errors, which hold names and counts only. Any other error is logged by its class name, because database and parser messages can quote data values.
+- The CLI exits with 1 (2 for a refused config).
+
+**Risk scores across exports.** When the export has no `risk_scores` view, the previous package's `risk_scores` are carried into the new package (`risk_carried`), and `score` appends to them.
+
+## 2. `export`: the contract package from read-only views
+
+**Reads:**
+- the source database named by `export.source.url` (a SQLAlchemy URL; the password comes from the environment variable named in `password_env`)
+- one query per contract table: `view: schema.name` (`SELECT * FROM` it) or `sql:` (one SELECT/WITH statement)
+
+**Writes:** `packages/<run_id>/contract/*.parquet` and `MANIFEST.json`, with `export_date = as_of`, `synthetic` from the config, and `source: nightly-export`. Then it runs the contract check.
+
+**Read-only, enforced twice:**
+
+| Source | How the connection is made read-only |
+|---|---|
+| DuckDB (`duckdb:////abs/file.duckdb`) | `duckdb.connect(path, read_only=True)` |
+| Postgres | `SET TRANSACTION READ ONLY` as the first statement; the transaction is always rolled back |
+| SQLite | `PRAGMA query_only = ON` |
+| Any other dialect (e.g. `mssql+pyodbc`) | Refused unless `trust_readonly_login: true`, which states that Innova IT's login is SELECT-only |
+
+- **SQL guard** (`sqlguard.py`). Every query must be one statement starting with SELECT or WITH. After comments, literals and quoted names are stripped, no write or session keyword may remain (INSERT, UPDATE, DELETE, MERGE, CREATE, DROP, ALTER, COPY, ATTACH, PRAGMA, SET, CALL, EXEC, INTO, …). `replace(...)` stays allowed as a string function. View names must be plain identifiers.
+- **Columns.** Columns are picked by contract name. Extra columns are ignored, and a missing column is an error. Values are coerced to the contract type (text, double, integer, date, boolean). A value that does not convert is reported by table and column only.
+- **Cyberplan tables are text in the contract.** Cast them to text in the view: a numeric `QTY` would come out as `12.0`.
+
+## 3. `extract`: the LLM reading of new emails
+
+**Reads:**
+- the mailbox: `kind: mbox` (read `rb`, split like silver's `parse_mbox.py`) or `kind: maildir`. IMAP (read-only `EXAMINE`) and Microsoft Graph (`Mail.Read`) are stubs that raise "not implemented" (TODO, once IT grants the access, deploy §3).
+- `po_lines` and `item_master` of the package, for the link candidates
+
+**Writes:** `extraction/extract.duckdb`, insert-only, keyed by message-id:
+
+| Table | One row per | Notes |
+|---|---|---|
+| `extract_runs` | attempt (`message_id`, `attempt`) | `status` ok/failed, `error` = a reason code (`provider_error:<Class>`, `invalid_json`, `invalid_output:<field>/<type>`, `missing_date`, `error:<Class>`), the reading's fields, `raw_json`, `seconds` |
+| `extract_lines` | extracted line (`message_id`, `line_no`) | The cleaned line (dates, `date_status`, `qty_status`, `split_status`, order number), the picked PO line, `match_level`, `match_confidence`, `qty_scope`, `qty_used`, `usable` |
+| `link_candidates` | candidate PO line per extracted line | `rank` (1 = the pick), level, confidence, hit flags |
+| view `delay_events_v` | usable line | A confirmed new date and a high or medium link, as silver's line-level `delay_events` |
+
+**Per email** (silver's `llm_v3.py`, then `build_delay_events.py`):
+1. **User prompt.** Email date and weekday, subject, up to 2 earlier thread messages (most recent first, 800 characters, "from Innova" when the sender's domain is in `own_domains`), and the cut body (quoted history dropped, 6,000 characters, `truncated` flag).
+2. **One `extract_json` call** with the v3 JSON schema, through a third protocol in `llm/provider.py`, `JsonExtractor`:
+   - `OllamaProvider` posts `/api/chat` with `format` = the schema, temperature 0, `num_ctx` 6144 and `keep_alive` 1h, as silver's `ask()` does.
+   - `FakeProvider` returns a valid reading with no facts.
+   - `ScriptedExtractor` (`llm/scripted.py`) replays a script in tests.
+3. **Validation.** The output is validated by the pydantic `V3Reading`. A failure is recorded with the field names, never the values.
+4. **Cleaning** (`clean.py`):
+   - dates outside the window are nulled
+   - the new date is confirmed against the text (explicit / relative / recomputed)
+   - the quantity is checked in the text
+   - partial-split check
+   - order-number parse
+5. **Linking** (`link.py`):
+   - the item is fixed (catalogue prefix, unique extension)
+   - candidates = the item's PO lines ordered on or before the email + 30 days and not received before the email
+   - levels: `llm_order`, `item_main_supplier_*`, `item_any_supplier_*`; a PO entered after the email ranks last unless the order number matches
+   - quantity scope as silver's
+
+**Resumable:**
+- A message-id with an `ok` row is never read again.
+- A failed email is retried on the next run, up to `max_attempts` (default 3).
+- One email is one transaction: a crash loses only the email being read.
+- Primary keys reject a second write of a row, and the store class has no update or delete.
+
+**Filters** (counted, not stored):
+- already done
+- `max_attempts` reached
+- sender in `own_domains`
+- sent after `as_of`
+- sent before `since`
+- `limit` per run
+
+## 4. `score`: weekly risk scores
+
+**Reads:** the model card and the package's `po_lines`. **Writes:** rows in the package's `risk_scores`.
+
+**Model card** (JSON; paths are relative to the card):
+
+```json
+{"model_version": "risk_v2_2026-11-01",
+ "booster": "risk_booster.json",
+ "calibrator": "risk_isotonic.joblib",
+ "regressor": "risk_slip_booster.json",
+ "features": ["supplier_group", "qty", "line_value", "..."],
+ "categories": {"supplier_group": ["1901", "1902", "..."]}}
+```
+
+| Field | What it holds |
+|---|---|
+| `booster` | `XGBClassifier.get_booster().save_model(...)`, objective `binary:logistic` |
+| `calibrator` | The `IsotonicRegression(out_of_bounds="clip")` fitted on validation (`train_asof.py`), saved with `joblib.dump` |
+| `regressor` | Optional: a days-late booster |
+| `features` | The model's input order |
+| `categories` | The training category order per categorical feature. pandas `astype("category")` sorts the values; the job encodes a value as its index in this list (unknown = missing) and passes `feature_types = "c"` |
+
+- The calibrator is a pickle. The job refuses model files that are writable by group or others; load only cards from silver's own training.
+- The card may list only the 22 model-A features of `train_asof.py` (`features.py` `FEATURES`). Any other name is refused with its list.
+
+**Features as of the Monday `t` of `as_of`'s week** (`features.py`, mirror of `build_asof_dataset.sql`):
+- **Open lines:** `d_order ≤ t`, not fully received by `t`, never-received lines closed `S` excluded. Lines already past `d_original` are skipped unless `include_overdue: true` (train_asof's main task).
+- **Line facts:** qty, value, planned lead time, order month, days since order, days to promise, lead time used.
+- **Receipts by `t`:** see §7.
+- **Supplier history** from lines received before `t`: all-time and 180 days (count, late rate, mean days late, median lead-time gap).
+- **Supplier × item history:** count, late rate, usual lead time, asked minus usual.
+- **The supplier's open load at `t`:** open lines, overdue lines.
+
+**Outputs:**
+
+| Column | Value |
+|---|---|
+| `p_late` | `calibrator(booster(features))`, clipped to [0, 1] |
+| `expected_slip_days` | The regressor's prediction, at least 0, rounded to 0.1. Without a regressor: null (allowed by the contract) |
+| `top_reasons` | Up to three features with the largest positive `pred_contribs`, most important first, joined with `;` |
+| `scored_by` | From the config (default `tuned_train_only`; must be a contract set) |
+| `model_version` | The config's, else the card's |
+
+- **Idempotent.** The rows for (Monday, `scored_by`) replace any earlier ones; the rest of `risk_scores` is untouched.
+- **On other weekdays** the week is scored only if the package has no rows for it yet (catch-up).
+- **Receipts.** When the Monday is on or after the package's export date, `frac_received_by_t` and `n_receipts_by_t` come from the line's current receipts; otherwise see §7.
+
+## 5. Config
+
+See `system/config/nightly.example.yaml`.
+- Unknown keys are refused.
+- Relative paths are resolved against the config file.
+- Each requested step needs its section.
+- `--steps` takes any subset; the steps always run in the order export, extract, score.
+
+## 6. How silver tests it on real data
+
+On the silver Mac:
+- the GPU must be free for `provider: ollama`
+- run nothing else that uses the LLM
+- keep everything outside the repo
+
+1. **Export.**
+   - Make a read-only DuckDB file whose views return the contract columns from the analytics DB. Or point the URL at the analytics DuckDB itself, with `sql:` per table that selects the contract columns, as `make_data_contract.py`'s queries do.
+   - Run `--steps export`.
+   - Check: the package passes `make contract-check DATA_DIR=<output_root>/current`, and its row counts equal silver's own `contract_real_v3` package.
+2. **Extract.**
+   - Point `mailbox` at a copy of the purchasing mbox and set `limit: 20`, `provider: ollama`, `model: qwen2.5:14b`, `own_domains: [<innova domain>]`.
+   - Set `system_prompt_file` to silver's exact `llm_v3.py` `SYSTEM` text (the repo copy has invented example PO numbers).
+   - Run `--steps extract` twice. The second run must read nothing new.
+   - Compare against `email_llm_v3.duckdb` for the same emails: event type, line count, new date. Then compare the usable lines with `delay_events` (match level, PO line).
+3. **Score.**
+   - Export risk_v2 as a card: `model.get_booster().save_model("risk_booster.json")`, `joblib.dump(iso, "risk_isotonic.joblib")`, the regressor booster if there is one, the feature list, and the sorted `supplier_group` categories. `chmod 644` the files.
+   - Run `--steps score --as-of <a 2025 Monday>`.
+   - Check: the `tuned_train_only` rows of that Monday match silver's exported scores (same lines; `p_late` within rounding). Running twice gives the same rows.
+4. **Report** only counts and match shares back to this laptop, never rows.
+
+## 7. Where the port differs from silver
+
+**Export**
+- Silver's `make_data_contract.py` only describes the tables (formats and counts). The nightly export writes the package itself, and the view-to-contract mapping is config that silver or IT writes.
+- `delay_events` must come from a view of silver's `build_delay_events` output. The extraction store does not feed the package yet.
+
+**Extract**
+- **Prompt:** the three example PO numbers in the system prompt are invented ("25/00123", "456 del 23/01/2025", "PO 1234"). Use `system_prompt_file` for silver's exact text.
+- **Selection:** silver picks emails from the v2 notes (`change_of_plan`, `v2_error`, `error_pattern`, `v1_quoted_history`, wave 2 shipping notices). The nightly reads every new email not sent from `own_domains`.
+- **Thread and direction:**
+  - The thread is `X-GM-THRID`, else the first `References` / `In-Reply-To` id. Silver uses `emails.thread_id`.
+  - "from Innova" in the context uses `own_domains`. Silver uses `email_annotations.direction`.
+- **Failures:**
+  - Silver retries a failure forever and stores `str(exc)[:200]`.
+  - The nightly retries up to `max_attempts` and stores a reason code without exception text.
+- **Linking** has no sender supplier tag (silver's `email_annotations.supplier_tag`). So none of these exist:
+  - `same_supplier` levels (`supplier_item_qty`, `supplier_item_unique` / `_multi`)
+  - `rule_link` / `thread_link` (relink v2 rules)
+  - the supplier-code item map
+  - order-level events (step 3)
+  - `qty_scope = open_total`
+- **Kept for parity, reported to silver:** `parse_order` reads "456 del 23/01/2025" as year 2023, number 1, because the `YY/N` rule matches the order date's "23/01" first.
+
+**Score**
+- **Card format:** the model card is this repo's format. Silver has not shared a card file yet.
+- **Features:** only the model-A features. The email features of model B (`em_*`) are not built.
+- **Receipts:** `frac_received_by_t` / `n_receipts_by_t` are approximated when `t` is before the export date. Silver reads every receipt (movmag); the package holds only the first and last receipt dates and the final quantities. The approximation is n = 1 if the first receipt is on or before `t`, and the fraction is null (unknown) after a first receipt.
+- **Open lines:** silver's training rows are received lines only; the nightly scores every open line except never-received lines closed `S`. `sup_open_lines` / `sup_open_overdue` count those lines.
+- **expected_slip_days** is null without a regressor in the card.
+- **risk_v2:** if silver's model (1 Nov) uses features beyond train_asof's model A, the card is refused and lists them. Those features must then be ported.

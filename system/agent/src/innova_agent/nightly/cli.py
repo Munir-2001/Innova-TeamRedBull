@@ -1,0 +1,44 @@
+"""`innova-agent nightly`: registered by `cli.build_parser`. Prints step counts, never values."""
+
+import argparse
+import sys
+from datetime import date
+from pathlib import Path
+
+
+def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
+    p = sub.add_parser(
+        "nightly", help="run the nightly jobs: export, extract, score (docs/reference/nightly.md)"
+    )
+    p.add_argument(
+        "--config", required=True, help="nightly YAML (system/config/nightly.example.yaml)"
+    )
+    p.add_argument("--steps", help="comma-separated subset of export,extract,score (default all)")
+    p.add_argument("--as-of", help="run date YYYY-MM-DD (default today)")
+    p.set_defaults(func=_run)
+
+
+def _run(args: argparse.Namespace) -> int:
+    from innova_agent.machine import MachineLockError
+    from innova_agent.nightly.config import NightlyConfigError, load_config, parse_steps
+    from innova_agent.nightly.runner import NightlyError, run_nightly
+
+    try:
+        cfg = load_config(Path(args.config))
+        steps = parse_steps(args.steps)
+        as_of = date.fromisoformat(args.as_of) if args.as_of else date.today()
+        outcome = run_nightly(cfg, steps, as_of)
+    except (NightlyConfigError, NightlyError, MachineLockError, ValueError) as exc:
+        print(f"nightly refused: {exc}", file=sys.stderr)
+        return 2
+    for step, counts in outcome.steps.items():
+        print(f"{step}: " + ", ".join(f"{k} {v}" for k, v in counts.items()))
+    if not outcome.ok:
+        print(
+            f"nightly failed at {outcome.failed_step}: {outcome.error}; previous package kept",
+            file=sys.stderr,
+        )
+        return 1
+    where = f"current -> packages/{outcome.package.name}" if outcome.package else "no package"
+    print(f"nightly ok ({outcome.run_id}): {where}; log {cfg.log_path}")
+    return 0
