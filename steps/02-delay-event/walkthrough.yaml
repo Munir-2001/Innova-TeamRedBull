@@ -1,5 +1,7 @@
 step: 2
-title: Read the email (LLM)
+title: Delay event
+summary: "The LLM reads each email (fake provider on the laptop); plain code cleans the new date, quantity, reason and split into delay events."
+main: {path: system/agent/src/innova_agent/nightly/extract.py, symbol: run_extract}
 entries:
   - order: 1
     description: "Extract reads every new email, one transaction per email; done message-ids are skipped, so a crash resumes."

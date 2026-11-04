@@ -59,7 +59,7 @@ flowchart LR
   DET --> E3 --> AUD[("audit_log")]
 ```
 
-## 1. The email arrives
+## Box 1 · Email in: the email arrives
 
 Code: [`mailbox.py` → `iter_messages`](../system/agent/src/innova_agent/nightly/mailbox.py)
 
@@ -74,7 +74,7 @@ The synthetic package has no email text, so the trace writes one from the packag
     - riga 3: articolo F900102C, 20 pz, nuova data di consegna 15/07/2025
     Cordiali saluti
 
-## 2. The LLM reads it (extraction JSON)
+## Box 2 · Delay event: the LLM reads it (extraction JSON)
 
 Code: [`extract.py` → `run_extract`](../system/agent/src/innova_agent/nightly/extract.py), [`clean.py` → `clean_line`](../system/agent/src/innova_agent/nightly/clean.py)
 
@@ -103,7 +103,7 @@ On the silver Mac the local model returns a reading in this schema; here it is f
 | 2 | 1370 | F900101B | 14 | 2025-07-09 | arrival | explicit |
 | 3 | 1370 | F900102C | 20 | 2025-07-15 | arrival | explicit |
 
-## 3. The delay_events rows in the contract package
+## Box 2 · Delay event: the delay_events rows in the package
 
 Code: [`base.py` → `ChainData`](../system/agent/src/innova_agent/data/base.py)
 
@@ -113,7 +113,7 @@ Code: [`base.py` → `ChainData`](../system/agent/src/innova_agent/data/base.py)
 | 90001 | 2 | 2025-06-16 | delay_notice | production_capacity | 1370 | F900101B | 14 | 2025-07-09 | arrival | none | 2025 |
 | 90001 | 3 | 2025-06-16 | delay_notice | production_capacity | 1370 | F900102C | 20 | 2025-07-15 | arrival | none | 2025 |
 
-## 4. PO line and delay days
+## Boxes 3–4 · PO line and new date
 
 Code: [`find_po_line.py` → `run`](../system/agent/src/innova_agent/tools/find_po_line.py), [`impact.py` → `delayed_arrivals`](../system/agent/src/innova_agent/reference/impact.py)
 
@@ -123,7 +123,7 @@ Code: [`find_po_line.py` → `run`](../system/agent/src/innova_agent/tools/find_
 | 2025/1370 line 2 | F900101B | 14 | 2025-06-24 | 2025-07-09 | arrival | 14 on 2025-07-09 | 15 | high |
 | 2025/1370 line 3 | F900102C | 20 | 2025-06-30 | 2025-07-15 | arrival | 20 on 2025-07-15 | 15 | high |
 
-## 5. Supply for the item
+## Box 5 · Stock and other supply
 
 Code: [`stock_and_supply.py` → `run`](../system/agent/src/innova_agent/tools/stock_and_supply.py), [`links.py` → `other_supply`](../system/agent/src/innova_agent/reference/links.py)
 
@@ -135,7 +135,7 @@ Stock is not read yet (stock = 0, the stock-unknown mode).
 | F900101B | 0 | none |
 | F900102C | 0 | none |
 
-## 6. Allocation with and without the delay
+## Box 5 · Allocation with and without the delay
 
 Code: [`allocate.py` → `allocate`](../system/agent/src/innova_agent/reference/allocate.py), [`impact.py` → `_level1`](../system/agent/src/innova_agent/reference/impact.py)
 
@@ -148,7 +148,7 @@ Code: [`allocate.py` → `allocate`](../system/agent/src/innova_agent/reference/
 | F900102C | 20366 | 2025-07-08 | 6 | 2025-06-30 | 2025-07-15 | 7 |
 | F900102C | 20367 | 2025-07-10 | 14 | 2025-06-30 | 2025-07-15 | 5 |
 
-## 7. impact_links rows
+## Boxes 6–7 · Production and customer orders: impact_links rows
 
 Code: [`links.py` → `build_links`](../system/agent/src/innova_agent/reference/links.py), [`impact.py` → `_link_row`](../system/agent/src/innova_agent/reference/impact.py)
 
@@ -161,7 +161,17 @@ Code: [`links.py` → `build_links`](../system/agent/src/innova_agent/reference/
 | 24 | 1 | F900102C | as_built | 20366 | FP7102AA | 2025-07-09 | 2025-07-08 | 7 | 2025-07-16 | 5363 | 2100103 | 2025-07-15 | mrp | 2 | -3 | yes |
 | 24 | 1 | F900102C | as_built | 20367 | FP7103AA | 2025-07-11 | 2025-07-10 | 5 | 2025-07-16 | 5364 | 2100104 | 2025-07-17 | mrp | 2 | -1 | yes |
 
-## 8. impact_events row
+## Box 8 · Supplier score
+
+Code: [`supplier_history.py` → `run`](../system/agent/src/innova_agent/tools/supplier_history.py)
+
+The urgency's Medium rule reads it; the synthetic fan-out supplier has no line received before the email day, so its score is empty.
+
+| supplier | lines received before as_of | late share | mean days late | p80 re-slip |
+|---|---|---|---|---|
+| 19019374 | 0 | — | — | — |
+
+## Box 9 · Proposal: the impact_events row and the urgency
 
 Code: [`impact.py` → `_event_row`](../system/agent/src/innova_agent/reference/impact.py), [`propose_action.py` → `run`](../system/agent/src/innova_agent/tools/propose_action.py)
 
@@ -171,7 +181,7 @@ Code: [`impact.py` → `_event_row`](../system/agent/src/innova_agent/reference/
 | 23 | F900101B | 2 | 2 | 2 | 1 | 14 | -3 | 7 | chase_and_reconfirm_customers | 14 | 2025-07-02 | 1 | High |
 | 24 | F900102C | 2 | 2 | 2 | 2 | 20 | -3 | 7 | chase_and_reconfirm_customers | 20 | 2025-07-08 | 1.091 | High |
 
-## 9. The JSON the Today screen receives
+## Box 10 · Planner decides: the JSON the Today screen receives
 
 Code: [`events.py` → `events`](../system/agent/src/innova_agent/api/events.py), [`events_schemas.py` → `EventCard`](../system/agent/src/innova_agent/api/events_schemas.py)
 
@@ -223,7 +233,7 @@ Code: [`events.py` → `events`](../system/agent/src/innova_agent/api/events.py)
 }
 ```
 
-## 10. What the planner sees
+## Box 10 · What the planner sees
 
 Code: [Today](../system/web/src/app/%28app%29/page.tsx), [event detail](../system/web/src/app/%28app%29/events/%5Bkey%5D/page.tsx)
 

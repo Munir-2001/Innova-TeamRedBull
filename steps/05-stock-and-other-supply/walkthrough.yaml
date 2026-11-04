@@ -1,5 +1,7 @@
 step: 5
 title: Stock and other supply
+summary: "Gives the item's supply to its demands in need-date order, with and without the delay; only the extra shortage counts."
+main: {path: system/agent/src/innova_agent/reference/allocate.py, symbol: allocate}
 entries:
   - order: 1
     description: "Other supply: the item's other open PO lines at as_of, at their original date, for their open quantity."

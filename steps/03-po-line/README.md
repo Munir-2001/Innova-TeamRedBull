@@ -1,4 +1,4 @@
-# Step 03 · Link to the PO line
+# Step 03 · PO line
 
 ## 1. What this step does
 
@@ -10,6 +10,13 @@ Terms used on this page:
 - **PO line key `(a, s, n, r)`**: year, series, number and line of a purchase order line. Production orders and customer lines use the same four-part key. The printed `order_code` (`O2025000123 /1`) is for display only.
 - **`d_original`**: the date first promised for the PO line. It never moves, so the engine uses it instead of the current due date.
 - **link confidence**: high or medium. An email with several lines takes the lowest one.
+
+### Differences from the diagram
+
+The diagram box: **PO line**: link to the open purchase line.
+
+- An email about a whole order gives one event per open line of that order.
+- A second input enters here without any email: the risk model's predicted-late lines (box 8).
 
 ## 2. Input → output
 

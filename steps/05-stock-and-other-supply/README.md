@@ -11,6 +11,13 @@ Terms used on this page:
 - **delay_days**: the days short with the delay minus the days short in the baseline. A common part can feed hundreds of orders; only what the delay adds is blamed on it.
 - **stock-unknown mode**: the engine assumes stock = 0, exactly like silver's reference.
 
+### Differences from the diagram
+
+The diagram box: **Stock and other supply**: do stock or other open orders cover the need?
+
+- Stock arrived on the silver Mac, but the app engine runs with stock = 0 for now.
+- Only other open PO lines count as supply, and only the extra shortage against the no-delay baseline is blamed on the delay.
+
 ## 2. Input → output
 
 | In | Out |

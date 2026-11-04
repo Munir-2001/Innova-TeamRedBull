@@ -1,25 +1,32 @@
-# Step 09 · Proposal, dashboard and assistant
+# Step 10 · Planner decides
 
 ## 1. What this step does
 
-For each event the engine proposes what to do, with an **urgency** and a **priority**. The daily run puts the day's emails and the predicted lines in one ranked list: the **Today** screen. On the event detail page the planner sees the impact tree, the margin per customer line and a supplier draft, asks the assistant "why / what if / which customers", and accepts, edits or rejects the proposal. Every decision goes to the append-only audit log; nothing is sent automatically.
+The planner opens **Today**: one row per delay of the day, sorted by urgency, with the proposal and its one-line reason. The **event detail** shows the impact tree, the margin per customer line, the supplier card and the draft. The planner accepts, edits or rejects the proposal; every decision is written to the **audit log**. The assistant panel answers "why", "what if" and "which customers" from the same numbers.
 
-Example: the delay on PO line `(2025, O, 123, 1)` leaves 2 customer lines late, max delay 4 days, first hit need in 5 days. Proposal: `ask_partial` (40 pcs by 8 Mar), urgency High, priority (1 + 2) × (1 + 4) / 5 = 3.0. The planner clicks Accept, copies the Italian draft and sends it from their own mail program.
+Example: on 16 Jun 2025 the first row of Today is a High item for PO line `(2025, O, 1370, 1)`, action "chase and reconfirm customers". The planner opens it, reads that 2 customer lines would ship 3 days late, clicks Accept, copies the Italian draft into their own mail program and sends it.
 
 Terms used on this page:
-- **proposal**: `accept` (no demand hit), `ask_partial` (customers late and a smaller quantity before the new date would save them), `chase_and_reconfirm_customers` (customers late), `chase` (production hit, customers still OK).
-- **priority** = (1 + customer lines late) × (1 + max delay days) / days to the earliest hit need.
-- **urgency**: High = a customer is late; Medium = production is hit but customers are OK, or the supplier's late share is poor; Low = covered or no demand.
-- **audit log**: an append-only table of every decision, copy and state change.
+- **Today**: the dashboard of the day's items (announced delays first, then predicted lines).
+- **event detail**: the page of one item: impact tree, margins, proposal, draft, assistant.
+- **audit log**: an append-only table in Postgres; rows can be added, never changed or deleted.
+- **mailto**: a link that opens a new email in the planner's own mail client, already filled in.
+
+### Differences from the diagram
+
+The diagram box: **Planner decides**: accept, edit or reject; sends the email.
+
+- **The tool never sends the email.** The planner copies the draft or opens it in their own mail client (mailto) and sends it themselves.
+- Every decision, copy and open goes to the append-only audit log.
 
 ## 2. Input → output
 
 | In | Out |
 |---|---|
-| `impact_links` and the hit demands (steps 05–07) | `impact_events`: per event, counts, worst margin, proposal, partial quantity and date, priority |
-| The triaged emails (step 03), the predicted lines (step 08), supplier history | The day list: one ranked item per event, with urgency, proposal and draft |
-| The day list | API `/ui/events…` → the Today page and the event detail page |
-| The planner's accept / edit / reject | One `audit_log` row per decision |
+| The ranked day list (box 9) | API `GET /ui/events`, `GET /ui/events/{key}`, `/links`, `/draft` → the Today and event detail screens |
+| The planner's question | API `POST /ui/events/{key}/assistant` → an answer whose every number comes from a tool |
+| The planner's accept / edit / reject, or a draft copy / open | One `audit_log` row each |
+| The day list and the audit log | CSV and PDF exports |
 
 ## 3. Files
 
@@ -45,29 +52,13 @@ Terms used on this page:
 | [`system/agent/src/innova_agent/assistant/validate.py`](../../system/agent/src/innova_agent/assistant/validate.py) | Checks that every number in an answer matches a tool output | — | `assistant/answer.py`, `assistant/llm_loop.py`, `tools/draft_supplier_email.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/assistant/what_if.py`](../../system/agent/src/innova_agent/assistant/what_if.py) | Reads a date and an optional share or quantity from a what-if question | — | `assistant/answer.py`, `assistant/evals.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/demo.py`](../../system/agent/src/innova_agent/demo.py) | Demo mode: picks the demo cases and writes the append-only reset marker | [`test_demo_real_data.py`](../../system/agent/tests/test_demo_real_data.py) | `api/demo.py`, `api/events.py`, `api/exports.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/drafting.py`](../../system/agent/src/innova_agent/drafting.py) | Draft text from facts; an LLM rephrase only if every fact is unchanged | [`test_drafting.py`](../../system/agent/tests/test_drafting.py) | `tools/draft_supplier_email.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/exports/fonts/Geist-Regular.ttf`](../../system/agent/src/innova_agent/exports/fonts/Geist-Regular.ttf) | Geist font for the PDF | — | — |
 | [`system/agent/src/innova_agent/exports/fonts/Geist-SemiBold.ttf`](../../system/agent/src/innova_agent/exports/fonts/Geist-SemiBold.ttf) | Geist font for the PDF (semibold) | — | — |
 | [`system/agent/src/innova_agent/exports/fonts/OFL.txt`](../../system/agent/src/innova_agent/exports/fonts/OFL.txt) | Licence of the Geist fonts | — | — |
 | [`system/agent/src/innova_agent/exports/labels.py`](../../system/agent/src/innova_agent/exports/labels.py) | Column labels and number formats per language | — | `api/exports.py`, `api/localize.py`, `exports/render.py` (+1) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/exports/render.py`](../../system/agent/src/innova_agent/exports/render.py) | Turns a table into CSV or PDF bytes | — | `api/exports.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/exports/tables.py`](../../system/agent/src/innova_agent/exports/tables.py) | Builds the exported tables (Today list, decision log, supplier KPIs) | [`test_exports.py`](../../system/agent/tests/test_exports.py) | `api/exports.py`, `exports/render.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/pipeline/calls.py`](../../system/agent/src/innova_agent/pipeline/calls.py) | Calls a tool through the registry and raises if it fails | — | `api/drafts.py`, `pipeline/chain.py`, `pipeline/triage.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/pipeline/case_copies.py`](../../system/agent/src/innova_agent/pipeline/case_copies.py) | Package copies for eval cases the default package cannot show | — | `pipeline/case_runner.py`, `pipeline/cases.py` · reached from: CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/pipeline/case_runner.py`](../../system/agent/src/innova_agent/pipeline/case_runner.py) | Runs the daily pipeline per day, cached, to pick and record the cases | — | `pipeline/cases.py` · reached from: CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/pipeline/cases.py`](../../system/agent/src/innova_agent/pipeline/cases.py) | The 20 synthetic eval cases (make eval-cases) | [`test_pipeline_cases.py`](../../system/agent/tests/test_pipeline_cases.py) | `cli.py` · reached from: CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/pipeline/chain.py`](../../system/agent/src/innova_agent/pipeline/chain.py) | Flow 2: runs the tools for one item in the fixed order | — | `pipeline/run.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/pipeline/models.py`](../../system/agent/src/innova_agent/pipeline/models.py) | Shapes of the daily run: DailyRun, DayItem, summary | — | `api/demo.py`, `api/events.py`, `api/events_schemas.py` (+16) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/pipeline/options.py`](../../system/agent/src/innova_agent/pipeline/options.py) | Knobs of the daily run (how predicted lines are picked) | — | `api/assistant.py`, `api/demo.py`, `api/events.py` (+10) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/pipeline/run.py`](../../system/agent/src/innova_agent/pipeline/run.py) | run_daily_triage: the day's announced and predicted items through the engine, ranked | [`test_pipeline.py`](../../system/agent/tests/test_pipeline.py) | `api/events.py`, `assistant/evals.py`, `bench.py` (+2) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/tools/context.py`](../../system/agent/src/innova_agent/tools/context.py) | ToolContext: the data and decision log every tool runs against | — | `api/assistant.py`, `api/demo.py`, `api/drafts.py` (+20) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/tools/draft_supplier_email.py`](../../system/agent/src/innova_agent/tools/draft_supplier_email.py) | Tool: one supplier draft per action, Italian or English; never sent | [`test_supplier_drafts.py`](../../system/agent/tests/test_supplier_drafts.py) | `api/drafts.py`, `tools/registry.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/tools/log_decision.py`](../../system/agent/src/innova_agent/tools/log_decision.py) | Tool: appends the planner's accept / edit / reject to the audit log | [`test_tools_draft_log.py`](../../system/agent/tests/test_tools_draft_log.py) | `tools/registry.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/tools/models.py`](../../system/agent/src/innova_agent/tools/models.py) | Pydantic input and output models of all nine tools | — | `api/assistant.py`, `api/demo.py`, `api/drafts.py` (+24) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/tools/propose_action.py`](../../system/agent/src/innova_agent/tools/propose_action.py) | Tool: the engine's proposal with urgency and the rules that fired | — | `api/events_schemas.py`, `tools/registry.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/tools/registry.py`](../../system/agent/src/innova_agent/tools/registry.py) | The nine tools by name: schemas for the assistant and one traced call entry | — | `api/drafts.py`, `api/events.py`, `assistant/answer.py` (+2) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/evals/assistant_tools.jsonl`](../../system/evals/assistant_tools.jsonl) | Assistant questions with the tools and answer kind expected | — | — |
-| [`system/evals/delay_cases.jsonl`](../../system/evals/delay_cases.jsonl) | The 20 synthetic delay cases with expected action, counts and tool order | — | — |
 | [`system/web/src/app/(app)/events/[key]/page.tsx`](../../system/web/src/app/%28app%29/events/%5Bkey%5D/page.tsx) | Delay event detail: impact tree, slack, proposal, draft, assistant | [`events.spec.ts`](../../system/web/e2e/events.spec.ts) | — |
 | [`system/web/src/app/(app)/events/actions.ts`](../../system/web/src/app/%28app%29/events/actions.ts) | Server actions: log the planner's decision | — | — |
 | [`system/web/src/app/(app)/page.tsx`](../../system/web/src/app/%28app%29/page.tsx) | Today: one row per delay of the day, sorted by urgency and priority | [`console.spec.ts`](../../system/web/e2e/console.spec.ts), [`perf.spec.ts`](../../system/web/e2e/perf.spec.ts) | — |
@@ -95,15 +86,15 @@ Terms used on this page:
 make dev
 ```
 
-Then open the web app on the port it prints, and log in (first time: `make create-admin`).
+Then open the web app on the port it prints and log in (first time: `make create-admin`). Open `/?demo=1` for the demo cases.
 
 ## 5. How to check it worked
 
-- Expected proposal counts and speed: see the [numbers register](../../docs/evidence/numbers-register-2026-11-03.md) (coming from silver).
+- Expected speed and assistant results: see the [numbers register](../../docs/evidence/numbers-register-2026-11-03.md) (coming from silver).
 - On synthetic data, agent side and screens:
 
 ```bash
-cd system/agent && uv run pytest tests/test_pipeline.py tests/test_api_events.py tests/test_assistant.py tests/test_tools_draft_log.py
+cd system/agent && uv run pytest tests/test_api_events.py tests/test_assistant.py tests/test_tools_draft_log.py tests/test_exports.py
 make test-e2e
 ```
 
@@ -111,20 +102,18 @@ make test-e2e
 
 <!-- status:start -->
 <!-- generated by `make step-docs`: do not edit by hand -->
-- Status: **partial** · key number: assistant numbers 11/11 correct; API warm p95 2–5 ms · last updated 2026-11-04.
-- Why partial: urgency thresholds are a draft pending Innova.
-- Proposals with stock (warehouse 1, silver only): 603 accept / 157 ask_partial / 35 chase + reconfirm / 21 chase.
+- Status: **done** · key number: assistant numbers 11/11 correct; API warm p95 2–5 ms · last updated 2026-11-04.
 - Real Qwen assistant: numbers 11/11 correct, but slow (p50 22 s, 5 of 11 answers fell back). The rule-based assistant stays the default.
 - API on real data: warm p95 2–5 ms; the first (cold) request 6–7 s.
+- The tool never sends an email: every decision and draft copy goes to the append-only audit log.
 - Source: [numbers register](../../docs/evidence/numbers-register-2026-11-03.md) (coming from silver), via [docs/status/silver-latest.md](../../docs/status/silver-latest.md).
 <!-- status:end -->
 
 ## 7. Known limits and next
 
-- The urgency thresholds are a draft, pending Innova.
 - The API paths are `/ui/events…` (the UI-facing prefix), not a separate public API.
-- The LLM assistant loop is behind a setting (`ASSISTANT_MODE=llm`); rules are the default.
-- Next (15 Dec scope, last): role rename, per-planner scoping and the Gmail connection; Orders at risk and Customer deliveries at risk moved onto the impact outputs.
+- The LLM assistant loop is behind a setting; the rule-based assistant is the default (the real model is correct but slow).
+- Next (15 Dec scope, last): the role rename, per-planner scoping and the Gmail connection; Orders at risk and Customer deliveries at risk moved onto the impact outputs.
 
 ## 8. Code walkthrough
 
@@ -132,14 +121,13 @@ make test-e2e
 <!-- generated by `make step-docs`: do not edit by hand -->
 | # | What happens | Function | Test | Silver script |
 |---|---|---|---|---|
-| 1 | Proposal: accept, ask_partial, chase_and_reconfirm_customers or chase, from the hit demands and late customer lines. | [`impact.py` → `_proposal`](../../system/agent/src/innova_agent/reference/impact.py#L254-L271) | [`test_reference_impact.py::test_ask_partial_when_needs_before_the_new_date_are_smaller_than_the_line`](../../system/agent/tests/test_reference_impact.py#L586-L601) | `analysis/silver_pipeline/build_impact_v0.py` (pending) |
-| 2 | The event summary row with the counts and priority = (1 + late lines) x (1 + max delay) / days to the first hit. | [`impact.py` → `_event_row`](../../system/agent/src/innova_agent/reference/impact.py#L274-L303) | [`test_reference_impact.py::test_priority_formula`](../../system/agent/tests/test_reference_impact.py#L658-L673) | `analysis/silver_pipeline/build_impact_v0.py` (pending) |
-| 3 | Urgency High / Medium / Low, with the rule that fired (draft thresholds). | [`propose_action.py` → `_urgency`](../../system/agent/src/innova_agent/tools/propose_action.py#L14-L26) | [`test_tools_impact.py::test_propose_action_urgency_table`](../../system/agent/tests/test_tools_impact.py#L311-L323) | — |
-| 4 | Supplier draft in Italian or English from the facts; refused on a medium link or an accept; never sent. | [`draft_supplier_email.py` → `run`](../../system/agent/src/innova_agent/tools/draft_supplier_email.py#L216-L243) | [`test_tools_draft_log.py::test_draft_refuses_a_medium_link`](../../system/agent/tests/test_tools_draft_log.py#L113-L123) | — |
-| 5 | The day: triage the day's emails, add the predicted lines, run the chain for each, rank with rank_key. | [`run.py` → `run_daily_triage`](../../system/agent/src/innova_agent/pipeline/run.py#L114-L146) | [`test_pipeline.py::test_announced_items_equal_the_reference_run`](../../system/agent/tests/test_pipeline.py#L93-L117) | — |
-| 6 | API /ui/events: the day's cards for one as_of, filtered by source. | [`events.py` → `events`](../../system/agent/src/innova_agent/api/events.py#L191-L208) | [`test_api_events.py::test_cards_equal_the_daily_run`](../../system/agent/tests/test_api_events.py#L123-L135) | — |
-| 7 | Today page: one row per item, ranked by urgency, margin and priority, with the counters. | [`page.tsx` → `TodayPage`](../../system/web/src/app/%28app%29/page.tsx#L56-L185) | [`events.spec.ts`](../../system/web/e2e/events.spec.ts) (Today ranks announced and predicted items with the summary, and filters by source) | — |
-| 8 | Assistant: rule-based answers to why, what if and which customers, every number from a tool. | [`answer.py` → `answer`](../../system/agent/src/innova_agent/assistant/answer.py#L219-L247) | [`test_assistant.py::test_why_states_urgency_action_and_numbers_from_the_tools`](../../system/agent/tests/test_assistant.py#L260-L277) | — |
-| 9 | Decision panel on the event detail: accept, edit or reject the proposal. | [`decision-panel.tsx` → `DecisionPanel`](../../system/web/src/components/events/decision-panel.tsx#L24-L92) | [`events.spec.ts`](../../system/web/e2e/events.spec.ts) (an announced item: impact tree, late customer line, draft, and Accept is logged) | — |
-| 10 | The decision goes through log_decision to one append-only audit_log row; nothing is sent. | [`events.py` → `event_decision`](../../system/agent/src/innova_agent/api/events.py#L264-L294) | [`test_api_events.py::test_decision_writes_one_audit_row`](../../system/agent/tests/test_api_events.py#L213-L236) | — |
+| 1 | API /ui/events: the day's cards for one as_of, filtered by source. | [`events.py` → `events`](../../system/agent/src/innova_agent/api/events.py#L191-L208) | [`test_api_events.py::test_cards_equal_the_daily_run`](../../system/agent/tests/test_api_events.py#L123-L135) | — |
+| 2 | Today page: one row per item, ranked by urgency, margin and priority, with the counters. | [`page.tsx` → `TodayPage`](../../system/web/src/app/%28app%29/page.tsx#L56-L185) | [`events.spec.ts`](../../system/web/e2e/events.spec.ts) (Today ranks announced and predicted items with the summary, and filters by source) | — |
+| 3 | Assistant: rule-based answers to why, what if and which customers, every number from a tool. | [`answer.py` → `answer`](../../system/agent/src/innova_agent/assistant/answer.py#L219-L247) | [`test_assistant.py::test_why_states_urgency_action_and_numbers_from_the_tools`](../../system/agent/tests/test_assistant.py#L260-L277) | — |
+| 4 | Decision panel on the event detail: accept, edit or reject the proposal. | [`decision-panel.tsx` → `DecisionPanel`](../../system/web/src/components/events/decision-panel.tsx#L24-L92) | [`events.spec.ts`](../../system/web/e2e/events.spec.ts) (an announced item: impact tree, late customer line, draft, and Accept is logged) | — |
+| 5 | The decision goes through log_decision to one append-only audit_log row; nothing is sent. | [`events.py` → `event_decision`](../../system/agent/src/innova_agent/api/events.py#L264-L294) | [`test_api_events.py::test_decision_writes_one_audit_row`](../../system/agent/tests/test_api_events.py#L213-L236) | — |
+| 6 | The decision becomes one append-only audit entry (tool log_decision). | [`log_decision.py` → `run`](../../system/agent/src/innova_agent/tools/log_decision.py#L10-L27) | [`test_tools_draft_log.py::test_log_decision_writes_one_audit_row`](../../system/agent/tests/test_tools_draft_log.py#L246-L269) | — |
+| 7 | audit.record appends the row; the table refuses updates and deletes. | [`audit.py` → `record`](../../system/agent/src/innova_agent/audit.py#L10-L28) | [`test_users_audit.py::test_audit_log_is_append_only`](../../system/agent/tests/test_users_audit.py#L76-L92) | — |
+| 8 | The draft is shown, copied or opened in the planner's own mail client (mailto); the copy/open is logged. Nothing is sent. | [`drafts.py` → `event_draft_use`](../../system/agent/src/innova_agent/api/drafts.py#L124-L150) | [`test_supplier_drafts.py::test_api_draft_use_writes_one_audit_row`](../../system/agent/tests/test_supplier_drafts.py#L384-L408) | — |
+| 9 | The day list and the decision log export as CSV or PDF. | [`exports.py` → `export_today`](../../system/agent/src/innova_agent/api/exports.py#L101-L125) | [`test_exports.py`](../../system/agent/tests/test_exports.py) | — |
 <!-- walkthrough:end -->
