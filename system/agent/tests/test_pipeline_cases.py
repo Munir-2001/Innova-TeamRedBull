@@ -1,5 +1,5 @@
-"""The 20 eval cases (`evals/delay_cases.jsonl`, #11): the package is regenerated (seed 7), the
-pipeline runs on each case's day (on a package copy when the case says so) and every expected
+"""The 20 eval cases (`system/evals/delay_cases.jsonl`, #11): the package is regenerated (seed 7),
+the pipeline runs on each case's day (on a package copy when the case says so) and every expected
 field must equal the jsonl; each case's defining property is checked too. The CLI regenerates
 the same file, and refuses a package that is not synthetic."""
 

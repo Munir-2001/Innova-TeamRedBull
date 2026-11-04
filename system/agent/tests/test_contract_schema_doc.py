@@ -7,12 +7,12 @@ from innova_agent.contract import schema as cs
 from innova_agent.contract.export_schema import render
 
 REPO = Path(__file__).resolve().parents[3]
-DOC = REPO / "docs" / f"contract_v{cs.CONTRACT_VERSION}_schema.md"
+DOC = REPO / "docs" / "reference" / f"contract_v{cs.CONTRACT_VERSION}_schema.md"
 
 
 def test_schema_doc_is_current() -> None:
     assert DOC.is_file(), f"run: innova-agent contract-schema --out {DOC}"
-    assert DOC.read_text("utf-8") == render(), "docs/contract_v3_schema.md is stale; regenerate it"
+    assert DOC.read_text("utf-8") == render(), "contract_v3_schema.md is stale; regenerate"
 
 
 def test_render_lists_every_table_column_and_manifest_field() -> None:

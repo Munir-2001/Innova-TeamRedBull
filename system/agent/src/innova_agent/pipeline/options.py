@@ -1,4 +1,5 @@
-"""`PipelineOptions`: the knobs of the daily run (docs/agent-plan.md §4), from settings or tests."""
+"""`PipelineOptions`: the knobs of the daily run (docs/reference/agent-plan.md §4), from settings or
+tests."""
 
 from dataclasses import dataclass
 from typing import Literal, cast, get_args

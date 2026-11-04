@@ -16,7 +16,7 @@ No such order: the default lead time (14 days, `EngineConfig.bom_lead_time_defau
 ## Why this rule
 
 - `d_completed` is a final value. Reading it for orders that finish after the email uses the future: an order completed late is dropped from the median only because we know, today, that it was late. The replay test (`test_evidence_replay`) had to leave `d_completed` out of its shuffle for this reason.
-- `d_plan_start` is the launch date, also a final value (`docs/decisions.md`, 31 Oct review). For an order completed by as_of, the launch, the planned completion (`d_original`) and the completion are all past facts on the email date. So "completed by as_of" removes both leaks with one condition.
+- `d_plan_start` is the launch date, also a final value (`docs/reference/decisions.md`, 31 Oct review). For an order completed by as_of, the launch, the planned completion (`d_original`) and the completion are all past facts on the email date. So "completed by as_of" removes both leaks with one condition.
 - It is the closest to the reference intent: the same statistic (median planned lead time) on the same population (orders that ran on time), only limited to what a planner could have counted on that day.
 - Rejected: "released by as_of, planned dates only". The export has no stable planned start (`d_plan_start` moves with the launch), and an order still open at as_of has no completion, so the on-time filter cannot be applied to it. That would change the statistic, not only remove the leak.
 
@@ -44,7 +44,7 @@ No such order: the default lead time (14 days, `EngineConfig.bom_lead_time_defau
 
 The ±1 shifts are the median moving when an order completed after as_of drops out; the +7 shifts are items with no on-time order completed by as_of, which fall back to the 14-day default (their median was 21). `delay_days` also moves on as-built rows (2 announced, 3 risk; their need dates do not move): BOM demands share the allocation, so a BOM need date that moves can change who gets the supply first.
 
-### Eval cases (`evals/delay_cases.jsonl`, regenerated on the branch)
+### Eval cases (`system/evals/delay_cases.jsonl`, regenerated on the branch)
 
 | case | change |
 |---|---|
@@ -64,10 +64,10 @@ The other 16 cases are unchanged. Every case keeps its defining property (`test_
 
 ## Silver re-run
 
-Run it after the parity report, against the parity runs of `impact-chain` (same package, same commands as `docs/parity-kit.md`):
+Run it after the parity report, against the parity runs of `impact-chain` (same package, same commands as `docs/reference/parity-kit.md`):
 
 ```bash
-cd services/agent
+cd system/agent
 git checkout impact-chain && uv sync
 uv run innova-agent impact-run --data-dir <pkg> --out <out>/parity/announced --arrival announced --aggregates-only
 uv run innova-agent impact-run --data-dir <pkg> --out <out>/parity/risk      --arrival risk      --aggregates-only
@@ -94,4 +94,4 @@ GROUP BY 1, 2;
 -- and in bom_links: LEFT JOIN prodlt p ON p.event_id = wu.event_id AND p.item = cl.citem
 ```
 
-The compare key and columns do not change (`docs/parity-kit.md` is unchanged).
+The compare key and columns do not change (`docs/reference/parity-kit.md` is unchanged).

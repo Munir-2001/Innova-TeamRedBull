@@ -1,4 +1,5 @@
-"""Flow (1), triage (docs/agent-plan.md §4): the emails of the day -> their events and links.
+"""Flow (1), triage (docs/reference/agent-plan.md §4): the emails of the day -> their events and
+links.
 
 For each distinct email with an event sent on `as_of`: `read_email`, then `find_po_line`. The
 link confidence of the email is the lowest of its candidates (high > medium > low; no candidate

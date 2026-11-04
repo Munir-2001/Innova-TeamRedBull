@@ -2,7 +2,7 @@
 
 `innova-agent label-score` scores a hand-labelled sample of the supplier emails the local LLM
 extracted. It runs **on the silver Mac** on the real sheets. On the black laptop it is built and
-tested only on synthetic sheets (`services/agent/tests/fixtures_labels.py`).
+tested only on synthetic sheets (`system/agent/tests/fixtures_labels.py`).
 
 **Outputs are aggregates only; the sheets never leave silver.** The report holds counts, rates
 and intervals. It never contains a sample id, email id, order number, item code, note, reviewer
@@ -11,7 +11,7 @@ name or any other row value, and the command prints nothing per row.
 ## How silver runs it
 
 ```bash
-cd services/agent
+cd system/agent
 uv run innova-agent label-score \
   --dir /path/to/labelling_sheets \
   --key /path/to/labelling_key.csv \
@@ -91,6 +91,6 @@ name. The strata are the sampling categories of the key, not row values.
 
 ## Code
 
-`services/agent/src/innova_agent/labels/`: `read.py` (sheets + key), `metrics.py` (pure
+`system/agent/src/innova_agent/labels/`: `read.py` (sheets + key), `metrics.py` (pure
 functions: confusion, Wilson, kappa, field compare), `score.py` (records), `report.py` (md +
-csv), `cli.py`. Tests: `services/agent/tests/test_label_score.py`.
+csv), `cli.py`. Tests: `system/agent/tests/test_label_score.py`.

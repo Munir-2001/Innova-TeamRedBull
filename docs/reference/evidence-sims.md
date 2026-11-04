@@ -4,7 +4,7 @@
 
 Four commands that turn a contract package into evidence for the final event: how many alerts
 the planners would see, how often they are right, how early they warn, and what that could be
-worth. Code: `services/agent/src/innova_agent/evidence/`.
+worth. Code: `system/agent/src/innova_agent/evidence/`.
 
 ## Outputs are aggregates only
 
@@ -90,7 +90,7 @@ innova-agent evidence value --data-dir D --out O <replay and what-if options> --
 
 Costs YAML keys (all required, numbers ≥ 0): `minutes_per_alert_review`,
 `minutes_saved_per_chase_automated`, `planner_hourly_eur`, `late_customer_line_cost_eur`,
-`working_days_per_year`. `services/agent/config/costs.example.yaml` holds placeholders; Innova
+`working_days_per_year`. `system/agent/config/costs.example.yaml` holds placeholders; Innova
 supplies the real costs (#15). Per save rate:
 - hours reviewing = review units per working day × working days per year × minutes per review / 60
 - hours saved = chases per working day (review units whose proposal is not `accept`) × working
@@ -102,7 +102,7 @@ supplies the real costs (#15). Per save rate:
 ## On the silver Mac
 
 ```
-cd services/agent
+cd system/agent
 OUT=~/evidence-2025   # outside DATA_DIR
 uv run innova-agent evidence replay   --data-dir "$DATA_DIR" --out "$OUT" --from 2025-01-01 --to 2025-12-31
 uv run innova-agent evidence workload --data-dir "$DATA_DIR" --out "$OUT" --from 2025-01-01 --to 2025-12-31

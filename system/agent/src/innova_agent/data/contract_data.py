@@ -6,8 +6,8 @@ lazily, with `reference.links` and served per event: this adapter adds no engine
 slices what the ported engine computes. The per-line reads are SQL on the contract views with
 the as_of rules of `base.py`.
 
-Speed (docs/perf.md): by default (`fast=True`) the package is loaded into DuckDB memory, the
-per-line reads go to normalised, sorted copies of `po_lines` and `stock_projection`
+Speed (docs/reference/perf.md): by default (`fast=True`) the package is loaded into DuckDB memory,
+the per-line reads go to normalised, sorted copies of `po_lines` and `stock_projection`
 (`data.lookup`), and answers that cannot change for a package are memoised (a supplier's received
 lines, stock per item and day, the week's risk list, the engine tables of a set of pseudo-events).
 `fast=False` is the former path (parquet views, `upper(trim())` on every row, no memo): the

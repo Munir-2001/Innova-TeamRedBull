@@ -2,7 +2,7 @@
 
 Each command reads a contract package (`--data-dir`), writes `<out>/<name>.md` and
 `<out>/<name>.csv` (aggregates only) and refuses an `--out` inside `--data-dir`. See
-docs/evidence-sims.md.
+docs/reference/evidence-sims.md.
 """
 
 import argparse

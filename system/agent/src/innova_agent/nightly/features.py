@@ -2,7 +2,8 @@
 
 Mirrors silver's `build_asof_dataset.sql` for model A (`train_asof.py` BASE: no email features).
 Every feature uses only what was known at `t`: supplier history from lines received before `t`,
-the line's own facts, and the supplier's open load at `t`. Gaps against silver (`docs/nightly.md`):
+the line's own facts, and the supplier's open load at `t`. Gaps against silver
+(`docs/reference/nightly.md`):
 - `frac_received_by_t`, `n_receipts_by_t`: silver reads every receipt (movmag); the package has
   only the first and last receipt and the final quantities. When `t` is on or after the export
   date the final values ARE the values at `t` and are used; before it, n = 1 if the first receipt

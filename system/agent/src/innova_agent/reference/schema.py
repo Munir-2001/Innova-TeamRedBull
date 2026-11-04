@@ -1,8 +1,8 @@
 """Shapes shared by the reference engine modules: the config and the column lists.
 
 Column names and order copy the reference scripts' tables (`events`, `links`, `impact_links`,
-`impact_events`; docs/data-contract.md Part A). Dates are DATE here (the reference's pandas
-output shows TIMESTAMP for the same values).
+`impact_events`; docs/reference/data-contract.md Part A). Dates are DATE here (the reference's
+pandas output shows TIMESTAMP for the same values).
 """
 
 from dataclasses import dataclass

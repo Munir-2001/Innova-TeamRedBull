@@ -22,7 +22,7 @@ from innova_agent.fixtures.chain_world import ChainConfig, World, build_world
 
 CFG = ChainConfig()
 Rows = list[dict[str, object]]
-CONTRACT_DOC = Path(__file__).resolve().parents[3] / "docs" / "data-contract.md"
+CONTRACT_DOC = Path(__file__).resolve().parents[3] / "docs" / "reference" / "data-contract.md"
 PART_A_TABLES = [t.name for t in cs.TABLES if not t.optional]
 
 
@@ -41,7 +41,7 @@ def _key(row: dict[str, object], cols: tuple[str, ...] = cs.PO_KEY) -> tuple[str
 
 
 def _doc_columns() -> dict[str, list[tuple[str, str]]]:
-    """Column name and type per table from Part A of docs/data-contract.md."""
+    """Column name and type per table from Part A of docs/reference/data-contract.md."""
     out: dict[str, list[tuple[str, str]]] = {}
     current = None
     for line in CONTRACT_DOC.read_text("utf-8").split("# Part B")[0].splitlines():
@@ -54,7 +54,7 @@ def _doc_columns() -> dict[str, list[tuple[str, str]]]:
     return out
 
 
-@pytest.mark.skipif(not CONTRACT_DOC.is_file(), reason="docs/data-contract.md not present")
+@pytest.mark.skipif(not CONTRACT_DOC.is_file(), reason="data-contract.md not present")
 @pytest.mark.parametrize("table", PART_A_TABLES)
 def test_schema_matches_the_silver_contract(table: str) -> None:
     doc = _doc_columns()[table]

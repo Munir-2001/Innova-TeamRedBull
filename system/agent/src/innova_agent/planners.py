@@ -1,8 +1,8 @@
 """Planner assignments (supplier account, buyer code or item group → user).
 
 The ERP export has no planner field, so the table starts empty and the UI hides the planner
-filter until someone fills it (open question for Innova, see docs/decisions.md). The admin fills
-it on Settings → Supplier assignments. Supplier and buyer-code scopes drive planner scoping
+filter until someone fills it (open question for Innova, see docs/reference/decisions.md). The admin
+fills it on Settings → Supplier assignments. Supplier and buyer-code scopes drive planner scoping
 (`innova_agent.scoping`, PLANNER_SCOPING=on); item-group scopes are stored but not applied until
 the grouping is confirmed. A supplier may be assigned to several users (migration 0006).
 """

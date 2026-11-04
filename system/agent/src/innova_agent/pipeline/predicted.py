@@ -1,4 +1,5 @@
-"""Predicted-late PO lines (docs/agent-plan.md §4): the week's `risk_scores` list -> pseudo-events.
+"""Predicted-late PO lines (docs/reference/agent-plan.md §4): the week's `risk_scores` list ->
+pseudo-events.
 
 Selection: the latest scoring Monday on or before `as_of` of the set `scored_by` (default: the
 honest set); `top_k` = the first k rows (sorted by p_late desc), `p_min` = rows with

@@ -1,4 +1,4 @@
-"""`run_daily_triage(data, as_of)`: the fixed daily pipeline (docs/agent-plan.md §4, #11).
+"""`run_daily_triage(data, as_of)`: the fixed daily pipeline (docs/reference/agent-plan.md §4, #11).
 
 1. triage (flow 1): the emails sent on `as_of` -> `read_email`, `find_po_line`, link confidence
 2. the chain (flow 2) for every announced event of the day, with its email's link confidence

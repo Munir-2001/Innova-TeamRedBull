@@ -1,6 +1,6 @@
-"""The numbers check of an assistant answer (docs/agent-plan.md §4 flow 3): every number-bearing
-token of the text must come from a tool output. The templates pass by construction; the LLM loop
-will run the same check and fall back to the template when it fails.
+"""The numbers check of an assistant answer (docs/reference/agent-plan.md §4 flow 3): every
+number-bearing token of the text must come from a tool output. The templates pass by construction;
+the LLM loop will run the same check and fall back to the template when it fails.
 
 A token is a run of word characters, `/`, `.`, `-` holding a digit (the idea of `drafting._TOKEN`).
 Dates are normalised to ISO (`10/07/2025`, `10 Jul 2025`, `10 luglio 2025` -> `2025-07-10`), so a

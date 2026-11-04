@@ -17,11 +17,11 @@
 
 **Sources:**
 - `CLAUDE.md`
-- `docs/data-contract.md`
-- `docs/archive/impact-engine-plan.md`
+- `docs/reference/data-contract.md`
+- `previous-materials/docs-archive/impact-engine-plan.md`
 - the "Supplier Delay Agent — Pipeline, Scope & Milestones" note (30 Oct), read from the Downloads folder and not copied into the repo because it names real orders and accounts
 
-**Received 30 Oct:** `docs/handoff-2026-10-30.md` and the silver package (`docs/silver/2026-10-30/`). §2 of this plan below was written from the note; **CLAUDE.md "The chain" now holds the authoritative steps from the reference code.**
+**Received 30 Oct:** `docs/reference/handoff-2026-10-30.md` and the silver package (`docs/silver/2026-10-30/`). §2 of this plan below was written from the note; **CLAUDE.md "The chain" now holds the authoritative steps from the reference code.**
 
 **No LLM on this laptop.** The machine has no LLM and runs none. Everything here is plain code:
 - tools
@@ -34,7 +34,7 @@ Tests use a scripted fake model. The only real-model check (qwen2.5:14b tool cal
 ## 1. Architecture
 
 ```
-                 ┌──────────── services/agent/src/innova_agent/ ─────────────┐
+                 ┌──────────── system/agent/src/innova_agent/ ─────────────┐
  contract pkg    │  data/        ChainData (Protocol)                         │
  (DATA_DIR) ───▶ │               ├─ ContractData   (Parquet package, both)    │
                  │               └─ RealPathsData  (silver DuckDB/Parquet)    │
@@ -49,7 +49,7 @@ Tests use a scripted fake model. The only real-model check (qwen2.5:14b tool cal
                  └────────────────────────────────────────────────────────────┘
                          │ FastAPI /ui/events, /ui/events/{id}, /assistant
                          ▼
-                  apps/web: Today (event cards) · event detail · chat panel
+                  system/web: Today (event cards) · event detail · chat panel
 ```
 
 **Data access.** The `ChainData` protocol is the only way into the data: one method per question (see the tool specs). It has two implementations, chosen by the `DATA_ADAPTER` setting:
@@ -69,7 +69,7 @@ Both normalise codes with `upper(trim())`, and both are opened read-only. The sa
 
 ## 2. Phase 0: port the reference engine first
 
-> **31 Oct:** the step table below came from the 30 Oct note and is superseded. The reference is the **code** (`build_supply_demand_links.py`, `build_impact_v0.py`), summarised in CLAUDE.md "The chain"; the technical plan is `docs/phase0-plan.md`. In Phase 0: no T terms (margin = the reference slack), proposal values `accept / ask_partial / chase_and_reconfirm_customers / chase`.
+> **31 Oct:** the step table below came from the 30 Oct note and is superseded. The reference is the **code** (`build_supply_demand_links.py`, `build_impact_v0.py`), summarised in CLAUDE.md "The chain"; the technical plan is `docs/reference/phase0-plan.md`. In Phase 0: no T terms (margin = the reference slack), proposal values `accept / ask_partial / chase_and_reconfirm_customers / chase`.
 
 The reference engine is ported and passes its table-driven tests before any tool or agent code is written.
 
@@ -160,7 +160,7 @@ Events are ranked by urgency, then margin, then priority. The output goes to `im
   - A keyword router maps the question to a fixed tool sequence: "why"/"perché" → propose_action trace, "what if"/"se" → expected_arrival + impact + propose_action, "who/which customers" → impact.
   - A template renders the answer from the tool outputs.
 
-**Model check before choosing qwen2.5:14b.** On the silver Mac, when its GPU is free, run 5 sample questions with expected tool calls (scripted in `evals/assistant_tools.jsonl`) and record the tool choice and the JSON validity. Keep qwen if it gets ≥ 4/5 right with valid JSON. Otherwise go rule-based only for the final and keep the model for wording.
+**Model check before choosing qwen2.5:14b.** On the silver Mac, when its GPU is free, run 5 sample questions with expected tool calls (scripted in `system/evals/assistant_tools.jsonl`) and record the tool choice and the JSON validity. Keep qwen if it gets ≥ 4/5 right with valid JSON. Otherwise go rule-based only for the final and keep the model for wording.
 
 ## 5. Guardrails
 
@@ -174,16 +174,16 @@ Events are ranked by urgency, then margin, then priority. The output goes to `im
 ## 6. File layout
 
 ```
-services/agent/src/innova_agent/
+system/agent/src/innova_agent/
   data/__init__.py, base.py (ChainData protocol), contract_data.py, real_paths.py
   reference/arrival.py, demand.py, cover.py, margin.py, supplier.py, proposal.py, run.py
   tools/models.py (Pydantic I/O), registry.py (name -> fn + JSON schema), *.py
   pipeline/triage.py, impact.py, ranking.py, store.py (impact_events/links)
   assistant/loop.py, llm.py (Ollama /api/chat with tools; Fake), validate.py, fallback.py, prompts.py
-services/agent/tests/
+system/agent/tests/
   test_reference_*.py (table-driven), test_tools_*.py, test_pipeline.py,
   test_assistant_loop.py (scripted fake model), test_adapters_contract.py
-evals/assistant_tools.jsonl, evals/delay_cases.jsonl (20 synthetic cases)
+system/evals/assistant_tools.jsonl, system/evals/delay_cases.jsonl (20 synthetic cases)
 ```
 
 ## 7. Prompts (assistant only)
@@ -198,7 +198,7 @@ evals/assistant_tools.jsonl, evals/delay_cases.jsonl (20 synthetic cases)
 
 ## 8. Tests
 
-- **20 synthetic delay cases** (`evals/delay_cases.jsonl`). The 15 named cases from the generator plus 5 new ones:
+- **20 synthetic delay cases** (`system/evals/delay_cases.jsonl`). The 15 named cases from the generator plus 5 new ones:
   - a no-demand case
   - a High case with no cover
   - a Medium case with a poor supplier score
@@ -237,7 +237,7 @@ evals/assistant_tools.jsonl, evals/delay_cases.jsonl (20 synthetic cases)
 
 > **Answered 30–31 Oct** (`docs/silver/2026-10-30/AGENT_PLAN_ANSWERS_2026-10-30.md`, `docs/silver/2026-10-31/PROMPT_2026-10-31.md`): 1 = the reference is the code; 2 = yes, CLAUDE.md updated; 3 = silver exports the full contract package, `RealPathsData` is dropped; 4 = silver ships the T terms as a table; 5 = the assistant is not stretch: rule-based panel + LLM loop in 23–28 Nov, cut the loop first. **New (31 Oct):** the supplier risk model becomes a second input next to email delays (`risk_scores` table; predicted-late lines through the same chain; Today = one list marked announced / predicted), planned for 16–21 Nov after parity.
 
-1. Please copy `docs/handoff-2026-10-30.md` (silver `share/for_black_laptop_2026-10-30`). Does its §3 change anything in Phase 0?
+1. Please copy `docs/reference/handoff-2026-10-30.md` (silver `share/for_black_laptop_2026-10-30`). Does its §3 change anything in Phase 0?
 2. Need date, margin formula and urgency levels follow the 30 Oct note, not the 29 Oct plan. OK to update CLAUDE.md?
 3. Will silver export the contract package (so `ContractData` covers real data), or must `RealPathsData` read its native files?
 4. T terms (arrival → production end, production end → shipment): silver exports them per product family, or the app computes them from history?

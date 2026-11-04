@@ -7,7 +7,7 @@ innova-agent nightly --config nightly.yaml [--steps export,extract,score] [--as-
 make nightly CONFIG=path/to/nightly.yaml [STEPS=export,score] [AS_OF=2026-11-02]
 ```
 
-Code: `services/agent/src/innova_agent/nightly/`. Example config: `config/nightly.example.yaml` (placeholders only).
+Code: `system/agent/src/innova_agent/nightly/`. Example config: `system/config/nightly.example.yaml` (placeholders only).
 
 **Install the scoring dependencies**: `uv sync --extra risk` (xgboost, scikit-learn, joblib). `make nightly` already passes `--extra risk`. On macOS, xgboost also needs the OpenMP runtime: `brew install libomp`.
 
@@ -23,7 +23,7 @@ Everything the jobs write lives under `output_root`:
 
 | Path | What |
 |---|---|
-| `packages/<run_id>/contract/` | One contract package per successful night: the parquet files and `MANIFEST.json` (`docs/contract_v3_schema.md`) |
+| `packages/<run_id>/contract/` | One contract package per successful night: the parquet files and `MANIFEST.json` (`docs/reference/contract_v3_schema.md`) |
 | `current -> packages/<run_id>` | A relative symlink. **Point the app's `DATA_DIR` here.** |
 | `extraction/extract.duckdb` | The insert-only extraction store (§3) |
 | `logs/nightly.jsonl` | One JSON line per step: `run_id`, `as_of`, `step`, `status`, `seconds`, `counts` or `error` |
@@ -163,7 +163,7 @@ Everything the jobs write lives under `output_root`:
 
 ## 5. Config
 
-See `config/nightly.example.yaml`.
+See `system/config/nightly.example.yaml`.
 - Unknown keys are refused.
 - Relative paths are resolved against the config file.
 - Each requested step needs its section.

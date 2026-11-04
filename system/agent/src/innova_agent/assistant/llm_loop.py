@@ -1,5 +1,5 @@
 """`run_llm(ctx, item, question, provider, limits)`: the model-driven assistant loop
-(docs/agent-plan.md §4 flow 3), behind the `ChatProvider` interface.
+(docs/reference/agent-plan.md §4 flow 3), behind the `ChatProvider` interface.
 
 The model sees only the read-only tools (`READ_ONLY_TOOLS`); every call it asks for is checked
 (known, allowed, valid arguments inside the item's scope and as_of), runs through

@@ -13,18 +13,20 @@ Anything else waits.
 
 **Docs (read before working)**
 
+The running code is all in `system/` (agent, web, infra, config, evals, silver). `previous-materials/` holds retired material: never build, lint, test or import from it. Entry docs: `README.md`, `docs/how-it-works.md` (supply chain -> code), `docs/repo-map.md`, `CONTRIBUTING.md`; everything deeper is in `docs/reference/`.
+
 | Doc | What |
 |---|---|
-| `docs/handoff-2026-10-30.md` | Latest status: data rules (§2) and **the reference engine (§3)**. Wins over everything older |
-| `docs/agent-plan.md` | The approved build plan: Phase 0 reference-engine port, tools, pipelines, dashboard, assistant; with the answers of 30 Oct |
+| `docs/reference/handoff-2026-10-30.md` | Latest status: data rules (§2) and **the reference engine (§3)**. Wins over everything older |
+| `docs/reference/agent-plan.md` | The approved build plan: Phase 0 reference-engine port, tools, pipelines, dashboard, assistant; with the answers of 30 Oct |
 | `docs/silver/2026-10-30/pipeline/build_supply_demand_links.py`, `build_impact_v0.py` | **The reference engine is this code, not a description.** Port it; Phase 0 parity = the same outputs on silver's 816 real events |
-| `docs/archive/handoff-2026-10-29.md`, `docs/archive/impact-engine-plan.md` | Earlier handoff and the plan (v1, 29 Oct): structure and timeline still useful, details superseded by the 30 Oct handoff |
-| `docs/data-contract.md` | The tables the app imports. Part A is generated on the silver Mac and authoritative; Part B holds the app-side rules (replay, validation, missing tables) |
+| `previous-materials/docs-archive/handoff-2026-10-29.md`, `previous-materials/docs-archive/impact-engine-plan.md` | Earlier handoff and the plan (v1, 29 Oct): structure and timeline still useful, details superseded by the 30 Oct handoff |
+| `docs/reference/data-contract.md` | The tables the app imports. Part A is generated on the silver Mac and authoritative; Part B holds the app-side rules (replay, validation, missing tables) |
 | `docs/silver/<date>/` | Exports from the silver Mac exactly as received: CLAUDE-silver.md, project-state.md, handoff, contract, dictionary. **Never edit them**; on a new export, add a new dated folder and refresh the working docs (see `docs/silver/README.md`) |
-| `docs/spec.md` | The original v1 spec (26 Oct). Its domain rules (states, triggers, guards, drafting) still hold; its scope and screens are narrowed by the plan |
-| `docs/data-dictionary.md` | The real export layout (silver copy; §8 BOM, §9 delay events, §10 Cyberplan, §11 supply-demand links, §12 relink v2, §13 impact v0) |
-| `docs/decisions.md` | Decisions log |
-| `docs/progress.md` | Progress and demo notes |
+| `docs/reference/spec.md` | The original v1 spec (26 Oct). Its domain rules (states, triggers, guards, drafting) still hold; its scope and screens are narrowed by the plan |
+| `docs/reference/data-dictionary.md` | The real export layout (silver copy; §8 BOM, §9 delay events, §10 Cyberplan, §11 supply-demand links, §12 relink v2, §13 impact v0) |
+| `docs/reference/decisions.md` | Decisions log |
+| `docs/reference/progress.md` | Progress and demo notes |
 
 ## Two machines
 
@@ -65,9 +67,9 @@ Anything else waits.
 - Every view and every engine function takes an `as_of` date and uses only data known by then: emails sent before it, receipts before it, risk scores from the as_of model.
 - Never use end-state-only fields in replay: the current due date, date-changed flags, `prod_customer_chain` lateness columns.
 
-## The chain (impact engine, `services/agent`)
+## The chain (impact engine, `system/agent`)
 
-**Port the reference engine first (Phase 0).** The reference is `build_supply_demand_links.py` and `build_impact_v0.py` (see `docs/handoff-2026-10-30.md` §3). Reproduce it exactly, with table-driven tests on synthetic data, before any agent or UI work. Improvements (stock, T terms) come after parity, each as a separate step with its own tests.
+**Port the reference engine first (Phase 0).** The reference is `build_supply_demand_links.py` and `build_impact_v0.py` (see `docs/reference/handoff-2026-10-30.md` §3). Reproduce it exactly, with table-driven tests on synthetic data, before any agent or UI work. Improvements (stock, T terms) come after parity, each as a separate step with its own tests.
 
 **Stable dates only.** These export dates are FINAL values that move with the order: component need dates, production launch dates, customer confirmed/due dates, and the PO current date `d_due`. The engine never reads them. Instead it uses:
 - **production order planned completion** = `d_original` (the Cyberplan due date at creation)
@@ -105,7 +107,7 @@ The synthetic data carries both planned and final dates, so a test catches a mis
 
 **Margin.** In Phase 0, margin = the reference slack (customer original date vs production original date, **no T terms**). The T terms (arrival → production end, production end → shipment, per product family) come after parity: silver ships them as a small contract table, and the app only reads it.
 
-**Outputs.** `impact_links` and `impact_events`, with exactly the shapes in `docs/data-contract.md` Part A. **These are the only tables the UI reads for impact.**
+**Outputs.** `impact_links` and `impact_events`, with exactly the shapes in `docs/reference/data-contract.md` Part A. **These are the only tables the UI reads for impact.**
 
 **Invariants**, checked on every run:
 - short qty is never negative
@@ -176,18 +178,20 @@ Rule: if an element does not show an engine output or lead to a planner decision
 4. Customer deliveries at risk: reverse direction, read-only for sales
 5. Assistant panel on the event: rule-based "why / what if / which customers" from the tools, plus the LLM loop (max 6 tool calls, numbers validated against tool results, fallback). If time runs short, cut the LLM loop, never the panel
 
-**Parked until the chain works end to end:** Inbox, supplier scorecard pages, settings beyond trigger thresholds, user management, Gmail.
+**Retired on 4 Nov 2026** (moved to `previous-materials/v1-follow-up-tracker/`): Inbox, Follow-ups, the Suppliers pages, the `/dev/ui` gallery.
+
+**Parked until the chain works end to end:** settings beyond trigger thresholds, user management, Gmail.
 
 **Style:** standard shadcn/ui (Vercel-style neutral, Geist). No bespoke themed looks.
 
 ## Stack
-- **`apps/web`:** Next.js (App Router, TypeScript strict), Tailwind + shadcn/ui, TanStack Table, Recharts, Auth.js. Route handlers and server actions only for UI concerns.
-- **`services/agent`:** Python 3.12, FastAPI, SQLAlchemy, Alembic, Pydantic, httpx, DuckDB for reading the analytics store, LLM provider interface (Ollama or fake).
+- **`system/web`:** Next.js (App Router, TypeScript strict), Tailwind + shadcn/ui, TanStack Table, Recharts, Auth.js. Route handlers and server actions only for UI concerns.
+- **`system/agent`:** Python 3.12, FastAPI, SQLAlchemy, Alembic, Pydantic, httpx, DuckDB for reading the analytics store, LLM provider interface (Ollama or fake).
 - **Storage:**
-  - Postgres 16 = operational DB (follow-ups, approvals, drafts, audit, users)
+  - Postgres 16 = operational DB (users, planner assignments, the append-only audit log of decisions)
   - DuckDB/Parquet in `DATA_DIR` = read-only input
-- **Docker:** `infra/docker/compose.yaml`; the root `docker-compose.yml` includes it.
-- **Makefile:** `dev`, `test`, `seed-synthetic`, `import`, `replay`, `impact-run`, `nightly` (`make help` lists all).
+- **Docker:** `system/infra/docker/compose.yaml`; the root `docker-compose.yml` includes it.
+- **Makefile:** `dev`, `test`, `seed-synthetic`, `import`, `impact-run`, `nightly` (`make help` lists all).
 - **Tests:** pytest (agent), Vitest + Playwright (web). `make test` must pass before any task is done.
 
 ## Conventions
@@ -197,14 +201,14 @@ Rule: if an element does not show an engine output or lead to a planner decision
   - delay event, demand, cover, allocation, slack, proposal
   - follow-up, draft, approval
 - **Small commits per task**, conventional commits.
-- **Docs:** update `docs/progress.md` and `docs/decisions.md` with every non-obvious choice.
+- **Docs:** update `docs/reference/progress.md` and `docs/reference/decisions.md` with every non-obvious choice.
 - **Conflicts:** stop and ask when a task conflicts with the plan or the spec.
 
 ## Autonomous / overnight mode
 When the user says "overnight" or is away:
 
 **Working**
-- **Don't stop to ask.** When something is ambiguous, pick the most conservative option, write the assumption to `docs/decisions.md` (date, question, choice, why) and continue.
+- **Don't stop to ask.** When something is ambiguous, pick the most conservative option, write the assumption to `docs/reference/decisions.md` (date, question, choice, why) and continue.
 - **Small, verifiable steps.** Run the relevant tests after each step and `make test` at the end of each task. Never leave the repo with failing tests: fix or revert.
 - **When blocked:** if a step is still blocked after ~30 minutes of attempts, record it and move to the next independent step. Never fake a passing test.
 
@@ -225,4 +229,4 @@ When the user says "overnight" or is away:
 
 **Personal data:** never print, log, snapshot or commit real email bodies, subjects, senders, or supplier, customer or people's names.
 
-**Reporting:** keep `docs/progress.md` updated. At the end, write `docs/overnight-report.md (move the previous one to docs/archive/)`: per task, done or not, test results, decisions and assumptions, problems, and what to check in the morning. Short and plain.
+**Reporting:** keep `docs/reference/progress.md` updated. At the end, write `docs/overnight-report.md (move the previous one to previous-materials/docs-archive/)`: per task, done or not, test results, decisions and assumptions, problems, and what to check in the morning. Short and plain.

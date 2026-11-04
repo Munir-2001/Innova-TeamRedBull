@@ -8,7 +8,7 @@ from pathlib import Path
 
 def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     p = sub.add_parser(
-        "nightly", help="run the nightly jobs: export, extract, score (docs/nightly.md)"
+        "nightly", help="run the nightly jobs: export, extract, score (docs/reference/nightly.md)"
     )
     p.add_argument(
         "--config", required=True, help="nightly YAML (system/config/nightly.example.yaml)"

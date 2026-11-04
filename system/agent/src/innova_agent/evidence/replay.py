@@ -5,7 +5,7 @@ For every working day (Mon–Fri) in [from, to] and on or before the export date
 becomes an `Alert` (only engine outputs known at the day). The truth (`truth.py`) is joined
 afterwards, for scoring only.
 
-Definitions (docs/evidence-sims.md):
+Definitions (docs/reference/evidence-sims.md):
 - an announced alert is *real* when any of its linked customer lines is truly late; a predicted
   alert is *real* when its PO line is truly late
 - a truly-late customer line (due within the window) is *caught* by a source when an alert of

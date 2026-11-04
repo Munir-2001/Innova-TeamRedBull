@@ -1,4 +1,5 @@
-"""Tables of the data contract (`docs/data-contract.md` Part A + B4), one definition for all.
+"""Tables of the data contract (`docs/reference/data-contract.md` Part A + B4), one definition for
+all.
 
 The synthetic generator writes these schemas and the importer checks a package against them,
 so the same code reads synthetic and real exports. Column names and types are copied from the
@@ -12,7 +13,8 @@ import pyarrow as pa
 
 CONTRACT_DIR = "contract"
 MANIFEST = "MANIFEST.json"
-CONTRACT_VERSION = "3"  # the document revision (docs/data-contract.md v3); the manifest must match
+# the document revision (docs/reference/data-contract.md v3); the manifest must match
+CONTRACT_VERSION = "3"
 
 STR = pa.string()
 F64 = pa.float64()

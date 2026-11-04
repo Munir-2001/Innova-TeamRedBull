@@ -1,5 +1,5 @@
-"""Output equality of the speed-ups (docs/perf.md): every optimised path returns exactly what the
-former path returned, on the normal synthetic package and on a small real-scale-shaped one.
+"""Output equality of the speed-ups (docs/reference/perf.md): every optimised path returns exactly
+what the former path returned, on the normal synthetic package and on a small real-scale-shaped one.
 
 - `open_contract` loads the tables into memory: the whole reference run, both modes, is equal to
   the run on parquet views

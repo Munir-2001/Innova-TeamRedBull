@@ -203,7 +203,7 @@ TRUTH_FEEDING = {
     "delay_events": ("d_received",),
     "po_lines": ("d_first_receipt", "d_received"),
     # `d_completed` is included since the post-parity `prodlt` fix: the BOM lead time reads only
-    # orders completed by as_of (docs/post-parity/prodlt-hindsight.md).
+    # orders completed by as_of (docs/reference/post-parity/prodlt-hindsight.md).
     "production_orders": ("d_first_receipt", "d_completed"),
     "customer_lines": ("d_first_shipment", "d_shipped"),
 }

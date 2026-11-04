@@ -2,7 +2,7 @@
 
 ## 1. Context
 - Data already exists (built in a separate pipeline, Python + DuckDB): ERP export 2024–2025 (orders, order lines, warehouse documents), ~36k planning-team emails parsed, emails linked to PO lines (rules), a local-LLM annotation per supplier email (event_type, reason_category, reason_summary, new_delivery_date, order_numbers, item_codes, affects_delivery, confidence), an XGBoost late-risk score per PO line, and a chain PO line → production order → customer order.
-- Read the data dictionary in `docs/data-dictionary.md` (copy from the project) before touching data. Key tables in `innova_analytics.duckdb`: `po_lines`, `production_components`, `prod_customer_chain`, `emails`, `email_annotations`, `email_order_links`; `emails/email_llm_notes.duckdb`: `email_llm_notes`; `model/predictions_*.parquet`.
+- Read the data dictionary in `docs/reference/data-dictionary.md` (copy from the project) before touching data. Key tables in `innova_analytics.duckdb`: `po_lines`, `production_components`, `prod_customer_chain`, `emails`, `email_annotations`, `email_order_links`; `emails/email_llm_notes.duckdb`: `email_llm_notes`; `model/predictions_*.parquet`.
 - Innova's requirements: planners used to type confirmation/shipping data by hand; they do NOT want MRP dates changed; they want suppliers pushed (expedite, reminders when no reply) and one place showing pending emails, waiting-on-supplier, waiting-on-us, orders at risk.
 
 ## 2. Core domain
@@ -47,7 +47,7 @@ Global: `as_of` date picker in the header (replay mode badge when not today); It
 `GET /lines?as_of&filters`, `GET /lines/{id}`, `GET /lines/{id}/timeline`, `GET /suppliers`, `GET /suppliers/{id}`, `GET /followups?status`, `POST /followups/{id}/approve|reject|edit`, `GET /inbox`, `POST /engine/run?as_of`, `GET /kpis?as_of`, `GET /health` (DB, Ollama, last import).
 
 ## 6. Phases
-Each ends with `make test` green + a short demo note in `docs/progress.md`.
+Each ends with `make test` green + a short demo note in `docs/reference/progress.md`.
 
 - **Phase 0 — skeleton**: monorepo, compose, Postgres + Alembic, FastAPI health, Next.js with auth and empty layout, synthetic fixture generator (20 suppliers, 500 PO lines, 2,000 emails, realistic Italian/English snippets), `make dev` works.
 - **Phase 1 — read-only replay**: import from DATA_DIR (or synthetic), Orders at risk + PO line detail + Suppliers screens, as_of picker. Acceptance: for 3 chosen dates the at-risk list matches a SQL reference query.

@@ -1,12 +1,12 @@
 # Phase 0 — port the reference engine (technical plan, 31 Oct 2026)
 
-**Goal.** `services/agent/src/innova_agent/reference/` reproduces silver's two scripts exactly:
+**Goal.** `system/agent/src/innova_agent/reference/` reproduces silver's two scripts exactly:
 `docs/silver/2026-10-30/pipeline/build_supply_demand_links.py` (events → demands, as of the email date) and
 `build_impact_v0.py` (allocation, baseline, slack, proposal, priority). Acceptance = the same `impact_links` /
 `impact_events` on silver's 816 real events (silver runs the parity kit; this laptop only ever sees synthetic data).
 
 **Rule for this phase: port, do not improve.** Where the reference does something questionable, port it as is and
-log it in `docs/decisions.md` under "post-parity improvements". Known ones:
+log it in `docs/reference/decisions.md` under "post-parity improvements". Known ones:
 - `prodlt` (median production lead time for BOM demand) filters on `d_completed <= d_original + 7`: a final value.
 - the where-used climb ignores `db_fantasma` (every BOM is exploded through).
 - other supply uses the full line `qty` (the `* 0` in the reference disables the received deduction).
@@ -14,7 +14,7 @@ log it in `docs/decisions.md` under "post-parity improvements". Known ones:
 
 ## Inputs
 
-The contract package (`$DATA_DIR/contract/`, `docs/contract_v3_schema.md`) opened with
+The contract package (`$DATA_DIR/contract/`, `docs/reference/contract_v3_schema.md`) opened with
 `contract.reader.open_contract(data_dir)` → one DuckDB view per table. Table mapping from the reference:
 
 | reference | contract view | notes |
@@ -31,7 +31,7 @@ The contract package (`$DATA_DIR/contract/`, `docs/contract_v3_schema.md`) opene
 
 Codes: `upper(trim())` on every join column, as the reference does for BOM and as the contract rule says for all.
 
-## Modules (`services/agent/src/innova_agent/reference/`)
+## Modules (`system/agent/src/innova_agent/reference/`)
 
 | file | from | what |
 |---|---|---|
@@ -46,7 +46,7 @@ Codes: `upper(trim())` on every join column, as the reference does for BOM and a
 
 No pandas (not a dependency): DuckDB relations → `pa.Table` / `to_pylist()`.
 
-## Tests (table-driven, `services/agent/tests/test_reference_*.py`)
+## Tests (table-driven, `system/agent/tests/test_reference_*.py`)
 
 Fixtures: the synthetic package (`write_contract(ChainConfig(), tmp)` once per module, as `test_contract_reader.py`
 does) and its `truth/chain_cases.json`. Hand-built mini tables for the pure functions (`allocate`, `impact_event`).
@@ -81,7 +81,7 @@ reports aggregates only. Silver sends back `report.md` and the compare output; n
 1. `allocate.py` + `impact.py` + their tests (pure Python; agent B) — in parallel with
 2. `links.py` + its tests (SQL; agent A)
 3. `invariants.py`, `run.py`, `compare.py`, CLI, `test_reference_run.py` (agent C, after 1 and 2)
-4. python-reviewer pass; fix CRITICAL/HIGH; `make test` green; commit per step; `docs/progress.md` + `docs/decisions.md`
+4. python-reviewer pass; fix CRITICAL/HIGH; `make test` green; commit per step; `docs/reference/progress.md` + `docs/reference/decisions.md`
 
 ## After parity (not Phase 0)
 

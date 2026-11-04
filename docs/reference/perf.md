@@ -8,7 +8,7 @@ computed. Each fix has an output-equality test.
 ## Method
 
 **Package.** `make seed-real` writes a real-scale **synthetic** contract package to
-`services/agent/var/synthetic-real/` (git-ignored) in about 3 s:
+`system/agent/var/synthetic-real/` (git-ignored) in about 3 s:
 `innova-agent seed-synthetic --scale real [--scale-factor F]` (`fixtures/chain_scale.py`,
 `chain_scale_sql.py`). It is built in DuckDB SQL with seeded hashes (no Python loop over rows).
 It covers two years (2024–2025): customer line → production order → components exploded through
@@ -39,7 +39,7 @@ caches. It writes `bench.json` and `bench.md` (aggregates only):
   and `POST …/assistant` (rules mode). The first request is cold, then 20 warm requests over the
   day's items give p50 and p95
 - Today, agent side: the two requests the page makes (`/ui/events-meta`, `/ui/events?limit=1000`)
-- Today in a browser: `make bench-web` (Playwright, `apps/web/e2e/perf.spec.ts`, skipped unless
+- Today in a browser: `make bench-web` (Playwright, `system/web/e2e/perf.spec.ts`, skipped unless
   `PERF=1`). It runs on `next dev`, so the first load also compiles the page
 
 Profiling used cProfile (py-spy is not installed). Laptop: Apple silicon, 12 cores, 24 GB.
@@ -64,7 +64,7 @@ Profiling used cProfile (py-spy is not installed). Laptop: Apple silicon, 12 cor
 
 Both targets were already met before the fixes: nightly 26.6 s, and warm p95 under 1 s because a
 day's run is cached. But a first request took about 14 s, and the web client aborts agent calls
-after 10 s (`apps/web/src/lib/api/client.ts`). So with the old code, **the first Today load after
+after 10 s (`system/web/src/lib/api/client.ts`). So with the old code, **the first Today load after
 a restart, or a new day, showed an error**. After the fixes every target holds with a wide
 margin, including cold.
 
@@ -93,7 +93,7 @@ the normal and a scaled package) were also compared by hand at each step: all id
 - **A new day ≈ 0.4–0.7 s**: mostly the frozen engine SQL on the day's 50 pseudo-events
   (`build_links` ≈ 0.3 s, where `_climb` is 0.11 s) and ~100 small DuckDB queries (≈ 1.6 ms
   each). Cached per day (LRU 32 days) after that.
-- **Memory ≈ 1.1–1.4 GB** with the package in DuckDB memory. Fine on the on-prem minimum of 32 GB (docs/deploy/innova-onprem.md), next to the ~10 GB model.
+- **Memory ≈ 1.1–1.4 GB** with the package in DuckDB memory. Fine on the on-prem minimum of 32 GB (docs/reference/deploy/innova-onprem.md), next to the ~10 GB model.
   A package several times larger would need DuckDB's `memory_limit` or an on-disk database
   file.
 - **Impact-run Python part ≈ 1 s** (the per-event allocation loop and the table building in

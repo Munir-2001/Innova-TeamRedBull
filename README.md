@@ -12,9 +12,16 @@ Every morning it reads the suppliers' delay emails and the risk model's list of 
 
 The planner decides. The tool only advises: it never changes ERP or Cyberplan dates and never sends email without a click.
 
-**New to the project?** Read [`docs/team-guide.md`](docs/team-guide.md): every step with its inputs, code and outputs, plus the team checklist.
+**Where to start** (four entry points, nothing else needed to find your way):
 
-**How it fits together:** [`docs/architecture.md`](docs/architecture.md) has the system diagram, plus the file, test and command for every pipeline step.
+| Doc | Read it for |
+|---|---|
+| this README | what the app does and how to run it |
+| [`docs/repo-map.md`](docs/repo-map.md) | every folder and file, one line each |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | how we work: branches, `make test`, the rules that never bend |
+| `docs/how-it-works.md` (next PR) | the supply-chain process step by step, with the code, test and screen of each step |
+
+Deeper material (architecture, data contract, spec, plans, decisions, progress) is in [`docs/reference/`](docs/reference/), indexed in [`docs/README.md`](docs/README.md).
 
 ## Run it (synthetic data)
 
@@ -30,8 +37,8 @@ make whereami     # which machine profile and which data this checkout uses
 
 - **Web:** http://localhost:3000. Open `/?demo=1` for the demo.
 - **API docs:** http://localhost:8000/docs.
-- **Other laptops:** [`infra/docker/README.md`](infra/docker/README.md).
-- **Innova's own server:** [`docs/deploy/innova-onprem.md`](docs/deploy/innova-onprem.md).
+- **Other laptops:** [`system/infra/docker/README.md`](system/infra/docker/README.md).
+- **Innova's own server:** [`docs/reference/deploy/innova-onprem.md`](docs/reference/deploy/innova-onprem.md).
 
 `make test` runs everything (lint, types, pytest, Vitest, Playwright) and must pass before any merge. `make help` lists all commands.
 
@@ -52,29 +59,30 @@ The same repo runs on synthetic data on a laptop and on real data on the silver 
 
 ## Repo map
 
-Every file explained: [`docs/repo-map.md`](docs/repo-map.md).
+Everything that runs is in `system/`. Every file is explained in [`docs/repo-map.md`](docs/repo-map.md).
 
 ```
-apps/web/                 Next.js app: Today, event detail, assistant, exports (Italian / English),
-                          plus the v1 screens (docs/architecture.md)
-services/agent/           Python: the engine and the API
-  src/innova_agent/
-    nightly/              nightly jobs: export → extract (LLM) → score (risk model)
-    contract/  data/      the contract package and as_of-safe reads
-    reference/            the impact engine (ported from silver, parity-checked)
-    pipeline/  tools/     the daily run and the 9 tools
-    assistant/  api/      assistant panel and HTTP API
-    fixtures/             synthetic data generator
-    evidence/  labels/    evidence and labelling tools
-    readmodel/  engine/   v1 follow-up tracker (Orders, Customers, Follow-ups, Inbox, Suppliers):
-    importer/  queue.py   still in use, see "v1 screens" in docs/architecture.md
-  tests/                  pytest
-infra/                    Docker Compose stack, Postgres init
-config/                   example config for the nightly jobs (costs example: services/agent/config/)
-evals/                    eval cases (pipeline, assistant)
-docs/                     docs (start at docs/README.md)
-pipeline/                 export_results.py: rebuilds results/ from real data (silver only)
+system/                   the running system (the only code that is built, linted and tested)
+  agent/                  Python: impact engine, daily run, tools, assistant, HTTP API
+    src/innova_agent/
+      nightly/            nightly jobs: export -> extract (LLM) -> score (risk model)
+      contract/  data/    the contract package and as_of-safe reads
+      reference/          the impact engine (ported from silver, parity-checked)
+      pipeline/  tools/   the daily run and the 9 tools
+      assistant/  api/    assistant panel and HTTP API
+      fixtures/           synthetic data generator
+      evidence/  labels/  evidence and labelling tools (silver)
+      readmodel/ engine/  v1 origin, still behind Orders at risk, Customer deliveries and Settings
+    tests/                pytest
+  web/                    Next.js: Today, event detail, assistant, Orders at risk,
+                          Customer deliveries, Settings, exports (Italian / English)
+  infra/                  Docker Compose stack, Postgres init
+  config/                 example config of the nightly jobs
+  evals/                  eval cases (pipeline, assistant)
+  silver/                 export_results.py: rebuilds results/ from real data (silver Mac only)
+docs/                     the entry docs; docs/reference/ for everything deeper
 results/                  aggregates pack from real data (team only, private repo)
+previous-materials/       kept but not used: retired v1 screens, old docs, design tooling
 ```
 
 ## Working on it
