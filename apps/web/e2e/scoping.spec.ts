@@ -59,7 +59,7 @@ test("sales reads an item but cannot act", async ({ page }) => {
   await signIn(page, "sales");
   await expect(page.getByTestId("current-role")).toHaveText("sales");
   const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link", { name: /^Follow-ups/ })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: /^Settings/ })).toHaveCount(0);
   await expect(nav.getByRole("link", { name: /^Customer deliveries/ })).toBeVisible();
   await page.goto(`/?as_of=${ANCHOR}&source=announced`);
   await expect(page.getByTestId("scope-note")).toHaveCount(0);

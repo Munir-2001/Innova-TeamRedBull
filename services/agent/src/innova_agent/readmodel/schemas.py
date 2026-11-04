@@ -207,71 +207,6 @@ class LinesResponse(BaseModel):
     items: list[LineRow]
 
 
-class FollowUpsResponse(BaseModel):
-    as_of: date
-    items: list[FollowUp]
-
-
-class InboxEmail(BaseModel):
-    email_id: int
-    sent_at: datetime
-    event_type: str
-    summary: str | None
-
-
-class SuggestedReply(BaseModel):
-    language: Literal["it", "en"]
-    body: str
-
-
-class InboxItem(BaseModel):
-    line: LineLite
-    thread_id: str
-    since: date
-    age_wd: int
-    emails: list[InboxEmail]
-    suggested_reply: SuggestedReply
-
-
-class InboxResponse(BaseModel):
-    as_of: date
-    items: list[InboxItem]
-
-
-class SupplierRow(SupplierRef):
-    open_lines: int
-    at_risk: int
-    received_lines: int
-    late_rate: float | None
-    median_reply_wd: float | None
-    confirmation_lag_wd: float | None
-    warning_lead_wd: float | None
-    revised_promise_reliability: float | None
-    customer_deliveries_affected: int = 0  # customer lines waiting on its at-risk PO lines
-
-
-class SuppliersResponse(BaseModel):
-    as_of: date
-    items: list[SupplierRow]
-
-
-class TrendPoint(BaseModel):
-    week: date
-    late_rate: float | None
-    received: int
-
-
-class ReasonCount(BaseModel):
-    category: str
-    count: int
-
-
-class SupplierDetail(SupplierRow):
-    trend: list[TrendPoint]
-    reasons: list[ReasonCount]
-    open_line_items: list[LineRow]
-
-
 class EmailDetail(BaseModel):
     email_id: int
     sent_at: datetime
@@ -285,14 +220,6 @@ class SearchResponse(BaseModel):
     lines: list[LineLite]
     suppliers: list[SupplierRef]
     items: list[ItemRef]
-
-
-class CountsResponse(BaseModel):
-    """Sidebar badges. Equal to `/today`'s to_approve and waiting_on_us KPI values."""
-
-    as_of: date
-    followups: int
-    inbox: int
 
 
 class MetaResponse(BaseModel):

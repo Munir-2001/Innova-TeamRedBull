@@ -15,7 +15,7 @@ export function agent(args: string[], extraEnv: Record<string, string> = {}) {
 
 const DATA_DIR = path.resolve(AGENT_DIR, "var/synthetic");
 
-/** Fresh schema, one user per role, and an engine run so the follow-up queue has drafts. */
+/** Fresh schema, one user per role, and the synthetic export imported. */
 export default function globalSetup() {
   agent(["alembic", "downgrade", "base"]);
   agent(["alembic", "upgrade", "head"]);
@@ -26,7 +26,6 @@ export default function globalSetup() {
     );
   }
   agent(["innova-agent", "import", "--data-dir", DATA_DIR]);
-  agent(["innova-agent", "replay", "--as-of", "2025-06-30", "--data-dir", DATA_DIR]);
 }
 
 /** Read-only SQL against the test database (counts only), for audit assertions. */

@@ -129,26 +129,6 @@ def _import(args: argparse.Namespace) -> int:
     return 0
 
 
-def _replay(args: argparse.Namespace) -> int:
-    from datetime import date
-
-    from innova_agent.api.ui import rules_config
-    from innova_agent.engine.run import run_engine
-    from innova_agent.readmodel.service import ReadService
-    from innova_agent.readmodel.store import DataStore
-
-    settings = get_settings()
-    data_dir = Path(args.data_dir or settings.data_dir).expanduser()
-    service = ReadService(DataStore(data_dir), rules_config(settings))
-    from innova_agent.llm.provider import build_provider
-
-    run = run_engine(
-        service, date.fromisoformat(args.as_of), actor="cli", provider=build_provider(settings)
-    )
-    print(f"as_of {run.as_of}: {run.candidates} candidates, {run.created} new follow-ups")
-    return 0
-
-
 def _whereami(args: argparse.Namespace) -> int:
     from innova_agent.whereami import describe
 
@@ -346,11 +326,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     imp.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
     imp.set_defaults(func=_import)
-
-    rp = sub.add_parser("replay", help="run the engine for one as_of date and persist candidates")
-    rp.add_argument("--as-of", required=True)
-    rp.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
-    rp.set_defaults(func=_replay)
 
     cc = sub.add_parser("contract-check", help="validate the contract package in DATA_DIR/contract")
     cc.add_argument("--data-dir", help="data folder (default: DATA_DIR)")

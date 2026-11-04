@@ -21,8 +21,6 @@ export const en = {
   "risk.noScore": "no score",
   "risk.score": "Risk score",
   "tick.valueText": "{n} of 100",
-  "kpi.noChange": "No change",
-  "kpi.vsLastWeek": "vs last week",
 } as const;
 
 export const it: AreaMessages<typeof en> = {
@@ -45,6 +43,4 @@ export const it: AreaMessages<typeof en> = {
   "risk.noScore": "nessun punteggio",
   "risk.score": "Punteggio di rischio",
   "tick.valueText": "{n} su 100",
-  "kpi.noChange": "Nessuna variazione",
-  "kpi.vsLastWeek": "rispetto alla settimana scorsa",
 };

@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -14,7 +13,6 @@ from innova_agent import planners
 from innova_agent.api.deps import SessionDep, require_internal_token
 from innova_agent.config import Settings, get_settings
 from innova_agent.engine.rules import DEFAULT_RULES_FILE, load_rules
-from innova_agent.exports.labels import Lang
 from innova_agent.llm.provider import build_provider
 from innova_agent.machine import MachineLockError
 from innova_agent.models import User
@@ -76,11 +74,6 @@ def meta(
     return found.model_copy(update={"demo_real_data": settings.demo_real_data})
 
 
-@router.get("/counts", response_model=s.CountsResponse)
-def counts(service: ServiceDep, as_of: AsOfDep) -> s.CountsResponse:
-    return service.counts(as_of)
-
-
 @router.get("/lines", response_model=s.LinesResponse)
 def lines(
     service: ServiceDep,
@@ -114,20 +107,6 @@ def lines(
     )
 
 
-SUPPLIERS_CSV_NAME: dict[Lang, str] = {"it": "kpi-fornitori", "en": "supplier-kpis"}
-
-
-@router.get("/suppliers.csv")
-def suppliers_csv(service: ServiceDep, as_of: AsOfDep, lang: Lang = "it") -> Response:
-    """Supplier KPIs in the UI language: headers and decimals in `lang`, `;` in Italian."""
-    name = f"{SUPPLIERS_CSV_NAME[lang]}-{as_of}.csv"
-    return Response(
-        content=service.suppliers_csv(as_of, lang),
-        media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{name}"'},
-    )
-
-
 @router.get("/planners", response_model=s.PlannersResponse)
 def list_planners(session: SessionDep) -> s.PlannersResponse:
     """Planners with at least one assignment; empty → the UI hides the planner filter."""
@@ -157,33 +136,6 @@ def email(email_id: int, service: ServiceDep, as_of: AsOfDep) -> s.EmailDetail:
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such email at this date")
     return s.EmailDetail(**row)
-
-
-@router.get("/followups", response_model=s.FollowUpsResponse)
-def followups(
-    service: ServiceDep,
-    as_of: AsOfDep,
-    status_: Annotated[Literal["to_approve", "sent"], Query(alias="status")] = "to_approve",
-) -> s.FollowUpsResponse:
-    return service.followups(as_of, status_)
-
-
-@router.get("/inbox", response_model=s.InboxResponse)
-def inbox(service: ServiceDep, as_of: AsOfDep) -> s.InboxResponse:
-    return service.inbox(as_of)
-
-
-@router.get("/suppliers", response_model=s.SuppliersResponse)
-def suppliers(service: ServiceDep, as_of: AsOfDep) -> s.SuppliersResponse:
-    return service.suppliers(as_of)
-
-
-@router.get("/suppliers/{account}", response_model=s.SupplierDetail)
-def supplier(account: str, service: ServiceDep, as_of: AsOfDep) -> s.SupplierDetail:
-    detail = service.supplier(account, as_of)
-    if detail is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such supplier at this date")
-    return detail
 
 
 @router.get("/search", response_model=s.SearchResponse)

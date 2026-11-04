@@ -3,7 +3,8 @@
 Port of silver's `build_supply_demand_links.py` (docs/silver/2026-10-30/pipeline), step by step,
 plus the `other` supply query of `build_impact_v0.py`. Phase 0 = parity: where the reference does
 something questionable it is kept and marked `# reference:` (post-parity list in
-docs/phase0-plan.md). The SQL runs on the contract connection (`contract.reader.open_contract`):
+archive/docs/phase0-plan.md). The SQL runs on the contract connection
+(`contract.reader.open_contract`):
 inputs are registered as views and every step is a temp table, so the connection must belong to
 the engine. Only data known on `as_of` is read: orders created on or before it, not completed /
 shipped / issued at it, Cyberplan exports on or before it. Truth columns (`t_*`) are outputs for

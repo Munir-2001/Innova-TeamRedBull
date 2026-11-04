@@ -2,41 +2,28 @@
 domain rules. Per-as_of results are cached; a new data version gets a new service."""
 
 import threading
-from collections import OrderedDict, defaultdict
+from collections import OrderedDict
 from collections.abc import Callable
 from datetime import date, datetime, time
-from typing import Any, TypeVar
+from typing import TypeVar
 from zoneinfo import ZoneInfo
 
 import holidays
 
-from innova_agent.drafting import compose_reply
 from innova_agent.engine import priority
-from innova_agent.exports.labels import Lang
-from innova_agent.exports.render import to_csv
-from innova_agent.exports.tables import suppliers_table
 from innova_agent.llm.provider import FakeProvider, LLMProvider
 from innova_agent.readmodel import followups as fu
 from innova_agent.readmodel import schemas as s
-from innova_agent.readmodel import supplier_stats
 from innova_agent.readmodel.config import RulesConfig
 from innova_agent.readmodel.domain import LineView, build_view, is_at_risk, is_open
 from innova_agent.readmodel.store import DataStore, Row
-from innova_agent.workdays import add_working_days, working_days_between
+from innova_agent.workdays import add_working_days
 
 ROME = ZoneInfo("Europe/Rome")
 CACHE_SIZE = 64
-TREND_WEEKS = 12
-SENT_WINDOW_WD = 20
 THREAD_CONTEXT = 5
 SEARCH_LINES = 8
 SEARCH_OTHERS = 5
-NOT_FOLLOW_UPS = ("purchase_order", "cancellation", "reply")
-SENT_TRIGGERS: dict[str, tuple[fu.Trigger, str]] = {
-    "solicitation": ("no_confirmation", "Reminder sent"),
-    "expedite_request": ("promise_after_need", "Expedite request"),
-    "status_request": ("need_date_near", "Delivery check"),
-}
 OUTBOUND_SUMMARY = {
     "purchase_order": "Purchase order sent",
     "solicitation": "Reminder: asked for the order confirmation",
@@ -415,128 +402,6 @@ class ReadService:
             summary=None, confidence=None, email_id=None,
         )  # fmt: skip
 
-    def queued(self, rows: list[Any], as_of: date) -> list[s.FollowUp]:
-        """Persisted follow-ups (engine runs) as API items; lines unknown at as_of are skipped."""
-        keys = sorted({r.key for r in rows})
-        views = (
-            {
-                v.facts.key: v
-                for v in (
-                    build_view(f, as_of, self.store.meta.data_end, self.cfg)
-                    for f in self.store.load_facts(as_of, keys=keys, with_downstream=True)
-                )
-            }
-            if keys
-            else {}
-        )
-        items = []
-        for r in rows:
-            view = views.get(r.key)
-            if view is None:
-                continue
-            items.append(
-                s.FollowUp(
-                    id=str(r.id), status="sent" if r.status == "sent" else "to_approve",
-                    trigger=r.trigger, trigger_label=r.label, line=self.lite(view),
-                    language=r.language, subject=r.subject, body=r.body,
-                    facts=self._facts(view), created_on=r.fired_on, thread=self._thread(view),
-                    stage=r.stage, priority=r.priority,
-                )
-            )  # fmt: skip
-        return items
-
-    def followups(self, as_of: date, status: str) -> s.FollowUpsResponse:
-        if status == "sent":
-            return s.FollowUpsResponse(as_of=as_of, items=self._sent(as_of))
-        return s.FollowUpsResponse(
-            as_of=as_of, items=[self.followup(c) for c in self.candidates(as_of)]
-        )
-
-    def _sent(self, as_of: date) -> list[s.FollowUp]:
-        start = add_working_days(as_of, -SENT_WINDOW_WD)
-        rows = self.store.outbound(start, as_of, NOT_FOLLOW_UPS)
-        if not rows:
-            return []
-        keys = sorted({r["key"] for r in rows})
-        views = {
-            v.facts.key: v
-            for v in (
-                build_view(f, as_of, self.store.meta.data_end, self.cfg)
-                for f in self.store.load_facts(as_of, keys=keys, with_downstream=False)
-            )
-        }
-        items = []
-        for row in rows:
-            view = views.get(row["key"])
-            if view is None:
-                continue
-            trigger, label = SENT_TRIGGERS.get(row["event"] or "", ("no_reply", "Follow-up sent"))
-            items.append(
-                s.FollowUp(
-                    id=f"sent:{row['email_id']}",
-                    status="sent",
-                    trigger=trigger,
-                    trigger_label=label,
-                    line=self.lite(view),
-                    language=fu.language_for(view.facts.supplier_group),
-                    subject=row["subject"] or "",
-                    body=row["body"] or "",
-                    facts=self._facts(view),
-                    created_on=row["sent_on"],
-                    thread=self._thread(view, until=row["sent_at"]),
-                )
-            )
-        return items
-
-    def inbox(self, as_of: date) -> s.InboxResponse:
-        return s.InboxResponse(as_of=as_of, items=self._inbox_items(as_of))
-
-    def _inbox_items(self, as_of: date) -> list[s.InboxItem]:
-        items = []
-        for view in self.open_views(as_of):
-            if not self._waits_on_us(view) or view.thread_since is None:
-                continue
-            waiting = [
-                e
-                for e in view.facts.emails
-                if e.direction == "supplier_to_innova" and e.sent_on >= view.thread_since
-            ]
-            language = fu.language_for(view.facts.supplier_group)
-            items.append(
-                s.InboxItem(
-                    line=self.lite(view),
-                    thread_id=waiting[-1].thread_id if waiting else "",
-                    since=view.thread_since,
-                    age_wd=working_days_between(view.thread_since, as_of),
-                    emails=[
-                        s.InboxEmail(
-                            email_id=e.email_id,
-                            sent_at=e.sent_at,
-                            event_type=e.event or "other",
-                            summary=e.summary,
-                        )
-                        for e in waiting
-                    ],
-                    suggested_reply=s.SuggestedReply(
-                        language=language, body=compose_reply(view, language, self.provider).body
-                    ),
-                )
-            )
-        return sorted(items, key=lambda i: (i.since, i.line.key))
-
-    @staticmethod
-    def _waits_on_us(view: LineView) -> bool:
-        """Same rule as `_inbox_items`, without building the items (and their reply drafts)."""
-        return view.thread_state == "waiting_on_innova" and view.thread_since is not None
-
-    def counts(self, as_of: date) -> s.CountsResponse:
-        """Sidebar badges: one as_of, instead of the eight weeks of KPIs `/today` computes."""
-        return s.CountsResponse(
-            as_of=as_of,
-            followups=len(self.candidates(as_of)),
-            inbox=sum(self._waits_on_us(v) for v in self.open_views(as_of)),
-        )
-
     def customer_deliveries(self, as_of: date) -> s.CustomerDeliveriesResponse:
         """Reverse impact view: customer lines that wait on PO lines at risk, earliest due first."""
         at_risk = {
@@ -569,63 +434,6 @@ class ReadService:
             )
         items.sort(key=lambda i: (i.due is None, i.due or as_of, i.customer_line))
         return s.CustomerDeliveriesResponse(as_of=as_of, total=len(items), items=items)
-
-    def _supplier_rows(self, as_of: date) -> list[s.SupplierRow]:
-        stats = supplier_stats.compute(self.all_views(as_of))
-        open_by_supplier: dict[str, list[LineView]] = defaultdict(list)
-        for view in self.open_views(as_of):
-            open_by_supplier[view.facts.supplier].append(view)
-        affected: dict[str, set[str]] = {}
-        for delivery in self.customer_deliveries(as_of).items:
-            for line in delivery.lines:
-                affected.setdefault(line.supplier.account, set()).add(delivery.customer_line)
-        rows = []
-        for account, group in self.store.suppliers():
-            st = stats.get(account)
-            mine = open_by_supplier.get(account, [])
-            rows.append(
-                s.SupplierRow(
-                    **self.supplier_ref(account, group).model_dump(),
-                    open_lines=len(mine),
-                    at_risk=sum(is_at_risk(v, self.cfg.horizon_wd, self.cfg) for v in mine),
-                    received_lines=st.received_lines if st else 0,
-                    late_rate=st.late_rate if st else None,
-                    median_reply_wd=st.median_reply_wd if st else None,
-                    confirmation_lag_wd=st.confirmation_lag_wd if st else None,
-                    warning_lead_wd=st.warning_lead_wd if st else None,
-                    revised_promise_reliability=st.revised_promise_reliability if st else None,
-                    customer_deliveries_affected=len(affected.get(account, ())),
-                )
-            )
-        return rows
-
-    def suppliers_csv(self, as_of: date, lang: Lang = "it") -> bytes:
-        """Supplier KPIs as CSV in `lang` (headers, decimal mark, `;` in Italian, UTF-8 BOM), as
-        the Today and decision exports: account and group only, never a name (spec Phase 4)."""
-        rows = [r.model_dump() for r in self.suppliers(as_of).items]
-        return to_csv(suppliers_table(rows, lang, as_of), lang)
-
-    def suppliers(self, as_of: date) -> s.SuppliersResponse:
-        rows = self._cache.get(("suppliers", as_of), lambda: self._supplier_rows(as_of))
-        return s.SuppliersResponse(as_of=as_of, items=rows)
-
-    def supplier(self, account: str, as_of: date) -> s.SupplierDetail | None:
-        row = next((r for r in self.suppliers(as_of).items if r.account == account), None)
-        if row is None:
-            return None
-        mine = [v for v in self.all_views(as_of) if v.facts.supplier == account]
-        open_rows = [v for v in self.open_views(as_of) if v.facts.supplier == account]
-        return s.SupplierDetail(
-            **row.model_dump(),
-            trend=[
-                s.TrendPoint(week=week, late_rate=rate, received=n)
-                for week, rate, n in supplier_stats.weekly_trend(mine, as_of, TREND_WEEKS)
-            ],
-            reasons=[
-                s.ReasonCount(category=c, count=n) for c, n in supplier_stats.reason_counts(mine)
-            ],
-            open_line_items=[self.row(v) for v in open_rows],
-        )
 
     def search(self, q: str, as_of: date) -> s.SearchResponse:
         needle = q.strip()

@@ -18,7 +18,7 @@ export DATA_DIR := $(abspath $(DATA_DIR))
 COMPOSE := docker compose
 
 .PHONY: help setup env whereami dev down logs db-up migrate seed-synthetic contract-check create-admin \
-        test test-agent test-web test-e2e lint import replay screenshots impact-run impact-compare eval-cases \
+        test test-agent test-web test-e2e lint import screenshots impact-run impact-compare eval-cases \
         eval-assistant seed-real bench bench-web nightly
 
 help: ## Show targets
@@ -153,10 +153,6 @@ eval-assistant: ## Assistant tool-use evals on DATA_DIR, scripted model (PROVIDE
 
 import: db-up ## Load reference data from DATA_DIR (read-only) into Postgres, with row counts
 	cd $(AGENT) && uv run alembic upgrade head && uv run innova-agent import --data-dir "$(DATA_DIR)"
-
-replay: db-up ## Run the engine for AS_OF=YYYY-MM-DD and persist follow-up candidates (no sending)
-	@test -n "$(AS_OF)" || (echo "usage: make replay AS_OF=2025-06-30" && exit 1)
-	cd $(AGENT) && uv run alembic upgrade head && uv run innova-agent replay --as-of "$(AS_OF)" --data-dir "$(DATA_DIR)"
 
 nightly: ## Nightly jobs (export, extract, score): make nightly CONFIG=<yaml> [STEPS=export,score] [AS_OF=YYYY-MM-DD]
 	@test -n "$(CONFIG)" || (echo "usage: make nightly CONFIG=path/to/nightly.yaml (see config/nightly.example.yaml)" && exit 1)

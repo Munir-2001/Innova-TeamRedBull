@@ -6,9 +6,6 @@ const GO: Record<string, string> = {
   t: "/",
   r: "/orders",
   c: "/customers",
-  f: "/followups",
-  i: "/inbox",
-  s: "/suppliers",
 };
 export const SEQUENCE_TIMEOUT_MS = 800;
 

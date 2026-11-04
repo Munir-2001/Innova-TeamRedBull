@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Dark unless a nearer `.light` container forces light (used by /dev/ui side-by-side). */
+/* Dark unless a nearer `.light` container forces light (for a light block inside a dark page). */
 @custom-variant dark (&:is(.dark *):not(.light *));
 
 @theme inline {
