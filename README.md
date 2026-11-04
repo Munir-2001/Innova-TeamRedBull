@@ -19,7 +19,7 @@ The planner decides. The tool only advises: it never changes ERP or Cyberplan da
 | this README | what the app does and how to run it |
 | [`docs/repo-map.md`](docs/repo-map.md) | every folder and file, one line each |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | how we work: branches, `make test`, the rules that never bend |
-| `docs/how-it-works.md` (next PR) | the supply-chain process step by step, with the code, test and screen of each step |
+| `steps/` (next PR) | the nine process steps, each with its code walkthrough, test and status |
 
 Deeper material (architecture, data contract, spec, plans, decisions, progress) is in [`docs/reference/`](docs/reference/), indexed in [`docs/README.md`](docs/README.md).
 
@@ -82,7 +82,7 @@ system/                   the running system (the only code that is built, linte
   silver/                 export_results.py: rebuilds results/ from real data (silver Mac only)
 docs/                     the entry docs; docs/reference/ for everything deeper
 results/                  aggregates pack from real data (team only, private repo)
-previous-materials/       kept but not used: retired v1 screens, old docs, design tooling
+archive/                  retired code and docs, never built or tested (archive/README.md)
 ```
 
 ## Working on it

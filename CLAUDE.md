@@ -13,14 +13,14 @@ Anything else waits.
 
 **Docs (read before working)**
 
-The running code is all in `system/` (agent, web, infra, config, evals, silver). `previous-materials/` holds retired material: never build, lint, test or import from it. Entry docs: `README.md`, `docs/how-it-works.md` (supply chain -> code), `docs/repo-map.md`, `CONTRIBUTING.md`; everything deeper is in `docs/reference/`.
+The running code is all in `system/` (agent, web, infra, config, evals, silver). `archive/` holds retired material: never build, lint, test or import from it. Entry docs: `README.md`, `steps/` (the nine process steps, next PR), `docs/repo-map.md`, `CONTRIBUTING.md`; everything deeper is in `docs/reference/`.
 
 | Doc | What |
 |---|---|
 | `docs/reference/handoff-2026-10-30.md` | Latest status: data rules (§2) and **the reference engine (§3)**. Wins over everything older |
 | `docs/reference/agent-plan.md` | The approved build plan: Phase 0 reference-engine port, tools, pipelines, dashboard, assistant; with the answers of 30 Oct |
 | `docs/silver/2026-10-30/pipeline/build_supply_demand_links.py`, `build_impact_v0.py` | **The reference engine is this code, not a description.** Port it; Phase 0 parity = the same outputs on silver's 816 real events |
-| `previous-materials/docs-archive/handoff-2026-10-29.md`, `previous-materials/docs-archive/impact-engine-plan.md` | Earlier handoff and the plan (v1, 29 Oct): structure and timeline still useful, details superseded by the 30 Oct handoff |
+| `archive/docs/handoff-2026-10-29.md`, `archive/docs/impact-engine-plan.md` | Earlier handoff and the plan (v1, 29 Oct): structure and timeline still useful, details superseded by the 30 Oct handoff |
 | `docs/reference/data-contract.md` | The tables the app imports. Part A is generated on the silver Mac and authoritative; Part B holds the app-side rules (replay, validation, missing tables) |
 | `docs/silver/<date>/` | Exports from the silver Mac exactly as received: CLAUDE-silver.md, project-state.md, handoff, contract, dictionary. **Never edit them**; on a new export, add a new dated folder and refresh the working docs (see `docs/silver/README.md`) |
 | `docs/reference/spec.md` | The original v1 spec (26 Oct). Its domain rules (states, triggers, guards, drafting) still hold; its scope and screens are narrowed by the plan |
@@ -178,7 +178,7 @@ Rule: if an element does not show an engine output or lead to a planner decision
 4. Customer deliveries at risk: reverse direction, read-only for sales
 5. Assistant panel on the event: rule-based "why / what if / which customers" from the tools, plus the LLM loop (max 6 tool calls, numbers validated against tool results, fallback). If time runs short, cut the LLM loop, never the panel
 
-**Retired on 4 Nov 2026** (moved to `previous-materials/v1-follow-up-tracker/`): Inbox, Follow-ups, the Suppliers pages, the `/dev/ui` gallery.
+**Retired on 4 Nov 2026** (moved to `archive/parked/`): Inbox, Follow-ups, the Suppliers pages, the `/dev/ui` gallery.
 
 **Parked until the chain works end to end:** settings beyond trigger thresholds, user management, Gmail.
 
@@ -229,4 +229,4 @@ When the user says "overnight" or is away:
 
 **Personal data:** never print, log, snapshot or commit real email bodies, subjects, senders, or supplier, customer or people's names.
 
-**Reporting:** keep `docs/reference/progress.md` updated. At the end, write `docs/overnight-report.md (move the previous one to previous-materials/docs-archive/)`: per task, done or not, test results, decisions and assumptions, problems, and what to check in the morning. Short and plain.
+**Reporting:** keep `docs/reference/progress.md` updated. At the end, write `docs/overnight-report.md (move the previous one to archive/docs/)`: per task, done or not, test results, decisions and assumptions, problems, and what to check in the morning. Short and plain.

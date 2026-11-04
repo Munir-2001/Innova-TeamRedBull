@@ -90,7 +90,7 @@ LineRow & {
 timeline. 404 if `sent_at > as_of`. Never logged.
 
 ### Retired endpoints (4 Nov 2026)
-`GET /followups`, `GET /inbox`, `GET /suppliers`, `GET /suppliers/{account}`, `GET /suppliers.csv`, `GET /counts` and the `/queue` endpoints were removed with the Inbox, Follow-ups and Suppliers screens. Their code is in `previous-materials/v1-follow-up-tracker/`. They now answer 404.
+`GET /followups`, `GET /inbox`, `GET /suppliers`, `GET /suppliers/{account}`, `GET /suppliers.csv`, `GET /counts` and the `/queue` endpoints were removed with the Inbox, Follow-ups and Suppliers screens. Their code is in `archive/parked/`. They now answer 404.
 
 ### `GET /search?q&as_of`
 `{ lines: LineLite[] (≤8), suppliers: SupplierRef[] (≤5), items: ItemRef[] (≤5) }`

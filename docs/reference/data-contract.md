@@ -2,7 +2,7 @@
 
 - **Part A** is the contract generated on the silver Mac (`pipeline/make_data_contract.py`, package of 30 Oct), copied verbatim from `docs/silver/2026-10-30/docs/data-contract.md`. **It is authoritative** for table names, columns, types and value formats. The synthetic generator, the importer and the engine follow it.
 - **Part B** holds the app-side rules: how the app reads the tables, replay safety, validation, and the tables still missing.
-- Earlier versions are in `docs/silver/2026-10-29/` and `previous-materials/docs-archive/`.
+- Earlier versions are in `docs/silver/2026-10-29/` and `archive/docs/`.
 
 ---
 
