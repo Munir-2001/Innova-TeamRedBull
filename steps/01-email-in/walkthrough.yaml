@@ -1,5 +1,7 @@
 step: 1
-title: Emails in
+title: Email in
+summary: "Reads the day's new emails from the purchasing mailbox and exports the ERP and Cyberplan data to the contract package, nightly."
+main: {path: system/agent/src/innova_agent/nightly/runner.py, symbol: run_nightly}
 entries:
   - order: 1
     description: "The nightly job runs its steps in order (export, extract, score) and keeps yesterday's package when one fails."

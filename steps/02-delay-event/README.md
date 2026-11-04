@@ -1,4 +1,4 @@
-# Step 02 · Read the email (LLM)
+# Step 02 · Delay event
 
 ## 1. What this step does
 
@@ -10,6 +10,13 @@ Terms used on this page:
 - **provider interface**: the one place the code talks to a model. Tests use the fake provider; Ollama runs only on the silver Mac when the GPU is free.
 - **delay event**: one cleaned email line that announces a new date for a PO line.
 - **partial split**: the supplier sends part of the quantity now and the rest later, so there are two arrivals.
+
+### Differences from the diagram
+
+The diagram box: **Delay event**: is it a delay? new date, reason.
+
+- On the laptop the LLM is the fake provider: it never invents a fact. The real extraction runs on the silver Mac with the local model.
+- The LLM only extracts fields; plain code cleans the dates, quantities, order number and split.
 
 ## 2. Input → output
 

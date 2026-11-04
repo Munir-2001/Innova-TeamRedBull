@@ -2,15 +2,16 @@
 # rules: disjoint globs (fnmatch, `*` crosses folders); overrides: per-file home and/or role (win
 # over rules); tests: test file -> the file it tests (shown next to it in docs/file-index.md).
 homes:
-  step-01: "Step 01 · Emails in"
-  step-02: "Step 02 · Read the email (LLM)"
-  step-03: "Step 03 · Link to the PO line"
-  step-04: "Step 04 · Expected arrival"
+  step-01: "Step 01 · Email in"
+  step-02: "Step 02 · Delay event"
+  step-03: "Step 03 · PO line"
+  step-04: "Step 04 · New date"
   step-05: "Step 05 · Stock and other supply"
-  step-06: "Step 06 · Production orders hit"
-  step-07: "Step 07 · Customer orders and margin"
-  step-08: "Step 08 · Risk model"
-  step-09: "Step 09 · Proposal, dashboard and assistant"
+  step-06: "Step 06 · Production orders"
+  step-07: "Step 07 · Customer orders"
+  step-08: "Step 08 · Supplier score"
+  step-09: "Step 09 · Proposal"
+  step-10: "Step 10 · Planner decides"
   app-shell: "App shell (login, layout, sidebar, UI kit, roles)"
   shared-plumbing: "Shared plumbing (config, DB, contract reader, machine lock, fixtures)"
   run-and-deploy: "Run and deploy (Makefile, Docker, infra, tooling config)"
@@ -46,16 +47,16 @@ rules:
   # --- step-08 · risk model --------------------------------------------------------------------
   - {glob: "system/agent/src/innova_agent/evidence/*", home: step-08, role: "Proof on history: replay and simulations (aggregates only)"}
 
-  # --- step-09 · proposal, dashboard and assistant --------------------------------------------
+  # --- step-09 · proposal (and step-10 · planner decides) --------------------------------------------
   - {glob: "system/agent/src/innova_agent/tools/*", home: step-09, role: "One of the nine typed tools"}
   - {glob: "system/agent/src/innova_agent/pipeline/*", home: step-09, role: "The daily run"}
-  - {glob: "system/agent/src/innova_agent/assistant/*", home: step-09, role: "The assistant panel on the event detail"}
-  - {glob: "system/agent/src/innova_agent/exports/*", home: step-09, role: "CSV and PDF exports"}
+  - {glob: "system/agent/src/innova_agent/assistant/*", home: step-10, role: "The assistant panel on the event detail"}
+  - {glob: "system/agent/src/innova_agent/exports/*", home: step-10, role: "CSV and PDF exports"}
   - {glob: "system/evals/*", home: step-09, role: "Fixed eval cases (synthetic)"}
-  - {glob: "system/web/src/app/(app)/page.tsx", home: step-09, role: "Today screen (screen 1)"}
-  - {glob: "system/web/src/app/(app)/events/*", home: step-09, role: "Delay event detail (screens 2 and 5)"}
-  - {glob: "system/web/src/app/api/exports/*", home: step-09, role: "Route handler: CSV / PDF download"}
-  - {glob: "system/web/src/components/events/*", home: step-09, role: "Part of Today or the event detail"}
+  - {glob: "system/web/src/app/(app)/page.tsx", home: step-10, role: "Today screen (screen 1)"}
+  - {glob: "system/web/src/app/(app)/events/*", home: step-10, role: "Delay event detail (screens 2 and 5)"}
+  - {glob: "system/web/src/app/api/exports/*", home: step-10, role: "Route handler: CSV / PDF download"}
+  - {glob: "system/web/src/components/events/*", home: step-10, role: "Part of Today or the event detail"}
 
   # --- app-shell -------------------------------------------------------------------------------
   - {glob: "system/web/src/app/(app)/layout.tsx", home: app-shell, role: "Signed-in layout around every screen"}
@@ -280,14 +281,14 @@ overrides:
   system/agent/tests/test_evidence_replay.py: {home: step-08, role: "Test: replay scoring and the hindsight guard"}
   system/agent/tests/test_evidence_sims.py: {home: step-08, role: "Test: workload, what-if, value and the evidence CLI"}
 
-  # === step-09 · proposal, dashboard and assistant =============================================
+  # === step-09 · proposal, and step-10 · planner decides =============================================
   system/agent/src/innova_agent/tools/__init__.py: {home: shared-plumbing, role: "Package marker"}
   system/agent/src/innova_agent/tools/registry.py: {role: "The nine tools by name: schemas for the assistant and one traced call entry"}
   system/agent/src/innova_agent/tools/models.py: {role: "Pydantic input and output models of all nine tools"}
   system/agent/src/innova_agent/tools/context.py: {role: "ToolContext: the data and decision log every tool runs against"}
   system/agent/src/innova_agent/tools/propose_action.py: {role: "Tool: the engine's proposal with urgency and the rules that fired"}
   system/agent/src/innova_agent/tools/draft_supplier_email.py: {role: "Tool: one supplier draft per action, Italian or English; never sent"}
-  system/agent/src/innova_agent/tools/log_decision.py: {role: "Tool: appends the planner's accept / edit / reject to the audit log"}
+  system/agent/src/innova_agent/tools/log_decision.py: {home: step-10, role: "Tool: appends the planner's accept / edit / reject to the audit log"}
   system/agent/src/innova_agent/pipeline/__init__.py: {home: shared-plumbing, role: "Package marker"}
   system/agent/src/innova_agent/pipeline/run.py: {role: "run_daily_triage: the day's announced and predicted items through the engine, ranked"}
   system/agent/src/innova_agent/pipeline/chain.py: {role: "Flow 2: runs the tools for one item in the fixed order"}
@@ -315,14 +316,14 @@ overrides:
   system/agent/src/innova_agent/exports/fonts/Geist-Regular.ttf: {role: "Geist font for the PDF"}
   system/agent/src/innova_agent/exports/fonts/Geist-SemiBold.ttf: {role: "Geist font for the PDF (semibold)"}
   system/agent/src/innova_agent/exports/fonts/OFL.txt: {role: "Licence of the Geist fonts"}
-  system/agent/src/innova_agent/api/events.py: {home: step-09, role: "Today and the event detail: items, links, decisions"}
-  system/agent/src/innova_agent/api/events_schemas.py: {home: step-09, role: "Request and response shapes of the events endpoints"}
-  system/agent/src/innova_agent/api/drafts.py: {home: step-09, role: "The supplier draft per language, and logging its copy / open"}
-  system/agent/src/innova_agent/api/assistant.py: {home: step-09, role: "POST /ui/events/{key}/assistant"}
-  system/agent/src/innova_agent/api/exports.py: {home: step-09, role: "Today list and decision log as CSV or PDF"}
-  system/agent/src/innova_agent/api/demo.py: {home: step-09, role: "Demo cases and demo reset endpoints"}
-  system/agent/src/innova_agent/api/localize.py: {home: step-09, role: "Italian and English display text for engine strings, and the one-line reason"}
-  system/agent/src/innova_agent/demo.py: {home: step-09, role: "Demo mode: picks the demo cases and writes the append-only reset marker"}
+  system/agent/src/innova_agent/api/events.py: {home: step-10, role: "Today and the event detail: items, links, decisions"}
+  system/agent/src/innova_agent/api/events_schemas.py: {home: step-10, role: "Request and response shapes of the events endpoints"}
+  system/agent/src/innova_agent/api/drafts.py: {home: step-10, role: "The supplier draft per language, and logging its copy / open"}
+  system/agent/src/innova_agent/api/assistant.py: {home: step-10, role: "POST /ui/events/{key}/assistant"}
+  system/agent/src/innova_agent/api/exports.py: {home: step-10, role: "Today list and decision log as CSV or PDF"}
+  system/agent/src/innova_agent/api/demo.py: {home: step-10, role: "Demo cases and demo reset endpoints"}
+  system/agent/src/innova_agent/api/localize.py: {home: step-10, role: "Italian and English display text for engine strings, and the one-line reason"}
+  system/agent/src/innova_agent/demo.py: {home: step-10, role: "Demo mode: picks the demo cases and writes the append-only reset marker"}
   system/agent/src/innova_agent/drafting.py: {home: step-09, role: "Draft text from facts; an LLM rephrase only if every fact is unchanged"}
   system/evals/delay_cases.jsonl: {role: "The 20 synthetic delay cases with expected action, counts and tool order"}
   system/evals/assistant_tools.jsonl: {role: "Assistant questions with the tools and answer kind expected"}
@@ -340,37 +341,37 @@ overrides:
   system/web/src/components/events/export-menu.tsx: {role: "CSV / PDF of the day's list and of the decision log"}
   system/web/src/components/events/demo-panel.tsx: {role: "Demo mode: replay day, demo cases, reset"}
   system/web/src/components/events/replay-day-picker.tsx: {role: "Pick the replay day of Today; kept in the URL"}
-  system/web/src/lib/events.ts: {home: step-09, role: "Helpers for Today and the event detail: filters, grouping, labels, keys"}
-  system/web/src/lib/assistant.ts: {home: step-09, role: "Helpers of the assistant panel"}
-  system/web/src/lib/drafts.ts: {home: step-09, role: "Draft helpers: language, copy text, mailto link"}
-  system/web/src/lib/exports.ts: {home: step-09, role: "Export links and query checks"}
-  system/web/src/lib/demo.ts: {home: step-09, role: "Demo helpers: replay window, case links"}
+  system/web/src/lib/events.ts: {home: step-10, role: "Helpers for Today and the event detail: filters, grouping, labels, keys"}
+  system/web/src/lib/assistant.ts: {home: step-10, role: "Helpers of the assistant panel"}
+  system/web/src/lib/drafts.ts: {home: step-10, role: "Draft helpers: language, copy text, mailto link"}
+  system/web/src/lib/exports.ts: {home: step-10, role: "Export links and query checks"}
+  system/web/src/lib/demo.ts: {home: step-10, role: "Demo helpers: replay window, case links"}
   system/agent/tests/test_pipeline.py: {home: step-09, role: "Test: daily run vs reference, tool order, predicted items"}
   system/agent/tests/test_pipeline_cases.py: {home: step-09, role: "Test: the 20 eval cases"}
-  system/agent/tests/test_tools_draft_log.py: {home: step-09, role: "Test: draft and decision-log tools"}
+  system/agent/tests/test_tools_draft_log.py: {home: step-10, role: "Test: draft and decision-log tools"}
   system/agent/tests/test_supplier_drafts.py: {home: step-09, role: "Test: drafts per action and language"}
-  system/agent/tests/test_supplier_profile.py: {home: step-09, role: "Test: optional supplier-language table end to end, up to the draft endpoint"}
+  system/agent/tests/test_supplier_profile.py: {home: step-10, role: "Test: optional supplier-language table end to end, up to the draft endpoint"}
   system/agent/tests/test_drafting.py: {home: step-09, role: "Test: draft template from facts and the guarded LLM rephrase"}
-  system/agent/tests/test_assistant.py: {home: step-09, role: "Test: rule-based router, what-if, templates, validator"}
-  system/agent/tests/test_assistant_llm.py: {home: step-09, role: "Test: model loop with the scripted provider"}
-  system/agent/tests/test_api_events.py: {home: step-09, role: "Test: Today and event endpoints"}
-  system/agent/tests/test_api_email_text.py: {home: step-09, role: "Test: optional email text, off by default, never in logs or exports"}
-  system/agent/tests/test_api_demo.py: {home: step-09, role: "Test: demo cases and reset endpoints"}
-  system/agent/tests/test_demo_real_data.py: {home: step-09, role: "Test: demo on a copy marked real"}
-  system/agent/tests/test_exports.py: {home: step-09, role: "Test: CSV and PDF exports"}
-  system/agent/tests/test_localize.py: {home: step-09, role: "Test: IT / EN display text"}
-  system/agent/tests/test_reason_line.py: {home: step-09, role: "Test: the proposal's one-line reason"}
-  system/web/tests/unit/events.test.ts: {home: step-09, role: "Unit test: Today and event helpers, impact tree, schemas"}
-  system/web/tests/unit/reliability-reason.test.ts: {home: step-09, role: "Unit test: supplier reliability chip, one-line reason, T2 note"}
-  system/web/tests/unit/drafts.test.ts: {home: step-09, role: "Unit test: draft helpers and mailto link"}
-  system/web/tests/unit/exports.test.ts: {home: step-09, role: "Unit test: export ranges and query checks"}
-  system/web/tests/unit/demo.test.ts: {home: step-09, role: "Unit test: demo window, links, roles"}
-  system/web/tests/unit/assistant.test.ts: {home: step-09, role: "Unit test: assistant panel helpers"}
-  system/web/e2e/events.spec.ts: {home: step-09, role: "e2e: Today ranking and counters, keyboard, event detail, decision logged"}
-  system/web/e2e/console.spec.ts: {home: step-09, role: "e2e: no console errors on Today and the event detail"}
-  system/web/e2e/perf.spec.ts: {home: step-09, role: "e2e: Today load time on the real-scale package (make bench-web)"}
-  system/web/e2e/exports.spec.ts: {home: step-09, role: "e2e: CSV and PDF downloads and their checks"}
-  system/web/e2e/demo.spec.ts: {home: step-09, role: "e2e: demo replay, cases, decision and reset"}
+  system/agent/tests/test_assistant.py: {home: step-10, role: "Test: rule-based router, what-if, templates, validator"}
+  system/agent/tests/test_assistant_llm.py: {home: step-10, role: "Test: model loop with the scripted provider"}
+  system/agent/tests/test_api_events.py: {home: step-10, role: "Test: Today and event endpoints"}
+  system/agent/tests/test_api_email_text.py: {home: step-10, role: "Test: optional email text, off by default, never in logs or exports"}
+  system/agent/tests/test_api_demo.py: {home: step-10, role: "Test: demo cases and reset endpoints"}
+  system/agent/tests/test_demo_real_data.py: {home: step-10, role: "Test: demo on a copy marked real"}
+  system/agent/tests/test_exports.py: {home: step-10, role: "Test: CSV and PDF exports"}
+  system/agent/tests/test_localize.py: {home: step-10, role: "Test: IT / EN display text"}
+  system/agent/tests/test_reason_line.py: {home: step-10, role: "Test: the proposal's one-line reason"}
+  system/web/tests/unit/events.test.ts: {home: step-10, role: "Unit test: Today and event helpers, impact tree, schemas"}
+  system/web/tests/unit/reliability-reason.test.ts: {home: step-10, role: "Unit test: supplier reliability chip, one-line reason, T2 note"}
+  system/web/tests/unit/drafts.test.ts: {home: step-10, role: "Unit test: draft helpers and mailto link"}
+  system/web/tests/unit/exports.test.ts: {home: step-10, role: "Unit test: export ranges and query checks"}
+  system/web/tests/unit/demo.test.ts: {home: step-10, role: "Unit test: demo window, links, roles"}
+  system/web/tests/unit/assistant.test.ts: {home: step-10, role: "Unit test: assistant panel helpers"}
+  system/web/e2e/events.spec.ts: {home: step-10, role: "e2e: Today ranking and counters, keyboard, event detail, decision logged"}
+  system/web/e2e/console.spec.ts: {home: step-10, role: "e2e: no console errors on Today and the event detail"}
+  system/web/e2e/perf.spec.ts: {home: step-10, role: "e2e: Today load time on the real-scale package (make bench-web)"}
+  system/web/e2e/exports.spec.ts: {home: step-10, role: "e2e: CSV and PDF downloads and their checks"}
+  system/web/e2e/demo.spec.ts: {home: step-10, role: "e2e: demo replay, cases, decision and reset"}
 
   # === app-shell ===============================================================================
   system/agent/src/innova_agent/api/auth.py: {home: app-shell, role: "Internal endpoints the web uses to check credentials and the session"}

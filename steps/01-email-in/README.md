@@ -1,4 +1,4 @@
-# Step 01 · Emails in
+# Step 01 · Email in
 
 ## 1. What this step does
 
@@ -9,6 +9,14 @@ Example: on the night of 12 Mar 2025 the job exports `po_lines`, `production_ord
 Terms used on this page:
 - **as_of**: the day the run stands on. Nothing dated after it is read.
 - **read-only view**: a database view the job can only `SELECT` from. The job never writes to Innova's systems.
+
+### Differences from the diagram
+
+The diagram box: **Email in**: new supplier emails of the day.
+
+- Boxes 1 and 2 run nightly, before the planner opens the app.
+- Mail is read from .mbox or maildir files; there is no live mailbox connection yet.
+- The package's `delay_events` still come from silver's script, not from the app's extraction store.
 
 ## 2. Input → output
 

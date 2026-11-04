@@ -1,5 +1,7 @@
 step: 4
-title: Expected arrival
+title: New date
+summary: "Turns the new date into arrival dates (ship date + 3 days, two parts on a split) and the delay against the first promise."
+main: {path: system/agent/src/innova_agent/reference/impact.py, symbol: delayed_arrivals}
 entries:
   - order: 1
     description: "The fixed chain for one event starts with the expected arrival, then the item's supply."
