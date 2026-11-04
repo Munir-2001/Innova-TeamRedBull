@@ -8,9 +8,6 @@ const SCREENS = [
   ["today", `/?as_of=${AS_OF}`],
   ["orders-at-risk", `/orders?as_of=${AS_OF}`],
   ["customer-deliveries", `/customers?as_of=${AS_OF}`],
-  ["followups", `/followups?as_of=${AS_OF}`],
-  ["inbox", `/inbox?as_of=${AS_OF}`],
-  ["suppliers", `/suppliers?as_of=${AS_OF}`],
   ["settings", `/settings?as_of=${AS_OF}`],
 ];
 const browser = await chromium.launch();

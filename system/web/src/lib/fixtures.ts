@@ -1,8 +1,8 @@
 /**
- * Synthetic fixtures for /dev/ui and unit tests. Invented values only — no Innova data,
+ * Synthetic fixtures for unit tests. Invented values only — no Innova data,
  * no real people or companies. Validated against the API schemas in tests.
  */
-import type { FollowUp, InboxItem, Kpi, LineDetail, LineRow, SupplierRow } from "@/lib/api/schemas";
+import type { LineDetail, LineRow } from "@/lib/api/schemas";
 
 export const FIXTURE_AS_OF = "2025-06-30";
 
@@ -114,73 +114,4 @@ export const FIXTURE_LINE_DETAIL: LineDetail = {
     customer_lines: [{ customer_line: "OC25-5012/10", customer: "Cliente Demo 07", d_requested: "2025-07-10", d_confirmed: "2025-07-14" }],
   },
   followups: [],
-};
-
-const lite = (l: LineRow) => ({
-  key: l.key,
-  display: l.display,
-  supplier: l.supplier,
-  item: l.item,
-  qty: l.qty,
-  need_date: l.need_date,
-  state: l.state,
-});
-
-export const FIXTURE_FOLLOWUPS: FollowUp[] = [
-  {
-    id: "fu-1",
-    status: "to_approve",
-    trigger: "no_reply",
-    trigger_label: "No reply for 3 wd · reminder 1",
-    stage: "reminder_1",
-    priority: 210,
-    line: lite(FIXTURE_LINES[0]),
-    language: "it",
-    subject: "Sollecito – Ordine 25/00398·10 – VLV-1102",
-    body: "Buongiorno,\nvi abbiamo scritto il 25/06 per l'ordine 25/00398·10, articolo VLV-1102 (200 pz).\nLa data che ci avete comunicato è il 26/06/2025 e la merce non risulta spedita.\nPotete inviarci la data di spedizione?\nGrazie,\nUfficio Acquisti Innova",
-    facts: { po: "25/00398·10", line: "10", item: "VLV-1102", qty: 200, need_date: "2025-06-24", last_promise: "2025-06-26" },
-    created_on: "2025-06-30",
-    thread: [
-      { email_id: 1002, sent_at: "2025-06-10T14:03:00+02:00", direction: "supplier_to_innova", summary: "Delay: raw material shortage, new date 26 June." },
-      { email_id: 1010, sent_at: "2025-06-25T09:00:00+02:00", direction: "innova_to_supplier", summary: "Planner asks for a shipping date." },
-    ],
-  },
-  {
-    id: "fu-2",
-    status: "to_approve",
-    trigger: "promise_after_need",
-    trigger_label: "Promise after need date",
-    stage: "first",
-    priority: 255,
-    line: lite(FIXTURE_LINES[1]),
-    language: "en",
-    subject: "Order 25/00405·20 – item CMP-1003 – request to expedite",
-    body: "Hello,\nfor order 25/00405·20, item CMP-1003 (50 pcs), we need the goods by 8 July 2025.\nYour confirmation says 21 July 2025.\nCan you bring delivery forward or ship a partial quantity?\nThank you,\nInnova Purchasing",
-    facts: { po: "25/00405·20", line: "20", item: "CMP-1003", qty: 50, need_date: "2025-07-08", last_promise: "2025-07-21" },
-    created_on: "2025-06-27",
-    thread: [{ email_id: 1003, sent_at: "2025-05-28T10:40:00+01:00", direction: "supplier_to_innova", summary: "Order confirmed, delivery 21 July." }],
-  },
-];
-
-export const FIXTURE_INBOX: InboxItem[] = [
-  {
-    line: lite(FIXTURE_LINES[1]),
-    thread_id: "T-2025/OF/405",
-    since: "2025-06-26",
-    age_wd: 2,
-    emails: [{ email_id: 1020, sent_at: "2025-06-26T16:20:00+01:00", event_type: "partial_delivery", summary: "Offers 25 pcs on 9 July and the balance a week later." }],
-    suggested_reply: { language: "en", body: "Hello,\nthank you — 25 pcs on 9 July works for us. Please confirm the date for the balance.\nInnova Purchasing" },
-  },
-];
-
-export const FIXTURE_SUPPLIERS: SupplierRow[] = [
-  { ...supplier, customer_deliveries_affected: 3, open_lines: 6, at_risk: 2, received_lines: 41, late_rate: 0.22, median_reply_wd: 1.5, confirmation_lag_wd: 2.0, warning_lead_wd: 3.5, revised_promise_reliability: 0.71 },
-  { ...foreign, customer_deliveries_affected: 1, open_lines: 4, at_risk: 1, received_lines: 18, late_rate: 0.39, median_reply_wd: 3.0, confirmation_lag_wd: 4.5, warning_lead_wd: 1.0, revised_promise_reliability: 0.5 },
-];
-
-export const FIXTURE_KPIS: Record<"to_approve" | "waiting_on_supplier" | "waiting_on_us" | "at_risk", Kpi> = {
-  to_approve: { value: 12, delta: 3, series: [6, 8, 7, 9, 11, 9, 9, 12] },
-  waiting_on_supplier: { value: 18, delta: -2, series: [22, 21, 19, 23, 20, 19, 20, 18] },
-  waiting_on_us: { value: 7, delta: 0, series: [4, 5, 6, 6, 8, 7, 7, 7] },
-  at_risk: { value: 23, delta: 5, series: [14, 15, 17, 16, 15, 18, 18, 23] },
 };

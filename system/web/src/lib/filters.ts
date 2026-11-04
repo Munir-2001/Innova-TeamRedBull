@@ -50,3 +50,24 @@ export function parseLineKey(raw: Raw): string | null {
   const key = first(raw, "line");
   return key && LINE_KEY.test(key) ? key : null;
 }
+
+type SupplierOption = { value: string; label: string };
+
+/**
+ * Supplier and group filter options from the lines on screen (the agent has no supplier list
+ * endpoint). Selected accounts stay listed even when no line of theirs is shown, so a chip can
+ * always be cleared. Sorted by label; groups are the 4-digit supplier groups, sorted.
+ */
+export function supplierOptions(
+  lines: readonly { supplier: { account: string; name: string | null; group: string } }[],
+  selected: readonly string[] = [],
+): { suppliers: SupplierOption[]; groups: string[] } {
+  const byAccount = new Map<string, SupplierOption>();
+  for (const { supplier } of lines) {
+    if (!byAccount.has(supplier.account)) byAccount.set(supplier.account, { value: supplier.account, label: supplier.name ?? supplier.account });
+  }
+  const missing = selected.filter((a) => !byAccount.has(a)).map((a) => ({ value: a, label: a }));
+  const suppliers = [...byAccount.values(), ...missing].sort((x, y) => x.label.localeCompare(y.label));
+  const groups = [...new Set(lines.map((l) => l.supplier.group))].sort();
+  return { suppliers, groups };
+}

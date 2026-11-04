@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import { isReplay, resolveAsOf, todayInRome, withAsOf } from "@/lib/asof";
-import { parseLineFilters, parseLineKey } from "@/lib/filters";
-import { genericDraft } from "@/lib/line-actions";
+import { parseLineFilters, parseLineKey, supplierOptions } from "@/lib/filters";
 import { isTypingTarget, matchShortcut, shortcutsBlocked } from "@/lib/shortcuts";
 import { makeT } from "@/lib/i18n/translate";
 import { gapTone, riskTone, STATE_META, stateLabel } from "@/lib/state";
 import { STATES } from "@/lib/api/schemas";
-import { FIXTURE_LINES } from "@/lib/fixtures";
 
 const TODAY = "2026-10-26";
 const none = { meta: false, ctrl: false, alt: false };
@@ -60,6 +58,8 @@ describe("shortcuts", () => {
     expect(matchShortcut("g", none, false)).toEqual({ action: null, pendingG: true });
     expect(matchShortcut("r", none, true).action).toEqual({ type: "go", href: "/orders" });
     expect(matchShortcut("t", none, true).action).toEqual({ type: "go", href: "/" });
+    expect(matchShortcut("c", none, true).action).toEqual({ type: "go", href: "/customers" });
+    expect(matchShortcut("f", none, true).action).toBeNull(); // the v1 follow-ups screen is gone
     expect(matchShortcut("x", none, true).action).toBeNull();
     expect(matchShortcut("/", none, false).action).toEqual({ type: "palette" });
     expect(matchShortcut("k", { ...none, meta: true }, false).action).toEqual({ type: "palette" });
@@ -112,16 +112,28 @@ describe("URL filters", () => {
   });
 });
 
-describe("generic draft", () => {
-  it("uses only facts from the line, in the thread language", () => {
-    const line = FIXTURE_LINES[0];
-    const it_ = genericDraft(line, "it", "2025-06-26");
-    expect(it_.body).toContain(line.display);
-    expect(it_.body).toContain(line.item.code);
-    expect(it_.body).toContain("26/06/2025");
-    const en = genericDraft(line, "en", null);
-    expect(en.subject).toContain(line.display);
-    expect(en.body).toContain("not received your confirmation");
+describe("supplier filter options", () => {
+  const line = (account: string, name: string | null, group: string) => ({ supplier: { account, name, group } });
+
+  it("lists each supplier once, by name, with its groups", () => {
+    const { suppliers, groups } = supplierOptions([
+      line("19020045", "Beta", "1902"),
+      line("19010017", "Alfa", "1901"),
+      line("19020045", "Beta", "1902"),
+      line("19030001", null, "1903"),
+    ]);
+    expect(suppliers).toEqual([
+      { value: "19030001", label: "19030001" },
+      { value: "19010017", label: "Alfa" },
+      { value: "19020045", label: "Beta" },
+    ]);
+    expect(groups).toEqual(["1901", "1902", "1903"]);
+  });
+
+  it("keeps a selected supplier that has no line on screen", () => {
+    const { suppliers, groups } = supplierOptions([], ["19010017"]);
+    expect(suppliers).toEqual([{ value: "19010017", label: "19010017" }]);
+    expect(groups).toEqual([]);
   });
 });
 

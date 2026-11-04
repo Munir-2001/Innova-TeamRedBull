@@ -35,12 +35,9 @@ test("planner signs in, sees the shell without Settings, and is blocked from it"
     /^Today/,
     /^Orders at risk/,
     /^Customer deliveries/,
-    /^Follow-ups/,
-    /^Inbox/,
-    /^Suppliers/,
   ]);
-  await nav.getByRole("link", { name: "Suppliers" }).click();
-  await expect(page.getByRole("heading", { name: "Suppliers" })).toBeVisible();
+  await nav.getByRole("link", { name: "Customer deliveries" }).click();
+  await expect(page.getByRole("heading", { name: "Customer deliveries" })).toBeVisible();
 
   await page.goto("/settings");
   await expect(page).toHaveURL(/\/forbidden$/);
@@ -59,9 +56,9 @@ test("admin sees Settings and can sign out", async ({ page }) => {
 });
 
 test("login returns to the requested page but never to another origin", async ({ page }) => {
-  await page.goto("/suppliers");
+  await page.goto("/customers");
   await signIn(page, USERS.planner.email);
-  await expect(page).toHaveURL(/\/suppliers$/);
+  await expect(page).toHaveURL(/\/customers$/);
 
   await page.context().clearCookies();
   await page.context().addCookies([EN_COOKIE]); // keep the English UI the assertions read

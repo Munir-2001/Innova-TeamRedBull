@@ -97,7 +97,7 @@ export function CommandPalette({ nav }: { nav: readonly NavItem[] }) {
         {shown.suppliers.length ? (
           <CommandGroup heading={t("palette.suppliers")}>
             {shown.suppliers.map((s) => (
-              <CommandItem key={s.account} value={`supplier ${s.account} ${s.name ?? ""}`} onSelect={() => go(`/suppliers/${s.account}`)}>
+              <CommandItem key={s.account} value={`supplier ${s.account} ${s.name ?? ""}`} onSelect={() => go(`/orders?scope=open&supplier=${encodeURIComponent(s.account)}`)}>
                 <span className="font-mono">{s.account}</span>
                 <span className="truncate text-muted-foreground">{s.name}</span>
               </CommandItem>

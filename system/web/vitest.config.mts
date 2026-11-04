@@ -19,7 +19,7 @@ export default defineConfig({
       provider: "v8",
       include: [
         "src/lib/**",
-        "src/components/data/{state,risk-bar,rel-date,gap-badge,rate-bar,empty-state,page-intro}.tsx",
+        "src/components/data/{state,risk-bar,rel-date,gap-badge,empty-state,page-intro}.tsx",
         "src/components/line-detail/promise-chart.tsx",
       ],
       // server-only modules (session, request context, API client) are covered by Playwright

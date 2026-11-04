@@ -6,13 +6,13 @@ This folder holds the Docker setup for the whole app:
 |---|---|
 | `compose.yaml` | The full stack: Postgres, migrations, agent API, web app |
 | `../postgres/01-test-db.sql` | Creates the test database on Postgres's first start |
-| `../../services/agent/Dockerfile` | Image for the API and migrations (Python) |
-| `../../apps/web/Dockerfile` | Image for the web app (Next.js) |
+| `../../agent/Dockerfile` | Image for the API and migrations (Python) |
+| `../../web/Dockerfile` | Image for the web app (Next.js) |
 | `../../.env.example` | Template for your local settings and secrets (`.env`, never committed) |
 
 The root `docker-compose.yml` only includes `compose.yaml`, so you can run `docker compose …` or `make …` from the repo root.
 
-Everything runs on your laptop. Ports are bound to `127.0.0.1` only; no cloud services and no external APIs are used, and **no email is ever sent**: approving a follow-up only saves an `.eml` file.
+Everything runs on your laptop. Ports are bound to `127.0.0.1` only; no cloud services and no external APIs are used, and **no email is ever sent**: a supplier draft is only shown, copied or opened in the planner's own mail app.
 
 ---
 
@@ -75,17 +75,16 @@ make create-admin EMAIL=you@innova.example NAME="Your Name"
 
 You'll be asked for a password, which must be at least 12 characters. Roles:
 - **admin:** everything, including Settings
-- **planner:** works the follow-up queue (approve, edit, reject)
+- **planner:** decides on each delay event (accept, edit, reject the proposal)
 - **controller:** read-only
 
-## 6. With the real data: load it and create follow-ups
+## 6. Load the reference data
 
 ```bash
 make import                       # reference data into Postgres (row counts are printed)
-make replay AS_OF=2025-06-30      # run the follow-up engine for a date; drafts appear in Follow-ups
 ```
 
-Both commands can be re-run safely. The export ends on 31 Dec 2025, so pick a past date with the **As of** button in the top bar (for example 30 Jun 2025) to see a busy day.
+It can be re-run safely. The export ends on 31 Dec 2025, so pick a past date with the **As of** button in the top bar (for example 30 Jun 2025) to see a busy day.
 
 ## 7. Everyday commands (repo root)
 
@@ -112,13 +111,12 @@ Drafts are reworded by the local model, but **only kept if every order number, i
 
 | What | Where |
 |---|---|
-| Users, follow-ups, approvals, audit log | Postgres, in the Docker volume `innova-followup_pgdata` |
-| Approved follow-ups (`.eml` files) | `services/agent/var/outbox/` (git-ignored) |
+| Users, planner assignments, audit log | Postgres, in the Docker volume `innova-followup_pgdata` |
 | Analytics data (ERP export, emails, model scores) | Your `DATA_DIR`, read-only |
 
 The audit log is append-only. The app connects to the database as `innova_app`, which can only read and add audit entries.
 
-To start again from an **empty** database (this deletes users and follow-ups):
+To start again from an **empty** database (this deletes users and the audit log):
 
 ```bash
 make down

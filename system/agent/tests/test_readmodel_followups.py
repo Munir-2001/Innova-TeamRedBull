@@ -98,8 +98,6 @@ def test_facts_and_language() -> None:
         "last_promise": "2025-06-25",
     }
     assert fu.language_for("1901") == "it" and fu.language_for("1902") == "en"
-    assert "30/06/2025" in fu.suggested_reply(line, "it")
-    assert "30 Jun 2025" in fu.suggested_reply(line, "en")
 
 
 def test_no_promise_renders_a_dash() -> None:

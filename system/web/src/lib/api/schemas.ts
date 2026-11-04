@@ -1,4 +1,4 @@
-/** Zod mirror of docs/ui-api-contract.md. Screens import only these types. */
+/** Zod mirror of docs/reference/ui-api-contract.md. Screens import only these types. */
 import { z } from "zod";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -136,17 +136,6 @@ export const Meta = z.object({
 });
 export type Meta = z.infer<typeof Meta>;
 
-/** Sidebar badges (agent `/counts`): to_approve and waiting_on_us for one as_of. */
-export const Counts = z.object({
-  as_of: isoDate,
-  followups: z.number().int(),
-  inbox: z.number().int(),
-});
-export type Counts = z.infer<typeof Counts>;
-
-/** A KPI tile value (the component gallery and KpiTile). */
-export type Kpi = { value: number; delta: number; series: number[] };
-
 export const LinesPage = z.object({ as_of: isoDate, total: z.number(), items: z.array(LineRow) });
 export type LinesPage = z.infer<typeof LinesPage>;
 
@@ -202,42 +191,6 @@ export const EmailBody = z.object({
   sender_tag: z.string().nullable(),
 });
 export type EmailBody = z.infer<typeof EmailBody>;
-
-export const FollowUpsPage = z.object({ as_of: isoDate, items: z.array(FollowUp) });
-
-export const InboxItem = z.object({
-  line: LineLite,
-  thread_id: z.string(),
-  since: isoDate,
-  age_wd: z.number(),
-  emails: z.array(
-    z.object({ email_id: z.number(), sent_at: isoDateTime, event_type: z.string(), summary: z.string().nullable() }),
-  ),
-  suggested_reply: z.object({ language: z.enum(["it", "en"]), body: z.string() }),
-});
-export type InboxItem = z.infer<typeof InboxItem>;
-export const InboxPage = z.object({ as_of: isoDate, items: z.array(InboxItem) });
-
-export const SupplierRow = SupplierRef.extend({
-  customer_deliveries_affected: z.number().default(0),
-  open_lines: z.number(),
-  at_risk: z.number(),
-  received_lines: z.number(),
-  late_rate: z.number().nullable(),
-  median_reply_wd: z.number().nullable(),
-  confirmation_lag_wd: z.number().nullable(),
-  warning_lead_wd: z.number().nullable(),
-  revised_promise_reliability: z.number().nullable(),
-});
-export type SupplierRow = z.infer<typeof SupplierRow>;
-export const SuppliersPage = z.object({ as_of: isoDate, items: z.array(SupplierRow) });
-
-export const SupplierDetail = SupplierRow.extend({
-  trend: z.array(z.object({ week: isoDate, late_rate: z.number().nullable(), received: z.number() })),
-  reasons: z.array(z.object({ category: z.string(), count: z.number() })),
-  open_line_items: z.array(LineRow),
-});
-export type SupplierDetail = z.infer<typeof SupplierDetail>;
 
 export const SearchResult = z.object({
   lines: z.array(LineLite),

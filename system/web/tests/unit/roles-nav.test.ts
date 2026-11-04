@@ -17,12 +17,10 @@ describe("roles", () => {
     expect(canAccess("/orders", "controller")).toBe(true);
   });
 
-  it("keeps sales out of the supplier mail screens only", () => {
-    expect(canAccess("/followups", "sales")).toBe(false);
-    expect(canAccess("/inbox", "sales")).toBe(false);
+  it("opens the final screens to sales and keeps settings for admins", () => {
     expect(canAccess("/customers", "sales")).toBe(true);
     expect(canAccess("/events/announced-1", "sales")).toBe(true);
-    expect(canAccess("/followups", "buyer")).toBe(true);
+    expect(canAccess("/orders", "sales")).toBe(true);
     expect(canAccess("/settings/assignments", "admin")).toBe(true);
     expect(canAccess("/settings/assignments", "mrp_controller")).toBe(false);
   });
@@ -32,8 +30,9 @@ describe("roles", () => {
     expect(can({ capabilities: ["export"] }, "act_on_events")).toBe(false);
   });
 
-  it("denies routes that are not in the role table", () => {
+  it("denies routes that are not in the role table, including the removed v1 screens", () => {
     expect(canAccess("/new-screen", "admin")).toBe(false);
+    for (const path of ["/followups", "/inbox", "/suppliers", "/suppliers/19010017", "/dev/ui"]) expect(canAccess(path, "admin")).toBe(false);
     expect(canAccess("/orders/2025-OF-1-10", "planner")).toBe(true);
   });
 });
@@ -64,8 +63,9 @@ describe("titles", () => {
     ["/", "Today"],
     ["/orders", "Orders at risk"],
     ["/orders/2025-OF-1-10", "PO line"],
-    ["/suppliers/19010017", "Supplier"],
-    ["/dev/ui", "Components"],
+    ["/customers", "Customer deliveries"],
+    ["/forbidden", "No access"],
+    ["/settings/assignments", "Settings"],
     ["/unknown", ""],
   ])("%s -> %s", (path, title) => expect(titleFor(path, makeT("en"))).toBe(title));
 

@@ -1,4 +1,4 @@
-// Lighthouse accessibility for Today, Orders at risk and Follow-ups, light and dark.
+// Lighthouse accessibility for Today, Orders at risk and Customer deliveries, light and dark.
 // Usage: BASE_URL=http://localhost:3000 LH_EMAIL=… LH_PASSWORD=… node scripts/lighthouse-a11y.mjs
 // Logs in once in a Playwright Chromium, sets the theme, and audits without storage reset.
 // Prints scores only (no page content). Reports are not written to disk.
@@ -11,7 +11,7 @@ const PORT = 9333;
 const PAGES = [
   ["Today", `/?as_of=${AS_OF}`],
   ["Orders at risk", `/orders?as_of=${AS_OF}`],
-  ["Follow-ups", `/followups?as_of=${AS_OF}`],
+  ["Customer deliveries", `/customers?as_of=${AS_OF}`],
 ];
 
 const context = await chromium.launchPersistentContext("", {

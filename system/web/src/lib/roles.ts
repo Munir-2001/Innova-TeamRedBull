@@ -20,8 +20,6 @@ export function can(user: { capabilities: readonly string[] }, capability: Capab
 }
 
 const ALL: readonly Role[] = ROLES;
-/** Sales reads customer impact only: not the supplier mail screens (follow-ups, inbox). */
-const SUPPLY: readonly Role[] = ROLES.filter((r) => r !== "sales");
 
 /**
  * Every app route and the roles allowed on it. Deny by default: a route missing here is
@@ -32,12 +30,8 @@ export const ROUTE_ROLES: Readonly<Record<string, readonly Role[]>> = {
   "/": ALL,
   "/orders": ALL,
   "/events": ALL, // delay event detail, opened from Today
-  "/followups": SUPPLY,
-  "/inbox": SUPPLY,
-  "/suppliers": ALL,
   "/customers": ALL,
   "/forbidden": ALL,
-  "/dev": ALL, // component gallery; hidden in production builds unless ENABLE_DEV_UI=1
   "/settings": ["admin"], // includes /settings/assignments (supplier assignments)
 };
 

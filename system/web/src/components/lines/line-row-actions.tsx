@@ -1,6 +1,6 @@
 "use client";
 
-import { AlarmClockIcon, ArrowUpRightIcon, MailPlusIcon } from "lucide-react";
+import { AlarmClockIcon, ArrowUpRightIcon } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 
@@ -21,14 +21,6 @@ export function LineRowActions({ line }: { line: LineRow }) {
       className="flex translate-x-1 justify-end gap-0.5 opacity-0 transition-[opacity,transform] duration-200 ease-out group-hover/row:translate-x-0 group-hover/row:opacity-100 group-data-[active]/row:translate-x-0 focus-within:translate-x-0 group-data-[active]/row:opacity-100 focus-within:opacity-100"
       onClick={(e) => e.stopPropagation()}
     >
-      <Tooltip>
-        <TooltipTrigger
-          render={<Link href={href(`/followups?compose=${line.key}`)} className={buttonClass} aria-label={t("lines.draftFor", { line: line.display })} />}
-        >
-          <MailPlusIcon className="size-4" strokeWidth={1.5} />
-        </TooltipTrigger>
-        <TooltipContent>{t("lines.draft")}</TooltipContent>
-      </Tooltip>
       <Tooltip>
         <TooltipTrigger
           render={

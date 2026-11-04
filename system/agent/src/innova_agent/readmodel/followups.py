@@ -259,20 +259,3 @@ def render(view: LineView, trigger: Trigger, language: Language) -> tuple[str, s
             f"goods by {need}: {ask}\n\nThank you,\nInnova Purchasing"
         )
     return subject, body
-
-
-def suggested_reply(view: LineView, language: Language) -> str:
-    f = view.facts
-    po = f.display.split("·")[0]
-    need = _fmt(f.need_date, language)
-    if language == "it":
-        return (
-            f"Buongiorno,\ngrazie per il messaggio sull'articolo {f.item} (ordine {po}, riga "
-            f"{f.r}). La nostra data di fabbisogno è il {need}: ci confermate che la quantità "
-            f"completa ({f.qty:g}) arriverà entro quella data?\n\nGrazie,\nUfficio Acquisti Innova"
-        )
-    return (
-        f"Hello,\nthank you for your message about item {f.item} (order {po}, line {f.r}). "
-        f"Our need date is {need}: can you confirm the full quantity ({f.qty:g}) will arrive "
-        f"by then?\n\nThank you,\nInnova Purchasing"
-    )

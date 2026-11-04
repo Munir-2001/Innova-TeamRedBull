@@ -1,4 +1,4 @@
-/** Zod mirror of docs/ui-api-contract.md "Impact events (#11)". Screens import only these types. */
+/** Zod mirror of docs/reference/ui-api-contract.md "Impact events (#11)". Screens import only these types. */
 import { z } from "zod";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);

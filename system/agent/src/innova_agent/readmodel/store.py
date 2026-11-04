@@ -1,4 +1,5 @@
-"""Read-only access to DATA_DIR (DuckDB + Parquet, layout of `docs/data-dictionary.md` §1).
+"""Read-only access to DATA_DIR (DuckDB + Parquet, layout of `docs/reference/data-dictionary.md`
+§1).
 
 One in-memory DuckDB connection per data version: the analytics DB is attached READ_ONLY and
 the parquet files are read in place. Two helper tables are materialised once:
@@ -370,23 +371,6 @@ class DataStore:
             "body": body or "",
             "sender_tag": tag or "",
         }
-
-    def outbound(self, start: date, as_of: date, exclude: tuple[str, ...]) -> list[Row]:
-        """Innova's emails sent in [start, as_of], one row per email with its first line."""
-        rows = self.query(
-            """SELECT le.email_id, min(le.key) AS key, any_value(le.sent_at),
-                       any_value(le.sent_on), any_value(le.event),
-                       any_value(e.subject), any_value(e.body)
-                FROM line_emails le
-                JOIN emails e ON e.email_id = le.email_id
-                WHERE le.direction = 'innova_to_supplier' AND le.sent_on BETWEEN $start AND $as_of
-                  AND coalesce(le.event, '') NOT IN (SELECT unnest($exclude::VARCHAR[]))
-                GROUP BY le.email_id
-                ORDER BY any_value(le.sent_at) DESC""",  # noqa: S608
-            {"start": start, "as_of": as_of, "exclude": list(exclude)},
-        )
-        keys = ("email_id", "key", "sent_at", "sent_on", "event", "subject", "body")
-        return [dict(zip(keys, row, strict=True)) for row in rows]
 
     def search_keys(self, q: str, as_of: date, limit: int) -> list[str]:
         pattern = _like_pattern(q)

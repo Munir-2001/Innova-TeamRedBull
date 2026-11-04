@@ -1,4 +1,4 @@
-"""Assistant panel API: `POST /ui/events/{key}/assistant` (docs/agent-plan.md §4 flow 3).
+"""Assistant panel API: `POST /ui/events/{key}/assistant` (docs/reference/agent-plan.md §4 flow 3).
 
 Rule-based by default: the keyword router, the tools through the registry, a template, the
 numbers check (`assistant/`). With `ASSISTANT_MODE=llm` and `LLM_PROVIDER=ollama` the model loop

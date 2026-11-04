@@ -1,5 +1,5 @@
 import { getT } from "@/lib/i18n/server";
-import type { NavItem, NavKey } from "@/lib/nav";
+import type { NavItem } from "@/lib/nav";
 
 import { CommandPalette } from "./command-palette";
 import { GlobalShortcuts } from "./global-shortcuts";
@@ -10,7 +10,6 @@ import { TopBar } from "./top-bar";
 
 export async function AppShell({
   nav,
-  counts,
   user,
   today,
   meta,
@@ -19,7 +18,6 @@ export async function AppShell({
   children,
 }: {
   nav: readonly NavItem[];
-  counts: { asOf: string; values: Partial<Record<NavKey, number>> };
   user: { name: string; role: string };
   today: string;
   meta: { dataStart: string; dataEnd: string; synthetic: boolean; realData?: boolean };
@@ -36,7 +34,6 @@ export async function AppShell({
       <div className="flex min-h-dvh">
         <Sidebar
           items={nav}
-          counts={counts}
           user={user}
           initialCollapsed={sidebarCollapsed}
           signOutAction={signOutAction}

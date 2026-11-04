@@ -9,7 +9,7 @@ test("no console errors or warnings on any screen", async ({ page }) => {
   });
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message.slice(0, 300)}`));
   await signIn(page, "admin");
-  for (const path of ["/", "/orders", "/followups", "/followups?tab=sent", "/inbox", "/suppliers", "/settings", "/dev/ui"]) {
+  for (const path of ["/", "/orders", "/customers", "/settings", "/settings/assignments"]) {
     await page.goto(`${path}${path.includes("?") ? "&" : "?"}as_of=${AS_OF}`);
     await page.waitForLoadState("networkidle");
   }
