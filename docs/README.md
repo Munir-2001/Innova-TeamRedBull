@@ -1,37 +1,42 @@
 # Docs index
 
-Start with the first entry that matches your question.
+One line per living doc. Retired docs and code are listed in [archive/README.md](../archive/README.md).
 
-| Doc | Answers |
-|---|---|
-| [README.md](../README.md) | What the app does, how to run it, the short tree |
-| [follow-one-email.md](follow-one-email.md) | How it works in 5 minutes: one synthetic email through every hop (`make trace`) |
-| [system-map.md](system-map.md) | The whole pipeline on one diagram (`make step-docs`) |
-| [steps/](../steps/) | The nine process steps, each with its files, code walkthrough, checks and status |
-| [file-index.md](file-index.md) | Every file, its home, its tests and who imports it (`docs/file-index.yaml`) |
-| [CONTRIBUTING.md](../CONTRIBUTING.md) | How we work, `make test`, the rules that never bend, the UI rules |
+**Start here**
 
-## reference/: everything deeper
+- [follow-one-email.md](follow-one-email.md): how it works in 5 minutes: one synthetic email through every hop (`make trace`).
+- [system-map.md](system-map.md): the whole pipeline on one diagram (`make step-docs`).
+- [steps/](../steps/): the nine process steps, one page each (`01` emails in … `09` proposal, dashboard, assistant).
+- [file-index.md](file-index.md): every file, its home, its tests and who imports it; source [file-index.yaml](file-index.yaml).
+- [status/silver-latest.md](status/silver-latest.md): status and key numbers per step from the silver Mac; feeds the README and the step pages.
+- Numbers register: `docs/evidence/numbers-register-2026-11-03.md` (coming from silver), the only source for real-data numbers.
 
-| Doc | What it answers |
-|---|---|
-| [architecture.md](reference/architecture.md) | System diagram; file, test and command per pipeline step |
-| [team-guide.md](reference/team-guide.md) | Every step from email to decision, with input, code, output and command; team checklist |
-| [handoff-2026-10-30.md](reference/handoff-2026-10-30.md) | Data rules and the reference engine (§2, §3); wins over anything older |
-| [agent-plan.md](reference/agent-plan.md) | The approved build plan: engine, tools, pipelines, dashboard, assistant |
-| [spec.md](reference/spec.md) | The original domain rules (states, triggers, guards, drafting) |
-| [data-contract.md](reference/data-contract.md), [contract_v3_schema.md](reference/contract_v3_schema.md) | The tables the app imports (Part A from silver, Part B app rules); column list generated from code |
-| [data-dictionary.md](reference/data-dictionary.md) | The real export layout (BOM, delay events, Cyberplan, links) |
-| [ui-api-contract.md](reference/ui-api-contract.md) | Every endpoint the web calls |
-| [decisions.md](reference/decisions.md), [progress.md](reference/progress.md) | Every non-obvious choice, dated; what was done when |
-| [parity-kit.md](reference/parity-kit.md), [post-parity/](reference/post-parity/) | Engine parity with silver and the fixes made after it |
-| [nightly.md](reference/nightly.md) | The three nightly jobs (export, extract, score) |
-| [demo.md](reference/demo.md), [presentation/](reference/presentation/README.md) | Demo mode; architecture picture, screenshots, 3-minute demo path |
-| [deploy/innova-onprem.md](reference/deploy/innova-onprem.md) | Running the app on Innova's server (for IT) |
-| [perf.md](reference/perf.md), [label-score.md](reference/label-score.md), [evidence-sims.md](reference/evidence-sims.md) | Performance bench; labelling scorer; replay / workload / what-if / value |
+**Reference**
 
-## Do not edit
+- [reference/architecture.md](reference/architecture.md): system diagram; file, test and command per pipeline step.
+- [reference/team-guide.md](reference/team-guide.md): every step with its input, code, output and command; the team checklist.
+- [reference/handoff-2026-10-30.md](reference/handoff-2026-10-30.md): data rules and the reference engine; wins over anything older.
+- [reference/agent-plan.md](reference/agent-plan.md): the approved build plan: engine, tools, pipelines, dashboard, assistant.
+- [reference/spec.md](reference/spec.md): the original domain rules (states, triggers, guards, drafting).
+- [reference/data-contract.md](reference/data-contract.md): the tables the app imports (Part A from silver, Part B app rules).
+- [reference/contract_v3_schema.md](reference/contract_v3_schema.md): the contract's column list, generated from code.
+- [reference/data-dictionary.md](reference/data-dictionary.md): the real export layout (BOM, delay events, Cyberplan, links).
+- [reference/ui-api-contract.md](reference/ui-api-contract.md): every endpoint the web calls.
+- [reference/parity-kit.md](reference/parity-kit.md): running the engine on silver and comparing with the reference.
+- [reference/post-parity/open-qty.md](reference/post-parity/open-qty.md): other open PO lines supply their open quantity.
+- [reference/post-parity/prodlt-hindsight.md](reference/post-parity/prodlt-hindsight.md): production lead time without hindsight.
+- [reference/post-parity/time-terms.md](reference/post-parity/time-terms.md): customer margin with T2.
+- [reference/nightly.md](reference/nightly.md): the three nightly jobs (export, extract, score).
+- [reference/demo.md](reference/demo.md): demo mode, including real data on silver.
+- [reference/presentation/README.md](reference/presentation/README.md): architecture picture, screenshots, 3-minute demo path.
+- [reference/deploy/innova-onprem.md](reference/deploy/innova-onprem.md): running the app at Innova (for IT).
+- [reference/perf.md](reference/perf.md): the performance bench and its numbers.
+- [reference/label-score.md](reference/label-score.md): scoring the hand-labelled email sample.
+- [reference/evidence-sims.md](reference/evidence-sims.md): replay, workload, what-if and value simulations.
+- [reference/decisions.md](reference/decisions.md): every non-obvious choice, dated.
+- [reference/progress.md](reference/progress.md): what was done when.
 
-- `silver/`: exports from the silver Mac exactly as received (git-ignored; it holds real IDs). Add a new dated folder for a new export.
-- `screenshots/`: generated by `make screenshots` (synthetic data).
-- Retired docs are in `archive/docs/`.
+**Do not edit**
+
+- `silver/`: exports from the silver Mac exactly as received (git-ignored; holds real IDs).
+- [screenshots/](screenshots/): generated by `make screenshots` (synthetic data).
