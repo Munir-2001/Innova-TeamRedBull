@@ -1,0 +1,93 @@
+"""`make step-docs` machinery: the step pages, the file index and the system map cannot drift."""
+
+import importlib.util
+import sys
+from pathlib import Path
+from types import ModuleType
+
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+
+
+def _load(name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # dataclasses resolve their module by name
+    spec.loader.exec_module(module)
+    return module
+
+
+sd = _load("step_docs")
+
+
+def test_the_committed_pages_equal_a_fresh_generation() -> None:
+    expected = sd.generate()
+    stale = [str(p) for p, text in expected.items() if p.read_text("utf-8") != text]
+    assert stale == [], "run `make step-docs`"
+
+
+def test_every_step_has_a_page_with_the_eight_headings() -> None:
+    headings = [
+        "## 1. What this step does",
+        "## 2. Input → output",
+        "## 3. Files",
+        "## 4. How to run it",
+        "## 5. How to check it worked",
+        "## 6. Current status and results",
+        "## 7. Known limits and next",
+        "## 8. Code walkthrough",
+    ]
+    for n in range(1, 10):
+        text = (sd.STEPS / f"{n:02d}" / "README.md").read_text("utf-8")
+        found = [line for line in text.splitlines() if line.startswith("## ")]
+        assert found == headings, f"step {n:02d}"
+
+
+def test_every_tracked_file_has_exactly_one_home() -> None:
+    _homes, placed, problems = sd.place_files(sd.tracked_files())
+    assert problems == []
+    assert len(placed) == len(sd.tracked_files())
+
+
+def test_every_python_module_is_reached_from_an_entry_point() -> None:
+    assert sd.unreachable(sd.build_graph()) == []
+
+
+def test_a_missing_symbol_is_refused() -> None:
+    with pytest.raises(sd.DocError, match="not found"):
+        sd.symbol_range("system/agent/src/innova_agent/reference/allocate.py", "no_such_thing")
+
+
+def test_python_and_typescript_symbols_resolve_to_their_lines() -> None:
+    start, end = sd.symbol_range("system/agent/src/innova_agent/reference/allocate.py", "allocate")
+    text = (sd.ROOT / "system/agent/src/innova_agent/reference/allocate.py").read_text("utf-8")
+    assert text.splitlines()[start - 1].startswith("def allocate") and end > start
+    ts = "system/web/src/lib/events.ts"
+    name = next(
+        line.split("function ")[1].split("(")[0]
+        for line in (sd.ROOT / ts).read_text("utf-8").splitlines()
+        if line.startswith("export function ")
+    )
+    start, end = sd.symbol_range(ts, name)
+    assert end >= start
+
+
+def test_two_rules_on_one_file_are_caught(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    index = tmp_path / "file-index.yaml"
+    index.write_text(
+        "homes: {a: A, b: B}\n"
+        "rules:\n  - {glob: 'x/*', home: a, role: r}\n  - {glob: 'x/y*', home: b, role: r}\n",
+        "utf-8",
+    )
+    monkeypatch.setattr(sd, "INDEX_YAML", index)
+    _homes, placed, problems = sd.place_files(["x/y.py", "z.py"])
+    assert problems == ["assigned twice: x/y.py (x/*, x/y*)", "no home: z.py"]
+    assert placed == {}
+
+
+def test_a_drifted_walkthrough_table_is_caught() -> None:
+    page = sd.STEPS / "01" / "README.md"
+    expected = sd.generate()[page]
+    assert expected.replace("| 1 |", "| 99 |", 1) != expected
