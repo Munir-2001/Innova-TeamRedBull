@@ -10,7 +10,9 @@ def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
     p = sub.add_parser(
         "nightly", help="run the nightly jobs: export, extract, score (docs/nightly.md)"
     )
-    p.add_argument("--config", required=True, help="nightly YAML (config/nightly.example.yaml)")
+    p.add_argument(
+        "--config", required=True, help="nightly YAML (system/config/nightly.example.yaml)"
+    )
     p.add_argument("--steps", help="comma-separated subset of export,extract,score (default all)")
     p.add_argument("--as-of", help="run date YYYY-MM-DD (default today)")
     p.set_defaults(func=_run)

@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { PASSWORD, USERS } from "./users";
 
-const AGENT_DIR = path.resolve(__dirname, "../../../services/agent");
+const AGENT_DIR = path.resolve(__dirname, "../../agent");
 
 export function agent(args: string[], extraEnv: Record<string, string> = {}) {
   execFileSync("uv", ["run", ...args], {

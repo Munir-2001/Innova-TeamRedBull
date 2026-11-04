@@ -1,4 +1,4 @@
-"""pipeline/export_results.py on a tiny synthetic analytics store (no Innova data)."""
+"""system/silver/export_results.py on a tiny synthetic analytics store (no Innova data)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 _spec = importlib.util.spec_from_file_location(
-    "export_results", ROOT / "pipeline" / "export_results.py"
+    "export_results", ROOT / "system" / "silver" / "export_results.py"
 )
 assert _spec and _spec.loader
 export_results = importlib.util.module_from_spec(_spec)

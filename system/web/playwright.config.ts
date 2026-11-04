@@ -14,7 +14,7 @@ export const E2E_TOKEN = "e2e-internal-token";
 const databaseUrl = process.env.TEST_DATABASE_URL;
 // Synthetic analytics store (make seed-synthetic). Never point E2E at real data.
 // E2E_DATA_DIR: another synthetic folder (make bench-web: the real-scale package).
-const dataDir = path.resolve(process.env.E2E_DATA_DIR ?? path.resolve(__dirname, "../../services/agent/var/synthetic"));
+const dataDir = path.resolve(process.env.E2E_DATA_DIR ?? path.resolve(__dirname, "../agent/var/synthetic"));
 // E2E_SCOPING=1: a second pass with the v2 role model and planner scoping on (e2e/scoping.spec.ts
 // only); the default pass runs every other spec with the defaults (legacy, scoping off).
 const scoping = process.env.E2E_SCOPING === "1";
@@ -43,7 +43,7 @@ export default defineConfig({
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }],
   webServer: [
     {
-      command: `uv run --project ../../services/agent uvicorn innova_agent.api.main:app --port ${AGENT_PORT}`,
+      command: `uv run --project ../agent uvicorn innova_agent.api.main:app --port ${AGENT_PORT}`,
       url: `http://localhost:${AGENT_PORT}/health`,
       env: {
         DATABASE_URL: databaseUrl,

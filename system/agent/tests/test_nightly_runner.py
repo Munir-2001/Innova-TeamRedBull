@@ -286,7 +286,7 @@ def test_paths_resolve_against_the_config_folder(tmp_path: Path) -> None:
 
 
 def test_the_example_config_is_valid() -> None:
-    cfg = load_config(REPO_ROOT / "config" / "nightly.example.yaml")
+    cfg = load_config(REPO_ROOT / "system" / "config" / "nightly.example.yaml")
     assert cfg.export is not None and set(cfg.export.tables) >= {
         t.name for t in cs.TABLES if not t.optional
     }
