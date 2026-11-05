@@ -155,10 +155,12 @@ overrides:
   steps/shared/nightly/export.py: {role: "Builds the contract package from read-only ERP and Cyberplan views"}
   steps/shared/nightly/sqlguard.py: {role: "Lets only a single SELECT / WITH reach the source database"}
   steps/shared/nightly/package.py: {role: "Writes, copies and updates a contract package (parquet + MANIFEST.json)"}
+  steps/shared/nightly/analytics.py: {role: "Builds the app's analytics store from the night's package, before current is switched"}
   steps/s01_email_in/mailbox.py: {role: "Reads new emails from an .mbox file or a maildir, read-only"}
   steps/s02_delay_event/store.py: {role: "The extraction store: a DuckDB file keyed by message-id, insert-only"}
   steps/s03_po_line/triage.py: {role: "Flow 1: the day's emails to their delay events and PO links"}
   system/agent/tests/nightly_helpers.py: {home: step-01, role: "Test helper: fake ERP source, synthetic mbox, tiny risk model"}
+  system/agent/tests/test_nightly_analytics.py: {home: step-01, role: "Test: a nightly run leaves contract + analytics store in current; every API endpoint answers on it; as_of and the lock hold"}
   system/agent/tests/test_nightly_export.py: {home: step-01, role: "Test: the export step from read-only views"}
   system/agent/tests/test_nightly_runner.py: {home: step-01, role: "Test: step order, stop on failure, atomic current switch"}
 
@@ -584,6 +586,7 @@ tests:
   # step-01
   system/agent/tests/test_nightly_export.py: steps/shared/nightly/export.py
   system/agent/tests/test_nightly_runner.py: steps/shared/nightly/runner.py
+  system/agent/tests/test_nightly_analytics.py: steps/shared/nightly/analytics.py
   # step-02
   system/agent/tests/test_nightly_extract.py: steps/s02_delay_event/extract.py
   system/agent/tests/test_nightly_clean.py: steps/s02_delay_event/clean.py

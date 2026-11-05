@@ -2,11 +2,13 @@
 #   all pass.
 # Input -> output: nightly config -> a new contract package.
 # Called by: shared/nightly/cli.py (make nightly).
-"""The nightly runner: export → extract → score, then an atomic switch of `current`.
+"""The nightly runner: export → extract → score → analytics, then an atomic switch of `current`.
 
 Layout under `output_root`:
 
     packages/<run_id>/contract/…   one contract package per successful night
+    packages/<run_id>/innova_analytics.duckdb, emails/, model/, MANIFEST.json
+                                   the app's analytics store, derived from contract/ (analytics.py)
     current -> packages/<run_id>   DATA_DIR of the app (a relative symlink)
     extraction/extract.duckdb      the insert-only extraction store
     logs/nightly.jsonl             one JSON line per step: status, seconds, counts
@@ -33,11 +35,13 @@ import pyarrow.parquet as pq
 
 from innova_agent.llm.provider import JsonExtractor
 from innova_agent.machine import MachineLockError, ensure_allowed, ensure_package_allowed
+from innova_agent.readmodel.store import DataStore
 from steps.s01_email_in.mailbox import MailboxError
 from steps.s02_delay_event.extract import build_extractor, run_extract
 from steps.s08_supplier_score.score import ScoreError, run_score
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import ContractError, check_package
+from steps.shared.nightly.analytics import build_store
 from steps.shared.nightly.config import NightlyConfig, NightlyConfigError, ScoreConfig
 from steps.shared.nightly.export import ExportError, run_export
 from steps.shared.nightly.package import copy_package, replace_table
@@ -206,6 +210,7 @@ def run_nightly(
             score_cfg, target = cfg.score, package
             step("score", lambda: _score(score_cfg, target, as_of))
         if package is not None:
+            step("analytics", lambda: build_store(package))
             step("swap", lambda: _swap(cfg, package))
     except Exception:
         if package is not None:
@@ -247,5 +252,6 @@ def _score(score_cfg: ScoreConfig, package: Path, as_of: date) -> dict[str, Any]
 
 def _swap(cfg: NightlyConfig, package: Path) -> dict[str, Any]:
     checked = check_package(package)
+    DataStore(package).close()  # the app opens the folder: the store must open too
     swap_current(cfg, package)
     return {"tables": len(checked.tables), "pruned": prune_packages(cfg)}
