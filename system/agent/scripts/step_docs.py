@@ -214,7 +214,8 @@ def walkthrough_table(entries: Sequence[Entry], from_dir: Path) -> str:
 
 # ---- import graph -------------------------------------------------------------------------------
 def _mod_name(path: Path) -> str:
-    parts = list(path.relative_to(SRC).with_suffix("").parts)
+    base = ROOT if path.is_relative_to(STEPS) else SRC
+    parts = list(path.relative_to(base).with_suffix("").parts)
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
@@ -234,7 +235,7 @@ def _imports(path: Path, module: str) -> set[str]:
                 base = ".".join([*pkg, base] if base else pkg)
             found.add(base)
             found |= {f"{base}.{a.name}" for a in node.names}
-    return {m for m in found if m.startswith("innova_agent")}
+    return {m for m in found if m.startswith(("innova_agent", "steps"))}
 
 
 @dataclass
@@ -252,7 +253,7 @@ ENTRY_POINTS = {
 
 
 def build_graph() -> Graph:
-    modules = {_mod_name(p): p for p in PKG.rglob("*.py")}
+    modules = {_mod_name(p): p for p in [*PKG.rglob("*.py"), *STEPS.rglob("*.py")]}
 
     def resolve(name: str) -> str | None:
         while name and name not in modules:
@@ -297,7 +298,7 @@ def unreachable(graph: Graph) -> list[str]:
 
 def connected_cell(graph: Graph, rel: str) -> str:
     path = ROOT / rel
-    if path.suffix != ".py" or not path.is_relative_to(PKG):
+    if path.suffix != ".py" or not (path.is_relative_to(PKG) or path.is_relative_to(STEPS)):
         return ""
     mod = _mod_name(path)
     if mod in ("innova_agent.cli",):
@@ -432,15 +433,16 @@ def _anchor(title: str) -> str:
 
 # ---- system map ---------------------------------------------------------------------------------
 LAYERS = (
-    ("silver", "Silver Mac, nightly (real data)", ("system/agent/src/innova_agent/nightly/",)),
-    ("package", "Contract package (read as of the day)", (
-        "system/agent/src/innova_agent/contract/", "system/agent/src/innova_agent/data/")),
-    ("engine", "Engine and daily run", (
-        "system/agent/src/innova_agent/reference/", "system/agent/src/innova_agent/pipeline/",
-        "system/agent/src/innova_agent/tools/", "system/agent/src/innova_agent/assistant/",
-        "system/agent/src/innova_agent/")),
-    ("api", "API", ("system/agent/src/innova_agent/api/",)),
-    ("screens", "Screens", ("system/web/",)),
+    ("silver", "Silver Mac, nightly (real data)", (
+        "steps/s01_email_in/", "steps/s02_delay_event/", "steps/shared/nightly/",
+        "steps/s08_supplier_score/score.py", "steps/s08_supplier_score/features.py",
+        "steps/s03_po_line/link.py")),
+    ("package", "Contract package (steps/shared: contract, data)", (
+        "steps/shared/contract/", "steps/shared/data/")),
+    ("engine", "Engine and daily run (steps/s03..s09, steps/shared/engine)", (
+        "steps/", "system/agent/src/innova_agent/")),
+    ("api", "API (system/agent)", ("system/agent/src/innova_agent/api/",)),
+    ("screens", "Screens (system/web)", ("system/web/",)),
 )  # fmt: skip
 
 
@@ -456,6 +458,7 @@ def _layer(path: str) -> str:
 def _short(path: str) -> str:
     return (
         path.removeprefix("system/agent/src/innova_agent/")
+        .removeprefix("steps/")
         .removeprefix("system/web/src/")
         .removeprefix("system/")
     )
@@ -489,7 +492,7 @@ def render_system_map(entries: Sequence[Entry], graph: Graph) -> str:
         lines.append(f'  S{i}["pending: {Path(script).name}<br/>(analysis/silver_pipeline/)"]')
         lines.append(f"  S{i} -.-> {nodes[path][0]}")
         lines.append(f"  style S{i} stroke-dasharray: 5 5")
-    unreach = [p for p in nodes if p.endswith(".py") and p.startswith("system/agent/src/")
+    unreach = [p for p in nodes if p.endswith(".py") and p.startswith(("system/agent/src/", "steps/"))
                and _mod_name(ROOT / p) not in graph.roots]  # fmt: skip
     if unreach:
         raise DocError(f"walkthrough files reachable from no entry point: {unreach}")
