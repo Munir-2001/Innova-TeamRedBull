@@ -1,7 +1,19 @@
 step: 9
 title: Proposal
-summary: "Proposes the action, urgency, priority and a draft reply; ranks the day's list."
-main: {path: system/agent/src/innova_agent/tools/propose_action.py, symbol: run}
+summary: Proposes the action, urgency, priority and a draft reply; ranks the day's list.
+main:
+  path: system/agent/src/innova_agent/tools/propose_action.py
+  symbol: run
+inputs:
+- '`impact_links` and the hit demands (boxes 5–7)'
+- The supplier score (box 8)
+- The proposal, the event, the supplier's language
+- The triaged emails (box 3) and the predicted lines (box 8)
+outputs:
+- '`impact_events`: per event, counts, worst margin, proposal, partial quantity and date, priority'
+- Urgency (High / Medium / Low) and the rules that fired
+- A draft reply (never sent)
+- The ranked day list, read by box 10
 entries:
 - order: 1
   description: 'Proposal: accept, ask_partial, chase_and_reconfirm_customers or chase, from the hit demands

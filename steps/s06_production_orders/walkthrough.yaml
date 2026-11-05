@@ -1,53 +1,70 @@
 step: 6
 title: Production orders
-summary: "Finds the production orders that need the item (pegging, as-built, BOM) and how late each one now completes, up the BOM levels."
-main: {path: steps/s06_production_orders/links.py, symbol: build_links}
+summary: Finds the production orders that need the item (pegging, as-built, BOM) and how late each one
+  now completes, up the BOM levels.
+main:
+  path: steps/s06_production_orders/links.py
+  symbol: build_links
+inputs:
+- '`events`, `production_orders`, `production_components`, `prod_to_customer`, `mrp_pegging`, `bom_header`,
+  `bom_line`, `item_master`, `customer_lines`'
+- The level-1 cover dates and `delay_days` from step 05
+outputs:
+- '`supply_demand_links`: one row per event and affected demand (production order at a level, or BOM demand)'
+- New completion per production order, and the extra delay of every parent level
 entries:
-  - order: 1
-    description: "Build the links: one row per event and affected demand (production order at any level, or BOM demand)."
-    path: steps/s06_production_orders/links.py
-    symbol: build_links
-    test: system/agent/tests/test_reference_links.py::test_fan_out
-    silver: analysis/silver_pipeline/build_supply_demand_links.py
-  - order: 2
-    description: "Level 1: released production orders that still need the item, need date = planned completion - 1."
-    path: steps/s06_production_orders/links.py
-    symbol: _level_one
-    test: system/agent/tests/test_reference_cases.py::test_component_issued_on_as_of_is_no_demand_for_that_item_only
-    silver: analysis/silver_pipeline/build_supply_demand_links.py
-  - order: 3
-    description: "Climb: an order with no customer link whose item feeds another released order adds that order one level up."
-    path: steps/s06_production_orders/links.py
-    symbol: _climb
-    test: system/agent/tests/test_reference_cases.py::test_level2_climb_reaches_the_parent_order
-    silver: analysis/silver_pipeline/build_supply_demand_links.py
-  - order: 4
-    description: "Where-used: from the item up through every BOM valid on as_of (no phantom rule, as in silver's reference)."
-    path: steps/s06_production_orders/links.py
-    symbol: _where_used
-    test: system/agent/tests/test_reference_cases.py::test_where_used_takes_only_the_bom_line_valid_on_as_of
-    silver: analysis/silver_pipeline/build_supply_demand_links.py
-  - order: 5
-    description: "BOM demand: open customer lines with no released production order whose item's BOM holds the delayed item."
-    path: steps/s06_production_orders/links.py
-    symbol: _bom_links
-    test: system/agent/tests/test_reference_links.py::test_bom_only_customer_line
-    silver: analysis/silver_pipeline/build_supply_demand_links.py
-    produces: "supply_demand_links"
-  - order: 6
-    description: "Higher levels: a parent order is late by how much the child's new completion passes its need date, minus the baseline."
-    path: steps/s05_stock_and_other_supply/impact.py
-    symbol: _propagate
-    test: system/agent/tests/test_reference_impact.py::test_parent_is_late_by_the_child_overshoot_minus_the_baseline
-    silver: analysis/silver_pipeline/build_impact_v0.py
-  - order: 7
-    description: "The extra lateness of one parent: the worst child overshoot minus what was already late without the delay."
-    path: steps/s05_stock_and_other_supply/impact.py
-    symbol: _parent_extra
-    test: system/agent/tests/test_reference_impact.py::test_propagation_chains_through_level_three_and_stops_at_an_empty_level
-  - order: 8
-    description: "New completion of a production order = planned completion + delay_days."
-    path: steps/s05_stock_and_other_supply/impact.py
-    symbol: _new_completion
-    test: system/agent/tests/test_reference_impact.py::test_parent_without_need_date_or_without_plan_end
-    produces: "new completion per production order"
+- order: 1
+  description: 'Build the links: one row per event and affected demand (production order at any level,
+    or BOM demand).'
+  path: steps/s06_production_orders/links.py
+  symbol: build_links
+  test: system/agent/tests/test_reference_links.py::test_fan_out
+  silver: analysis/silver_pipeline/build_supply_demand_links.py
+- order: 2
+  description: 'Level 1: released production orders that still need the item, need date = planned completion
+    - 1.'
+  path: steps/s06_production_orders/links.py
+  symbol: _level_one
+  test: system/agent/tests/test_reference_cases.py::test_component_issued_on_as_of_is_no_demand_for_that_item_only
+  silver: analysis/silver_pipeline/build_supply_demand_links.py
+- order: 3
+  description: 'Climb: an order with no customer link whose item feeds another released order adds that
+    order one level up.'
+  path: steps/s06_production_orders/links.py
+  symbol: _climb
+  test: system/agent/tests/test_reference_cases.py::test_level2_climb_reaches_the_parent_order
+  silver: analysis/silver_pipeline/build_supply_demand_links.py
+- order: 4
+  description: 'Where-used: from the item up through every BOM valid on as_of (no phantom rule, as in
+    silver''s reference).'
+  path: steps/s06_production_orders/links.py
+  symbol: _where_used
+  test: system/agent/tests/test_reference_cases.py::test_where_used_takes_only_the_bom_line_valid_on_as_of
+  silver: analysis/silver_pipeline/build_supply_demand_links.py
+- order: 5
+  description: 'BOM demand: open customer lines with no released production order whose item''s BOM holds
+    the delayed item.'
+  path: steps/s06_production_orders/links.py
+  symbol: _bom_links
+  test: system/agent/tests/test_reference_links.py::test_bom_only_customer_line
+  silver: analysis/silver_pipeline/build_supply_demand_links.py
+  produces: supply_demand_links
+- order: 6
+  description: 'Higher levels: a parent order is late by how much the child''s new completion passes its
+    need date, minus the baseline.'
+  path: steps/s05_stock_and_other_supply/impact.py
+  symbol: _propagate
+  test: system/agent/tests/test_reference_impact.py::test_parent_is_late_by_the_child_overshoot_minus_the_baseline
+  silver: analysis/silver_pipeline/build_impact_v0.py
+- order: 7
+  description: 'The extra lateness of one parent: the worst child overshoot minus what was already late
+    without the delay.'
+  path: steps/s05_stock_and_other_supply/impact.py
+  symbol: _parent_extra
+  test: system/agent/tests/test_reference_impact.py::test_propagation_chains_through_level_three_and_stops_at_an_empty_level
+- order: 8
+  description: New completion of a production order = planned completion + delay_days.
+  path: steps/s05_stock_and_other_supply/impact.py
+  symbol: _new_completion
+  test: system/agent/tests/test_reference_impact.py::test_parent_without_need_date_or_without_plan_end
+  produces: new completion per production order

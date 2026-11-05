@@ -1,7 +1,20 @@
 step: 10
 title: Planner decides
-summary: "Shows Today and the event detail; the planner accepts, edits or rejects, and every decision goes to the audit log."
-main: {path: system/agent/src/innova_agent/api/events.py, symbol: event_decision}
+summary: Shows Today and the event detail; the planner accepts, edits or rejects, and every decision goes
+  to the audit log.
+main:
+  path: system/agent/src/innova_agent/api/events.py
+  symbol: event_decision
+inputs:
+- The ranked day list (box 9)
+- The planner's question
+- The planner's accept / edit / reject, or a draft copy / open
+- The day list and the audit log
+outputs:
+- API `GET /ui/events`, `GET /ui/events/{key}`, `/links`, `/draft` → the Today and event detail screens
+- API `POST /ui/events/{key}/assistant` → an answer whose every number comes from a tool
+- One `audit_log` row each
+- CSV and PDF exports
 entries:
 - order: 1
   description: 'API /ui/events: the day''s cards for one as_of, filtered by source.'

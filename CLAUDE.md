@@ -13,7 +13,7 @@ Anything else waits.
 
 **Docs (read before working)**
 
-The running code is all in `system/` (agent, web, infra, config, evals, silver). `archive/` holds retired material: never build, lint, test or import from it. Entry docs: `README.md`, `steps/` (the ten boxes of the process diagram), `docs/follow-one-email.md`, `docs/system-map.md`, `docs/file-index.md`, `CONTRIBUTING.md`; everything deeper is in `docs/reference/`.
+The pipeline code is in `steps/` (one importable package per box of the process diagram: `steps/s01_email_in` … `s10_planner_decides`, plus `steps/shared`); the app is in `system/` (agent API and tools, web, infra, config, evals, silver). `archive/` holds retired material: never build, lint, test or import from it. Entry docs: `README.md`, `steps/` (the ten boxes of the process diagram), `docs/follow-one-email.md`, `docs/system-map.md`, `docs/file-index.md`, `CONTRIBUTING.md`; everything deeper is in `docs/reference/`.
 
 | Doc | What |
 |---|---|
@@ -67,7 +67,7 @@ The running code is all in `system/` (agent, web, infra, config, evals, silver).
 - Every view and every engine function takes an `as_of` date and uses only data known by then: emails sent before it, receipts before it, risk scores from the as_of model.
 - Never use end-state-only fields in replay: the current due date, date-changed flags, `prod_customer_chain` lateness columns.
 
-## The chain (impact engine, `system/agent`)
+## The chain (impact engine, `steps/`: one package per box of the process diagram)
 
 **Port the reference engine first (Phase 0).** The reference is `build_supply_demand_links.py` and `build_impact_v0.py` (see `docs/reference/handoff-2026-10-30.md` §3). Reproduce it exactly, with table-driven tests on synthetic data, before any agent or UI work. Improvements (stock, T terms) come after parity, each as a separate step with its own tests.
 

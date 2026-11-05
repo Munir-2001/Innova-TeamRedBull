@@ -12,6 +12,7 @@ homes:
   step-08: "Step 08 · Supplier score"
   step-09: "Step 09 · Proposal"
   step-10: "Step 10 · Planner decides"
+  pipeline-shared: "Shared pipeline code (steps/shared)"
   app-shell: "App shell (login, layout, sidebar, UI kit, roles)"
   shared-plumbing: "Shared plumbing (config, DB, contract reader, machine lock, fixtures)"
   run-and-deploy: "Run and deploy (Makefile, Docker, infra, tooling config)"
@@ -22,7 +23,6 @@ homes:
 # ---------------------------------------------------------------------------------------------
 rules:
   # --- step-01 · emails in --------------------------------------------------------------------
-  - {glob: "system/agent/src/innova_agent/nightly/*", home: step-01, role: "Nightly job: from Innova's systems to the contract package"}
   - {glob: "system/config/*", home: step-01, role: "Example config of the nightly jobs"}
 
   # --- step-02 · read the email (LLM) ---------------------------------------------------------
@@ -30,7 +30,6 @@ rules:
   - {glob: "system/agent/src/innova_agent/labels/*", home: step-02, role: "Scoring the extraction against hand-labelled emails"}
 
   # --- step-06 · production orders hit (engine + Orders at risk) -------------------------------
-  - {glob: "system/agent/src/innova_agent/reference/*", home: step-06, role: "The reference impact engine"}
   - {glob: "system/agent/src/innova_agent/readmodel/*", home: step-06, role: "Read model behind the Orders at risk read API (v1 origin)"}
   - {glob: "system/agent/src/innova_agent/engine/*", home: step-06, role: "Trigger rules behind the PO line detail (v1 origin)"}
   - {glob: "system/agent/src/innova_agent/importer/*", home: step-06, role: "Reference-data import into Postgres (v1 origin)"}
@@ -49,7 +48,6 @@ rules:
 
   # --- step-09 · proposal (and step-10 · planner decides) --------------------------------------------
   - {glob: "system/agent/src/innova_agent/tools/*", home: step-09, role: "One of the nine typed tools"}
-  - {glob: "system/agent/src/innova_agent/pipeline/*", home: step-09, role: "The daily run"}
   - {glob: "system/agent/src/innova_agent/assistant/*", home: step-10, role: "The assistant panel on the event detail"}
   - {glob: "system/agent/src/innova_agent/exports/*", home: step-10, role: "CSV and PDF exports"}
   - {glob: "system/evals/*", home: step-09, role: "Fixed eval cases (synthetic)"}
@@ -82,8 +80,6 @@ rules:
   - {glob: "system/web/src/lib/i18n/*", home: app-shell, role: "UI language: Italian and English"}
 
   # --- shared-plumbing -------------------------------------------------------------------------
-  - {glob: "system/agent/src/innova_agent/contract/*", home: shared-plumbing, role: "The contract package format"}
-  - {glob: "system/agent/src/innova_agent/data/*", home: shared-plumbing, role: "Reading the contract package as of a day"}
   - {glob: "system/agent/src/innova_agent/fixtures/*", home: shared-plumbing, role: "Synthetic data generator"}
   - {glob: "system/agent/src/innova_agent/api/*", home: shared-plumbing, role: "HTTP endpoint of the agent API"}
   - {glob: "system/agent/alembic*", home: shared-plumbing, role: "Postgres migrations (Alembic)"}
@@ -105,7 +101,7 @@ rules:
   - {glob: "system/agent/pyproject.toml", home: run-and-deploy, role: "Package, dependencies, innova-agent command, pytest/ruff/mypy settings"}
   - {glob: "system/agent/uv.lock", home: run-and-deploy, role: "Locked Python dependency versions (uv)"}
   - {glob: "system/agent/Dockerfile", home: run-and-deploy, role: "Image of the agent API"}
-  - {glob: "system/agent/.dockerignore", home: run-and-deploy, role: "Files left out of the agent image"}
+  - {glob: "system/agent/Dockerfile.dockerignore", home: run-and-deploy, role: "What the agent image build (repo-root context) may see"}
   - {glob: "system/web/package.json", home: run-and-deploy, role: "Web dependencies and scripts"}
   - {glob: "system/web/pnpm-lock.yaml", home: run-and-deploy, role: "Locked web dependency versions"}
   - {glob: "system/web/next.config.ts", home: run-and-deploy, role: "Next.js settings, including the security headers"}
@@ -125,7 +121,20 @@ rules:
   - {glob: "CLAUDE.md", home: docs-and-results, role: "Project rules for the coding agent and for people"}
   - {glob: "CONTRIBUTING.md", home: docs-and-results, role: "How we work: branch, PR, make test must pass"}
   - {glob: "docs/*", home: docs-and-results, role: "Living doc"}
-  - {glob: "steps/*", home: docs-and-results, role: "Step page"}
+  - {glob: "steps/s01_email_in/*", home: step-01, role: "Step 1 file: page, walkthrough or pipeline code"}
+  - {glob: "steps/s02_delay_event/*", home: step-02, role: "Step 2 file: page, walkthrough or pipeline code"}
+  - {glob: "steps/s03_po_line/*", home: step-03, role: "Step 3 file: page, walkthrough or pipeline code"}
+  - {glob: "steps/s04_new_date/*", home: step-04, role: "Step 4 file: page, walkthrough or pipeline code"}
+  - {glob: "steps/s05_stock_and_other_supply/*", home: step-05, role: "Step 5 file: page, walkthrough or pipeline code"}
+  - {glob: "steps/s06_production_orders/*", home: step-06, role: "Step 6 file: page, walkthrough or pipeline code"}
+  - {glob: "steps/s07_customer_orders/*", home: step-07, role: "Step 7 file: page, walkthrough or pipeline code"}
+  - {glob: "steps/s08_supplier_score/*", home: step-08, role: "Step 8 file: page, walkthrough or pipeline code"}
+  - {glob: "steps/s09_proposal/*", home: step-09, role: "Step 9 file: page, walkthrough or pipeline code"}
+  - {glob: "steps/s10_planner_decides/*", home: step-10, role: "Step 10 file: page, walkthrough or pipeline code"}
+  - {glob: "steps/shared/*", home: pipeline-shared, role: "Pipeline code used by several steps"}
+  - {glob: "steps/README.md", home: docs-and-results, role: "The ten boxes: overview diagram and status table"}
+  - {glob: "steps/__init__.py", home: pipeline-shared, role: "Marks steps/ as the pipeline package"}
+  - {glob: "steps/ruff.toml", home: run-and-deploy, role: "Lint config of the pipeline (extends the agent's)"}
   - {glob: "results/*", home: docs-and-results, role: "Aggregate from real data (no rows, team only)"}
 
 # ---------------------------------------------------------------------------------------------
@@ -139,7 +148,6 @@ overrides:
   .github/workflows/docs-check.yml: {home: run-and-deploy, role: "GitHub Actions: the docs checks only (step-docs, trace), no Docker"}
   docs/file-index.yaml: {home: docs-and-results, role: "source of docs/file-index.md: homes, glob rules, overrides, test mapping"}
   # === step-01 · emails in =====================================================================
-  system/agent/src/innova_agent/nightly/__init__.py: {home: shared-plumbing, role: "Package marker"}
   steps/shared/nightly/runner.py: {role: "Runs export, extract and score in order; switches current only if all pass"}
   steps/shared/nightly/cli.py: {role: "The innova-agent nightly command; prints step counts, never values"}
   steps/shared/nightly/config.py: {role: "Reads and validates the nightly YAML"}
@@ -148,15 +156,15 @@ overrides:
   steps/shared/nightly/package.py: {role: "Writes, copies and updates a contract package (parquet + MANIFEST.json)"}
   steps/s01_email_in/mailbox.py: {role: "Reads new emails from an .mbox file or a maildir, read-only"}
   steps/s02_delay_event/store.py: {role: "The extraction store: a DuckDB file keyed by message-id, insert-only"}
-  steps/s03_po_line/triage.py: {home: step-01, role: "Flow 1: the day's emails to their delay events and PO links"}
+  steps/s03_po_line/triage.py: {role: "Flow 1: the day's emails to their delay events and PO links"}
   system/agent/tests/nightly_helpers.py: {home: step-01, role: "Test helper: fake ERP source, synthetic mbox, tiny risk model"}
   system/agent/tests/test_nightly_export.py: {home: step-01, role: "Test: the export step from read-only views"}
   system/agent/tests/test_nightly_runner.py: {home: step-01, role: "Test: step order, stop on failure, atomic current switch"}
 
   # === step-02 · read the email (LLM) ==========================================================
-  steps/s02_delay_event/extract.py: {home: step-02, role: "The LLM reads each new email and stores delay events, insert-only"}
-  steps/s02_delay_event/llm_v3.py: {home: step-02, role: "The extraction prompt and output schema (prompt v3, ported from silver)"}
-  steps/s02_delay_event/clean.py: {home: step-02, role: "Cleans each extracted line: dates, quantities, PO references"}
+  steps/s02_delay_event/extract.py: {role: "The LLM reads each new email and stores delay events, insert-only"}
+  steps/s02_delay_event/llm_v3.py: {role: "The extraction prompt and output schema (prompt v3, ported from silver)"}
+  steps/s02_delay_event/clean.py: {role: "Cleans each extracted line: dates, quantities, PO references"}
   system/agent/src/innova_agent/llm/__init__.py: {home: shared-plumbing, role: "Package marker"}
   system/agent/src/innova_agent/llm/provider.py: {role: "Provider interface, the fake provider for tests and the Ollama provider"}
   system/agent/src/innova_agent/llm/scripted.py: {role: "Providers that replay a script, for tests and evals without an LLM"}
@@ -175,7 +183,7 @@ overrides:
   system/agent/tests/test_tools_read.py: {home: step-02, role: "Test: the read tools (email, PO line, stock and supply, supplier history)"}
 
   # === step-03 · link to the PO line ===========================================================
-  steps/s03_po_line/link.py: {home: step-03, role: "Finds the PO lines an extracted email line may be about"}
+  steps/s03_po_line/link.py: {role: "Finds the PO lines an extracted email line may be about"}
   system/agent/src/innova_agent/tools/find_po_line.py: {home: step-03, role: "Tool: candidate PO lines for an email or an order number"}
 
   # === step-04 · expected arrival ==============================================================
@@ -183,14 +191,13 @@ overrides:
   system/agent/src/innova_agent/tools/_common.py: {home: step-04, role: "Tool helpers: key mapping, arrival modes, re-slip, arrival parts"}
 
   # === step-05 · stock and other supply ========================================================
-  steps/s05_stock_and_other_supply/allocate.py: {home: step-05, role: "Gives supply to demands in need-date order; finds the cover date"}
+  steps/s05_stock_and_other_supply/allocate.py: {role: "Gives supply to demands in need-date order; finds the cover date"}
   system/agent/src/innova_agent/tools/stock_and_supply.py: {home: step-05, role: "Tool: free stock at as_of (unknown for now) and the item's other open PO lines"}
-  steps/shared/data/lookup.py: {home: step-05, role: "Fast per-line lookups of PO lines and stock used by ContractData"}
+  steps/shared/data/lookup.py: {role: "Fast per-line lookups of PO lines and stock used by ContractData"}
   system/agent/tests/test_reference_allocate.py: {home: step-05, role: "Test: allocation semantics"}
   system/agent/tests/test_reference_open_qty.py: {home: step-06, role: "Test: other open PO lines supply their open qty as of the event"}
 
   # === step-06 · production orders hit =========================================================
-  system/agent/src/innova_agent/reference/__init__.py: {home: shared-plumbing, role: "Package marker"}
   steps/s06_production_orders/links.py: {role: "Per delay event: the demands of the delayed item and its other open PO lines"}
   steps/s05_stock_and_other_supply/impact.py: {role: "Per event: extra delay vs baseline, new completion, slack, proposal, urgency, priority"}
   steps/shared/engine/invariants.py: {role: "Checks every run: no negative short qty, no over-allocation, slack recomputes, nothing after as_of"}
@@ -257,16 +264,16 @@ overrides:
   system/web/tests/unit/carbon-stack.test.tsx: {home: step-06, role: "Unit test: carbon-copy promise stack"}
 
   # === step-07 · customer orders and margin ====================================================
-  steps/s07_customer_orders/margin.py: {home: step-07, role: "Customer margin minus T2 per product family (MARGIN_T2=off gives the reference slack)"}
+  steps/s07_customer_orders/margin.py: {role: "Customer margin minus T2 per product family (MARGIN_T2=off gives the reference slack)"}
   "system/web/src/app/(app)/customers/page.tsx": {role: "Customer deliveries at risk (screen 4, read-only for sales)"}
   system/web/src/components/customers/customer-deliveries-table.tsx: {role: "Customer deliveries at risk table"}
   system/agent/tests/test_reference_margin.py: {home: step-07, role: "Test: customer margin minus T2"}
 
   # === step-08 · risk model ====================================================================
-  steps/s08_supplier_score/features.py: {home: step-08, role: "Risk-model features of the open PO lines as of a Monday"}
-  steps/s08_supplier_score/score.py: {home: step-08, role: "Weekly risk scores of the open PO lines, appended to the package"}
-  steps/s08_supplier_score/predicted.py: {home: step-08, role: "Turns the week's top risk scores into pseudo delay events (our estimate)"}
-  steps/s08_supplier_score/pseudo_data.py: {home: step-08, role: "A ChainData that also knows the day's predicted pseudo-events"}
+  steps/s08_supplier_score/features.py: {role: "Risk-model features of the open PO lines as of a Monday"}
+  steps/s08_supplier_score/score.py: {role: "Weekly risk scores of the open PO lines, appended to the package"}
+  steps/s08_supplier_score/predicted.py: {role: "Turns the week's top risk scores into pseudo delay events (our estimate)"}
+  steps/s08_supplier_score/pseudo_data.py: {role: "A ChainData that also knows the day's predicted pseudo-events"}
   system/agent/src/innova_agent/tools/supplier_history.py: {home: step-08, role: "Tool: the supplier's lateness before as_of and its p80 re-slip"}
   system/agent/src/innova_agent/evidence/__init__.py: {home: shared-plumbing, role: "Package marker"}
   system/agent/src/innova_agent/evidence/cli.py: {role: "The innova-agent evidence command (replay, workload, whatif, value)"}
@@ -289,7 +296,6 @@ overrides:
   system/agent/src/innova_agent/tools/propose_action.py: {role: "Tool: the engine's proposal with urgency and the rules that fired"}
   system/agent/src/innova_agent/tools/draft_supplier_email.py: {role: "Tool: one supplier draft per action, Italian or English; never sent"}
   system/agent/src/innova_agent/tools/log_decision.py: {home: step-10, role: "Tool: appends the planner's accept / edit / reject to the audit log"}
-  system/agent/src/innova_agent/pipeline/__init__.py: {home: shared-plumbing, role: "Package marker"}
   steps/s09_proposal/run.py: {role: "run_daily_triage: the day's announced and predicted items through the engine, ranked"}
   steps/s09_proposal/chain.py: {role: "Flow 2: runs the tools for one item in the fixed order"}
   steps/s09_proposal/calls.py: {role: "Calls a tool through the registry and raises if it fails"}
@@ -505,11 +511,9 @@ overrides:
   system/agent/src/innova_agent/api/__init__.py: {role: "Package marker"}
   system/agent/src/innova_agent/api/main.py: {role: "Builds the FastAPI app and mounts every router"}
   system/agent/src/innova_agent/api/deps.py: {role: "Shared dependencies: DB session, internal-token check"}
-  system/agent/src/innova_agent/contract/__init__.py: {role: "Package marker"}
   steps/shared/contract/schema.py: {role: "Every contract table, its columns, keys and enums: one definition"}
   steps/shared/contract/reader.py: {role: "Checks a package against the schema and opens it read-only"}
   steps/shared/contract/export_schema.py: {role: "Writes the schema out as Markdown (contract_v3_schema.md)"}
-  system/agent/src/innova_agent/data/__init__.py: {role: "Package marker"}
   steps/shared/data/base.py: {role: "ChainData: the one read interface of engine and tools, with the as_of rules"}
   steps/shared/data/contract_data.py: {role: "ContractData: ChainData over a contract package"}
   system/agent/src/innova_agent/fixtures/__init__.py: {role: "Package marker"}

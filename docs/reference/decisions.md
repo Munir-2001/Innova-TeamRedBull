@@ -572,3 +572,55 @@ Question: which v1 code (the follow-up tracker of phases 1–4, 26–27 Oct) can
 - **Choice.** `steps/` follows the diagram exactly: `01-email-in`, `02-delay-event`, `03-po-line`, `04-new-date`, `05-stock-and-other-supply`, `06-production-orders`, `07-customer-orders`, `08-supplier-score`, `09-proposal`, `10-planner-decides` (`git mv`). The old 08 (risk model) becomes the supplier score, with the risk model as the "kept up to date in parallel" part; the old 09 splits into the engine proposal (09) and the planner's screens, decision, audit, assistant and exports (10).
 - Each page keeps the eight sections and gains a short "Differences from the diagram" note under section 1 (for example: on the laptop the LLM is the fake provider; the engine runs with stock = 0; the margin uses `d_original` and T2; the tool never sends the email).
 - `steps/README.md` draws the diagram (three groups, ten boxes linking to their folders) and a generated table: box → what the code does → main file → status, from each walkthrough's `summary` / `main` and `docs/status/silver-latest.md` (now ten rows). File-index homes, the README diagram and status table, the system map, the follow-one-email hop labels, the docs index and CONTRIBUTING all use the ten boxes.
+
+
+## 2026-11-05 — The pipeline code lives in steps/ (owner plan, PR e)
+- **Question.** Each step folder should hold its page *and* its actual scripts, SQL and tests, following the 10-box diagram, without splitting any file and without touching the app.
+- **Choice.** Whole files move with `git mv` from `innova_agent` (packages `nightly`, `reference`, `pipeline`, `contract`, `data`) into `steps/`, now importable: `steps/s01_email_in` … `steps/s10_planner_decides` and `steps/shared/{nightly,contract,data,engine}`. Each file goes to the box of its main job; files several boxes use go to `steps/shared/`. `impact.py` (per-event loop: arrival, allocation vs baseline, completions, slack, proposal) goes with `allocate.py` to step 5, the allocation core; `links.py` (demands, plus events and other supply) to step 6. Boxes 4 and 10 hold only their page: their code is in `impact.py` (shared functions) and in the app. No logic change: `make impact-run` on the synthetic package gives byte-identical parquet files and report before and after (SHA-256 recorded in the PR).
+- **Comments only.** Every moved file starts with `# Step N · <box>: what it does; input -> output; called by`. The functions of multi-box files (`impact.py`, `links.py`, `shared/data/contract_data.py`, `shared/engine/run.py`) carry `# Step N · <box>:` above them; `steps/shared/README.md` lists, from those tags, which box uses which function.
+- **Packaging.** The project stays one editable install (`uv sync`). `dev-mode-dirs = ["src", "../.."]` makes its `.pth` put `src/` and the repo root on the path, so `steps` imports everywhere (dev, pytest, mypy, Docker) without copying it into site-packages and without symlinks. The agent image now builds from the repo root (`system/agent/Dockerfile`, compose `context: ../../..`, a Dockerfile-specific `.dockerignore` sending only `system/agent` and `steps`) and keeps the repo layout. `steps/ruff.toml` extends the agent's lint config; `make lint` checks and type-checks `steps/`; pytest covers `--cov=steps`. Non-editable wheels would not contain `steps` (none are built).
+- **Tests stay in `system/agent/tests`** (grouped by step through `docs/file-index.yaml`, and listed on each step page): moving them would need a second pytest rootdir and duplicated conftest/helpers; one testpath keeps the config simple.
+- **Step pages.** Sections: What this step does, Differences from the diagram, Inputs, Outputs, Scripts, SQL used, Shared code used, How to run, Tests, Status, Code walkthrough, Known limits and next. `make step-docs` (`scripts/step_pages.py`) generates the per-step diagram, inputs and outputs (from each walkthrough), scripts with function links, the SQL read with `ast` from the code's string constants (the SQL stays in the Python), shared code, tests, status and walkthrough; `steps/README.md` gets an overview diagram (3 groups, 10 boxes, each inputs -> scripts -> SQL tables -> outputs, with shared, the app and silver).
+- **Entry points for silver.** No `python -m` entry point changed (`innova-agent …`, every `make` target and `python -m innova_agent.bench` are the same). Code importing the moved modules must use the new paths:
+
+| Old module | New module |
+|---|---|
+| `innova_agent.nightly.mailbox` | `steps.s01_email_in.mailbox` |
+| `innova_agent.nightly.extract` | `steps.s02_delay_event.extract` |
+| `innova_agent.nightly.llm_v3` | `steps.s02_delay_event.llm_v3` |
+| `innova_agent.nightly.clean` | `steps.s02_delay_event.clean` |
+| `innova_agent.nightly.store` | `steps.s02_delay_event.store` |
+| `innova_agent.nightly.link` | `steps.s03_po_line.link` |
+| `innova_agent.pipeline.triage` | `steps.s03_po_line.triage` |
+| `innova_agent.reference.impact` | `steps.s05_stock_and_other_supply.impact` |
+| `innova_agent.reference.allocate` | `steps.s05_stock_and_other_supply.allocate` |
+| `innova_agent.reference.links` | `steps.s06_production_orders.links` |
+| `innova_agent.reference.margin` | `steps.s07_customer_orders.margin` |
+| `innova_agent.nightly.features` | `steps.s08_supplier_score.features` |
+| `innova_agent.nightly.score` | `steps.s08_supplier_score.score` |
+| `innova_agent.pipeline.predicted` | `steps.s08_supplier_score.predicted` |
+| `innova_agent.pipeline.pseudo_data` | `steps.s08_supplier_score.pseudo_data` |
+| `innova_agent.pipeline.run` | `steps.s09_proposal.run` |
+| `innova_agent.pipeline.chain` | `steps.s09_proposal.chain` |
+| `innova_agent.pipeline.calls` | `steps.s09_proposal.calls` |
+| `innova_agent.pipeline.options` | `steps.s09_proposal.options` |
+| `innova_agent.pipeline.models` | `steps.s09_proposal.models` |
+| `innova_agent.pipeline.cases` | `steps.s09_proposal.cases` |
+| `innova_agent.pipeline.case_runner` | `steps.s09_proposal.case_runner` |
+| `innova_agent.pipeline.case_copies` | `steps.s09_proposal.case_copies` |
+| `innova_agent.nightly.runner` | `steps.shared.nightly.runner` |
+| `innova_agent.nightly.cli` | `steps.shared.nightly.cli` |
+| `innova_agent.nightly.config` | `steps.shared.nightly.config` |
+| `innova_agent.nightly.export` | `steps.shared.nightly.export` |
+| `innova_agent.nightly.sqlguard` | `steps.shared.nightly.sqlguard` |
+| `innova_agent.nightly.package` | `steps.shared.nightly.package` |
+| `innova_agent.contract.schema` | `steps.shared.contract.schema` |
+| `innova_agent.contract.reader` | `steps.shared.contract.reader` |
+| `innova_agent.contract.export_schema` | `steps.shared.contract.export_schema` |
+| `innova_agent.data.base` | `steps.shared.data.base` |
+| `innova_agent.data.contract_data` | `steps.shared.data.contract_data` |
+| `innova_agent.data.lookup` | `steps.shared.data.lookup` |
+| `innova_agent.reference.run` | `steps.shared.engine.run` |
+| `innova_agent.reference.invariants` | `steps.shared.engine.invariants` |
+| `innova_agent.reference.compare` | `steps.shared.engine.compare` |
+| `innova_agent.reference.schema` | `steps.shared.engine.schema` |
