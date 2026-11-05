@@ -1,7 +1,6 @@
 """`expected_arrival`: the delayed line's arrival(s) in the engine's terms: announced date plus
 ship days, plus the supplier's p80 re-slip in `with_slip` mode; two parts on a partial split."""
 
-from innova_agent.reference.impact import arrival_shift, delayed_arrivals
 from innova_agent.tools._common import (
     arrival_parts,
     days_between,
@@ -12,6 +11,7 @@ from innova_agent.tools._common import (
 )
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import ExpectedArrivalInput, ExpectedArrivalOutput
+from steps.s05_stock_and_other_supply.impact import arrival_shift, delayed_arrivals
 
 SOURCES = ("delay_events", "po_lines")
 

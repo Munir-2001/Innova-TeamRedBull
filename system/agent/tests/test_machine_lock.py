@@ -21,9 +21,6 @@ from innova_agent.api import events as events_api
 from innova_agent.api.main import create_app
 from innova_agent.bench import BenchConfig, run_bench
 from innova_agent.config import Settings, get_settings
-from innova_agent.contract import schema as cs
-from innova_agent.contract.reader import check_package, open_contract
-from innova_agent.data.contract_data import ContractData, open_data
 from innova_agent.evidence.truth import load_truth
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
@@ -36,12 +33,15 @@ from innova_agent.machine import (
     ensure_package_allowed,
     ensure_store_allowed,
 )
-from innova_agent.nightly.config import NightlyConfig, ScoreConfig
-from innova_agent.nightly.export import run_export
-from innova_agent.nightly.runner import run_nightly
-from innova_agent.nightly.score import run_score
 from innova_agent.readmodel.store import DataStore
 from innova_agent.whereami import describe
+from steps.s08_supplier_score.score import run_score
+from steps.shared.contract import schema as cs
+from steps.shared.contract.reader import check_package, open_contract
+from steps.shared.data.contract_data import ContractData, open_data
+from steps.shared.nightly.config import NightlyConfig, ScoreConfig
+from steps.shared.nightly.export import run_export
+from steps.shared.nightly.runner import run_nightly
 from tests.conftest import TEST_TOKEN, _clear_caches
 from tests.fixtures_labels import build_labelling_set
 from tests.nightly_helpers import build_erp_source, export_section

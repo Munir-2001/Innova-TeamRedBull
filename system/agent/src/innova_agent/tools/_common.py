@@ -3,12 +3,12 @@
 from dataclasses import replace
 from datetime import date
 
-from innova_agent.data.base import Row, norm
-from innova_agent.reference import schema as rs
-from innova_agent.reference.impact import Arrival, Reslip, reslip
-from innova_agent.reference.schema import EngineConfig
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import ArrivalMode, ArrivalPart, EventRecord, PoLineRef
+from steps.s05_stock_and_other_supply.impact import Arrival, Reslip, reslip
+from steps.shared.data.base import Row, norm
+from steps.shared.engine import schema as rs
+from steps.shared.engine.schema import EngineConfig
 
 MODE_TO_ARRIVAL: dict[ArrivalMode, rs.ArrivalMode] = {"announced": "announced", "with_slip": "risk"}
 """Tool mode -> `EngineConfig.arrival`."""

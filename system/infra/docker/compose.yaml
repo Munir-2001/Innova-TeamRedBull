@@ -52,7 +52,9 @@ services:
 
   migrate:
     <<: *hardened
-    build: ../../agent
+    build:
+      context: ../../..
+      dockerfile: system/agent/Dockerfile
     environment:
       <<: *agent-env
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
@@ -63,7 +65,9 @@ services:
 
   agent-api:
     <<: *hardened
-    build: ../../agent
+    build:
+      context: ../../..
+      dockerfile: system/agent/Dockerfile
     environment:
       <<: [*app-db, *agent-env]  # first map wins: the app-role URL
     volumes:

@@ -14,7 +14,7 @@ import duckdb
 import pyarrow as pa
 import pytest
 
-from innova_agent.reference.links import other_supply
+from steps.s06_production_orders.links import other_supply
 
 D = date
 AS_OF = D(2025, 6, 1)

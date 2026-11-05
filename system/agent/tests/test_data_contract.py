@@ -23,21 +23,21 @@ import pytest
 from duckdb import Error as DuckDBError
 
 from innova_agent.config import get_settings
-from innova_agent.contract import schema as cs
-from innova_agent.contract.reader import open_contract
-from innova_agent.data.base import AsOfError, PoLineKey
-from innova_agent.data.contract_data import (
+from innova_agent.fixtures.chain_world import ChainConfig
+from innova_agent.fixtures.chain_writer import CASES_FILE, write_contract
+from steps.s05_stock_and_other_supply.impact import reslip
+from steps.s06_production_orders.links import other_supply
+from steps.shared.contract import schema as cs
+from steps.shared.contract.reader import open_contract
+from steps.shared.data.base import AsOfError, PoLineKey
+from steps.shared.data.contract_data import (
     FINAL_DATE_COLUMNS,
     RECEIPT_COLUMNS,
     ContractData,
     open_data,
 )
-from innova_agent.fixtures.chain_world import ChainConfig
-from innova_agent.fixtures.chain_writer import CASES_FILE, write_contract
-from innova_agent.reference.impact import reslip
-from innova_agent.reference.links import other_supply
-from innova_agent.reference.run import RunResult, run_reference
-from innova_agent.reference.schema import LINK_COLUMNS, EngineConfig
+from steps.shared.engine.run import RunResult, run_reference
+from steps.shared.engine.schema import LINK_COLUMNS, EngineConfig
 
 Row = dict[str, Any]
 DAY = timedelta(days=1)

@@ -15,12 +15,12 @@ from fastapi.testclient import TestClient
 
 from innova_agent.api import events as events_api
 from innova_agent.api.main import create_app
-from innova_agent.data.contract_data import ContractData
 from innova_agent.exports import labels
 from innova_agent.exports.render import BOM, to_csv, to_pdf
 from innova_agent.exports.tables import Decision, decisions_table, event_key
-from innova_agent.pipeline.models import PREDICTED_EVENT_ID_BASE, DailyRun
-from innova_agent.pipeline.run import run_daily_triage
+from steps.s09_proposal.models import PREDICTED_EVENT_ID_BASE, DailyRun
+from steps.s09_proposal.run import run_daily_triage
+from steps.shared.data.contract_data import ContractData
 from tests.conftest import TEST_TOKEN
 from tests.tools_helpers import make_package
 

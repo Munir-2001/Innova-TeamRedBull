@@ -10,12 +10,10 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from innova_agent.contract import schema as cs
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
-from innova_agent.reference.impact import impact_event
-from innova_agent.reference.invariants import check_invariants
-from innova_agent.reference.margin import (
+from steps.s05_stock_and_other_supply.impact import impact_event
+from steps.s07_customer_orders.margin import (
     NO_TERMS,
     MarginTerms,
     TimeTerm,
@@ -23,8 +21,10 @@ from innova_agent.reference.margin import (
     produced_item,
     t2_for,
 )
-from innova_agent.reference.run import run_reference
-from innova_agent.reference.schema import IMPACT_LINK_COLUMNS, EngineConfig, MarginT2
+from steps.shared.contract import schema as cs
+from steps.shared.engine.invariants import check_invariants
+from steps.shared.engine.run import run_reference
+from steps.shared.engine.schema import IMPACT_LINK_COLUMNS, EngineConfig, MarginT2
 from tests.test_reference_impact import ev, link
 
 D = date
@@ -173,8 +173,8 @@ def test_output_has_the_t2_columns_last() -> None:
 
 
 def _tables(mode: MarginT2) -> tuple[pa.Table, ...]:
-    from innova_agent.reference.run import _to_table
-    from innova_agent.reference.schema import (
+    from steps.shared.engine.run import _to_table
+    from steps.shared.engine.schema import (
         EVENT_COLUMNS,
         IMPACT_EVENT_COLUMNS,
         LINK_COLUMNS,

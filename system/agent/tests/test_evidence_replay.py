@@ -13,7 +13,6 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from innova_agent.data.contract_data import ContractData
 from innova_agent.evidence.replay import (
     Alert,
     ReplayResult,
@@ -29,8 +28,9 @@ from innova_agent.evidence.replay import (
     working_days,
 )
 from innova_agent.evidence.truth import Truth, is_late, load_truth
-from innova_agent.pipeline.options import PipelineOptions
-from innova_agent.pipeline.run import run_daily_triage
+from steps.s09_proposal.options import PipelineOptions
+from steps.s09_proposal.run import run_daily_triage
+from steps.shared.data.contract_data import ContractData
 from tests.tools_helpers import make_package
 
 WINDOW = (date(2025, 5, 19), date(2025, 6, 13))  # 20 working days, announced and predicted items

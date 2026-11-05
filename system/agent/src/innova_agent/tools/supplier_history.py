@@ -3,9 +3,9 @@ re-slip over its delay events received before `as_of` (`reference.impact.reslip`
 
 from statistics import mean
 
-from innova_agent.reference.impact import reslip
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import SupplierHistoryInput, SupplierHistoryOutput
+from steps.s05_stock_and_other_supply.impact import reslip
 
 SOURCES = ("po_lines", "delay_events")
 LATE_AFTER_DAYS = 7

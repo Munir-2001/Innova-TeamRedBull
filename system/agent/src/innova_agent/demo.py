@@ -26,9 +26,9 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from innova_agent import audit
-from innova_agent.data.base import Row
 from innova_agent.models import AuditLog
-from innova_agent.pipeline.models import PREDICTED_EVENT_ID_BASE, DailyRun, DayItem
+from steps.s09_proposal.models import PREDICTED_EVENT_ID_BASE, DailyRun, DayItem
+from steps.shared.data.base import Row
 
 WINDOW_START = date(2025, 1, 1)
 WINDOW_END = date(2025, 12, 31)
