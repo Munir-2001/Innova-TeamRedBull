@@ -1,3 +1,6 @@
+# Step 2 · Delay event: the extraction prompt (silver's v3) and the output schema the LLM must fill.
+# Input -> output: email text -> prompt; model JSON -> V3Reading.
+# Called by: s02_delay_event/extract.py.
 """The v3 extraction prompt and schema, ported from silver's `pipeline/llm_v3.py` (prompt v3).
 
 Same enums, JSON schema, system prompt, body cut and user-prompt layout. One difference: the

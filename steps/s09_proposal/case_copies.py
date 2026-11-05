@@ -1,3 +1,6 @@
+# Step 9 · Proposal: package copies for the eval cases the default synthetic package cannot show.
+# Input -> output: package -> edited copies.
+# Called by: s09_proposal/cases.py.
 """Synthetic package copies for the eval cases the default package cannot show (#11, §8).
 
 The default synthetic package has no supplier with a poor late share and a single

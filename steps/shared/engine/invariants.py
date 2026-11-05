@@ -1,3 +1,7 @@
+# Shared (steps 5-7): checks every run: no negative short qty, no over-allocation, slack
+#   recomputes, nothing after as_of.
+# Input -> output: engine tables -> named problems.
+# Called by: shared/engine/run.py.
 """Invariants of the reference engine's outputs (CLAUDE.md, "The chain").
 
 Each check is one SQL statement that counts the rows breaking one rule, run with DuckDB over the

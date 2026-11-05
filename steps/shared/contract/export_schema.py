@@ -1,3 +1,6 @@
+# Shared: writes the schema out as Markdown.
+# Input -> output: schema -> docs/reference/contract_v3_schema.md.
+# Called by: innova-agent contract-schema.
 """Renders the contract schema (`schema.py`) as Markdown: tables, columns, keys, enums, manifest.
 
 Schema only, no data. The silver Mac writes the real package from this document, so what the

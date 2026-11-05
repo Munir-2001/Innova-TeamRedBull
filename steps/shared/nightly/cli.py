@@ -1,3 +1,6 @@
+# Shared (steps 1, 2, 8): the `innova-agent nightly` command.
+# Input -> output: CLI args -> run_nightly.
+# Called by: innova_agent/cli.py.
 """`innova-agent nightly`: registered by `cli.build_parser`. Prints step counts, never values."""
 
 import argparse

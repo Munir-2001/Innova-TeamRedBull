@@ -1,3 +1,6 @@
+# Step 2 · Delay event: cleans each extracted line: dates, quantities, order number, partial split.
+# Input -> output: V3Line + email date -> CleanLine.
+# Called by: s02_delay_event/extract.py.
 """Per-line cleaning of a v3 reading, ported from silver's `build_delay_events.py` (Python part)
 and `llm_v3.clean_date`.
 

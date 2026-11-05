@@ -1,3 +1,7 @@
+# Shared (steps 3-9): runs the engine over a whole package: events -> links -> impact, with the
+#   invariant checks.
+# Input -> output: package -> events, supply_demand_links, impact_links, impact_events, report.md.
+# Called by: make impact-run, shared/data/contract_data.py.
 """Whole-package run of the reference engine: package -> events -> links -> impact + checks.
 
 Port of `main()` of silver's two scripts (docs/silver/2026-10-30/pipeline): the orchestration of
@@ -64,6 +68,7 @@ class RunResult:
     out_dir: Path | None
 
 
+# Step 6 · Production orders:
 def run_reference(
     data_dir: Path,
     cfg: EngineConfig | None = None,
@@ -109,6 +114,7 @@ def run_reference(
 
 
 # ---- per-event loop ----------------------------------------------------------------------------
+# Step 8 · Supplier score:
 def _reslip_history(con: duckdb.DuckDBPyConnection) -> tuple[History, ...]:
     """(po_supplier, new_date, d_received) of every delay event; `reslip` keeps what was received
     before each event's as_of."""
@@ -128,6 +134,7 @@ def _arrivals(rows: Iterable[Row]) -> list[Arrival]:
     return [(r["arr"], float(r["qty"])) for r in rows if r["arr"] is not None]
 
 
+# Step 5 · Stock and other supply:
 def _impact_all(
     events: pa.Table,
     links: pa.Table,

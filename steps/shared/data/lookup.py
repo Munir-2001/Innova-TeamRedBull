@@ -1,3 +1,6 @@
+# Shared (steps 3, 5, 8): fast per-line lookups (sorted, normalised copies of PO lines and stock).
+# Input -> output: package tables -> Lookup.
+# Called by: shared/data/contract_data.py.
 """Where `ContractData`'s per-line reads look (docs/reference/perf.md).
 
 `BASELINE` reads the contract relations directly and normalises every row of the scanned table

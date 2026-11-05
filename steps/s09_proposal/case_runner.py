@@ -1,3 +1,7 @@
+# Step 9 · Proposal: runs the daily pipeline over one package, cached per day, to pick the eval
+#   cases.
+# Input -> output: package + day -> DailyRun.
+# Called by: s09_proposal/cases.py.
 """`CaseRunner`: the daily pipeline over one package, cached per day, for picking and recording the
 eval cases (`cases.py`). Every recorded item comes from a run with the default options on the
 case's `as_of`; scans over all events use runs without the predicted list (an announced item's

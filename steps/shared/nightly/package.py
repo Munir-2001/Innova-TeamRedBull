@@ -1,3 +1,6 @@
+# Shared (steps 1, 8): writes, copies and updates a contract package.
+# Input -> output: tables -> package folder + manifest.
+# Called by: shared/nightly/export.py, s08_supplier_score/score.py.
 """Write, copy and update a contract package (`<data_dir>/contract/*.parquet` + MANIFEST.json).
 
 The same layout as `fixtures.chain_writer`: every table is written to a staging folder that is

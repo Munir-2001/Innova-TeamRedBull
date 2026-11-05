@@ -1,3 +1,6 @@
+# Shared (steps 3-9): engine config and the column lists of the engine tables.
+# Input -> output: -> EngineConfig, columns.
+# Called by: the engine and the tools.
 """Shapes shared by the reference engine modules: the config and the column lists.
 
 Column names and order copy the reference scripts' tables (`events`, `links`, `impact_links`,

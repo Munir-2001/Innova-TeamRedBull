@@ -1,3 +1,7 @@
+# Step 3 · PO line: the day's emails -> their delay events and linked PO lines, with the lowest
+#   link confidence.
+# Input -> output: ChainData + as_of -> TriageItem per email.
+# Called by: s09_proposal/run.py (run_daily_triage).
 """Flow (1), triage (docs/reference/agent-plan.md §4): the emails of the day -> their events and
 links.
 

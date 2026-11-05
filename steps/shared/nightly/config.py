@@ -1,3 +1,6 @@
+# Shared (steps 1, 2, 8): reads and validates the nightly YAML.
+# Input -> output: YAML -> NightlyConfig.
+# Called by: shared/nightly/runner.py.
 """The nightly YAML config (`system/config/nightly.example.yaml`), validated with pydantic.
 
 Relative paths are resolved against the config file's folder. Unknown keys are refused so a

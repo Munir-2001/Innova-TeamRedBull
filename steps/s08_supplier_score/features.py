@@ -1,3 +1,6 @@
+# Step 8 · Supplier score: risk-model features of the open PO lines as of a Monday (no hindsight).
+# Input -> output: package po_lines + receipts known at t -> feature table.
+# Called by: s08_supplier_score/score.py.
 """Risk features of the open PO lines as of one Monday, from the contract package.
 
 Mirrors silver's `build_asof_dataset.sql` for model A (`train_asof.py` BASE: no email features).

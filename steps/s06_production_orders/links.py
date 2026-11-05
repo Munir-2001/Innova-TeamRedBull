@@ -1,3 +1,8 @@
+# Step 6 · Production orders: finds every demand of the delayed item as of the email date:
+#   production orders (pegging, as-built, BOM where-used), the levels above, the customer lines;
+#   also the events (step 3) and the item's other open PO lines (step 5).
+# Input -> output: contract tables in DuckDB -> events, supply_demand_links, other supply.
+# Called by: shared/engine/run.py, shared/data/contract_data.py.
 """Reference engine, step 1: for each delay event, who needs the delayed item, as of the email date.
 
 Port of silver's `build_supply_demand_links.py` (docs/silver/2026-10-30/pipeline), step by step,
@@ -48,6 +53,7 @@ def _shape(table: pa.Table, columns: Columns) -> pa.Table:
 
 
 # ---- events ------------------------------------------------------------------------------------
+# Step 3 · PO line:
 def build_events(con: duckdb.DuckDBPyConnection) -> pa.Table:
     """The reference `events` table (+ the split fields `build_impact_v0.py` joins back in)."""
     sql = f"""
@@ -68,6 +74,7 @@ def build_events(con: duckdb.DuckDBPyConnection) -> pa.Table:
 
 
 # ---- production orders and their components, as of each event ----------------------------------
+# Step 6 · Production orders:
 def _po_head(con: duckdb.DuckDBPyConnection) -> None:
     # production order (a,s,n) -> first order line. reference: any_value(item) picks one line's
     # item when an order has several lines; d_plan_end is d_original (Cyberplan due at creation).
@@ -81,6 +88,7 @@ def _po_head(con: duckdb.DuckDBPyConnection) -> None:
         FROM production_orders GROUP BY a, s, n""")
 
 
+# Step 6 · Production orders:
 def _level_one(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
     """Component lines for the event item: order released at as_of, not fully issued at as_of,
     need date within [as_of - lookback, as_of + horizon]."""
@@ -101,6 +109,7 @@ def _level_one(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
 
 
 # ---- customer link for a production order, as of as_of -----------------------------------------
+# Step 7 · Customer orders:
 def _pegging(con: duckdb.DuckDBPyConnection) -> None:
     con.execute("""
         CREATE OR REPLACE TEMP TABLE peg AS       -- Cyberplan pegging, first export date
@@ -110,6 +119,7 @@ def _pegging(con: duckdb.DuckDBPyConnection) -> None:
         WHERE ERPDOC LIKE 'H%' AND CORDER LIKE 'R%' GROUP BY 1, 2""")
 
 
+# Step 7 · Customer orders:
 def _customer_lines(con: duckdb.DuckDBPyConnection) -> None:
     # d_confirmed / d_due are final values (moved when production was late); d_original = first
     # promise, so the due date is coalesce(d_original, d_requested).
@@ -123,6 +133,7 @@ def _customer_lines(con: duckdb.DuckDBPyConnection) -> None:
 
 
 # ---- climb sub-assemblies ----------------------------------------------------------------------
+# Step 6 · Production orders:
 def _climb(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
     """A production order without a customer link whose item is a component of another released
     production order -> that order's demand, one level up, as of as_of."""
@@ -151,6 +162,7 @@ def _climb(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
             GROUP BY ALL""")  # noqa: S608
 
 
+# Step 7 · Customer orders:
 def _prod_links(con: duckdb.DuckDBPyConnection) -> None:
     con.execute(f"""
         CREATE OR REPLACE TEMP TABLE prod_links AS
@@ -180,6 +192,7 @@ def _prod_links(con: duckdb.DuckDBPyConnection) -> None:
 
 
 # ---- BOM demand --------------------------------------------------------------------------------
+# Step 6 · Production orders:
 def _bom_tables(con: duckdb.DuckDBPyConnection) -> None:
     con.execute("""
         CREATE OR REPLACE TEMP TABLE art AS
@@ -195,6 +208,7 @@ def _bom_tables(con: duckdb.DuckDBPyConnection) -> None:
         FROM bom_line""")
 
 
+# Step 6 · Production orders:
 def _where_used(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
     """Where-used from each event item upwards (valid at as_of), qty per top item.
     reference: every BOM is climbed through, the phantom flag (db_fantasma) is not read."""
@@ -215,6 +229,7 @@ def _where_used(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
         FROM w GROUP BY 1, 2""")  # noqa: S608
 
 
+# Step 6 · Production orders:
 def _prod_lead_time(con: duckdb.DuckDBPyConnection) -> None:
     """Median production lead time per (event, top item), from orders completed by as_of.
 
@@ -236,6 +251,7 @@ def _prod_lead_time(con: duckdb.DuckDBPyConnection) -> None:
         GROUP BY 1, 2""")
 
 
+# Step 6 · Production orders:
 def _bom_links(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
     """Open customer lines without a released production order, whose item's BOM contains the
     event item."""
@@ -259,6 +275,7 @@ def _bom_links(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
 
 
 # ---- one links table ---------------------------------------------------------------------------
+# Step 7 · Customer orders:
 def _links(con: duckdb.DuckDBPyConnection) -> None:
     con.execute(f"""
         CREATE OR REPLACE TEMP TABLE links_t AS
@@ -293,6 +310,7 @@ def _links(con: duckdb.DuckDBPyConnection) -> None:
         WHERE t_customer_shipped IS NOT NULL AND t_customer_shipped <= as_of""")
 
 
+# Step 6 · Production orders:
 def build_links(
     con: duckdb.DuckDBPyConnection, events: pa.Table, cfg: EngineConfig | None = None
 ) -> pa.Table:
@@ -323,6 +341,7 @@ _KNOWN_RECEIPT = "CASE WHEN p.d_received <= e.as_of THEN coalesce(p.qty_received
 """Received qty known at as_of: the export's cumulative receipt, once its last receipt is in."""
 
 
+# Step 5 · Stock and other supply:
 def other_supply(con: duckdb.DuckDBPyConnection, events: pa.Table) -> pa.Table:
     """Open PO lines for the event item at as_of, other than the delayed line, at their original
     date, for their open qty (post-parity fix, docs/reference/post-parity/open-qty.md).

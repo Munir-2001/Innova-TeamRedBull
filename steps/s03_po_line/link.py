@@ -1,3 +1,6 @@
+# Step 3 · PO line: finds and ranks the PO lines an extracted email line may be about.
+# Input -> output: cleaned line + package po_lines -> ranked candidates, quantity scope.
+# Called by: s02_delay_event/extract.py.
 """Link candidates: the PO lines one extracted line may talk about, from the contract package.
 
 Port of silver's `build_delay_events.py` steps 1–2 and the quantity scope, limited to what the

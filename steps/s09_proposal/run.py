@@ -1,3 +1,7 @@
+# Step 9 · Proposal: the daily run: the day's announced delays plus the predicted lines, each
+#   through the tools in a fixed order, ranked.
+# Input -> output: ChainData + as_of -> DailyRun (ranked DayItems, impact tables).
+# Called by: the API (/ui/events), make eval-cases, make trace.
 """`run_daily_triage(data, as_of)`: the fixed daily pipeline (docs/reference/agent-plan.md §4, #11).
 
 1. triage (flow 1): the emails sent on `as_of` -> `read_email`, `find_po_line`, link confidence

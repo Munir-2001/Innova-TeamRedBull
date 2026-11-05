@@ -1,3 +1,7 @@
+# Shared (steps 2-9): ChainData over a contract package: builds the engine tables once and serves
+#   them per event, as of a day.
+# Input -> output: package folder -> as_of-safe reads.
+# Called by: s09_proposal/run.py, the tools, the API.
 """`ContractData`: `ChainData` over a contract package (`$DATA_DIR/contract/`).
 
 Opens the package read-only through `contract.reader.open_contract` (the whole package is
@@ -134,6 +138,7 @@ class ContractData:
         return rows
 
     # ---- delay events and the engine tables ---------------------------------------------------
+    # Step 2 · Delay event:
     def delay_events(self, email_id: str, as_of: date | None = None) -> list[Row]:
         rows = self._rows(
             "SELECT * FROM delay_events WHERE upper(trim(email_id)) = ? ORDER BY line_no, a, n, r",
@@ -163,6 +168,7 @@ class ContractData:
             self._engine = self._run_engine(build_events(self._con))
         return self._engine
 
+    # Step 6 · Production orders:
     def engine_tables_for(self, events: list[Row]) -> EngineTables:
         self._built()  # the package's own events first: cached before the views are reused
         if not events:
@@ -180,19 +186,24 @@ class ContractData:
             return _copy_tables(tables)
         return tables
 
+    # Step 3 · PO line:
     def events(self) -> list[Row]:
         return [dict(e) for e in self._built().events]
 
+    # Step 3 · PO line:
     def event(self, event_id: int) -> Row | None:
         row = self._built().by_id.get(int(event_id))
         return dict(row) if row is not None else None
 
+    # Step 6 · Production orders:
     def links(self, event_id: int) -> list[Row]:
         return [dict(r) for r in self._built().links.get(int(event_id), [])]
 
+    # Step 5 · Stock and other supply:
     def other_supply(self, event_id: int) -> list[Arrival]:
         return list(self._built().other.get(int(event_id), []))
 
+    # Step 8 · Supplier score:
     def reslip_history(self) -> tuple[History, ...]:
         if self._history is None:
             rows = self._con.execute(
@@ -212,6 +223,7 @@ class ContractData:
             out["received"] = False
         return out
 
+    # Step 3 · PO line:
     def po_line(self, key: PoLineKey, as_of: date) -> Row | None:
         src = self._src()
         rows = self._rows(
@@ -221,6 +233,7 @@ class ContractData:
         )
         return self._as_of_line(rows[0], as_of) if rows else None
 
+    # Step 5 · Stock and other supply:
     def open_po_lines(self, item: str, as_of: date) -> list[Row]:
         src = self._src()
         rows = self._rows(
@@ -232,6 +245,7 @@ class ContractData:
         )
         return [self._as_of_line(r, as_of) for r in rows]
 
+    # Step 3 · PO line:
     def find_po_lines(self, order_n: str, item: str | None, as_of: date) -> list[Row]:
         src = self._src()
         sql = f"SELECT {src.po_cols} FROM {src.po} p WHERE {src.n} = ? AND p.d_order <= ?"  # noqa: S608
@@ -253,6 +267,7 @@ class ContractData:
         ).fetchall()
         return [(original, received) for original, received in rows]
 
+    # Step 8 · Supplier score:
     def received_lines(self, supplier: str, as_of: date) -> list[tuple[date, date]]:
         if not self._fast:
             return self._received_sql(norm(supplier), as_of)
@@ -264,6 +279,7 @@ class ContractData:
         return rows[: bisect_left(dates, as_of)]  # received strictly before as_of
 
     # ---- stock and risk -----------------------------------------------------------------------
+    # Step 5 · Stock and other supply:
     def stock(self, item: str, as_of: date) -> float | None:
         if cs.STOCK_PROJECTION.name not in self._package.tables:
             return None
@@ -286,6 +302,7 @@ class ContractData:
             self._stock[key] = out
         return out
 
+    # Step 8 · Supplier score:
     def risk_scores(self, as_of: date, scored_by: str = HONEST_SET) -> list[Row]:
         if "risk_scores" not in self._package.tables:
             return []
@@ -317,11 +334,13 @@ class ContractData:
             self._supplier_languages = {str(r["s"]): str(r["language"]) for r in rows}
         return self._supplier_languages
 
+    # Step 7 · Customer orders:
     def margin_terms(self) -> MarginTerms:
         if self._margin is None:
             self._margin = load_margin_terms(self._con, self._package.tables)
         return self._margin
 
+    # Step 10 · Planner decides:
     def email_body(self, email_id: str) -> str | None:
         if "email_bodies" not in self._package.tables:
             return None
@@ -330,6 +349,7 @@ class ContractData:
         ).fetchall()
         return str(rows[0][0]) if rows else None
 
+    # Step 9 · Proposal:
     def supplier_language(self, supplier: str) -> str | None:
         return self._languages().get(norm(supplier) or "")
 

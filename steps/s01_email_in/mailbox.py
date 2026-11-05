@@ -1,3 +1,7 @@
+# Step 1 · Email in: reads the purchasing mailbox (.mbox / maildir), read-only, and keeps the new
+#   messages of the day.
+# Input -> output: mailbox file or folder -> parsed messages (id, date, sender domain, text).
+# Called by: s02_delay_event/extract.py.
 """Mailbox sources for the extraction step: an .mbox file or a maildir, read-only.
 
 Parsing follows silver's `parse_mbox.py`: the plain-text body is preferred, HTML is stripped

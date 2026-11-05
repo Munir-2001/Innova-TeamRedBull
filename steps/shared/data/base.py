@@ -1,3 +1,7 @@
+# Shared (steps 2-9): ChainData: the one read interface of the engine and the tools, with the as_of
+#   rules.
+# Input -> output: -> protocol, keys, normalisation.
+# Called by: every step and tool.
 """`ChainData`: the only way the tools read the chain (docs/reference/agent-plan.md §1, "Data
 access").
 

@@ -1,3 +1,7 @@
+# Step 7 · Customer orders: customer margin minus T2 (production end -> shipment) per product
+#   family.
+# Input -> output: reference slack + time_terms + item families -> margin, t2_days, t2_source.
+# Called by: s05_stock_and_other_supply/impact.py (_link_row).
 """Customer margin with the time terms (post-parity step, #7;
 docs/reference/post-parity/time-terms.md).
 

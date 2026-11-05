@@ -1,3 +1,6 @@
+# Shared (all steps): checks a package against the schema and opens it read-only.
+# Input -> output: package folder -> checked DuckDB connection.
+# Called by: shared/data/contract_data.py, shared/engine/run.py (make contract-check).
 """Checks a contract package in `$DATA_DIR/contract/` and opens it read-only.
 
 The whole package is checked before anything reads it (`docs/reference/data-contract.md` B1):
