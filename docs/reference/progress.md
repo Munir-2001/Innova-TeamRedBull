@@ -220,3 +220,7 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 
 ## Ten steps (4 Nov 2026)
 - `steps/` now has one folder per box of the 10-box process diagram, with a `steps/README.md` diagram and generated status table; status, file index, README and follow-one-email use the same numbering.
+
+
+## Pipeline code in steps/ (5 Nov 2026)
+- The extraction, linking, engine and daily-run code moved (whole files) into `steps/s01..s09` and `steps/shared`; each step page now shows its inputs, outputs, scripts, the SQL read from the code, shared code, tests and a per-step diagram. Synthetic impact run byte-identical before and after.

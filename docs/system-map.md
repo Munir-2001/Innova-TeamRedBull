@@ -4,61 +4,61 @@
 
 One node per file named in the ten walkthroughs (`steps/NN-*/walkthrough.yaml`), in the order the code runs. Edges carry the table or endpoint passed on. Dashed nodes are silver's analysis scripts, which arrive later in `analysis/silver_pipeline/`.
 
-Every node is reachable from an entry point: the import graph reaches 149 of 149 Python modules (the rest of the evidence is in [file-index.md](file-index.md)).
+Every node is reachable from an entry point: the import graph reaches 158 of 158 Python modules (the rest of the evidence is in [file-index.md](file-index.md)).
 
 ```mermaid
 flowchart LR
   subgraph SILVER["Silver Mac, nightly (real data)"]
     direction TB
-    N0["nightly/runner.py<br/>run_nightly"]
-    N1["nightly/sqlguard.py<br/>check_select"]
-    N2["nightly/export.py<br/>run_export"]
-    N3["nightly/package.py<br/>write_package"]
-    N4["nightly/mailbox.py<br/>iter_messages"]
-    N5["nightly/extract.py<br/>_select"]
-    N6["nightly/llm_v3.py<br/>user_prompt"]
-    N8["nightly/clean.py<br/>clean_date"]
-    N9["nightly/store.py<br/>ExtractionStore.insert_reading"]
-    N10["nightly/link.py<br/>PackageIndex.load"]
-    N24["nightly/score.py<br/>run_score"]
-    N25["nightly/features.py<br/>build_features"]
+    N0["shared/nightly/runner.py<br/>run_nightly"]
+    N1["shared/nightly/sqlguard.py<br/>check_select"]
+    N2["shared/nightly/export.py<br/>run_export"]
+    N3["shared/nightly/package.py<br/>write_package"]
+    N4["s01_email_in/mailbox.py<br/>iter_messages"]
+    N5["s02_delay_event/extract.py<br/>_select"]
+    N6["s02_delay_event/llm_v3.py<br/>user_prompt"]
+    N8["s02_delay_event/clean.py<br/>clean_date"]
+    N9["s02_delay_event/store.py<br/>ExtractionStore.insert_reading"]
+    N10["s03_po_line/link.py<br/>PackageIndex.load"]
+    N24["s08_supplier_score/score.py<br/>run_score"]
+    N25["s08_supplier_score/features.py<br/>build_features"]
   end
-  subgraph PACKAGE["Contract package (read as of the day)"]
+  subgraph PACKAGE["Contract package (steps/shared: contract, data)"]
     direction TB
-    N11["contract/reader.py<br/>check_package"]
-    N12["data/contract_data.py<br/>ContractData.delay_events"]
+    N11["shared/contract/reader.py<br/>check_package"]
+    N12["shared/data/contract_data.py<br/>ContractData.delay_events"]
   end
-  subgraph ENGINE["Engine and daily run"]
+  subgraph ENGINE["Engine and daily run (steps/s03..s09, steps/shared/engine)"]
     direction TB
     N7["llm/provider.py<br/>OllamaProvider.extract_json"]
-    N13["pipeline/triage.py<br/>triage_email"]
+    N13["s03_po_line/triage.py<br/>triage_email"]
     N14["tools/read_email.py<br/>run"]
     N15["tools/find_po_line.py<br/>run"]
-    N16["reference/links.py<br/>build_events"]
-    N17["pipeline/chain.py<br/>_arrival_and_supply"]
+    N16["s06_production_orders/links.py<br/>build_events"]
+    N17["s09_proposal/chain.py<br/>_arrival_and_supply"]
     N18["tools/expected_arrival.py<br/>run"]
-    N19["reference/impact.py<br/>reslip"]
+    N19["s05_stock_and_other_supply/impact.py<br/>reslip"]
     N20["tools/stock_and_supply.py<br/>run"]
     N21["tools/impact.py<br/>run"]
-    N22["reference/allocate.py<br/>allocate"]
-    N23["reference/margin.py<br/>t2_fo"]
-    N26["pipeline/predicted.py<br/>select_predicted"]
+    N22["s05_stock_and_other_supply/allocate.py<br/>allocate"]
+    N23["s07_customer_orders/margin.py<br/>t2_fo"]
+    N26["s08_supplier_score/predicted.py<br/>select_predicted"]
     N27["tools/supplier_history.py<br/>run"]
     N28["tools/propose_action.py<br/>_urgency"]
     N29["tools/draft_supplier_email.py<br/>run"]
-    N30["pipeline/run.py<br/>run_daily_triage"]
-    N31["pipeline/models.py<br/>rank_key"]
+    N30["s09_proposal/run.py<br/>run_daily_triage"]
+    N31["s09_proposal/models.py<br/>rank_key"]
     N34["assistant/answer.py<br/>answe"]
     N36["tools/log_decision.py<br/>run"]
     N37["audit.py<br/>record"]
   end
-  subgraph API["API"]
+  subgraph API["API (system/agent)"]
     direction TB
     N32["api/events.py<br/>events"]
     N38["api/drafts.py<br/>event_draft_use"]
     N39["api/exports.py<br/>export_today"]
   end
-  subgraph SCREENS["Screens"]
+  subgraph SCREENS["Screens (system/web)"]
     direction TB
     N33["app/(app)/page.tsx<br/>TodayPage"]
     N35["components/events/decision-panel.tsx<br/>DecisionPanel"]

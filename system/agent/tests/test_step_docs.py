@@ -19,6 +19,7 @@ def _load(name: str) -> ModuleType:
     return module
 
 
+sp = _load("step_pages")  # step_docs imports it by name
 sd = _load("step_docs")
 
 
@@ -28,21 +29,31 @@ def test_the_committed_pages_equal_a_fresh_generation() -> None:
     assert stale == [], "run `make step-docs`"
 
 
-def test_every_step_has_a_page_with_the_eight_headings() -> None:
+def test_every_step_has_a_page_with_the_same_sections() -> None:
     headings = [
-        "## 1. What this step does",
-        "## 2. Input → output",
-        "## 3. Files",
-        "## 4. How to run it",
-        "## 5. How to check it worked",
-        "## 6. Current status and results",
-        "## 7. Known limits and next",
-        "## 8. Code walkthrough",
+        "## What this step does",
+        "## Differences from the diagram",
+        "## Inputs",
+        "## Outputs",
+        "## Scripts",
+        "## SQL used",
+        "## Shared code used",
+        "## How to run",
+        "## Tests",
+        "## Status",
+        "## Code walkthrough",
+        "## Known limits and next",
     ]
     for n in sd.STEP_NUMBERS:
         text = (sd.step_dir(n) / "README.md").read_text("utf-8")
         found = [line for line in text.splitlines() if line.startswith("## ")]
         assert found == headings, f"step {n:02d}"
+
+
+def test_the_sql_on_the_pages_is_read_from_the_code() -> None:
+    page = sd.generate()[sd.step_dir(6) / "README.md"]
+    for snippet in sp.sql_in(sd.ROOT, "steps/s06_production_orders/links.py"):
+        assert snippet.text in page
 
 
 def test_every_tracked_file_has_exactly_one_home() -> None:
