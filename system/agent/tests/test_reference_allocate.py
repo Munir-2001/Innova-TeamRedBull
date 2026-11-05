@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from innova_agent.reference.allocate import allocate
+from steps.s05_stock_and_other_supply.allocate import allocate
 
 D = date
 

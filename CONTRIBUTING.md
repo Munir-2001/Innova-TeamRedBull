@@ -43,9 +43,9 @@ gh pr create --base main                    # say what and why; link the issue (
 
 ## Current vs archive
 
-- **Current** = everything outside `archive/`: reachable from an entry point (CLI, API route, web route, make target, nightly job, compose, Alembic), a test of such a file, or a living doc. Running code, queries and config live in `system/`, the only folder that is built, linted and tested.
+- **Current** = everything outside `archive/`: reachable from an entry point (CLI, API route, web route, make target, nightly job, compose, Alembic), a test of such a file, or a living doc. The pipeline code (extraction, linking, engine, daily run) lives in `steps/sNN_*` and `steps/shared`, next to each box's page; the app (API, tools, assistant, web, infra) lives in `system/`. These two are the only folders that are built, linted and tested. Pipeline files are never split: a file serving several boxes goes to `steps/shared/` (or to the box of its entry point) and tags each function with `# Step N · <box>:`.
 - **`archive/` is history.** New work never imports from it, and nothing builds, lints, type-checks or tests it. To bring something back, move it out with its tests in its own PR and drop its row from `archive/README.md`.
-- **A new file gets a home in `docs/file-index.yaml`**; a new step of the pipeline gets an entry in its `steps/NN-name/walkthrough.yaml`. Then `make step-docs` (and `make trace` after an engine change); `make test` fails while the generated pages are stale.
+- **A new file gets a home in `docs/file-index.yaml`**; a new step of the pipeline gets an entry in its `steps/sNN_name/walkthrough.yaml`. Then `make step-docs` (and `make trace` after an engine change); `make test` fails while the generated pages are stale.
 - To retire something, `git mv` it under `archive/parked/` (code that could come back, with a note on what would bring it back) or `archive/docs/` (superseded docs), and add a row to `archive/README.md`: old file, what it was, why, what replaced it, date.
 
 ## UI rules

@@ -12,13 +12,13 @@ from typing import Any
 import pyarrow as pa
 import pytest
 
-from innova_agent.reference.invariants import (
+from steps.shared.engine.invariants import (
     CHECKS,
     InvariantError,
     assert_invariants,
     check_invariants,
 )
-from innova_agent.reference.schema import (
+from steps.shared.engine.schema import (
     EVENT_COLUMNS,
     IMPACT_EVENT_COLUMNS,
     IMPACT_LINK_COLUMNS,

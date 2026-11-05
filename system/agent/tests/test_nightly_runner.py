@@ -11,25 +11,25 @@ import pytest
 import yaml
 
 from innova_agent.cli import main
-from innova_agent.contract import schema as cs
-from innova_agent.contract.reader import check_package
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
 from innova_agent.llm.scripted import ScriptedExtractor
-from innova_agent.nightly.config import (
+from steps.shared.contract import schema as cs
+from steps.shared.contract.reader import check_package
+from steps.shared.nightly.config import (
     NightlyConfig,
     NightlyConfigError,
     load_config,
     parse_steps,
 )
-from innova_agent.nightly.runner import (
+from steps.shared.nightly.runner import (
     NightlyError,
     describe_error,
     prune_packages,
     run_nightly,
     swap_current,
 )
-from innova_agent.nightly.sqlguard import UnsafeSqlError
+from steps.shared.nightly.sqlguard import UnsafeSqlError
 from tests.nightly_helpers import (
     OWN_DOMAIN,
     FakeMail,

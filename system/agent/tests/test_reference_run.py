@@ -18,19 +18,19 @@ import pyarrow.parquet as pq
 import pytest
 
 from innova_agent import cli
-from innova_agent.contract import schema as cs
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import CASES_FILE, write_contract
-from innova_agent.reference import run as run_module
-from innova_agent.reference.invariants import CHECKS, InvariantError, check_invariants
-from innova_agent.reference.run import (
+from steps.shared.contract import schema as cs
+from steps.shared.engine import run as run_module
+from steps.shared.engine.invariants import CHECKS, InvariantError, check_invariants
+from steps.shared.engine.run import (
     IMPACT_FILES,
     OUTPUT_FILES,
     REPORT_FILE,
     RunResult,
     run_reference,
 )
-from innova_agent.reference.schema import (
+from steps.shared.engine.schema import (
     EVENT_COLUMNS,
     IMPACT_EVENT_COLUMNS,
     IMPACT_LINK_COLUMNS,

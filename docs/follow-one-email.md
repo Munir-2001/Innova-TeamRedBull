@@ -61,7 +61,7 @@ flowchart LR
 
 ## Box 1 · Email in: the email arrives
 
-Code: [`mailbox.py` → `iter_messages`](../system/agent/src/innova_agent/nightly/mailbox.py)
+Code: [`mailbox.py` → `iter_messages`](../steps/s01_email_in/mailbox.py)
 
 The synthetic package has no email text, so the trace writes one from the package's delay facts:
 
@@ -76,7 +76,7 @@ The synthetic package has no email text, so the trace writes one from the packag
 
 ## Box 2 · Delay event: the LLM reads it (extraction JSON)
 
-Code: [`extract.py` → `run_extract`](../system/agent/src/innova_agent/nightly/extract.py), [`clean.py` → `clean_line`](../system/agent/src/innova_agent/nightly/clean.py)
+Code: [`extract.py` → `run_extract`](../steps/s02_delay_event/extract.py), [`clean.py` → `clean_line`](../steps/s02_delay_event/clean.py)
 
 The app's fake provider (laptop, tests) never invents a fact; it returns an empty reading:
 
@@ -105,7 +105,7 @@ On the silver Mac the local model returns a reading in this schema; here it is f
 
 ## Box 2 · Delay event: the delay_events rows in the package
 
-Code: [`base.py` → `ChainData`](../system/agent/src/innova_agent/data/base.py)
+Code: [`base.py` → `ChainData`](../steps/shared/data/base.py)
 
 | email_id | line_no | sent_date | event_type | reason_category | order_n | item | quantity | new_date | date_kind | split_status | a |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -115,7 +115,7 @@ Code: [`base.py` → `ChainData`](../system/agent/src/innova_agent/data/base.py)
 
 ## Boxes 3–4 · PO line and new date
 
-Code: [`find_po_line.py` → `run`](../system/agent/src/innova_agent/tools/find_po_line.py), [`impact.py` → `delayed_arrivals`](../system/agent/src/innova_agent/reference/impact.py)
+Code: [`find_po_line.py` → `run`](../system/agent/src/innova_agent/tools/find_po_line.py), [`impact.py` → `delayed_arrivals`](../steps/s05_stock_and_other_supply/impact.py)
 
 | PO line | item | qty | original promise | new date | date kind | expected arrival | delay (days) | link confidence |
 |---|---|---|---|---|---|---|---|---|
@@ -125,7 +125,7 @@ Code: [`find_po_line.py` → `run`](../system/agent/src/innova_agent/tools/find_
 
 ## Box 5 · Stock and other supply
 
-Code: [`stock_and_supply.py` → `run`](../system/agent/src/innova_agent/tools/stock_and_supply.py), [`links.py` → `other_supply`](../system/agent/src/innova_agent/reference/links.py)
+Code: [`stock_and_supply.py` → `run`](../system/agent/src/innova_agent/tools/stock_and_supply.py), [`links.py` → `other_supply`](../steps/s06_production_orders/links.py)
 
 Stock is not read yet (stock = 0, the stock-unknown mode).
 
@@ -137,7 +137,7 @@ Stock is not read yet (stock = 0, the stock-unknown mode).
 
 ## Box 5 · Allocation with and without the delay
 
-Code: [`allocate.py` → `allocate`](../system/agent/src/innova_agent/reference/allocate.py), [`impact.py` → `_level1`](../system/agent/src/innova_agent/reference/impact.py)
+Code: [`allocate.py` → `allocate`](../steps/s05_stock_and_other_supply/allocate.py), [`impact.py` → `_level1`](../steps/s05_stock_and_other_supply/impact.py)
 
 | item | production order | need date | qty | covered on (no delay) | covered on (with delay) | extra days short |
 |---|---|---|---|---|---|---|
@@ -150,7 +150,7 @@ Code: [`allocate.py` → `allocate`](../system/agent/src/innova_agent/reference/
 
 ## Boxes 6–7 · Production and customer orders: impact_links rows
 
-Code: [`links.py` → `build_links`](../system/agent/src/innova_agent/reference/links.py), [`impact.py` → `_link_row`](../system/agent/src/innova_agent/reference/impact.py)
+Code: [`links.py` → `build_links`](../steps/s06_production_orders/links.py), [`impact.py` → `_link_row`](../steps/s05_stock_and_other_supply/impact.py)
 
 | event | level | need_item | demand_source | pn | prod_item | d_plan_end | need_date | delay_days | new_completion | cn | customer | customer_due | customer_link_source | t2_days | customer_slack | hit |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -173,7 +173,7 @@ The urgency's Medium rule reads it; the synthetic fan-out supplier has no line r
 
 ## Box 9 · Proposal: the impact_events row and the urgency
 
-Code: [`impact.py` → `_event_row`](../system/agent/src/innova_agent/reference/impact.py), [`propose_action.py` → `run`](../system/agent/src/innova_agent/tools/propose_action.py)
+Code: [`impact.py` → `_event_row`](../steps/s05_stock_and_other_supply/impact.py), [`propose_action.py` → `run`](../system/agent/src/innova_agent/tools/propose_action.py)
 
 | event | item | demands | demands_hit | prod_orders_hit | customer_lines_hit | short_qty | worst_slack | max_delay_days | proposal | partial_qty | partial_by | priority | urgency |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|

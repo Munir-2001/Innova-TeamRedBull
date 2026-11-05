@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
-from innova_agent.contract.reader import open_contract
-from innova_agent.data.base import PoLineKey, norm, norm_key
+from steps.shared.contract.reader import open_contract
+from steps.shared.data.base import PoLineKey, norm, norm_key
 
 LATE_TOLERANCE_DAYS = 7
 CustomerKey = tuple[str, str, str]  # (ca, cn, cr), upper(trim()), as the engine's impact links

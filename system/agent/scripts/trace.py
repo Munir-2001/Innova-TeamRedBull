@@ -27,17 +27,17 @@ from typing import Any
 
 from innova_agent.api.events_schemas import EventCard
 from innova_agent.config import get_settings
-from innova_agent.data.contract_data import open_data
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
 from innova_agent.llm.provider import FakeProvider
-from innova_agent.nightly.clean import clean_line
-from innova_agent.nightly.extract import _parse
-from innova_agent.nightly.llm_v3 import V3Line
-from innova_agent.pipeline.models import DayItem
-from innova_agent.pipeline.options import PipelineOptions
-from innova_agent.pipeline.run import run_daily_triage
-from innova_agent.reference.schema import EngineConfig, MarginT2
+from steps.s02_delay_event.clean import clean_line
+from steps.s02_delay_event.extract import _parse
+from steps.s02_delay_event.llm_v3 import V3Line
+from steps.s09_proposal.models import DayItem
+from steps.s09_proposal.options import PipelineOptions
+from steps.s09_proposal.run import run_daily_triage
+from steps.shared.data.contract_data import open_data
+from steps.shared.engine.schema import EngineConfig, MarginT2
 
 ROOT = Path(__file__).resolve().parents[3]
 DOC = ROOT / "docs" / "follow-one-email.md"
@@ -231,25 +231,28 @@ def render(t: Trace) -> str:
         parts.append(f"## {title}\n\nCode: {code}\n")
 
     if t.synthetic:
-        h("Box 1 · Email in: the email arrives", _code(A + "nightly/mailbox.py", "iter_messages"))
+        h(
+            "Box 1 · Email in: the email arrives",
+            _code("steps/s01_email_in/mailbox.py", "iter_messages"),
+        )
         parts.append(
             "The synthetic package has no email text, so the trace writes one from the "
             "package's delay facts:\n\n" + _email_text(t)
         )
         h("Box 2 · Delay event: the LLM reads it (extraction JSON)",
-          _code(A + "nightly/extract.py", "run_extract") + ", "
-          + _code(A + "nightly/clean.py", "clean_line"))  # fmt: skip
+          _code("steps/s02_delay_event/extract.py", "run_extract") + ", "
+          + _code("steps/s02_delay_event/clean.py", "clean_line"))  # fmt: skip
         parts.append(_hop_extraction(t))
     h(
         "Box 2 · Delay event: the delay_events rows in the package",
-        _code(A + "data/base.py", "ChainData"),
+        _code("steps/shared/data/base.py", "ChainData"),
     )
     parts.append(
         _table(DELAY_COLUMNS[:12], [[r[c] for c in DELAY_COLUMNS[:12]] for r in t.delay_rows])
     )
     h("Boxes 3–4 · PO line and new date",
       _code(A + "tools/find_po_line.py", "run") + ", "
-      + _code(A + "reference/impact.py", "delayed_arrivals"))  # fmt: skip
+      + _code("steps/s05_stock_and_other_supply/impact.py", "delayed_arrivals"))  # fmt: skip
     parts.append(_table(
         ("PO line", "item", "qty", "original promise", "new date", "date kind",
          "expected arrival", "delay (days)", "link confidence"),
@@ -260,7 +263,7 @@ def render(t: Trace) -> str:
     ))  # fmt: skip
     h("Box 5 · Stock and other supply",
       _code(A + "tools/stock_and_supply.py", "run") + ", "
-      + _code(A + "reference/links.py", "other_supply"))  # fmt: skip
+      + _code("steps/s06_production_orders/links.py", "other_supply"))  # fmt: skip
     parts.append(
         "Stock is not read yet (stock = 0, the stock-unknown mode).\n\n"
         + _table(
@@ -280,8 +283,8 @@ def render(t: Trace) -> str:
         )  # fmt: skip
     )
     h("Box 5 · Allocation with and without the delay",
-      _code(A + "reference/allocate.py", "allocate") + ", "
-      + _code(A + "reference/impact.py", "_level1"))  # fmt: skip
+      _code("steps/s05_stock_and_other_supply/allocate.py", "allocate") + ", "
+      + _code("steps/s05_stock_and_other_supply/impact.py", "_level1"))  # fmt: skip
     parts.append(_table(
         ("item", "production order", "need date", "qty", "covered on (no delay)",
          "covered on (with delay)", "extra days short"),
@@ -290,8 +293,8 @@ def render(t: Trace) -> str:
          for _i, link in links if link.level == 1 or link.demand_source == "bom"],
     ))  # fmt: skip
     h("Boxes 6–7 · Production and customer orders: impact_links rows",
-      _code(A + "reference/links.py", "build_links") + ", "
-      + _code(A + "reference/impact.py", "_link_row"))  # fmt: skip
+      _code("steps/s06_production_orders/links.py", "build_links") + ", "
+      + _code("steps/s05_stock_and_other_supply/impact.py", "_link_row"))  # fmt: skip
     parts.append(_table(
         ("event", "level", "need_item", "demand_source", "pn", "prod_item", "d_plan_end",
          "need_date", "delay_days", "new_completion", "cn", "customer", "customer_due",
@@ -318,7 +321,7 @@ def render(t: Trace) -> str:
         )  # fmt: skip
     )
     h("Box 9 · Proposal: the impact_events row and the urgency",
-      _code(A + "reference/impact.py", "_event_row") + ", "
+      _code("steps/s05_stock_and_other_supply/impact.py", "_event_row") + ", "
       + _code(A + "tools/propose_action.py", "run"))  # fmt: skip
     parts.append(_table(
         ("event", "item", "demands", "demands_hit", "prod_orders_hit", "customer_lines_hit",

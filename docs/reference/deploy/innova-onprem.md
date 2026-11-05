@@ -77,7 +77,7 @@ The job runs once a night (suggested 02:00, after the ERP's own batch), as one s
 make nightly CONFIG=/etc/innova/nightly.yaml      # = innova-agent nightly --config …
 ```
 
-Steps 1–3 are one CLI job in this repo (`innova_agent/nightly/`, #23). `docs/reference/nightly.md` covers what each step reads and writes, the config (`system/config/nightly.example.yaml`) and the differences from silver's scripts. They are tested on synthetic data; silver tests them on real data before go-live. Point the app's `DATA_DIR` at `<output_root>/current`.
+Steps 1–3 are one CLI job in this repo (`steps/shared/nightly/` with steps 1, 2 and 8, #23). `docs/reference/nightly.md` covers what each step reads and writes, the config (`system/config/nightly.example.yaml`) and the differences from silver's scripts. They are tested on synthetic data; silver tests them on real data before go-live. Point the app's `DATA_DIR` at `<output_root>/current`.
 
 | Step | What it does | Where the code is |
 |---|---|---|

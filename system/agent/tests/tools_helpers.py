@@ -8,10 +8,10 @@ from typing import Any
 import pytest
 from pydantic import BaseModel
 
-from innova_agent.data.contract_data import ContractData
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import CASES_FILE, write_contract
 from innova_agent.tools.context import ToolContext
+from steps.shared.data.contract_data import ContractData
 
 Row = dict[str, Any]
 

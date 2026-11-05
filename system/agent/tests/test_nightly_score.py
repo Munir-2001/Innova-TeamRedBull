@@ -9,14 +9,14 @@ from typing import Any
 import pyarrow.parquet as pq
 import pytest
 
-from innova_agent.contract import schema as cs
-from innova_agent.contract.reader import check_package
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
-from innova_agent.nightly.config import ScoreConfig
-from innova_agent.nightly.features import FEATURES, build_features
-from innova_agent.nightly.package import copy_package
-from innova_agent.nightly.score import ScoreError, encode, load_card, run_score
+from steps.s08_supplier_score.features import FEATURES, build_features
+from steps.s08_supplier_score.score import ScoreError, encode, load_card, run_score
+from steps.shared.contract import schema as cs
+from steps.shared.contract.reader import check_package
+from steps.shared.nightly.config import ScoreConfig
+from steps.shared.nightly.package import copy_package
 from tests.nightly_helpers import train_card
 
 MONDAY = date(2025, 6, 16)

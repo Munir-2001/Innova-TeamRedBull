@@ -27,6 +27,18 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from step_pages import (
+    bullets,
+    diagram,
+    overview,
+    scripts,
+    shared,
+    shared_index,
+    sql_block,
+    step_info,
+    tagged_functions,
+    tests,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "system" / "agent" / "src"
@@ -40,8 +52,6 @@ README = ROOT / "README.md"
 REGISTER = "docs/evidence/numbers-register-2026-11-03.md"  # coming from silver
 PENDING = "analysis/"  # silver scripts arrive later: shown, never required to exist
 
-WALK = ("<!-- walkthrough:start -->", "<!-- walkthrough:end -->")
-FILES = ("<!-- files:start -->", "<!-- files:end -->")
 STATUS_MARKS = ("<!-- status:start -->", "<!-- status:end -->")
 BOXES = ("<!-- boxes:start -->", "<!-- boxes:end -->")
 STEPS_INDEX = ROOT / "steps" / "README.md"
@@ -155,9 +165,9 @@ class Entry:
 
 def load_walkthroughs() -> list[Entry]:
     entries: list[Entry] = []
-    for page in sorted(STEPS.glob("[0-9][0-9]-*/walkthrough.yaml")):
+    for page in sorted(STEPS.glob("s[0-9][0-9]_*/walkthrough.yaml")):
         data = yaml.safe_load(page.read_text("utf-8")) or {}
-        step = int(page.parent.name[:2])
+        step = int(page.parent.name[1:3])
         rows = data.get("entries") or []
         orders = [int(r["order"]) for r in rows]
         if orders != sorted(orders) or len(set(orders)) != len(orders):
@@ -214,7 +224,8 @@ def walkthrough_table(entries: Sequence[Entry], from_dir: Path) -> str:
 
 # ---- import graph -------------------------------------------------------------------------------
 def _mod_name(path: Path) -> str:
-    parts = list(path.relative_to(SRC).with_suffix("").parts)
+    base = ROOT if path.is_relative_to(STEPS) else SRC
+    parts = list(path.relative_to(base).with_suffix("").parts)
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
@@ -234,7 +245,7 @@ def _imports(path: Path, module: str) -> set[str]:
                 base = ".".join([*pkg, base] if base else pkg)
             found.add(base)
             found |= {f"{base}.{a.name}" for a in node.names}
-    return {m for m in found if m.startswith("innova_agent")}
+    return {m for m in found if m.startswith(("innova_agent", "steps"))}
 
 
 @dataclass
@@ -252,7 +263,7 @@ ENTRY_POINTS = {
 
 
 def build_graph() -> Graph:
-    modules = {_mod_name(p): p for p in PKG.rglob("*.py")}
+    modules = {_mod_name(p): p for p in [*PKG.rglob("*.py"), *STEPS.rglob("*.py")]}
 
     def resolve(name: str) -> str | None:
         while name and name not in modules:
@@ -297,7 +308,7 @@ def unreachable(graph: Graph) -> list[str]:
 
 def connected_cell(graph: Graph, rel: str) -> str:
     path = ROOT / rel
-    if path.suffix != ".py" or not path.is_relative_to(PKG):
+    if path.suffix != ".py" or not (path.is_relative_to(PKG) or path.is_relative_to(STEPS)):
         return ""
     mod = _mod_name(path)
     if mod in ("innova_agent.cli",):
@@ -432,15 +443,16 @@ def _anchor(title: str) -> str:
 
 # ---- system map ---------------------------------------------------------------------------------
 LAYERS = (
-    ("silver", "Silver Mac, nightly (real data)", ("system/agent/src/innova_agent/nightly/",)),
-    ("package", "Contract package (read as of the day)", (
-        "system/agent/src/innova_agent/contract/", "system/agent/src/innova_agent/data/")),
-    ("engine", "Engine and daily run", (
-        "system/agent/src/innova_agent/reference/", "system/agent/src/innova_agent/pipeline/",
-        "system/agent/src/innova_agent/tools/", "system/agent/src/innova_agent/assistant/",
-        "system/agent/src/innova_agent/")),
-    ("api", "API", ("system/agent/src/innova_agent/api/",)),
-    ("screens", "Screens", ("system/web/",)),
+    ("silver", "Silver Mac, nightly (real data)", (
+        "steps/s01_email_in/", "steps/s02_delay_event/", "steps/shared/nightly/",
+        "steps/s08_supplier_score/score.py", "steps/s08_supplier_score/features.py",
+        "steps/s03_po_line/link.py")),
+    ("package", "Contract package (steps/shared: contract, data)", (
+        "steps/shared/contract/", "steps/shared/data/")),
+    ("engine", "Engine and daily run (steps/s03..s09, steps/shared/engine)", (
+        "steps/", "system/agent/src/innova_agent/")),
+    ("api", "API (system/agent)", ("system/agent/src/innova_agent/api/",)),
+    ("screens", "Screens (system/web)", ("system/web/",)),
 )  # fmt: skip
 
 
@@ -456,6 +468,7 @@ def _layer(path: str) -> str:
 def _short(path: str) -> str:
     return (
         path.removeprefix("system/agent/src/innova_agent/")
+        .removeprefix("steps/")
         .removeprefix("system/web/src/")
         .removeprefix("system/")
     )
@@ -489,7 +502,8 @@ def render_system_map(entries: Sequence[Entry], graph: Graph) -> str:
         lines.append(f'  S{i}["pending: {Path(script).name}<br/>(analysis/silver_pipeline/)"]')
         lines.append(f"  S{i} -.-> {nodes[path][0]}")
         lines.append(f"  style S{i} stroke-dasharray: 5 5")
-    unreach = [p for p in nodes if p.endswith(".py") and p.startswith("system/agent/src/")
+    code = ("system/agent/src/", "steps/")
+    unreach = [p for p in nodes if p.endswith(".py") and p.startswith(code)
                and _mod_name(ROOT / p) not in graph.roots]  # fmt: skip
     if unreach:
         raise DocError(f"walkthrough files reachable from no entry point: {unreach}")
@@ -514,7 +528,7 @@ STEP_NUMBERS = range(1, 11)  # the ten boxes of the process diagram
 
 def step_dir(n: int) -> Path:
     """`steps/NN-name/` of box `n`."""
-    found = sorted(STEPS.glob(f"{n:02d}-*/"))
+    found = sorted(STEPS.glob(f"s{n:02d}_*/"))
     if len(found) != 1:
         raise DocError(f"steps/: expected one folder for box {n:02d}, found {len(found)}")
     return found[0]
@@ -625,18 +639,53 @@ def generate() -> dict[Path, str]:
     out[README] = _replace(
         README.read_text("utf-8"), STATUS_MARKS, status_table(statuses), "README.md"
     )
-    tested = {t for p in placed.values() for t in p.tests}
-    for page in sorted(STEPS.glob("[0-9][0-9]-*/README.md")):
-        step = int(page.parent.name[:2])
+    roles = {f: p.role for f, p in placed.items()}
+    mapped = {f: p.tests for f, p in placed.items()}
+    infos = []
+    for n in STEP_NUMBERS:
+        folder = step_dir(n)
+        page = folder / "README.md"
+        mine = [e for e in entries if e.step == n]
+        info = step_info(ROOT, folder, mine)
+        infos.append(info)
         text = page.read_text("utf-8")
-        mine = [e for e in entries if e.step == step]
-        text = _replace(text, WALK, walkthrough_table(mine, page.parent), str(page))
-        files = sorted((f, p) for f, p in placed.items() if p.home == f"step-{step:02d}")
-        block = HEADER + _files_table(files, page.parent, graph, tested)
-        text = _replace(text, FILES, block, str(page))
-        out[page] = _replace(
-            text, STATUS_MARKS, status_block(statuses[step], page.parent), str(page)
-        )
+        blocks = {
+            "diagram": diagram(info),
+            "inputs": bullets(info.data.get("inputs") or []),
+            "outputs": bullets(info.data.get("outputs") or []),
+            "scripts": scripts(info, roles, mine, link),
+            "sql": sql_block(info, link),
+            "shared": shared(info, mine, link),
+            "tests": tests(info, mapped, mine, _test_cell),
+            "status": status_block(statuses[n], folder),
+            "walkthrough": walkthrough_table(mine, folder),
+        }
+        for name, block in blocks.items():
+            body = block if block.startswith(HEADER) else HEADER + block
+            text = _replace(
+                text, (f"<!-- {name}:start -->", f"<!-- {name}:end -->"), body, str(page)
+            )
+        out[page] = text
+    out[STEPS_INDEX] = _replace(
+        out[STEPS_INDEX],
+        ("<!-- overview:start -->", "<!-- overview:end -->"),
+        HEADER + overview(infos),
+        "steps/README.md",
+    )
+    users: dict[str, dict[str, set[int]]] = {}
+    for f in sorted(p.relative_to(ROOT).as_posix() for p in (STEPS / "shared").rglob("*.py")):
+        if Path(f).name != "__init__.py":
+            users[f] = tagged_functions(ROOT, f)
+    for e in entries:
+        if e.path.startswith("steps/shared/") and e.symbol:
+            users.setdefault(e.path, {}).setdefault(e.symbol, set()).add(e.step)
+    shared_page = STEPS / "shared" / "README.md"
+    out[shared_page] = _replace(
+        shared_page.read_text("utf-8"),
+        ("<!-- shared:start -->", "<!-- shared:end -->"),
+        HEADER + shared_index(ROOT, {k: v for k, v in users.items() if v}, link),
+        "steps/shared/README.md",
+    )
     out[INDEX_MD] = render_index(homes, placed, graph)
     out[SYSTEM_MAP] = render_system_map(entries, graph)
     return out

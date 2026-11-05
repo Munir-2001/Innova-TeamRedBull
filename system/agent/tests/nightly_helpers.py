@@ -20,10 +20,10 @@ import numpy as np
 import xgboost as xgb
 from sklearn.isotonic import IsotonicRegression
 
-from innova_agent.contract import schema as cs
 from innova_agent.llm.provider import FAKE_READING
-from innova_agent.nightly.features import FEATURES, build_features
-from innova_agent.nightly.score import ModelCard, encode
+from steps.s08_supplier_score.features import FEATURES, build_features
+from steps.s08_supplier_score.score import ModelCard, encode
+from steps.shared.contract import schema as cs
 
 OWN_DOMAIN = "innova.example"
 
