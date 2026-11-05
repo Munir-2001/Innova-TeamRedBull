@@ -17,7 +17,7 @@ DATA_DIR ?= $(AGENT)/var/synthetic
 export DATA_DIR := $(abspath $(DATA_DIR))
 COMPOSE := docker compose
 
-.PHONY: help setup env whereami dev down logs db-up db-shell data-shell migrate seed-synthetic contract-check create-admin \
+.PHONY: help setup env need-env whereami dev down logs db-up db-shell data-shell migrate seed-synthetic contract-check create-admin \
         test test-agent test-web test-e2e lint import screenshots impact-run impact-compare eval-cases \
         eval-assistant seed-real bench bench-web nightly step-docs step-docs-check trace
 
@@ -58,7 +58,11 @@ setup: env ## Install agent + web dependencies and the Playwright browser
 	cd $(AGENT) && uv sync
 	cd $(WEB) && pnpm install && pnpm exec playwright install chromium
 
-db-up: ## Start Postgres and make sure the test database exists
+# Fail early with the fix instead of a wall of DB auth errors (no .env = no DB password).
+need-env:
+	@test -f .env || { echo "no .env in $(CURDIR): run 'make env' first (docs/setup.md)" >&2; exit 1; }
+
+db-up: need-env ## Start Postgres and make sure the test database exists
 	$(COMPOSE) up -d --wait postgres
 	@$(COMPOSE) exec -T postgres psql -U $(POSTGRES_USER) -d postgres -tAc \
 	  "SELECT 1 FROM pg_database WHERE datname='innova_test'" | grep -q 1 || \
@@ -117,7 +121,7 @@ test-e2e: db-up ## Playwright: auth, roles and every screen against a real agent
 	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(CURDIR)/$(AGENT)/var/synthetic
 	cd $(WEB) && pnpm test:e2e
 
-test: lint step-docs-check test-agent test-web test-e2e ## Everything a phase must pass
+test: need-env lint step-docs-check test-agent test-web test-e2e ## Everything a phase must pass
 
 screenshots: db-up ## Light/dark screenshots (synthetic data) into docs/screenshots; LANG=en for English (default it)
 	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(CURDIR)/$(AGENT)/var/synthetic
