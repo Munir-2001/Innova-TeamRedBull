@@ -7,7 +7,7 @@ This page follows one supplier delay from the email to the planner's decision. E
 - the **command** that runs it
 - **who** runs it
 
-The checklist at the end says who does what next. For the code-level map, see [architecture.md](architecture.md); for every folder and file explained, see [repo-map.md](../repo-map.md).
+The checklist at the end says who does what next. For the code-level map, see [architecture.md](architecture.md); for every folder and file explained, see [file-index.md](../file-index.md).
 
 Paths: `agent/` = `system/agent/src/innova_agent/`, `web/` = `system/web/src/`.
 

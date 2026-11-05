@@ -211,3 +211,6 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 
 ## archive/ (4 Nov 2026)
 - `previous-materials/` renamed to `archive/` (`parked/`, `docs/`) with a per-file table in `archive/README.md`; the port plan, UI brief, UI guide and two manual web scripts archived too.
+
+## Step pages (4 Nov 2026)
+- `steps/01..09`: one page per process step with a generated code walkthrough and file list; `docs/file-index.md` (every file, one home, its tests, who imports it); `docs/system-map.md`; `docs/follow-one-email.md` (`make trace`). `make step-docs-check` and a docs-only GitHub Actions job keep them equal to the code.

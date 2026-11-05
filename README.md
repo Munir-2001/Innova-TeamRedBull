@@ -12,14 +12,15 @@ Every morning it reads the suppliers' delay emails and the risk model's list of 
 
 The planner decides. The tool only advises: it never changes ERP or Cyberplan dates and never sends email without a click.
 
-**Where to start** (four entry points, nothing else needed to find your way):
+**How it works in 5 minutes:** [`docs/follow-one-email.md`](docs/follow-one-email.md) follows one synthetic delay email through every hop, with the real data at each. The whole pipeline on one picture: [`docs/system-map.md`](docs/system-map.md).
 
 | Doc | Read it for |
 |---|---|
-| this README | what the app does and how to run it |
-| [`docs/repo-map.md`](docs/repo-map.md) | every folder and file, one line each |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | how we work: branches, `make test`, the rules that never bend |
-| `steps/` (next PR) | the nine process steps, each with its code walkthrough, test and status |
+| [`docs/follow-one-email.md`](docs/follow-one-email.md) | how it works in 5 minutes: one email, every hop |
+| [`docs/system-map.md`](docs/system-map.md) | the whole pipeline: every file in the walkthroughs and what passes between them |
+| [`steps/`](steps/) | the nine process steps: what each does, its files, how to run and check it, status, code walkthrough |
+| [`docs/file-index.md`](docs/file-index.md) | every file, its home (step or shared area), its tests and who imports it |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | how we work: branches, `make test`, current vs archive, the rules that never bend |
 
 Deeper material (architecture, data contract, spec, plans, decisions, progress) is in [`docs/reference/`](docs/reference/), indexed in [`docs/README.md`](docs/README.md).
 
@@ -59,7 +60,7 @@ The same repo runs on synthetic data on a laptop and on real data on the silver 
 
 ## Repo map
 
-Everything that runs is in `system/`. Every file is explained in [`docs/repo-map.md`](docs/repo-map.md).
+Everything that runs is in `system/`. Every file is in [`docs/file-index.md`](docs/file-index.md).
 
 ```
 system/                   the running system (the only code that is built, linted and tested)
