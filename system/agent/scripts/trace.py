@@ -226,28 +226,28 @@ def render(t: Trace) -> str:
         "  RS --> DAY\n  IE --> DAY\n  DAY --> E1 --> TODAY\n  DAY --> E2 --> DET\n"
         '  DET --> E3 --> AUD[("audit_log")]\n```\n',
     ]
-    hop = 0
 
     def h(title: str, code: str) -> None:
-        nonlocal hop
-        hop += 1
-        parts.append(f"## {hop}. {title}\n\nCode: {code}\n")
+        parts.append(f"## {title}\n\nCode: {code}\n")
 
     if t.synthetic:
-        h("The email arrives", _code(A + "nightly/mailbox.py", "iter_messages"))
+        h("Box 1 · Email in: the email arrives", _code(A + "nightly/mailbox.py", "iter_messages"))
         parts.append(
             "The synthetic package has no email text, so the trace writes one from the "
             "package's delay facts:\n\n" + _email_text(t)
         )
-        h("The LLM reads it (extraction JSON)",
+        h("Box 2 · Delay event: the LLM reads it (extraction JSON)",
           _code(A + "nightly/extract.py", "run_extract") + ", "
           + _code(A + "nightly/clean.py", "clean_line"))  # fmt: skip
         parts.append(_hop_extraction(t))
-    h("The delay_events rows in the contract package", _code(A + "data/base.py", "ChainData"))
+    h(
+        "Box 2 · Delay event: the delay_events rows in the package",
+        _code(A + "data/base.py", "ChainData"),
+    )
     parts.append(
         _table(DELAY_COLUMNS[:12], [[r[c] for c in DELAY_COLUMNS[:12]] for r in t.delay_rows])
     )
-    h("PO line and delay days",
+    h("Boxes 3–4 · PO line and new date",
       _code(A + "tools/find_po_line.py", "run") + ", "
       + _code(A + "reference/impact.py", "delayed_arrivals"))  # fmt: skip
     parts.append(_table(
@@ -258,7 +258,7 @@ def render(t: Trace) -> str:
           ", ".join(f"{p.qty:g} on {p.on}" for p in i.arrival.arrivals), i.arrival.delay_days,
           i.link_confidence) for i in items],
     ))  # fmt: skip
-    h("Supply for the item",
+    h("Box 5 · Stock and other supply",
       _code(A + "tools/stock_and_supply.py", "run") + ", "
       + _code(A + "reference/links.py", "other_supply"))  # fmt: skip
     parts.append(
@@ -279,7 +279,7 @@ def render(t: Trace) -> str:
             ],
         )  # fmt: skip
     )
-    h("Allocation with and without the delay",
+    h("Box 5 · Allocation with and without the delay",
       _code(A + "reference/allocate.py", "allocate") + ", "
       + _code(A + "reference/impact.py", "_level1"))  # fmt: skip
     parts.append(_table(
@@ -289,7 +289,7 @@ def render(t: Trace) -> str:
           link.cover_new, link.delay_days)
          for _i, link in links if link.level == 1 or link.demand_source == "bom"],
     ))  # fmt: skip
-    h("impact_links rows",
+    h("Boxes 6–7 · Production and customer orders: impact_links rows",
       _code(A + "reference/links.py", "build_links") + ", "
       + _code(A + "reference/impact.py", "_link_row"))  # fmt: skip
     parts.append(_table(
@@ -301,7 +301,23 @@ def render(t: Trace) -> str:
           link.customer, link.customer_due, link.customer_link_source, link.t2_days,
           link.customer_slack, link.hit) for i, link in links],
     ))  # fmt: skip
-    h("impact_events row",
+    h("Box 8 · Supplier score", _code(A + "tools/supplier_history.py", "run"))
+    sup = first.supplier
+    parts.append(
+        "The urgency's Medium rule reads it; the synthetic fan-out supplier has no line "
+        "received before the email day, so its score is empty.\n\n"
+        + _table(
+            (
+                "supplier",
+                "lines received before as_of",
+                "late share",
+                "mean days late",
+                "p80 re-slip",
+            ),
+            [(sup.supplier, sup.n_lines, sup.late_share, sup.mean_days_late, sup.p80_reslip_days)],
+        )  # fmt: skip
+    )
+    h("Box 9 · Proposal: the impact_events row and the urgency",
       _code(A + "reference/impact.py", "_event_row") + ", "
       + _code(A + "tools/propose_action.py", "run"))  # fmt: skip
     parts.append(_table(
@@ -312,7 +328,7 @@ def render(t: Trace) -> str:
           s.short_qty, s.worst_slack, s.max_delay_days, s.proposal, s.partial_qty, s.partial_by,
           s.priority, i.proposal.urgency) for i in items for s in (i.impact.summary,)],
     ))  # fmt: skip
-    h("The JSON the Today screen receives",
+    h("Box 10 · Planner decides: the JSON the Today screen receives",
       _code(A + "api/events.py", "events") + ", "
       + _code(A + "api/events_schemas.py", "EventCard"))  # fmt: skip
     card = EventCard.of(first).model_dump(mode="json")
@@ -322,7 +338,7 @@ def render(t: Trace) -> str:
         "```json\n" + json.dumps(card, indent=2, ensure_ascii=False) + "\n```\n"
     )
     h(
-        "What the planner sees",
+        "Box 10 · What the planner sees",
         "[Today](../system/web/src/app/%28app%29/page.tsx), "
         "[event detail](../system/web/src/app/%28app%29/events/%5Bkey%5D/page.tsx)",
     )

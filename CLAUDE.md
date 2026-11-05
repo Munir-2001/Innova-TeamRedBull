@@ -13,7 +13,7 @@ Anything else waits.
 
 **Docs (read before working)**
 
-The running code is all in `system/` (agent, web, infra, config, evals, silver). `archive/` holds retired material: never build, lint, test or import from it. Entry docs: `README.md`, `steps/` (the nine process steps), `docs/follow-one-email.md`, `docs/system-map.md`, `docs/file-index.md`, `CONTRIBUTING.md`; everything deeper is in `docs/reference/`.
+The running code is all in `system/` (agent, web, infra, config, evals, silver). `archive/` holds retired material: never build, lint, test or import from it. Entry docs: `README.md`, `steps/` (the ten boxes of the process diagram), `docs/follow-one-email.md`, `docs/system-map.md`, `docs/file-index.md`, `CONTRIBUTING.md`; everything deeper is in `docs/reference/`.
 
 | Doc | What |
 |---|---|

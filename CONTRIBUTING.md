@@ -45,7 +45,7 @@ gh pr create --base main                    # say what and why; link the issue (
 
 - **Current** = everything outside `archive/`: reachable from an entry point (CLI, API route, web route, make target, nightly job, compose, Alembic), a test of such a file, or a living doc. Running code, queries and config live in `system/`, the only folder that is built, linted and tested.
 - **`archive/` is history.** New work never imports from it, and nothing builds, lints, type-checks or tests it. To bring something back, move it out with its tests in its own PR and drop its row from `archive/README.md`.
-- **A new file gets a home in `docs/file-index.yaml`**; a new step of the pipeline gets an entry in its `steps/NN/walkthrough.yaml`. Then `make step-docs` (and `make trace` after an engine change); `make test` fails while the generated pages are stale.
+- **A new file gets a home in `docs/file-index.yaml`**; a new step of the pipeline gets an entry in its `steps/NN-name/walkthrough.yaml`. Then `make step-docs` (and `make trace` after an engine change); `make test` fails while the generated pages are stale.
 - To retire something, `git mv` it under `archive/parked/` (code that could come back, with a note on what would bring it back) or `archive/docs/` (superseded docs), and add a row to `archive/README.md`: old file, what it was, why, what replaced it, date.
 
 ## UI rules
@@ -61,5 +61,5 @@ Kept from the retired design brief (`archive/docs/DESIGN.md`):
 More context:
 - `CLAUDE.md`: the full project rules
 - `docs/README.md`: which document says what
-- `docs/file-index.md`: every file and its home; `steps/`: the nine process steps
+- `docs/file-index.md`: every file and its home; `steps/`: the ten boxes of the process diagram
 - `docs/reference/architecture.md`: how the pieces fit

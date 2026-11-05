@@ -1,5 +1,7 @@
 step: 6
-title: Production orders hit
+title: Production orders
+summary: "Finds the production orders that need the item (pegging, as-built, BOM) and how late each one now completes, up the BOM levels."
+main: {path: system/agent/src/innova_agent/reference/links.py, symbol: build_links}
 entries:
   - order: 1
     description: "Build the links: one row per event and affected demand (production order at any level, or BOM demand)."

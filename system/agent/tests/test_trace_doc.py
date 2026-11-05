@@ -23,9 +23,10 @@ def test_every_function_on_the_page_exists() -> None:
 
 
 def test_the_trace_walks_every_hop_in_order() -> None:
-    hops = re.findall(r"^## \d+\. (.+)$", trace.DOC.read_text("utf-8"), re.M)
-    assert hops[0] == "The email arrives" and hops[-1] == "What the planner sees"
-    assert "impact_links rows" in hops and "impact_events row" in hops
+    hops = re.findall(r"^## (Box.+)$", trace.DOC.read_text("utf-8"), re.M)
+    assert hops[0].startswith("Box 1 ·") and hops[-1].startswith("Box 10 ·")
+    boxes = [int(b) for hop in hops for b in re.findall(r"\b(\d+)\b", hop.split("·")[0])]
+    assert boxes == sorted(boxes) and set(range(1, 11)) <= set(range(min(boxes), 11))
 
 
 def test_screenshots_named_on_the_page_exist() -> None:

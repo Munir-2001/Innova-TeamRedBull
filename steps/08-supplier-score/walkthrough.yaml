@@ -1,5 +1,7 @@
 step: 8
-title: Risk model
+title: Supplier score
+summary: "Scores the supplier (late share, mean delay, p80 re-slip); in parallel the risk model lists likely-late lines."
+main: {path: system/agent/src/innova_agent/tools/supplier_history.py, symbol: run}
 entries:
   - order: 1
     description: "Every Monday the nightly score step scores the open PO lines of the week (idempotent per week)."

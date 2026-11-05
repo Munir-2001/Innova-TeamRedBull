@@ -6,7 +6,7 @@ One line per living doc. Retired docs and code are listed in [archive/README.md]
 
 - [follow-one-email.md](follow-one-email.md): how it works in 5 minutes: one synthetic email through every hop (`make trace`).
 - [system-map.md](system-map.md): the whole pipeline on one diagram (`make step-docs`).
-- [steps/](../steps/): the nine process steps, one page each (`01` emails in … `09` proposal, dashboard, assistant).
+- [steps/](../steps/README.md): the ten boxes of the process diagram, one page each (`01-email-in` … `10-planner-decides`).
 - [file-index.md](file-index.md): every file, its home, its tests and who imports it; source [file-index.yaml](file-index.yaml).
 - [status/silver-latest.md](status/silver-latest.md): status and key numbers per step from the silver Mac; feeds the README and the step pages.
 - Numbers register: `docs/evidence/numbers-register-2026-11-03.md` (coming from silver), the only source for real-data numbers.
