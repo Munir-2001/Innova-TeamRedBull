@@ -86,7 +86,7 @@ flowchart LR
 
 ## v1-origin code still in use
 
-Before the impact chain, the app was a follow-up tracker (phases 1–4, 26–27 Oct). The restructure of 4 Nov retired its Inbox, Follow-ups, Suppliers and `/dev/ui` screens to `previous-materials/v1-follow-up-tracker/`. What the final screens still use stays here:
+Before the impact chain, the app was a follow-up tracker (phases 1–4, 26–27 Oct). The restructure of 4 Nov retired its Inbox, Follow-ups, Suppliers and `/dev/ui` screens to `archive/parked/`. What the final screens still use stays here:
 
 | What | Code | Status |
 |---|---|---|

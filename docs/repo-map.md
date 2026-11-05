@@ -4,8 +4,8 @@
 
 - Each section is one folder. The folder's job comes first, then a table with one line per file.
 - ⭐ marks the files a newcomer should read first. Start with them, in the order of the list just below.
-- For *how the pieces run together* read [architecture.md](reference/architecture.md) and docs/how-it-works.md (supply chain -> code). This page only says *what each file is*.
-- The running code is all under `system/`. Retired material is in `previous-materials/` and is not described here beyond one line per folder (last section).
+- For *how the pieces run together* read [architecture.md](reference/architecture.md) and `steps/` (the nine process steps, next PR). This page only says *what each file is*.
+- The running code is all under `system/`. Retired material is in `archive/` and is not described here beyond one line per folder (last section).
 
 **Path legend.** Paths in a table are relative to the folder in the section heading. In running text, `agent/` = `system/agent/src/innova_agent/` and `web/` = `system/web/src/`.
 
@@ -28,7 +28,7 @@ flowchart TD
   ROOT --> SYSTEM["system<br/>all running code"]
   ROOT --> DOCS["docs<br/>entry docs + reference"]
   ROOT --> RESULTS["results<br/>real-data aggregates"]
-  ROOT --> PREV["previous-materials<br/>retired, never built"]
+  ROOT --> PREV["archive<br/>retired, never built"]
 
   SYSTEM --> WEB["system/web<br/>Next.js app"]
   SYSTEM --> AGENT["system/agent<br/>Python engine + API"]
@@ -77,7 +77,7 @@ flowchart TD
 | [`system/`](../system/) | All running code: [`system/agent/`](../system/agent/), [`system/web/`](../system/web/), [`system/infra/`](../system/infra/), [`system/config/`](../system/config/), [`system/evals/`](../system/evals/), [`system/silver/`](../system/silver/) |
 | [`docs/`](./) | The entry docs, plus every other living doc in [`docs/reference/`](reference/); index in [`docs/README.md`](README.md) |
 | [`results/`](../results/) | Aggregated numbers from the real data (no rows), for the team only |
-| [`previous-materials/`](../previous-materials/) | Retired code and docs, kept for history; never built, linted or tested |
+| [`archive/`](../archive/) | Retired code and docs, kept for history; never built, linted or tested |
 
 There is no `.github/` folder: CI is `make test`, run locally before a merge.
 
@@ -442,8 +442,6 @@ flowchart LR
 | `Dockerfile` | Production image of the web app |
 | `.dockerignore`, `.gitignore` | Files left out of the image and of git |
 | `public/.gitkeep` | Keeps the empty `public/` folder |
-| `scripts/lighthouse-a11y.mjs` | Lighthouse accessibility check of a few screens, light and dark |
-| `scripts/real-screenshots.mjs` | Screenshots on real data into a git-ignored folder (silver only) |
 
 ### `system/web/src/` top files
 
@@ -720,7 +718,7 @@ Described by file only; open the files for the numbers.
 
 ### `docs/`: entry docs
 
-Index: [docs/README.md](README.md). The entry points are the root `README.md`, docs/how-it-works.md (supply chain -> code), this page and the root `CONTRIBUTING.md`.
+Index: [docs/README.md](README.md). The entry points are the root `README.md`, `steps/` (the nine process steps, next PR), this page and the root `CONTRIBUTING.md`.
 
 | File | What it is |
 |---|---|
@@ -739,7 +737,6 @@ Index: [docs/README.md](README.md). The entry points are the root `README.md`, d
 | [`team-guide.md`](reference/team-guide.md) | Every step from email to decision: input, code, output, command; plus the team checklist |
 | [`handoff-2026-10-30.md`](reference/handoff-2026-10-30.md) | Latest handoff from silver: data rules and the reference engine; wins over older docs |
 | [`agent-plan.md`](reference/agent-plan.md) | The approved build plan: engine, tools, pipelines, dashboard, assistant |
-| [`phase0-plan.md`](reference/phase0-plan.md) | How the reference engine was ported and checked for parity |
 | [`spec.md`](reference/spec.md) | Original v1 spec: domain rules (states, triggers, guards, drafting) |
 | [`data-contract.md`](reference/data-contract.md) | The tables the app imports: Part A from silver, Part B app rules |
 | [`contract_v3_schema.md`](reference/contract_v3_schema.md) | Column list of the contract, generated from code |
@@ -753,8 +750,6 @@ Index: [docs/README.md](README.md). The entry points are the root `README.md`, d
 | [`perf.md`](reference/perf.md) | Performance bench and results |
 | [`label-score.md`](reference/label-score.md) | Scoring the hand-labelled email sample |
 | [`evidence-sims.md`](reference/evidence-sims.md) | Replay, workload, what-if and value simulations |
-| [`ui-design-brief.md`](reference/ui-design-brief.md) | The UI brief: screens and working rules |
-| `ui-guide/Supplier-Followup-UI-Guide.pdf` | The UI guide as a PDF |
 | [`deploy/innova-onprem.md`](reference/deploy/innova-onprem.md) | Running the app on Innova's server (for IT) |
 | [`post-parity/open-qty.md`](reference/post-parity/open-qty.md) | Fix: other open PO lines supply their open qty |
 | [`post-parity/prodlt-hindsight.md`](reference/post-parity/prodlt-hindsight.md) | Fix: production lead time without hindsight |
@@ -764,16 +759,13 @@ Index: [docs/README.md](README.md). The entry points are the root `README.md`, d
 
 ---
 
-## previous-materials/
+## archive/
 
-### `previous-materials/`: retired, kept for history
+### `archive/`: retired, kept for history
 
-Never built, linted or tested; nothing in `system/` imports from it. Details in previous-materials/README.md.
+Never built, linted or tested; nothing in `system/` imports from it. Details in archive/README.md.
 
 | Folder | What it holds |
 |---|---|
-| `v1-follow-up-tracker/` | The removed v1 screens (Inbox, Follow-ups, Suppliers, component gallery), the follow-up queue and replay CLI, the sidebar badges, and their tests |
-| `docs-archive/` | Superseded docs: old handoff, old engine plan, v1 backtest report, overnight report, an early contract draft, old screenshots |
-| `impeccable/` | Working files of the design tool (brief, surface notes, visual mock-ups) |
-| `design-tooling/` | The product brief and design-system notes used by the design tool |
-| `real-data-gates/` | The two real-data gate tests, run only where a real export existed |
+| `parked/` | The removed v1 screens (Inbox, Follow-ups, Suppliers, component gallery), the follow-up queue and replay CLI, the sidebar badges, and their tests |
+| `docs/` | Superseded docs, the design-tool files, the UI brief and guide, two manual web scripts: old handoff, old engine plan, v1 backtest report, overnight report, an early contract draft, old screenshots |

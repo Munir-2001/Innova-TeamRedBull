@@ -208,3 +208,6 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 - Docs cut to four entry points; the rest under `docs/reference/`. `docs/repo-map.md` regenerated for the new tree.
 
 **How to see it:** `make test` (lint, mypy, pytest, Vitest, Playwright) and `make dev`.
+
+## archive/ (4 Nov 2026)
+- `previous-materials/` renamed to `archive/` (`parked/`, `docs/`) with a per-file table in `archive/README.md`; the port plan, UI brief, UI guide and two manual web scripts archived too.
