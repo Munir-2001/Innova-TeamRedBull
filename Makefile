@@ -19,7 +19,7 @@ COMPOSE := docker compose
 
 .PHONY: help setup env whereami dev down logs db-up migrate seed-synthetic contract-check create-admin \
         test test-agent test-web test-e2e lint import screenshots impact-run impact-compare eval-cases \
-        eval-assistant seed-real bench bench-web nightly
+        eval-assistant seed-real bench bench-web nightly step-docs step-docs-check trace
 
 help: ## Show targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -90,7 +90,7 @@ create-admin: ## Create an admin user: make create-admin EMAIL=... NAME=... (pro
 	$(COMPOSE) run --rm -it agent-api innova-agent create-user --email "$(EMAIL)" --name "$(NAME)" --role admin
 
 lint: ## Lint and type-check both apps
-	cd $(AGENT) && uv run ruff check src tests ../silver && uv run ruff format --check src tests alembic ../silver && uv run mypy src && uv run mypy --strict ../silver/export_results.py
+	cd $(AGENT) && uv run ruff check src tests scripts ../silver && uv run ruff format --check src tests scripts alembic ../silver && uv run mypy src scripts && uv run mypy --strict ../silver/export_results.py
 	cd $(WEB) && pnpm lint && pnpm typecheck
 
 test-agent: db-up ## pytest (unit + Postgres integration), coverage >= 80%
@@ -108,7 +108,7 @@ test-e2e: db-up ## Playwright: auth, roles and every screen against a real agent
 	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(CURDIR)/$(AGENT)/var/synthetic
 	cd $(WEB) && pnpm test:e2e
 
-test: lint test-agent test-web test-e2e ## Everything a phase must pass
+test: lint step-docs-check test-agent test-web test-e2e ## Everything a phase must pass
 
 screenshots: db-up ## Light/dark screenshots (synthetic data) into docs/screenshots; LANG=en for English (default it)
 	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(CURDIR)/$(AGENT)/var/synthetic
@@ -144,6 +144,15 @@ impact-run: ## Run the reference impact engine on DATA_DIR/contract into OUT (pa
 impact-compare: ## Compare two impact runs: make impact-compare OURS=<dir> REF=<dir or .duckdb>
 	@test -n "$(OURS)" -a -n "$(REF)" || (echo "usage: make impact-compare OURS=... REF=..." && exit 1)
 	cd $(AGENT) && uv run innova-agent impact-compare --ours "$(OURS)" --reference "$(REF)"
+
+step-docs: ## Regenerate the step walkthroughs, docs/file-index.md and docs/system-map.md
+	cd $(AGENT) && uv run python scripts/step_docs.py
+
+step-docs-check: ## Fail when a step page, the file index or the system map drifts from the code
+	cd $(AGENT) && uv run python scripts/step_docs.py --check && uv run python scripts/trace.py --check
+
+trace: ## docs/follow-one-email.md from the synthetic case; EVENT=<key> prints a package event to stdout only
+	cd $(AGENT) && uv run python scripts/trace.py $(if $(EVENT),--event "$(EVENT)" --data-dir "$(DATA_DIR)")
 
 eval-cases: ## Write the 20 pipeline eval cases of the synthetic package in DATA_DIR to system/evals/delay_cases.jsonl
 	cd $(AGENT) && uv run innova-agent eval-cases --data-dir "$(DATA_DIR)" --out ../system/evals/delay_cases.jsonl

@@ -1,0 +1,31 @@
+# The docs checks only: step pages, file index, system map, follow-one-email.
+# No Docker, no database, no data: they read the repo and run the synthetic generator.
+name: docs-check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  docs-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Install the agent
+        working-directory: system/agent
+        run: uv sync --frozen
+      - name: Step pages, file index and system map
+        working-directory: system/agent
+        run: uv run python scripts/step_docs.py --check
+      - name: Follow one email
+        working-directory: system/agent
+        env:
+          MACHINE: laptop
+        run: uv run python scripts/trace.py --check
