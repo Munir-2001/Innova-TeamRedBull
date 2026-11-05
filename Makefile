@@ -168,7 +168,7 @@ trace: ## docs/follow-one-email.md from the synthetic case; EVENT=<key> prints a
 	cd $(AGENT) && uv run python scripts/trace.py $(if $(EVENT),--event "$(EVENT)" --data-dir "$(DATA_DIR)")
 
 eval-cases: ## Write the 20 pipeline eval cases of the synthetic package in DATA_DIR to system/evals/delay_cases.jsonl
-	cd $(AGENT) && uv run innova-agent eval-cases --data-dir "$(DATA_DIR)" --out ../system/evals/delay_cases.jsonl
+	cd $(AGENT) && uv run innova-agent eval-cases --data-dir "$(DATA_DIR)" --out ../evals/delay_cases.jsonl
 
 eval-assistant: ## Assistant tool-use evals on DATA_DIR, scripted model (PROVIDER=ollama only on silver, GPU free)
 	cd $(AGENT) && uv run innova-agent eval-assistant --data-dir "$(DATA_DIR)" --cases ../evals/assistant_tools.jsonl --provider $(or $(PROVIDER),scripted)
