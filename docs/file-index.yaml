@@ -146,6 +146,7 @@ overrides:
   system/agent/tests/test_step_docs.py: {home: run-and-deploy, role: "step pages, file index and system map equal a fresh generation; one home per file; every module reachable"}
   system/agent/tests/test_trace_doc.py: {home: run-and-deploy, role: "follow-one-email equals a fresh trace; every function it names exists"}
   .github/workflows/docs-check.yml: {home: run-and-deploy, role: "GitHub Actions: the docs checks only (step-docs, trace), no Docker"}
+  docs/setup.md: {home: docs-and-results, role: "Setup guide: laptop quick start, databases, live data on silver, troubleshooting"}
   docs/file-index.yaml: {home: docs-and-results, role: "source of docs/file-index.md: homes, glob rules, overrides, test mapping"}
   # === step-01 · emails in =====================================================================
   steps/shared/nightly/runner.py: {role: "Runs export, extract and score in order; switches current only if all pass"}
