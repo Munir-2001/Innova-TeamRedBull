@@ -17,7 +17,7 @@ DATA_DIR ?= $(AGENT)/var/synthetic
 export DATA_DIR := $(abspath $(DATA_DIR))
 COMPOSE := docker compose
 
-.PHONY: help setup env need-env whereami dev down logs db-up db-shell data-shell migrate seed-synthetic contract-check create-admin \
+.PHONY: help setup env need-env whereami dev down reload-data logs db-up db-shell data-shell migrate seed-synthetic contract-check create-admin \
         test test-agent test-web test-e2e lint import screenshots impact-run impact-compare eval-cases \
         eval-assistant seed-real bench bench-web nightly step-docs step-docs-check trace
 
@@ -83,6 +83,11 @@ dev: ## Build and start the full stack (postgres, migrate, agent-api, web)
 
 down: ## Stop the stack (data volume is kept)
 	$(COMPOSE) down
+
+# Docker resolves a symlinked DATA_DIR (the nightly's `current`) when the container is created, so
+# a new night's package needs a new container, not a restart.
+reload-data: need-env ## After make nightly: recreate the agent API on the new DATA_DIR package
+	$(COMPOSE) up -d --force-recreate --no-deps --wait agent-api
 
 logs: ## Follow logs of all services
 	$(COMPOSE) logs -f
