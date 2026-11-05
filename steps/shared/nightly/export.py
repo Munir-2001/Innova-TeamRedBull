@@ -1,3 +1,6 @@
+# Shared (steps 1, 5, 6, 7): builds the contract package from read-only ERP and Cyberplan views.
+# Input -> output: SELECT-only source views -> parquet tables + MANIFEST.json.
+# Called by: shared/nightly/runner.py (make nightly STEPS=export).
 """Step 1, `export`: the contract package from read-only views of the source database.
 
 Per contract table the config names a view (`SELECT * FROM view`) or one SELECT/WITH statement

@@ -1,3 +1,6 @@
+# Step 9 · Proposal: the knobs of the daily run (predicted-line selection, draft language).
+# Input -> output: settings -> PipelineOptions.
+# Called by: s09_proposal/run.py, the API.
 """`PipelineOptions`: the knobs of the daily run (docs/reference/agent-plan.md §4), from settings or
 tests."""
 

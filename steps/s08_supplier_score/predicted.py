@@ -1,3 +1,7 @@
+# Step 8 · Supplier score: turns the week's top risk scores into pseudo delay events that enter at
+#   step 3 without an email ("our estimate").
+# Input -> output: risk_scores + open po_lines -> predicted pseudo-events.
+# Called by: s09_proposal/run.py.
 """Predicted-late PO lines (docs/reference/agent-plan.md §4): the week's `risk_scores` list ->
 pseudo-events.
 

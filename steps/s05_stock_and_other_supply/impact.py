@@ -1,3 +1,9 @@
+# Step 5 · Stock and other supply: the per-event impact loop: arrival (step 4), allocation with and
+#   without the delay (step 5), new completions up the BOM (step 6), customer slack (step 7),
+#   proposal and priority (step 9).
+# Input -> output: event + supply_demand_links + other supply -> impact_links rows + one
+#   impact_events row.
+# Called by: shared/engine/run.py (run_reference), shared/data/contract_data.py, the impact tool.
 """Per-event impact, ported as is from the event loop of `build_impact_v0.py::main`.
 
 Rows are plain dicts keyed by the column names in `schema.py` (links in, impact rows out),
@@ -32,6 +38,7 @@ _PASSTHROUGH = tuple(
 )
 
 
+# Step 8 · Supplier score:
 @dataclass(frozen=True)
 class Reslip:
     """Supplier re-slip known as of the email date (risk arrival mode)."""
@@ -41,6 +48,7 @@ class Reslip:
     all_p80: float | None
 
 
+# Step 8 · Supplier score:
 def quantile_cont(values: Sequence[float], q: float) -> float | None:
     """DuckDB `quantile_cont`: linear interpolation between sorted neighbours; None when empty."""
     if not values:
@@ -51,6 +59,7 @@ def quantile_cont(values: Sequence[float], q: float) -> float | None:
     return float(ordered[lo] + (ordered[hi] - ordered[lo]) * (pos - lo))
 
 
+# Step 8 · Supplier score:
 def reslip(history: Sequence[History], supplier: str | None, as_of: date) -> Reslip:
     """`history`: (po_supplier, new_date, d_received) of every delay event; rows received before
     `as_of` give the p80 of (received - announced) days, for the supplier and for all suppliers."""
@@ -63,10 +72,12 @@ def reslip(history: Sequence[History], supplier: str | None, as_of: date) -> Res
     )
 
 
+# Step 8 · Supplier score:
 def _reslip_days(rows: Sequence[History]) -> list[float]:
     return [float((rec - new).days) for _, new, rec in rows if rec is not None and new is not None]
 
 
+# Step 4 · New date:
 def arrival_shift(event: Row, cfg: EngineConfig, slip: Reslip | None) -> timedelta:
     """Days added to every announced date: ship days (date_kind = ship) plus the p80 re-slip
     in risk mode."""
@@ -79,11 +90,13 @@ def arrival_shift(event: Row, cfg: EngineConfig, slip: Reslip | None) -> timedel
     return shift + (timedelta(days=max(int(p80), 0)) if p80 is not None else timedelta(0))
 
 
+# Step 4 · New date:
 def event_qty(event: Row) -> float:
     qty = event["qty_used"] if event["qty_used"] is not None else event["po_qty"]
     return float(qty) if qty is not None else 0.0
 
 
+# Step 4 · New date:
 def delayed_arrivals(
     event: Row, cfg: EngineConfig, slip: Reslip | None
 ) -> tuple[list[Arrival], list[Arrival]]:
@@ -101,6 +114,7 @@ def delayed_arrivals(
     return [(event["new_date"] + shift, qty)], base
 
 
+# Step 5 · Stock and other supply:
 def impact_event(
     event: Row,
     links: list[Row],
@@ -134,10 +148,12 @@ DEMAND_ORDER = ("need_date", "level", "pa", "ps", "pn", "pr", "ca", "cn", "cr")
 reference re-runs with the same rule). Nulls sort last. Supplies are ordered by (date, qty)."""
 
 
+# Step 5 · Stock and other supply:
 def demand_order(row: Row) -> tuple[tuple[bool, Any], ...]:
     return tuple((row[c] is None, row[c]) for c in DEMAND_ORDER)
 
 
+# Step 5 · Stock and other supply:
 def _level1(
     links: list[Row], new: list[Arrival], base: list[Arrival], horizon_end: date
 ) -> list[Row]:
@@ -160,10 +176,12 @@ def _level1(
     return d1
 
 
+# Step 5 · Stock and other supply:
 def _short_days(cover: date | None, need: date, horizon_end: date) -> int:
     return max(((cover if cover is not None else horizon_end) - need).days, 0)
 
 
+# Step 6 · Production orders:
 def _new_completion(row: Row) -> date | None:
     plan_end = row["d_plan_end"]
     return plan_end + timedelta(days=int(row["delay_days"])) if plan_end is not None else None
@@ -172,6 +190,7 @@ def _new_completion(row: Row) -> date | None:
 # ---- levels 2..max: a parent is late by the child's overshoot minus the baseline -------------
 
 
+# Step 6 · Production orders:
 def _propagate(links: list[Row], d1: list[Row]) -> list[Row]:
     out: list[Row] = []
     prev = d1
@@ -193,6 +212,7 @@ def _propagate(links: list[Row], d1: list[Row]) -> list[Row]:
     return out
 
 
+# Step 6 · Production orders:
 def _parent_extra(children: list[tuple[date, date]], need: date | None) -> int:
     best = 0
     if need is None:
@@ -206,6 +226,7 @@ def _parent_extra(children: list[tuple[date, date]], need: date | None) -> int:
 # ---- slack and output rows --------------------------------------------------------------------
 
 
+# Step 7 · Customer orders:
 def _customer_slack(row: Row) -> int | None:
     due, nc, src = row["customer_due"], row["new_completion"], row["demand_source"]
     skip = row["customer_link_source"] in SKIP_SLACK_SOURCES
@@ -216,6 +237,7 @@ def _customer_slack(row: Row) -> int | None:
     return int((due - nc).days)
 
 
+# Step 7 · Customer orders:
 def _link_row(event_id: Any, row: Row, cfg: EngineConfig, margin: MarginTerms) -> Row:
     out: Row = {k: row.get(k) for k in _PASSTHROUGH}
     out["event_id"] = event_id
@@ -231,6 +253,7 @@ def _link_row(event_id: Any, row: Row, cfg: EngineConfig, margin: MarginTerms) -
 # ---- proposal, priority, event summary --------------------------------------------------------
 
 
+# Step 9 · Proposal:
 @dataclass(frozen=True)
 class Proposal:
     proposal: str
@@ -239,18 +262,22 @@ class Proposal:
     partial_by: date | None
 
 
+# Step 9 · Proposal:
 def _late_lines(out_links: list[Row]) -> list[Row]:
     return [r for r in out_links if r["hit"] and (r["customer_slack"] or 0) < 0]
 
 
+# Step 9 · Proposal:
 def _customer_line_keys(rows: list[Row]) -> set[tuple[Any, Any, Any]]:
     return {(r["ca"], r["cn"], r["cr"]) for r in rows}
 
 
+# Step 9 · Proposal:
 def _prod_order_keys(rows: list[Row]) -> set[tuple[Any, Any]]:
     return {(r["pa"], r["pn"]) for r in rows if r["demand_source"] == "as_built"}
 
 
+# Step 9 · Proposal:
 def _proposal(d1: list[Row], out_links: list[Row], qty: float, new_arr: date) -> Proposal:
     hit = [r for r in out_links if r["hit"]]
     neg = _late_lines(out_links)
@@ -271,6 +298,7 @@ def _proposal(d1: list[Row], out_links: list[Row], qty: float, new_arr: date) ->
     return Proposal("chase", CHASE_REASON, partial_qty, partial_by)
 
 
+# Step 9 · Proposal:
 def _event_row(event: Row, out_links: list[Row], d1: list[Row], proposal: Proposal) -> Row:
     as_of = event["as_of"]
     hit = [r for r in out_links if r["hit"]]
@@ -303,6 +331,7 @@ def _event_row(event: Row, out_links: list[Row], d1: list[Row], proposal: Propos
     return {k: row[k] for k in _EVENT_KEYS}
 
 
+# Step 9 · Proposal:
 def _no_demand_row(event: Row) -> Row:
     row: Row = dict.fromkeys(_EVENT_KEYS)
     row.update(

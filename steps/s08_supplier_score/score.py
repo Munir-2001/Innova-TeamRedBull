@@ -1,3 +1,7 @@
+# Step 8 · Supplier score: weekly risk scores of the open PO lines, appended to the package (kept
+#   up to date in parallel).
+# Input -> output: features + model files -> risk_scores table.
+# Called by: shared/nightly/runner.py (make nightly STEPS=score).
 """Step 3, `score`: weekly risk scores of the open PO lines, appended to the package.
 
 Loads silver's saved model through a model card (JSON, paths relative to the card):

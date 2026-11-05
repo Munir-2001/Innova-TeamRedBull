@@ -1,3 +1,7 @@
+# Step 9 · Proposal: runs the tools for one item in the fixed order: arrival, supply, impact,
+#   supplier history, proposal, draft.
+# Input -> output: one event -> DayItem.
+# Called by: s09_proposal/run.py.
 """Flow (2), impact per item in the fixed order (docs/reference/agent-plan.md §4):
 
 `expected_arrival` -> `stock_and_supply` -> `impact` -> `supplier_history` -> `propose_action`

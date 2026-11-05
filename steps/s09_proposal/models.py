@@ -1,3 +1,6 @@
+# Step 9 · Proposal: shapes of the daily run and the ranking key (urgency, worst margin, priority).
+# Input -> output: -> DailyRun, DayItem, rank_key.
+# Called by: s09_proposal/run.py, the API.
 """Shapes of the daily run (docs/reference/agent-plan.md §4, flows 1 and 2; #11).
 
 `run_daily_triage(as_of)` produces one `DailyRun`: the day's items, each an announced delay

@@ -1,3 +1,6 @@
+# Shared (all steps): every table of the contract, its columns, keys and enums.
+# Input -> output: -> table specs.
+# Called by: the reader, the export, the fixtures, the engine.
 """Tables of the data contract (`docs/reference/data-contract.md` Part A + B4), one definition for
 all.
 

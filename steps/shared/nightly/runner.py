@@ -1,3 +1,7 @@
+# Shared (steps 1, 2, 8): runs export -> extract -> score in order and switches `current` only if
+#   all pass.
+# Input -> output: nightly config -> a new contract package.
+# Called by: shared/nightly/cli.py (make nightly).
 """The nightly runner: export → extract → score, then an atomic switch of `current`.
 
 Layout under `output_root`:

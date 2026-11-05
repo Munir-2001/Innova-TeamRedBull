@@ -1,3 +1,6 @@
+# Step 2 · Delay event: the extraction store: a DuckDB file keyed by message-id, insert-only.
+# Input -> output: readings -> extract.duckdb tables.
+# Called by: s02_delay_event/extract.py.
 """The extraction store: a DuckDB file, insert-only, keyed by message-id (as silver's
 `email_llm_v3.duckdb`: rows are never updated or deleted).
 

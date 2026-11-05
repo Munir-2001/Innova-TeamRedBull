@@ -1,3 +1,6 @@
+# Shared (parity): compares our run with silver's reference, aggregates only.
+# Input -> output: two runs -> report.
+# Called by: make impact-compare.
 """Compare two runs of the impact engine (ours vs silver's reference) in aggregates only.
 
 Both sides are a folder with `impact_links.parquet` + `impact_events.parquet`, or a DuckDB file

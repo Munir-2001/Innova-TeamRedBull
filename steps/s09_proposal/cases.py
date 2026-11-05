@@ -1,3 +1,6 @@
+# Step 9 · Proposal: the 20 synthetic eval cases of the daily run.
+# Input -> output: synthetic package -> evals/delay_cases.jsonl.
+# Called by: make eval-cases.
 """The 20 synthetic delay cases (`system/evals/delay_cases.jsonl`, docs/reference/agent-plan.md §8,
 #11).
 
