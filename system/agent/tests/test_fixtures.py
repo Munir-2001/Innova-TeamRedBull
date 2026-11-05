@@ -326,3 +326,14 @@ def test_writer_refuses_to_overwrite_real_data(tmp_path: Path) -> None:
     with pytest.raises(RealDataGuardError):
         write_dataset(GeneratorConfig(seed=3, n_suppliers=2, n_lines=5, n_emails=60), tmp_path)
     assert (tmp_path / ANALYTICS_DB).read_bytes() == b"real data stand-in"
+
+
+@pytest.mark.parametrize("marker", ['{"synthetic": false}', "{}", "not json"])
+def test_writer_refuses_a_folder_holding_only_a_real_package(tmp_path: Path, marker: str) -> None:
+    """The nightly's `current` holds a contract package and no analytics store: nothing is
+    written next to a package not marked synthetic (`make dev` used to seed into it)."""
+    (tmp_path / "contract").mkdir()
+    (tmp_path / "contract" / MANIFEST).write_text(marker, encoding="utf-8")
+    with pytest.raises(RealDataGuardError):
+        write_dataset(GeneratorConfig(seed=3, n_suppliers=2, n_lines=5, n_emails=60), tmp_path)
+    assert sorted(p.name for p in tmp_path.rglob("*")) == ["MANIFEST.json", "contract"]

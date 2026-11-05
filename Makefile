@@ -70,7 +70,8 @@ seed-synthetic: ## Generate the synthetic analytics store into DATA_DIR (refuses
 
 dev: ## Build and start the full stack (postgres, migrate, agent-api, web)
 	@test -f .env || (echo "run 'make env' first" && exit 1)
-	@test -f "$(DATA_DIR)/innova_analytics.duckdb" || $(MAKE) seed-synthetic
+	@# seed only an empty folder: never next to a package (the nightly's `current` holds only contract/)
+	@test -f "$(DATA_DIR)/innova_analytics.duckdb" -o -f "$(DATA_DIR)/contract/MANIFEST.json" || $(MAKE) seed-synthetic
 	$(COMPOSE) up --build -d --wait
 	@echo "web:   http://localhost:$(WEB_PORT)"
 	@echo "agent: http://localhost:$(AGENT_PORT)/docs"
