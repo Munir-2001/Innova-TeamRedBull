@@ -20,7 +20,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 96 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 63 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 32 |
-| [Docs and results](#docs-and-results) | 81 |
+| [Docs and results](#docs-and-results) | 82 |
 
 ## Step 01 · Email in
 
@@ -533,6 +533,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`docs/screenshots/presentation/today-demo-dark.png`](../docs/screenshots/presentation/today-demo-dark.png) | Living doc | — | — |
 | [`docs/screenshots/presentation/today-demo-light.png`](../docs/screenshots/presentation/today-demo-light.png) | Living doc | — | — |
 | [`docs/screenshots/presentation/today-light.png`](../docs/screenshots/presentation/today-light.png) | Living doc | — | — |
+| [`docs/setup.md`](../docs/setup.md) | Setup guide: laptop quick start, databases, live data on silver, troubleshooting | — | — |
 | [`docs/status/silver-latest.md`](../docs/status/silver-latest.md) | Living doc | — | — |
 | [`docs/system-map.md`](../docs/system-map.md) | Living doc | — | — |
 | [`results/README.md`](../results/README.md) | Aggregate from real data (no rows, team only) | — | — |
