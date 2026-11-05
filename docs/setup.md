@@ -126,7 +126,7 @@ The app reads everything else from `DATA_DIR`, mounted read-only into the API co
 | Path | What |
 |---|---|
 | `contract/*.parquet` + `contract/MANIFEST.json` | The contract package: delay events, PO lines, production orders, customer lines, BOM, Cyberplan, risk scores (`docs/reference/contract_v3_schema.md`). The engine and Today read only this |
-| `innova_analytics.duckdb`, `emails/`, `model/`, `reference/` + `MANIFEST.json` | The analytics store: Orders at risk, Customer deliveries, search |
+| `innova_analytics.duckdb`, `emails/`, `model/`, `reference/` + `MANIFEST.json` | The analytics store: the top bar, Orders at risk, Customer deliveries, search. `make seed-synthetic` writes it; on live data the nightly derives it from `contract/` (§5b) |
 | `MANIFEST.json` → `"synthetic": true/false`, `export_date` | The marker the machine lock reads |
 
 Look at the tables, read-only (in-memory DuckDB: the store attached `READ_ONLY`, one view per contract table, file access limited to `DATA_DIR`, and only one `SELECT` / `WITH` per statement):
@@ -170,6 +170,7 @@ make dev
 make create-admin EMAIL=you@innova.example NAME="Your Name"   # once per machine
 ```
 
+- `DATA_DIR` must hold the contract package **and** the analytics store (`make whereami` lists both). Silver's data folder and every nightly package (§5b) do; a folder with `contract/` alone shows Today but not the other screens.
 - `make env PROFILE=silver` refuses a missing `DATA_DIR` and a `DATA_DIR` inside the repo.
 - An existing `.env` is never overwritten: `make env PROFILE=silver DATA_DIR=…` then prints the three lines to change by hand.
 - The top bar says **Dati reali**; `/?demo=1` replays a 2025 day on the real package (`docs/reference/demo.md`).
@@ -193,19 +194,23 @@ make create-admin EMAIL=you@innova.example NAME="Your Name"   # once per machine
    package: delay_events …, po_lines …, …
    extract: messages …, read_ok …, …
    score: scored …, …
+   analytics: prod_customer_chain …, emails …, email_order_links …, predictions …
    swap: tables 17, pruned 0
    nightly ok (<run_id>): current -> packages/<run_id>; log <output_root>/logs/nightly.jsonl
    ```
    A second run reads no email twice (`already_done`). On any failure it prints `nightly failed at <step>: …; previous package kept` and `current` stays on yesterday's package.
-3. Point the app at it. `make contract-check DATA_DIR=<output_root>/current` checks the night's package. **Today:** the nightly writes only `contract/`, while Orders at risk, Customer deliveries and the top bar also read the analytics store (without it they answer 503 and the web pages 500). Until the nightly writes the store too (deployment kit, #23), keep one app folder that holds the analytics store, and copy each night's package into it:
+3. Point the app at it. Every night's package holds the contract tables **and** the app's analytics store (the `analytics` step derives it from `contract/` before `current` is switched), so `current` is a complete `DATA_DIR`:
 
    ```bash
-   # once: an app folder outside the repo with the analytics store (silver's own export)
-   # every night, after make nightly:
-   rsync -a --delete <output_root>/current/contract/ <app_data>/contract/
-   docker compose restart agent-api          # the API reads the package once at start
+   # in .env, once
+   DATA_DIR=<output_root>/current
    ```
-   with `DATA_DIR=<app_data>` in `.env`. Do not symlink `contract/` to `current`: the container cannot follow a link that points outside its mount.
+   ```bash
+   make whereami          # contract package real, export_date <night>; analytics store real, export_date <night>
+   make dev               # first time; afterwards, after each night:
+   make reload-data       # Container …-agent-api-1 Healthy
+   ```
+   `make reload-data` recreates the API container: Docker resolves the `current` symlink when the container is created, so a plain restart would keep yesterday's package. The web keeps running. The derived store holds no email subject, sender or body.
 
 **What the read-only guard refuses** (`steps/shared/nightly/sqlguard.py` and the connection):
 - anything but one `SELECT` / `WITH` statement: `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `CREATE`, `DROP`, `ALTER`, `COPY`, `ATTACH`, `PRAGMA`, `SET`, `CALL`, `EXEC`, `INTO`, two statements, …: `nightly failed at package: UnsafeSqlError: the statement must start with SELECT or WITH; previous package kept`;
@@ -223,8 +228,7 @@ ERP_READONLY_PASSWORD="$(cat /etc/innova/erp_readonly_password)"        # chmod 
 export ERP_READONLY_PASSWORD
 cd /path/to/Innova-TeamRedBull
 make nightly CONFIG=/etc/innova/nightly.yaml
-rsync -a --delete /srv/innova/data/current/contract/ /srv/innova/app-data/contract/
-docker compose restart agent-api
+make reload-data                       # the API now serves the new night
 ```
 
 - **Linux (cron):** `crontab -e`, then `0 2 * * * $HOME/innova/innova-nightly.sh >> $HOME/innova/logs/cron.log 2>&1`
