@@ -1,0 +1,6 @@
+# The pipeline follows the agent's lint rules (system/agent/pyproject.toml).
+extend = "../system/agent/pyproject.toml"
+
+[lint.per-file-ignores]
+# silver's v3 system prompt is kept verbatim (line breaks included), so its lines run long
+"s02_delay_event/llm_v3.py" = ["E501"]

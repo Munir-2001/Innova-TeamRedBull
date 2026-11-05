@@ -1,0 +1,52 @@
+step: 4
+title: New date
+summary: Turns the new date into arrival dates (ship date + 3 days, two parts on a split) and the delay
+  against the first promise.
+main:
+  path: steps/s05_stock_and_other_supply/impact.py
+  symbol: delayed_arrivals
+inputs:
+- '`events` (from step 03): new date, date kind (ship / arrival), split quantities and dates'
+- '`delay_events` and `po_lines` receipts known before as_of (risk mode only)'
+outputs:
+- The delayed arrivals (one or two date + quantity pairs) and the baseline arrival at `d_original`
+- The re-slip days added
+entries:
+- order: 1
+  description: The fixed chain for one event starts with the expected arrival, then the item's supply.
+  path: steps/s09_proposal/chain.py
+  symbol: _arrival_and_supply
+  test: system/agent/tests/test_pipeline.py::test_tools_are_called_in_the_fixed_order
+- order: 2
+  description: 'Tool expected_arrival: the delayed line''s arrival(s) in the engine''s terms, announced
+    or with slip.'
+  path: system/agent/src/innova_agent/tools/expected_arrival.py
+  symbol: run
+  test: system/agent/tests/test_tools_impact.py::test_expected_arrival_equals_the_engine_arrivals
+- order: 3
+  description: 'The re-slip history: for every delay event, the announced date and the real receipt date.'
+  path: steps/shared/data/contract_data.py
+  symbol: ContractData.reslip_history
+  test: system/agent/tests/test_data_contract.py::test_reslip_history_has_one_row_per_delay_event
+- order: 4
+  description: The supplier's p80 re-slip, using only receipts before as_of (all suppliers when the supplier
+    has too few).
+  path: steps/s05_stock_and_other_supply/impact.py
+  symbol: reslip
+  test: system/agent/tests/test_reference_impact.py::test_reslip_uses_only_history_received_before_as_of
+  silver: analysis/silver_pipeline/build_impact_v0.py
+- order: 5
+  description: 'Days added to the announced date: 3 ship days for a ship date, plus the p80 re-slip in
+    risk mode.'
+  path: steps/s05_stock_and_other_supply/impact.py
+  symbol: arrival_shift
+  test: system/agent/tests/test_reference_impact.py::test_arrival_shift
+  silver: analysis/silver_pipeline/build_impact_v0.py
+- order: 6
+  description: The delayed line's arrivals (two on a partial split) and the baseline arrival at its original
+    date.
+  path: steps/s05_stock_and_other_supply/impact.py
+  symbol: delayed_arrivals
+  test: system/agent/tests/test_reference_impact.py::test_delayed_arrivals_partial_split_gives_two_arrivals
+  silver: analysis/silver_pipeline/build_impact_v0.py
+  produces: delayed arrivals

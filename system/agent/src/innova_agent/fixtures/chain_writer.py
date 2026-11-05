@@ -8,10 +8,10 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from innova_agent.contract import schema as cs
 from innova_agent.fixtures.chain_tables import build_contract_tables
 from innova_agent.fixtures.chain_world import ChainConfig, World, build_world
 from innova_agent.fixtures.writer import RealDataGuardError, ensure_synthetic_target
+from steps.shared.contract import schema as cs
 
 CASES_FILE = "truth/chain_cases.json"
 

@@ -18,10 +18,10 @@ from pathlib import Path
 import duckdb
 import pyarrow.parquet as pq
 
-from innova_agent.contract import schema as cs
 from innova_agent.fixtures import chain_scale_sql as q
 from innova_agent.fixtures.chain_tables import APPROVERS, TIME_TERMS
 from innova_agent.fixtures.chain_writer import _guard
+from steps.shared.contract import schema as cs
 
 REAL = {  # row targets at factor 1.0 (the real export's size)
     "customer_lines": 131_000,

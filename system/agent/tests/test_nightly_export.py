@@ -10,22 +10,22 @@ import duckdb
 import pyarrow.parquet as pq
 import pytest
 
-from innova_agent.contract import schema as cs
-from innova_agent.contract.reader import ContractError, check_package
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
-from innova_agent.nightly import export as export_module
-from innova_agent.nightly import sqlguard
-from innova_agent.nightly.config import ExportConfig, SourceConfig
-from innova_agent.nightly.export import (
+from steps.shared.contract import schema as cs
+from steps.shared.contract.reader import ContractError, check_package
+from steps.shared.nightly import export as export_module
+from steps.shared.nightly import sqlguard
+from steps.shared.nightly.config import ExportConfig, SourceConfig
+from steps.shared.nightly.export import (
     ExportError,
     open_source,
     read_only_statements,
     run_export,
     to_arrow,
 )
-from innova_agent.nightly.package import copy_package, read_manifest
-from innova_agent.nightly.sqlguard import UnsafeSqlError, check_select, view_query
+from steps.shared.nightly.package import copy_package, read_manifest
+from steps.shared.nightly.sqlguard import UnsafeSqlError, check_select, view_query
 from tests.nightly_helpers import build_erp_source, export_section, view_name
 
 EXPORT_DAY = date(2025, 12, 31)

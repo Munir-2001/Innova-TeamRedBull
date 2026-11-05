@@ -13,8 +13,8 @@ import pyarrow.parquet as pq
 import pytest
 
 from innova_agent import cli
-from innova_agent.reference.compare import LINK_KEY, compare_runs, load_outputs
-from innova_agent.reference.schema import (
+from steps.shared.engine.compare import LINK_KEY, compare_runs, load_outputs
+from steps.shared.engine.schema import (
     IMPACT_EVENT_COLUMNS,
     IMPACT_LINK_COLUMNS,
     arrow_schema,

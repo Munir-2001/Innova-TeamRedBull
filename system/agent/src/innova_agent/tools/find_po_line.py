@@ -3,7 +3,6 @@ item). Lines not yet ordered at `as_of` are skipped; open qty uses the receipts 
 
 from datetime import date
 
-from innova_agent.data.base import Row
 from innova_agent.tools._common import open_qty, po_ref
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import (
@@ -13,6 +12,7 @@ from innova_agent.tools.models import (
     MatchLevel,
     PoLineCandidate,
 )
+from steps.shared.data.base import Row
 
 SOURCES = ("po_lines", "delay_events")
 

@@ -1,0 +1,15 @@
+# The agent image is built from the repo root; send only what it copies.
+*
+!system/agent/pyproject.toml
+!system/agent/uv.lock
+!system/agent/alembic.ini
+!system/agent/alembic
+!system/agent/src
+!system/agent/config
+!steps
+**/__pycache__
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+**/*.md
+!steps/**/*.py

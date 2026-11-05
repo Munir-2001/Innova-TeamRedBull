@@ -1,6 +1,6 @@
 # Parity kit: running the ported engine on silver (31 Oct 2026)
 
-The acceptance gate for Phase 0 (#10): the app's engine (`system/agent/src/innova_agent/reference/`) must give the same `impact_links` / `impact_events` as silver's `build_supply_demand_links.py` + `build_impact_v0.py` on the frozen 816 events. Silver runs everything below; only aggregates come back.
+The acceptance gate for Phase 0 (#10): the app's engine (`steps/s05_stock_and_other_supply`, `steps/s06_production_orders`, `steps/s07_customer_orders`, `steps/shared/engine`) must give the same `impact_links` / `impact_events` as silver's `build_supply_demand_links.py` + `build_impact_v0.py` on the frozen 816 events. Silver runs everything below; only aggregates come back.
 
 ## Setup on silver (once)
 

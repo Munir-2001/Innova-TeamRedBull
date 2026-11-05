@@ -51,7 +51,7 @@ def _bench(args: argparse.Namespace) -> int:
     from datetime import date
 
     from innova_agent.bench import BenchConfig, render, run_bench
-    from innova_agent.contract.reader import ContractError, check_package
+    from steps.shared.contract.reader import ContractError, check_package
 
     data_dir = Path(args.data_dir or get_settings().data_dir).expanduser()
     out_dir = Path(args.out).expanduser()
@@ -78,7 +78,7 @@ def _bench(args: argparse.Namespace) -> int:
 
 
 def _contract_check(args: argparse.Namespace) -> int:
-    from innova_agent.contract.reader import ContractError, check_package
+    from steps.shared.contract.reader import ContractError, check_package
 
     data_dir = Path(args.data_dir or get_settings().data_dir)
     try:
@@ -138,7 +138,7 @@ def _whereami(args: argparse.Namespace) -> int:
 
 
 def _contract_schema(args: argparse.Namespace) -> int:
-    from innova_agent.contract.export_schema import render
+    from steps.shared.contract.export_schema import render
 
     text = render()
     if args.out:
@@ -164,10 +164,10 @@ def _is_inside(path: Path, folder: Path) -> bool:
 
 
 def _impact_run(args: argparse.Namespace) -> int:
-    from innova_agent.contract.reader import ContractError
-    from innova_agent.reference.invariants import InvariantError
-    from innova_agent.reference.run import REPORT_FILE, run_reference
-    from innova_agent.reference.schema import EngineConfig
+    from steps.shared.contract.reader import ContractError
+    from steps.shared.engine.invariants import InvariantError
+    from steps.shared.engine.run import REPORT_FILE, run_reference
+    from steps.shared.engine.schema import EngineConfig
 
     data_dir = Path(args.data_dir or get_settings().data_dir).expanduser()
     out_dir = Path(args.out).expanduser()
@@ -207,7 +207,7 @@ def _impact_run(args: argparse.Namespace) -> int:
 
 
 def _impact_compare(args: argparse.Namespace) -> int:
-    from innova_agent.reference.compare import compare_runs
+    from steps.shared.engine.compare import compare_runs
 
     try:
         report = compare_runs(Path(args.ours).expanduser(), Path(args.reference).expanduser())
@@ -225,10 +225,10 @@ def _eval_cases(args: argparse.Namespace) -> int:
     import json
     import tempfile
 
-    from innova_agent.contract.reader import ContractError
-    from innova_agent.data.contract_data import ContractData
     from innova_agent.fixtures.chain_writer import CASES_FILE
-    from innova_agent.pipeline.cases import build_cases
+    from steps.s09_proposal.cases import build_cases
+    from steps.shared.contract.reader import ContractError
+    from steps.shared.data.contract_data import ContractData
 
     data_dir = Path(args.data_dir or get_settings().data_dir).expanduser()
     try:
@@ -252,10 +252,10 @@ def _eval_cases(args: argparse.Namespace) -> int:
 def _eval_assistant(args: argparse.Namespace) -> int:
     from innova_agent.assistant import evals
     from innova_agent.assistant.llm_loop import LoopLimits
-    from innova_agent.contract.reader import ContractError
-    from innova_agent.data.contract_data import ContractData
     from innova_agent.llm.provider import ChatProvider, OllamaProvider
-    from innova_agent.pipeline.options import PipelineOptions
+    from steps.s09_proposal.options import PipelineOptions
+    from steps.shared.contract.reader import ContractError
+    from steps.shared.data.contract_data import ContractData
 
     settings = get_settings()
     provider_for: evals.ProviderFor = evals.scripted_provider
@@ -389,7 +389,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     from innova_agent.evidence.cli import add_parser as add_evidence
     from innova_agent.labels.cli import add_parser as add_label_score
-    from innova_agent.nightly.cli import add_parser as add_nightly
+    from steps.shared.nightly.cli import add_parser as add_nightly
 
     add_label_score(sub)
     add_evidence(sub)

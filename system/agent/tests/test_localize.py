@@ -14,7 +14,7 @@ from innova_agent.api.localize import (
     risk_reason_text,
     trace_text,
 )
-from innova_agent.reference.impact import ACCEPT_REASON, CHASE_REASON, NO_DEMAND_REASON
+from steps.s05_stock_and_other_supply.impact import ACCEPT_REASON, CHASE_REASON, NO_DEMAND_REASON
 
 L = Localized
 

@@ -16,8 +16,8 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from typing import Self
 
-from innova_agent.data.base import ChainData, norm
-from innova_agent.pipeline.models import DailyRun, DayItem, RunSummary
+from steps.s09_proposal.models import DailyRun, DayItem, RunSummary
+from steps.shared.data.base import ChainData, norm
 
 
 @dataclass(frozen=True)

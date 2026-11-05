@@ -3,10 +3,6 @@ an optional what-if: the announced arrival(s) replaced by one or two given parts
 expressed as a modified event row so the engine's own split logic produces exactly those parts;
 no engine logic lives here."""
 
-from innova_agent.data.base import Row
-from innova_agent.reference.impact import delayed_arrivals, impact_event
-from innova_agent.reference.margin import NO_TERMS
-from innova_agent.reference.schema import IMPACT_EVENT_COLUMNS, IMPACT_LINK_COLUMNS
 from innova_agent.tools._common import arrival_parts, engine_config, require_event, slip_for
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import (
@@ -16,6 +12,10 @@ from innova_agent.tools.models import (
     ImpactOutput,
     ImpactSummary,
 )
+from steps.s05_stock_and_other_supply.impact import delayed_arrivals, impact_event
+from steps.s07_customer_orders.margin import NO_TERMS
+from steps.shared.data.base import Row
+from steps.shared.engine.schema import IMPACT_EVENT_COLUMNS, IMPACT_LINK_COLUMNS
 
 SOURCES = (
     "delay_events",

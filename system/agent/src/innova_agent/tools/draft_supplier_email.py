@@ -24,7 +24,6 @@ from typing import Any
 from innova_agent.assistant.text import fmt_num
 from innova_agent.assistant.validate import unknown_numbers
 from innova_agent.drafting import check_rephrase
-from innova_agent.pipeline.predicted import PREDICTED_EVENT_TYPE
 from innova_agent.tools._common import order_code
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import (
@@ -35,6 +34,7 @@ from innova_agent.tools.models import (
     Language,
     ProposeActionOutput,
 )
+from steps.s08_supplier_score.predicted import PREDICTED_EVENT_TYPE
 
 SOURCES: tuple[str, ...] = ()
 REFUSE_CONFIDENCE = "link confidence medium: link by hand"

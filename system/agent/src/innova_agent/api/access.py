@@ -22,9 +22,9 @@ from sqlalchemy.orm import Session
 from innova_agent import planners, roles, users
 from innova_agent.api.deps import SessionDep
 from innova_agent.config import Settings, get_settings
-from innova_agent.data.base import ChainData
 from innova_agent.scoping import Scope
 from innova_agent.users import AuthenticatedUser
+from steps.shared.data.base import ChainData
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 UserIdHeader = Annotated[str | None, Header()]

@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from innova_agent.reference.allocate import allocate
-from innova_agent.reference.impact import (
+from steps.s05_stock_and_other_supply.allocate import allocate
+from steps.s05_stock_and_other_supply.impact import (
     ACCEPT_REASON,
     CHASE_REASON,
     DEMAND_ORDER,
@@ -20,7 +20,7 @@ from innova_agent.reference.impact import (
     quantile_cont,
     reslip,
 )
-from innova_agent.reference.schema import (
+from steps.shared.engine.schema import (
     EVENT_COLUMNS,
     IMPACT_EVENT_COLUMNS,
     IMPACT_LINK_COLUMNS,

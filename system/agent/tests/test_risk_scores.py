@@ -7,8 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from innova_agent.contract import schema as cs
-from innova_agent.data import HONEST_SET, ContractData
 from innova_agent.fixtures.chain_tables import (
     RISK_HONEST_SET,
     RISK_IN_SAMPLE_SET,
@@ -18,6 +16,8 @@ from innova_agent.fixtures.chain_tables import (
 )
 from innova_agent.fixtures.chain_world import ChainConfig, World
 from innova_agent.fixtures.chain_writer import write_contract
+from steps.shared.contract import schema as cs
+from steps.shared.data import HONEST_SET, ContractData
 
 CFG = ChainConfig()
 

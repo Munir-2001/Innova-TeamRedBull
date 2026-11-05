@@ -24,14 +24,14 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from innova_agent.contract import schema as cs
-from innova_agent.contract.reader import open_contract
 from innova_agent.fixtures.chain_tables import ts
 from innova_agent.fixtures.chain_world import ChainConfig, code
 from innova_agent.fixtures.chain_writer import CASES_FILE, write_contract
-from innova_agent.reference.links import build_events, build_links, other_supply
-from innova_agent.reference.run import RunResult, run_reference
-from innova_agent.reference.schema import CONFIDENCES, PROPOSALS, EngineConfig
+from steps.s06_production_orders.links import build_events, build_links, other_supply
+from steps.shared.contract import schema as cs
+from steps.shared.contract.reader import open_contract
+from steps.shared.engine.run import RunResult, run_reference
+from steps.shared.engine.schema import CONFIDENCES, PROPOSALS, EngineConfig
 
 Row = dict[str, Any]
 Key3 = tuple[str, str, str]

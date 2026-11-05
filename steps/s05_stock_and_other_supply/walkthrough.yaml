@@ -1,0 +1,71 @@
+step: 5
+title: Stock and other supply
+summary: Gives the item's supply to its demands in need-date order, with and without the delay; only the
+  extra shortage counts.
+main:
+  path: steps/s05_stock_and_other_supply/allocate.py
+  symbol: allocate
+inputs:
+- '`po_lines` (other open lines for the item, as of the email day, with receipts known by then)'
+- The delayed arrivals from step 04; the level-1 and BOM demands from step 06
+- '`stock_projection` (optional)'
+outputs:
+- '`other supply` per event'
+- 'Per demand: cover date with and without the delay, `delay_days`'
+- Stock at as_of, or unknown; shown by the `stock_and_supply` tool, not yet used by the engine
+entries:
+- order: 1
+  description: 'Other supply: the item''s other open PO lines at as_of, at their original date, for their
+    open quantity.'
+  path: steps/s06_production_orders/links.py
+  symbol: other_supply
+  test: system/agent/tests/test_reference_links.py::test_other_supply_two_pos_for_one_item
+  silver: analysis/silver_pipeline/build_impact_v0.py
+  produces: other supply
+- order: 2
+  description: ContractData keeps the other supply per event, as the engine computed it.
+  path: steps/shared/data/contract_data.py
+  symbol: ContractData.other_supply
+  test: system/agent/tests/test_data_contract.py::test_other_supply_equals_the_reference_run_per_event
+- order: 3
+  description: 'Open PO lines of an item as of a day: ordered by then, receipts known only once they happened.'
+  path: steps/shared/data/contract_data.py
+  symbol: ContractData.open_po_lines
+  test: system/agent/tests/test_data_contract.py::test_open_po_lines_follow_the_as_of_rules
+- order: 4
+  description: Stock at as_of from the latest snapshot; None means unknown (today the engine ignores it).
+  path: steps/shared/data/contract_data.py
+  symbol: ContractData.stock
+  test: system/agent/tests/test_data_contract.py::test_stock_is_none_when_unknown
+- order: 5
+  description: 'Tool stock_and_supply: stock (or unknown) and the other open PO lines, without the delayed
+    one.'
+  path: system/agent/src/innova_agent/tools/stock_and_supply.py
+  symbol: run
+  test: system/agent/tests/test_tools_read.py::test_stock_and_supply_exclude_and_until
+- order: 6
+  description: 'Tool impact: runs the engine for one event and returns its links and summary.'
+  path: system/agent/src/innova_agent/tools/impact.py
+  symbol: run
+  test: system/agent/tests/test_tools_impact.py::test_impact_tool_equals_the_reference_run
+- order: 7
+  description: 'One event: other supply plus the delayed arrivals, against the event''s demands, with
+    and without the delay.'
+  path: steps/s05_stock_and_other_supply/impact.py
+  symbol: impact_event
+  test: system/agent/tests/test_reference_impact.py::test_two_pos_for_one_item_other_supply_on_time_means_accept
+  silver: analysis/silver_pipeline/build_impact_v0.py
+- order: 8
+  description: Level-1 demands sorted by need date get supply in arrival order; delay_days = extra days
+    short vs the baseline.
+  path: steps/s05_stock_and_other_supply/impact.py
+  symbol: _level1
+  test: system/agent/tests/test_reference_impact.py::test_common_part_only_the_extra_shortage_is_blamed
+  silver: analysis/silver_pipeline/build_impact_v0.py
+- order: 9
+  description: 'Allocation: the cover date of each demand is the first day cumulative supply reaches cumulative
+    demand.'
+  path: steps/s05_stock_and_other_supply/allocate.py
+  symbol: allocate
+  test: system/agent/tests/test_reference_allocate.py::test_allocate
+  produces: cover dates, delay_days
