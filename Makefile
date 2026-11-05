@@ -17,7 +17,7 @@ DATA_DIR ?= $(AGENT)/var/synthetic
 export DATA_DIR := $(abspath $(DATA_DIR))
 COMPOSE := docker compose
 
-.PHONY: help setup env whereami dev down logs db-up migrate seed-synthetic contract-check create-admin \
+.PHONY: help setup env whereami dev down logs db-up db-shell data-shell migrate seed-synthetic contract-check create-admin \
         test test-agent test-web test-e2e lint import screenshots impact-run impact-compare eval-cases \
         eval-assistant seed-real bench bench-web nightly step-docs step-docs-check trace
 
@@ -82,6 +82,14 @@ down: ## Stop the stack (data volume is kept)
 
 logs: ## Follow logs of all services
 	$(COMPOSE) logs -f
+
+# PGOPTIONS makes every transaction read-only; to write, use `docker compose exec postgres psql` yourself.
+db-shell: db-up ## psql into the compose Postgres, read-only: make db-shell [DB=innova_test] [SQL="select ..."]
+	$(COMPOSE) exec $(if $(SQL),-T) -e PGOPTIONS="-c default_transaction_read_only=on" postgres \
+	  psql -U $(POSTGRES_USER) -d $(or $(DB),$(POSTGRES_DB)) $(if $(SQL),-c "$(SQL)")
+
+data-shell: ## Read-only SQL on DATA_DIR (contract views + store.<table>): make data-shell [SQL="select ..."]
+	cd $(AGENT) && uv run innova-agent data-shell --data-dir "$(DATA_DIR)" $(if $(SQL),--sql "$(SQL)")
 
 migrate: db-up ## Apply database migrations (host)
 	cd $(AGENT) && uv run alembic upgrade head
