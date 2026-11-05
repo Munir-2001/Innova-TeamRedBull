@@ -31,7 +31,7 @@ Status, 2 Nov 2026: the app stack runs today with `make dev`. The nightly job (�
  │  Docker compose (system/infra/docker/compose.yaml)          host                 │
  │   web (Next.js) ─── agent-api (FastAPI) ─── Postgres  Ollama (GPU)        │
  │                         │                              qwen2.5:14b        │
- │                         └── DATA_DIR (read-only): nightly contract package│
+ │                         └── DATA_DIR (read-only): nightly package + store │
  └───────────────────────────────────────────────────────────────────────────┘
         ▲ browser (planners, port 3000 via reverse proxy)    ▲ read-only views / mailbox
 ```
@@ -75,15 +75,17 @@ The job runs once a night (suggested 02:00, after the ERP's own batch), as one s
 
 ```
 make nightly CONFIG=/etc/innova/nightly.yaml      # = innova-agent nightly --config …
+make reload-data                                  # the API mounts the new package
 ```
 
-Steps 1–3 are one CLI job in this repo (`steps/shared/nightly/` with steps 1, 2 and 8, #23). `docs/reference/nightly.md` covers what each step reads and writes, the config (`system/config/nightly.example.yaml`) and the differences from silver's scripts. They are tested on synthetic data; silver tests them on real data before go-live. Point the app's `DATA_DIR` at `<output_root>/current`.
+Steps 1–3 are one CLI job in this repo (`steps/shared/nightly/` with steps 1, 2 and 8, #23). `docs/reference/nightly.md` covers what each step reads and writes, the config (`system/config/nightly.example.yaml`) and the differences from silver's scripts. They are tested on synthetic data; silver tests them on real data before go-live. Each night's package also holds the app's analytics store, derived from the package, so the app needs nothing else: point its `DATA_DIR` at `<output_root>/current` and run `make reload-data` after each night (`docs/setup.md` §5b).
 
 | Step | What it does | Where the code is |
 |---|---|---|
 | 1. Read new data (`export`) | Exports the read-only views (one view or SELECT per contract table) into a new contract package and runs the contract check. The connection is read-only (Postgres `SET TRANSACTION READ ONLY`, DuckDB `read_only`), and only single SELECT/WITH statements pass | `nightly/export.py`. *To do:* IT's view names in the config |
 | 2. LLM on new emails (`extract`) | Reads only the emails not yet read (by message-id) with `qwen2.5:14b`, silver's v3 prompt and schema. Writes delay-event lines and PO-line candidates insert-only to the extraction store; resumable | `nightly/extract.py`. Mbox and maildir today. *To do:* the IMAP / Graph `Mail.Read` reader (stub) |
 | 3. Risk scores (`score`) | Scores the open PO lines as of Monday with silver's saved model (xgboost + isotonic calibrator) into `risk_scores` (`tuned_train_only`), once per week, idempotent | `nightly/score.py`. *To do:* silver's model card |
+| App store (`analytics`) | Derives the app's analytics store (screens other than Today) from the night's package, before `current` is switched | `nightly/analytics.py` |
 | 4. Impact chain | `run_daily_triage(as_of=today)`: announced and predicted items go through the engine; results ready for Today | In this repo (#11) |
 
 - **Package swap.** Each night writes a new package folder. `current` is switched to it (atomic symlink) only when every step passed. If a step fails, the job stops and keeps yesterday's package, so the app shows yesterday's view.

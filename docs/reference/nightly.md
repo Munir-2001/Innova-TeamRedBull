@@ -24,7 +24,8 @@ Everything the jobs write lives under `output_root`:
 | Path | What |
 |---|---|
 | `packages/<run_id>/contract/` | One contract package per successful night: the parquet files and `MANIFEST.json` (`docs/reference/contract_v3_schema.md`) |
-| `current -> packages/<run_id>` | A relative symlink. **Point the app's `DATA_DIR` here.** |
+| `packages/<run_id>/innova_analytics.duckdb`, `emails/`, `model/`, `MANIFEST.json` | The app's analytics store, derived from the package by the `analytics` step (§1a) |
+| `current -> packages/<run_id>` | A relative symlink. **Point the app's `DATA_DIR` here**, and run `make reload-data` after each night |
 | `extraction/extract.duckdb` | The insert-only extraction store (§3) |
 | `logs/nightly.jsonl` | One JSON line per step: `run_id`, `as_of`, `step`, `status`, `seconds`, `counts` or `error` |
 
@@ -32,9 +33,27 @@ Everything the jobs write lives under `output_root`:
 1. The night's package is built in a new folder: by `export`, or, when only `score` runs, as a copy of `current`.
 2. `extract` reads the mail and writes to the store. It links against the new package, or against `current` when there is no new package.
 3. `score` appends to the new package.
-4. The package is checked with the contract reader (`check_package`).
-5. `current` is replaced by `os.replace` of a fresh symlink. This is atomic on POSIX.
-6. Packages beyond `keep_packages` are pruned, never the current one.
+4. `analytics` writes the app's analytics store next to the package (§1a).
+5. The package is checked with the contract reader (`check_package`), and the store must open (`DataStore`).
+6. `current` is replaced by `os.replace` of a fresh symlink. This is atomic on POSIX.
+7. Packages beyond `keep_packages` are pruned, never the current one.
+
+**After the switch**, `make reload-data` recreates the agent API container: Docker resolves the `current` symlink when a container is created, so a restart alone keeps yesterday's package.
+
+### 1a. `analytics`: the app's store from the package
+
+The top bar, Orders at risk, Customer deliveries and search read the analytics store (`readmodel/store.py`), not the contract package. The step (`steps/shared/nightly/analytics.py`) derives it from the night's `contract/`, so `current` is a complete `DATA_DIR`. It writes only into the new package folder, never into `current` or the app's data, and it is deterministic (same package, same files).
+
+| Store file | From |
+|---|---|
+| `po_lines`, `production_orders`, `production_components` | The contract tables, unchanged |
+| `prod_customer_chain` | production_orders + `prod_to_customer` + `customer_lines` (as-built link); `prod_due` = the planned completion `d_original`; the end-state lateness columns stay null |
+| `emails/emails`, `email_annotations`, `email_llm_notes` | One row per `delay_events` email (its first line), sent at noon of `sent_date`; direction from `sender_role`; event, reason and new date. No subject, sender or body |
+| `emails/email_order_links` | One row per linked delay-event line (`items` = its item, `confidence` = `match_confidence`) |
+| `model/predictions_test` | The `tuned_train_only` risk scores with `scored_on` = their Monday; the store takes the latest score known at as_of |
+| `MANIFEST.json` | `synthetic` and `export_date` of the package, so the machine lock and `whereami` see the store as the package |
+
+Email ids are the contract's numeric ids; a non-numeric id gets 10^12 + its rank.
 
 **On failure:**
 - The first failing step stops the run, and the new folder is deleted.
