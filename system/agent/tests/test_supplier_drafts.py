@@ -15,11 +15,7 @@ from innova_agent import db
 from innova_agent.api import events as events_api
 from innova_agent.api.main import create_app
 from innova_agent.assistant.validate import check
-from innova_agent.data.contract_data import ContractData
 from innova_agent.models import AuditLog
-from innova_agent.pipeline.models import DailyRun
-from innova_agent.pipeline.predicted import PREDICTED_EVENT_TYPE
-from innova_agent.pipeline.run import run_daily_triage
 from innova_agent.tools import draft_supplier_email as draft
 from innova_agent.tools import impact, propose_action, read_email
 from innova_agent.tools.context import ToolContext
@@ -34,6 +30,10 @@ from innova_agent.tools.models import (
     ProposeActionOutput,
     ReadEmailInput,
 )
+from steps.s08_supplier_score.predicted import PREDICTED_EVENT_TYPE
+from steps.s09_proposal.models import DailyRun
+from steps.s09_proposal.run import run_daily_triage
+from steps.shared.data.contract_data import ContractData
 from tests.conftest import TEST_TOKEN
 from tests.tools_helpers import assert_no_truth, event_of_case, load_cases, make_ctx, make_package
 

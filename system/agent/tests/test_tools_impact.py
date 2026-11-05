@@ -9,9 +9,6 @@ from typing import Any
 import pytest
 
 from innova_agent.config import get_settings
-from innova_agent.reference.impact import delayed_arrivals, reslip
-from innova_agent.reference.run import RunResult, run_reference
-from innova_agent.reference.schema import EngineConfig
 from innova_agent.tools import expected_arrival, impact, propose_action
 from innova_agent.tools._common import MODE_TO_ARRIVAL
 from innova_agent.tools.context import ToolContext
@@ -26,6 +23,9 @@ from innova_agent.tools.models import (
     StockAndSupplyOutput,
     SupplierHistoryOutput,
 )
+from steps.s05_stock_and_other_supply.impact import delayed_arrivals, reslip
+from steps.shared.engine.run import RunResult, run_reference
+from steps.shared.engine.schema import EngineConfig
 from tests.tools_helpers import (
     Row,
     assert_no_truth,

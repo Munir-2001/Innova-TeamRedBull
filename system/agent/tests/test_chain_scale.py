@@ -9,10 +9,10 @@ import duckdb
 import pytest
 
 from innova_agent import cli
-from innova_agent.contract import schema as cs
-from innova_agent.contract.reader import check_package
 from innova_agent.fixtures.chain_scale import REAL, ScaleConfig, write_scaled_contract
 from innova_agent.fixtures.writer import RealDataGuardError
+from steps.shared.contract import schema as cs
+from steps.shared.contract.reader import check_package
 
 FACTOR = 0.01
 REAL_COMPONENTS_PER_ORDER = 4_300_000 / 93_000

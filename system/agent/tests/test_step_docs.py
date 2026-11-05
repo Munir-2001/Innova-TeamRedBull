@@ -57,12 +57,12 @@ def test_every_python_module_is_reached_from_an_entry_point() -> None:
 
 def test_a_missing_symbol_is_refused() -> None:
     with pytest.raises(sd.DocError, match="not found"):
-        sd.symbol_range("system/agent/src/innova_agent/reference/allocate.py", "no_such_thing")
+        sd.symbol_range("steps/s05_stock_and_other_supply/allocate.py", "no_such_thing")
 
 
 def test_python_and_typescript_symbols_resolve_to_their_lines() -> None:
-    start, end = sd.symbol_range("system/agent/src/innova_agent/reference/allocate.py", "allocate")
-    text = (sd.ROOT / "system/agent/src/innova_agent/reference/allocate.py").read_text("utf-8")
+    start, end = sd.symbol_range("steps/s05_stock_and_other_supply/allocate.py", "allocate")
+    text = (sd.ROOT / "steps/s05_stock_and_other_supply/allocate.py").read_text("utf-8")
     assert text.splitlines()[start - 1].startswith("def allocate") and end > start
     ts = "system/web/src/lib/events.ts"
     name = next(

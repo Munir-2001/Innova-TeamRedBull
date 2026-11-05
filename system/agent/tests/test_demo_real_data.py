@@ -21,10 +21,10 @@ from innova_agent import demo
 from innova_agent.api import demo as demo_api
 from innova_agent.api import events as events_api
 from innova_agent.api.main import create_app
-from innova_agent.contract import schema as cs
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
-from innova_agent.pipeline.models import DailyRun, RunSummary
+from steps.s09_proposal.models import DailyRun, RunSummary
+from steps.shared.contract import schema as cs
 from tests.conftest import TEST_TOKEN
 
 HEADERS = {"X-Internal-Token": TEST_TOKEN}

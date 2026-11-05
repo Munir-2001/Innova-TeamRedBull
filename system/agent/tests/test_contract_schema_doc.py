@@ -3,8 +3,8 @@
 from pathlib import Path
 
 from innova_agent.cli import main
-from innova_agent.contract import schema as cs
-from innova_agent.contract.export_schema import render
+from steps.shared.contract import schema as cs
+from steps.shared.contract.export_schema import render
 
 REPO = Path(__file__).resolve().parents[3]
 DOC = REPO / "docs" / "reference" / f"contract_v{cs.CONTRACT_VERSION}_schema.md"

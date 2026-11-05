@@ -20,11 +20,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from innova_agent.contract import schema as cs
-from innova_agent.contract.reader import open_contract
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import CASES_FILE, write_contract
-from innova_agent.reference.links import (
+from steps.s06_production_orders.links import (
     OTHER_SUPPLY_COLUMNS,
     build_events,
     build_links,
@@ -32,7 +30,9 @@ from innova_agent.reference.links import (
     link_checks,
     other_supply,
 )
-from innova_agent.reference.schema import (
+from steps.shared.contract import schema as cs
+from steps.shared.contract.reader import open_contract
+from steps.shared.engine.schema import (
     CONFIDENCES,
     CUSTOMER_LINK_SOURCES,
     DEMAND_SOURCES,

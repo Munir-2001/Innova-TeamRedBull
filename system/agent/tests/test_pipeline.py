@@ -12,13 +12,16 @@ import pyarrow as pa
 import pytest
 
 from innova_agent.config import get_settings
-from innova_agent.contract import schema as cs
-from innova_agent.contract.reader import open_contract
-from innova_agent.data.base import HONEST_SET, norm_key
-from innova_agent.data.contract_data import ContractData
 from innova_agent.fixtures.chain_tables import RISK_IN_SAMPLE_SET
-from innova_agent.pipeline.chain import needs_draft
-from innova_agent.pipeline.models import (
+from innova_agent.tools._common import MODE_TO_ARRIVAL
+from innova_agent.tools.context import ToolTrace
+from innova_agent.tools.impact import SUMMARY_FIELDS
+from innova_agent.tools.models import ArrivalMode, Confidence
+from steps.s03_po_line.triage import lowest_confidence
+from steps.s06_production_orders.links import build_links, other_supply
+from steps.s08_supplier_score.predicted import select_predicted, slip_days
+from steps.s09_proposal.chain import needs_draft
+from steps.s09_proposal.models import (
     PIPELINE_TOOL_ORDER,
     PREDICTED_EVENT_ID_BASE,
     TRIAGE_TOOL_ORDER,
@@ -26,23 +29,20 @@ from innova_agent.pipeline.models import (
     DayItem,
     rank_key,
 )
-from innova_agent.pipeline.options import PipelineOptions
-from innova_agent.pipeline.predicted import select_predicted, slip_days
-from innova_agent.pipeline.run import run_daily_triage
-from innova_agent.pipeline.triage import lowest_confidence
-from innova_agent.reference.links import build_links, other_supply
-from innova_agent.reference.run import RunResult, run_reference
-from innova_agent.reference.schema import (
+from steps.s09_proposal.options import PipelineOptions
+from steps.s09_proposal.run import run_daily_triage
+from steps.shared.contract import schema as cs
+from steps.shared.contract.reader import open_contract
+from steps.shared.data.base import HONEST_SET, norm_key
+from steps.shared.data.contract_data import ContractData
+from steps.shared.engine.run import RunResult, run_reference
+from steps.shared.engine.schema import (
     EVENT_COLUMNS,
     IMPACT_EVENT_COLUMNS,
     IMPACT_LINK_COLUMNS,
     EngineConfig,
     arrow_schema,
 )
-from innova_agent.tools._common import MODE_TO_ARRIVAL
-from innova_agent.tools.context import ToolTrace
-from innova_agent.tools.impact import SUMMARY_FIELDS
-from innova_agent.tools.models import ArrivalMode, Confidence
 from tests.tools_helpers import assert_no_truth, load_cases, make_package
 
 MODES: tuple[ArrivalMode, ...] = ("announced", "with_slip")
@@ -410,7 +410,7 @@ def test_an_overdue_predicted_line_arrives_after_the_run_day() -> None:
     from datetime import date as _date
     from datetime import timedelta as _td
 
-    from innova_agent.pipeline.predicted import pseudo_event
+    from steps.s08_supplier_score.predicted import pseudo_event
 
     as_of = _date(2025, 6, 16)
     line = {

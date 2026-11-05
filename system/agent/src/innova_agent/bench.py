@@ -99,8 +99,8 @@ def _timed[T](fn: Callable[[], T]) -> tuple[T, float]:
 
 # ---- steps (each runs in a fresh process) -------------------------------------------------------
 def step_impact(data_dir: Path, mode: str) -> Result:
-    from innova_agent.reference.run import run_reference
-    from innova_agent.reference.schema import ArrivalMode, EngineConfig
+    from steps.shared.engine.run import run_reference
+    from steps.shared.engine.schema import ArrivalMode, EngineConfig
 
     arrival: ArrivalMode = "risk" if mode == "risk" else "announced"
     result, wall = _timed(lambda: run_reference(data_dir, EngineConfig(arrival=arrival)))
@@ -115,8 +115,8 @@ def step_impact(data_dir: Path, mode: str) -> Result:
 
 
 def step_daily(data_dir: Path, day: date) -> Result:
-    from innova_agent.data.contract_data import ContractData
-    from innova_agent.pipeline.run import run_daily_triage
+    from steps.s09_proposal.run import run_daily_triage
+    from steps.shared.data.contract_data import ContractData
 
     data, open_s = _timed(lambda: ContractData(data_dir))
     with data:

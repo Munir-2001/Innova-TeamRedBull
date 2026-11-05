@@ -9,9 +9,6 @@ from typing import Any
 import pyarrow.parquet as pq
 import pytest
 
-from innova_agent.contract import schema as cs
-from innova_agent.data.base import AsOfError
-from innova_agent.reference.impact import reslip
 from innova_agent.tools import find_po_line, read_email, registry, stock_and_supply
 from innova_agent.tools import supplier_history as sh
 from innova_agent.tools.context import ToolContext
@@ -23,6 +20,9 @@ from innova_agent.tools.models import (
     SupplierHistoryInput,
     ToolErrorOutput,
 )
+from steps.s05_stock_and_other_supply.impact import reslip
+from steps.shared.contract import schema as cs
+from steps.shared.data.base import AsOfError
 from tests.tools_helpers import (
     Row,
     assert_no_truth,

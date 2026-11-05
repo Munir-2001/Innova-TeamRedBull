@@ -18,14 +18,14 @@ from fastapi.testclient import TestClient
 
 from innova_agent.api import events as events_api
 from innova_agent.api.main import create_app
-from innova_agent.contract import schema as cs
-from innova_agent.contract.reader import ContractError, check_package
-from innova_agent.data.contract_data import ContractData
 from innova_agent.fixtures.chain_tables import PROFILE_MISSING_EVERY, supplier_profile_rows
 from innova_agent.fixtures.chain_world import ChainConfig, build_world
 from innova_agent.fixtures.chain_writer import write_contract
-from innova_agent.pipeline.pseudo_data import WithPseudoEvents
-from innova_agent.pipeline.run import run_daily_triage
+from steps.s08_supplier_score.pseudo_data import WithPseudoEvents
+from steps.s09_proposal.run import run_daily_triage
+from steps.shared.contract import schema as cs
+from steps.shared.contract.reader import ContractError, check_package
+from steps.shared.data.contract_data import ContractData
 
 HEADERS = {"X-Internal-Token": "test-internal-token"}
 ANCHOR = "2025-06-16"
