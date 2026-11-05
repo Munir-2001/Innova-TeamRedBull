@@ -1,0 +1,44 @@
+step: 9
+title: Proposal
+summary: "Proposes the action, urgency, priority and a draft reply; ranks the day's list."
+main: {path: system/agent/src/innova_agent/tools/propose_action.py, symbol: run}
+entries:
+- order: 1
+  description: 'Proposal: accept, ask_partial, chase_and_reconfirm_customers or chase, from the hit demands
+    and late customer lines.'
+  path: system/agent/src/innova_agent/reference/impact.py
+  symbol: _proposal
+  test: system/agent/tests/test_reference_impact.py::test_ask_partial_when_needs_before_the_new_date_are_smaller_than_the_line
+  silver: analysis/silver_pipeline/build_impact_v0.py
+- order: 2
+  description: The event summary row with the counts and priority = (1 + late lines) x (1 + max delay)
+    / days to the first hit.
+  path: system/agent/src/innova_agent/reference/impact.py
+  symbol: _event_row
+  test: system/agent/tests/test_reference_impact.py::test_priority_formula
+  silver: analysis/silver_pipeline/build_impact_v0.py
+  produces: impact_events
+- order: 3
+  description: Urgency High / Medium / Low, with the rule that fired (draft thresholds).
+  path: system/agent/src/innova_agent/tools/propose_action.py
+  symbol: _urgency
+  test: system/agent/tests/test_tools_impact.py::test_propose_action_urgency_table
+- order: 4
+  description: Supplier draft in Italian or English from the facts; refused on a medium link or an accept;
+    never sent.
+  path: system/agent/src/innova_agent/tools/draft_supplier_email.py
+  symbol: run
+  test: system/agent/tests/test_tools_draft_log.py::test_draft_refuses_a_medium_link
+- order: 5
+  description: 'The day: triage the day''s emails, add the predicted lines, run the chain for each, rank
+    with rank_key.'
+  path: system/agent/src/innova_agent/pipeline/run.py
+  symbol: run_daily_triage
+  test: system/agent/tests/test_pipeline.py::test_announced_items_equal_the_reference_run
+  produces: the day list
+- order: 6
+  description: 'Today''s ranking: urgency first, then the worst margin, then priority.'
+  path: system/agent/src/innova_agent/pipeline/models.py
+  symbol: rank_key
+  test: system/agent/tests/test_pipeline.py::test_rank_key_orders_urgency_margin_priority_key
+  produces: the ranked day list

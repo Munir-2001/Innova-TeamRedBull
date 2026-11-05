@@ -1,5 +1,7 @@
 step: 3
-title: Link to the PO line
+title: PO line
+summary: "Links each delay line to its open PO line with a confidence; low confidence is marked for a planner check."
+main: {path: system/agent/src/innova_agent/pipeline/triage.py, symbol: triage_email}
 entries:
   - order: 1
     description: "The open PO lines and the item catalogue of the package are indexed so each email line can be matched."

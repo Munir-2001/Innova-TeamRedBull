@@ -1,4 +1,4 @@
-# Step 07 · Customer orders and margin
+# Step 07 · Customer orders
 
 ## 1. What this step does
 
@@ -13,6 +13,12 @@ Terms used on this page:
 - **slack**: customer due − new completion. For a BOM demand: − delay_days.
 - **T1**: arrival → production. Today a fixed rule: need date = planned completion − 1.
 - **T2**: production end → shipment, per product family, from the `time_terms` table (median or p80). **Margin** = slack − T2.
+
+### Differences from the diagram
+
+The diagram box: **Customer orders**: lines served, and the margin on the confirmed date.
+
+- The margin uses the first promise date (`d_original`) and T2 (production end to shipment, per product family), not the moving confirmed date.
 
 ## 2. Input → output
 

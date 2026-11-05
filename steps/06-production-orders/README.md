@@ -1,4 +1,4 @@
-# Step 06 · Production orders hit
+# Step 06 · Production orders
 
 ## 1. What this step does
 
@@ -13,6 +13,13 @@ Terms used on this page:
 - **as-built**: the link from a production order to the customer line it was built for, from the ERP.
 - **where-used**: going up the BOM from a component to every item that contains it. Always item → BOM (`artico.ar_coddb → distbas.db_coddb → movdis.md_coddb`), using only BOM lines valid on as_of.
 - **phantom BOM**: a sub-assembly that is never stocked, so it should be exploded through to its children (`db_fantasma = 'S'`). See section 7.
+
+### Differences from the diagram
+
+The diagram box: **Production orders**: orders needing the item before the new date.
+
+- Demands come from Cyberplan pegging (as exported on or before the email day), then the as-built link, then the BOM for orders not released yet.
+- Higher BOM levels are included; the phantom rule (`db_fantasma`) is not applied: every BOM is climbed through, as in silver's reference.
 
 ## 2. Input → output
 

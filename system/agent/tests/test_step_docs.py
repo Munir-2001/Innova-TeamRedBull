@@ -39,8 +39,8 @@ def test_every_step_has_a_page_with_the_eight_headings() -> None:
         "## 7. Known limits and next",
         "## 8. Code walkthrough",
     ]
-    for n in range(1, 10):
-        text = (sd.STEPS / f"{n:02d}" / "README.md").read_text("utf-8")
+    for n in sd.STEP_NUMBERS:
+        text = (sd.step_dir(n) / "README.md").read_text("utf-8")
         found = [line for line in text.splitlines() if line.startswith("## ")]
         assert found == headings, f"step {n:02d}"
 
@@ -88,14 +88,14 @@ def test_two_rules_on_one_file_are_caught(tmp_path: Path, monkeypatch: pytest.Mo
 
 
 def test_a_drifted_walkthrough_table_is_caught() -> None:
-    page = sd.STEPS / "01" / "README.md"
+    page = sd.step_dir(1) / "README.md"
     expected = sd.generate()[page]
     assert expected.replace("| 1 |", "| 99 |", 1) != expected
 
 
 def test_the_status_file_has_one_valid_row_per_step() -> None:
     statuses = sd.load_status()
-    assert sorted(statuses) == list(range(1, 10))
+    assert sorted(statuses) == list(sd.STEP_NUMBERS)
     assert {s.status for s in statuses.values()} <= set(sd.STATUS_VALUES)
 
 
@@ -104,5 +104,5 @@ def test_readme_and_pages_follow_the_status_file() -> None:
     for st in sd.load_status().values():
         line = f"| {st.status} | {st.key_number} | {st.updated} |"
         assert line in expected[sd.README]
-        page = expected[sd.STEPS / f"{st.step:02d}" / "README.md"]
+        page = expected[sd.step_dir(st.step) / "README.md"]
         assert f"Status: **{st.status}**" in page

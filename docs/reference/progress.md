@@ -217,3 +217,6 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 
 ## README and status (4 Nov 2026)
 - One-page README with the nine-step diagram and a status table generated from `docs/status/silver-latest.md`; the step pages' status sections come from the same file; the docs index lists every living doc.
+
+## Ten steps (4 Nov 2026)
+- `steps/` now has one folder per box of the 10-box process diagram, with a `steps/README.md` diagram and generated status table; status, file index, README and follow-one-email use the same numbering.

@@ -1,4 +1,4 @@
-# Step 04 · Expected arrival
+# Step 04 · New date
 
 ## 1. What this step does
 
@@ -11,6 +11,13 @@ Terms used on this page:
 - **risk mode** (`with_slip` in the UI): also add the p80 re-slip.
 - **p80 re-slip**: for this supplier's earlier delay events received before as_of, the days between the announced date and the real receipt; the 80th percentile of them. With fewer than 3 earlier events, the value over all suppliers is used.
 - **baseline**: the same PO line at its original date, as if there were no delay. Step 05 compares against it.
+
+### Differences from the diagram
+
+The diagram box: **New date**: delay in days vs the planned date.
+
+- The new date is compared with the first promise of the PO line (`d_original`), not with the ERP due date, which moves with every change.
+- When the supplier gives a ship date, arrival = ship date + 3 calendar days.
 
 ## 2. Input → output
 
