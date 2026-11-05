@@ -18,7 +18,7 @@ Every tracked file outside `archive/` has exactly one home: one of the nine proc
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 96 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 72 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 30 |
-| [Docs and results](#docs-and-results) | 95 |
+| [Docs and results](#docs-and-results) | 98 |
 
 ## Step 01 · Emails in
 
@@ -430,6 +430,7 @@ Every tracked file outside `archive/` has exactly one home: one of the nine proc
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | How we work: branch, PR, make test must pass | — | — |
 | [`README.md`](../README.md) | What the app does and how to run it on synthetic data | — | — |
 | [`docs/README.md`](../docs/README.md) | Living doc | — | — |
+| [`docs/file-index.md`](../docs/file-index.md) | Living doc | — | — |
 | [`docs/file-index.yaml`](../docs/file-index.yaml) | source of docs/file-index.md: homes, glob rules, overrides, test mapping | — | — |
 | [`docs/follow-one-email.md`](../docs/follow-one-email.md) | Living doc | — | — |
 | [`docs/reference/agent-plan.md`](../docs/reference/agent-plan.md) | Living doc | — | — |
@@ -487,6 +488,8 @@ Every tracked file outside `archive/` has exactly one home: one of the nine proc
 | [`docs/screenshots/presentation/today-demo-dark.png`](../docs/screenshots/presentation/today-demo-dark.png) | Living doc | — | — |
 | [`docs/screenshots/presentation/today-demo-light.png`](../docs/screenshots/presentation/today-demo-light.png) | Living doc | — | — |
 | [`docs/screenshots/presentation/today-light.png`](../docs/screenshots/presentation/today-light.png) | Living doc | — | — |
+| [`docs/status/silver-latest.md`](../docs/status/silver-latest.md) | Living doc | — | — |
+| [`docs/system-map.md`](../docs/system-map.md) | Living doc | — | — |
 | [`results/README.md`](../results/README.md) | Aggregate from real data (no rows, team only) | — | — |
 | [`results/customer_lateness_by_month.csv`](../results/customer_lateness_by_month.csv) | Aggregate from real data (no rows, team only) | — | — |
 | [`results/email_link_coverage.csv`](../results/email_link_coverage.csv) | Aggregate from real data (no rows, team only) | — | — |
