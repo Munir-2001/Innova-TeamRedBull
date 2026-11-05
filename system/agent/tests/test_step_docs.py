@@ -91,3 +91,18 @@ def test_a_drifted_walkthrough_table_is_caught() -> None:
     page = sd.STEPS / "01" / "README.md"
     expected = sd.generate()[page]
     assert expected.replace("| 1 |", "| 99 |", 1) != expected
+
+
+def test_the_status_file_has_one_valid_row_per_step() -> None:
+    statuses = sd.load_status()
+    assert sorted(statuses) == list(range(1, 10))
+    assert {s.status for s in statuses.values()} <= set(sd.STATUS_VALUES)
+
+
+def test_readme_and_pages_follow_the_status_file() -> None:
+    expected = sd.generate()
+    for st in sd.load_status().values():
+        line = f"| {st.status} | {st.key_number} | {st.updated} |"
+        assert line in expected[sd.README]
+        page = expected[sd.STEPS / f"{st.step:02d}" / "README.md"]
+        assert f"Status: **{st.status}**" in page

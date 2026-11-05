@@ -214,3 +214,6 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 
 ## Step pages (4 Nov 2026)
 - `steps/01..09`: one page per process step with a generated code walkthrough and file list; `docs/file-index.md` (every file, one home, its tests, who imports it); `docs/system-map.md`; `docs/follow-one-email.md` (`make trace`). `make step-docs-check` and a docs-only GitHub Actions job keep them equal to the code.
+
+## README and status (4 Nov 2026)
+- One-page README with the nine-step diagram and a status table generated from `docs/status/silver-latest.md`; the step pages' status sections come from the same file; the docs index lists every living doc.
