@@ -650,3 +650,48 @@ Question: which v1 code (the follow-up tracker of phases 1–4, 26–27 Oct) can
 - No supplier names or item descriptions (no contract table holds them): the screens show account and item codes.
 
 **Reload.** Docker resolves the `current` symlink when the API container is created; a restart keeps the old package (tested). `make reload-data` (`docker compose up -d --force-recreate --no-deps --wait agent-api`) after each night; the guide's wrapper runs it.
+
+## 2026-11-06 — Pipeline cleanup: each step folder holds its own code (CLEANUP_PLAN, branch `cleanup`)
+- **Question.** After PR e, `s05/impact.py` and `s06/links.py` held most of steps 3–9, step 4 had no code, part of step 9 lived in the app's tools, and 15 files in `steps/` imported the app. CLEANUP_PLAN (5–6 Nov) lists the moves.
+- **Choice.** Moves only, in three commits (groups A, A12+C1, B). Function bodies are unchanged (checked with an AST comparison against `main`); engine output on the synthetic package is identical in all four modes and the eval cases regenerate identical. The old modules are deleted, not left as re-exports: every importer in the repo uses the new path.
+- **Dependency rule.** `system/` imports `steps/`; `steps/` does not import the app, except the real-data lock and one setting (below). Where moved code read the app's pydantic models (urgency, draft templates, predicted options, `build_provider`), it now reads them through small read-only `Protocol`s that the models already satisfy: same bodies, no new types in the app.
+- **Deviations from the plan, and why.**
+  - `_level1` (step 5) no longer sets `new_completion`; `impact_event` applies step 6's `set_new_completions` right after it, to the same rows. Otherwise step 5 would import step 6. The values are the same (each row's completion depends only on its own `d_plan_end` and `delay_days`).
+  - `demand_order` / `DEMAND_ORDER` stay in step 5 (`shortage.py`), not step 6: they are the allocation order, tagged step 5, and `_level1` uses them.
+  - `_po_head` goes to `s06/demand.py`, not `s03/events.py`: it is the production-order header, tagged step 6; `build_events` does not use it.
+  - `_climb` goes to `s07/customer_links.py` as the plan says, though it keeps its step-6 tag: it reads the pegging and as-built links to decide whether to climb.
+  - The plan's `system/agent/pipeline/` is `system/agent/src/innova_agent/pipeline/` (the app's package); likewise C1 → `innova_agent/evals/` and C2 → `innova_agent/nightly/`, so they stay installed, linted, typed and covered. `system/evals/` keeps the `.jsonl` data.
+  - `PredictedLine` and `PREDICTED_EVENT_ID_BASE` move from the daily-run models into `s08/predicted.py`, and `open_qty` into `shared/data/base.py`, so step 8 does not import the app.
+  - `order_code` and `fmt_num` move to `steps/shared/display.py`: the step-9 draft needs them and the app keeps using them.
+  - The nightly `config.py` stays in `steps/shared/nightly/`: steps 1, 2 and 8 import their config models from it. Only the runner and the CLI move to the app.
+  - The label CLI (`innova_agent/labels/cli.py`) stays in the app (it uses the machine lock); the scorer moves to `s02_delay_event/labels/`.
+  - `draft_numbers_unknown` stays in the tool: it is the assistant's numbers check (`assistant.validate`).
+- **Not done (open).**
+  - B3 (`slip_for`, `arrival_parts`): they adapt the engine's types to the tools' context and models, so they are interface code and stay in `tools/_common.py`.
+  - The machine lock (`machine.py`) and `contract_data`'s `get_settings().margin_t2`: moving them needs a design choice about where `MACHINE` is read (a second reader of `.env` would be a second source of truth for the real-data lock). Left as the only reverse imports: `shared/contract/reader.py`, `shared/data/contract_data.py`, `s01/export.py`, `s08/score.py`.
+  - C3–C5 (synthetic generator, evidence, devtools to new top-level folders): they would need packaging and Docker changes, not just moves. C6 waits for silver's scripts.
+  - The small cleanups (functions used only by tests, the second quantile copy, archiving the old follow-up engine) are not done.
+- **Module map** (for code outside the repo, e.g. silver's parity kit):
+
+| Old | New |
+|---|---|
+| `steps.s05_stock_and_other_supply.impact` (`Reslip`, `reslip`, `quantile_cont`, `arrival_shift`, `event_qty`, `delayed_arrivals`, `Arrival`, `History`) | `steps.s04_new_date.arrival` |
+| `steps.s05_stock_and_other_supply.impact.impact_event` | `steps.pipeline.impact_event` |
+| `steps.s05_stock_and_other_supply.impact` (`DEMAND_ORDER`, `demand_order`) | `steps.s05_stock_and_other_supply.shortage` |
+| `steps.s05_stock_and_other_supply.impact` (reasons, `NO_HIT_URGENCY_DAYS`) | `steps.s09_proposal.proposal` |
+| `steps.s06_production_orders.links.build_events` | `steps.s03_po_line.events` |
+| `steps.s06_production_orders.links.build_links` | `steps.pipeline.build_links` |
+| `steps.s06_production_orders.links` (`other_supply`, `OTHER_SUPPLY_COLUMNS`) | `steps.s05_stock_and_other_supply.supply` |
+| `steps.s06_production_orders.links` (`link_checks`, `event_summary`) | `steps.shared.engine.checks` |
+| `steps.s06_production_orders.links._prod_lead_time` | `steps.s06_production_orders.demand` |
+| `steps.s09_proposal.{run,chain,calls,models,options}`, `steps.s03_po_line.triage` | `innova_agent.pipeline.*` |
+| `steps.s09_proposal.{cases,case_runner,case_copies}` | `innova_agent.evals.*` |
+| `steps.s08_supplier_score.pseudo_data` | `steps.shared.data.pseudo_data` |
+| `steps.shared.nightly.{export,package,sqlguard}` | `steps.s01_email_in.*` |
+| `steps.shared.nightly.{runner,cli}` | `innova_agent.nightly.*` |
+| `innova_agent.llm.provider` | `steps.shared.llm.provider` |
+| `innova_agent.labels.{read,metrics,score,report}` | `steps.s02_delay_event.labels.*` |
+| `innova_agent.tools.propose_action.POOR_SUPPLIER_LATE_SHARE` | `steps.s09_proposal.urgency` |
+| `innova_agent.tools._common.{order_code,open_qty}`, `innova_agent.assistant.text.fmt_num` | `steps.shared.display` (`order_code`, `fmt_num`), `steps.shared.data.base` (`open_qty`) |
+
+No `innova-agent` command or `make` target changed.
