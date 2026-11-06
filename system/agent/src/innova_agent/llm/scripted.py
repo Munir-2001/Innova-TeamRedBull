@@ -11,7 +11,7 @@ import json
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from innova_agent.llm.provider import FAKE_READING, ChatReply, Message
+from steps.shared.llm.provider import FAKE_READING, ChatReply, Message
 
 Step = ChatReply | BaseException | Callable[[list[Message]], ChatReply]
 

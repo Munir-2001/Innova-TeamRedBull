@@ -13,7 +13,6 @@ from innova_agent import planners
 from innova_agent.api.deps import SessionDep, require_internal_token
 from innova_agent.config import Settings, get_settings
 from innova_agent.engine.rules import DEFAULT_RULES_FILE, load_rules
-from innova_agent.llm.provider import build_provider
 from innova_agent.machine import MachineLockError
 from innova_agent.models import User
 from innova_agent.readmodel import schemas as s
@@ -22,6 +21,7 @@ from innova_agent.readmodel.service import ReadService
 from innova_agent.readmodel.store import DataStore, DataUnavailableError, signature
 from innova_agent.roles import effective_role
 from innova_agent.workdays import today_in_rome
+from steps.shared.llm.provider import build_provider
 
 router = APIRouter(tags=["ui"], dependencies=[Depends(require_internal_token)])
 

@@ -4,7 +4,7 @@
 
 One node per file named in the ten walkthroughs (`steps/NN-*/walkthrough.yaml`), in the order the code runs. Edges carry the table or endpoint passed on. Dashed nodes are silver's analysis scripts, which arrive later in `analysis/silver_pipeline/`.
 
-Every node is reachable from an entry point: the import graph reaches 173 of 173 Python modules (the rest of the evidence is in [file-index.md](file-index.md)).
+Every node is reachable from an entry point: the import graph reaches 176 of 176 Python modules (the rest of the evidence is in [file-index.md](file-index.md)).
 
 ```mermaid
 flowchart LR
@@ -30,12 +30,12 @@ flowchart LR
   end
   subgraph ENGINE["Engine and daily run (steps/s03..s09, steps/shared/engine)"]
     direction TB
-    N7["llm/provider.py<br/>OllamaProvider.extract_json"]
-    N13["s03_po_line/triage.py<br/>triage_email"]
+    N7["shared/llm/provider.py<br/>OllamaProvider.extract_json"]
+    N13["pipeline/triage.py<br/>triage_email"]
     N14["tools/read_email.py<br/>run"]
     N15["tools/find_po_line.py<br/>run"]
     N16["s03_po_line/events.py<br/>build_events"]
-    N17["s09_proposal/chain.py<br/>_arrival_and_supply"]
+    N17["pipeline/chain.py<br/>_arrival_and_supply"]
     N18["tools/expected_arrival.py<br/>run"]
     N19["s04_new_date/arrival.py<br/>reslip"]
     N20["s05_stock_and_other_supply/supply.py<br/>other_supply"]
@@ -55,8 +55,8 @@ flowchart LR
     N36["s09_proposal/proposal.py<br/>_proposal"]
     N37["tools/propose_action.py<br/>_urgency"]
     N38["tools/draft_supplier_email.py<br/>run"]
-    N39["s09_proposal/run.py<br/>run_daily_triage"]
-    N40["s09_proposal/models.py<br/>rank_key"]
+    N39["pipeline/run.py<br/>run_daily_triage"]
+    N40["pipeline/models.py<br/>rank_key"]
     N43["assistant/answer.py<br/>answe"]
     N45["tools/log_decision.py<br/>run"]
     N46["audit.py<br/>record"]

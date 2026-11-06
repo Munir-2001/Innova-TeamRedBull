@@ -16,7 +16,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from typing import Self
 
-from steps.s09_proposal.models import DailyRun, DayItem, RunSummary
+from innova_agent.pipeline.models import DailyRun, DayItem, RunSummary
 from steps.shared.data.base import ChainData, norm
 
 

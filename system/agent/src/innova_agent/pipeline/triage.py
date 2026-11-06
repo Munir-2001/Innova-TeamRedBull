@@ -1,7 +1,7 @@
 # Step 3 · PO line: the day's emails -> their delay events and linked PO lines, with the lowest
 #   link confidence.
 # Input -> output: ChainData + as_of -> TriageItem per email.
-# Called by: s09_proposal/run.py (run_daily_triage).
+# Called by: pipeline/run.py (run_daily_triage).
 """Flow (1), triage (docs/reference/agent-plan.md §4): the emails of the day -> their events and
 links.
 
@@ -11,10 +11,11 @@ link confidence of the email is the lowest of its candidates (high > medium > lo
 
 from datetime import date
 
+from innova_agent.pipeline.calls import call
+from innova_agent.pipeline.models import TRIAGE_TOOL_ORDER, TriageItem
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import Confidence, FindPoLineOutput, ReadEmailOutput
-from steps.s09_proposal.calls import call
-from steps.s09_proposal.models import PREDICTED_EVENT_ID_BASE, TRIAGE_TOOL_ORDER, TriageItem
+from steps.s08_supplier_score.predicted import PREDICTED_EVENT_ID_BASE
 from steps.shared.data.base import ChainData
 
 CONFIDENCE_ORDER: tuple[Confidence, ...] = ("high", "medium", "low")

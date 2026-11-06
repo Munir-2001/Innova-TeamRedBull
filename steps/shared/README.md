@@ -33,6 +33,7 @@ Whole files that serve more than one box of the diagram. They are not split: eac
 | `engine/run.py` | [`_impact_all`](../../steps/shared/engine/run.py#L137-L167) | 5 Stock and other supply |
 | `engine/run.py` | [`_reslip_history`](../../steps/shared/engine/run.py#L117-L121) | 8 Supplier score |
 | `engine/run.py` | [`run_reference`](../../steps/shared/engine/run.py#L71-L112) | 6 Production orders |
+| `llm/provider.py` | [`OllamaProvider.extract_json`](../../steps/shared/llm/provider.py#L186-L206) | 2 Delay event |
 | `nightly/export.py` | [`run_export`](../../steps/shared/nightly/export.py#L170-L187) | 1 Email in |
 | `nightly/package.py` | [`write_package`](../../steps/shared/nightly/package.py#L24-L51) | 1 Email in |
 | `nightly/runner.py` | [`_swap`](../../steps/shared/nightly/runner.py#L253-L257) | 3 PO line |

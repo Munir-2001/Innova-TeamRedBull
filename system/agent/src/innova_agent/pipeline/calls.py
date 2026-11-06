@@ -1,6 +1,6 @@
 # Step 9 · Proposal: calls a tool through the registry and raises if it fails.
 # Input -> output: tool name + input -> tool output.
-# Called by: s09_proposal/chain.py.
+# Called by: pipeline/chain.py.
 """One way for the pipeline to call a tool: through the registry (so every call is traced), with
 the output checked against the expected model. The daily run is fixed code: a tool error there is
 a bug, not a branch, so it raises `PipelineError` instead of being handled."""

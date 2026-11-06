@@ -22,6 +22,9 @@ from innova_agent.assistant.validate import check, numbers_in, unknown_numbers
 from innova_agent.assistant.what_if import WhatIfSpec, arrival_parts, parse_what_if
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
+from innova_agent.pipeline.models import DailyRun, DayItem
+from innova_agent.pipeline.options import PipelineOptions
+from innova_agent.pipeline.run import run_daily_triage
 from innova_agent.tools import registry
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import (
@@ -31,9 +34,6 @@ from innova_agent.tools.models import (
     ImpactOutput,
     PoLineRef,
 )
-from steps.s09_proposal.models import DailyRun, DayItem
-from steps.s09_proposal.options import PipelineOptions
-from steps.s09_proposal.run import run_daily_triage
 from steps.shared.data.contract_data import ContractData
 from tests.conftest import TEST_TOKEN
 

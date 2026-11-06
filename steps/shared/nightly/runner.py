@@ -33,7 +33,6 @@ from typing import Any
 
 import pyarrow.parquet as pq
 
-from innova_agent.llm.provider import JsonExtractor
 from innova_agent.machine import MachineLockError, ensure_allowed, ensure_package_allowed
 from innova_agent.readmodel.store import DataStore
 from steps.s01_email_in.mailbox import MailboxError
@@ -41,6 +40,7 @@ from steps.s02_delay_event.extract import build_extractor, run_extract
 from steps.s08_supplier_score.score import ScoreError, run_score
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import ContractError, check_package
+from steps.shared.llm.provider import JsonExtractor
 from steps.shared.nightly.analytics import build_store
 from steps.shared.nightly.config import NightlyConfig, NightlyConfigError, ScoreConfig
 from steps.shared.nightly.export import ExportError, run_export

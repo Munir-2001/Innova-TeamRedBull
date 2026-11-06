@@ -1,7 +1,7 @@
 # Step 9 · Proposal: runs the tools for one item in the fixed order: arrival, supply, impact,
 #   supplier history, proposal, draft.
 # Input -> output: one event -> DayItem.
-# Called by: s09_proposal/run.py.
+# Called by: pipeline/run.py.
 """Flow (2), impact per item in the fixed order (docs/reference/agent-plan.md §4):
 
 `expected_arrival` -> `stock_and_supply` -> `impact` -> `supplier_history` -> `propose_action`
@@ -12,6 +12,8 @@ through the registry, so the run leaves one trace per tool in call order."""
 
 from dataclasses import dataclass
 
+from innova_agent.pipeline.calls import call, dump
+from innova_agent.pipeline.models import PIPELINE_TOOL_ORDER, TRIAGE_TOOL_ORDER, DayItem, Source
 from innova_agent.tools._common import event_record
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import (
@@ -25,14 +27,7 @@ from innova_agent.tools.models import (
     StockAndSupplyOutput,
     SupplierHistoryOutput,
 )
-from steps.s09_proposal.calls import call, dump
-from steps.s09_proposal.models import (
-    PIPELINE_TOOL_ORDER,
-    TRIAGE_TOOL_ORDER,
-    DayItem,
-    PredictedLine,
-    Source,
-)
+from steps.s08_supplier_score.predicted import PredictedLine
 
 DRAFT_TOOL = "draft_supplier_email"
 

@@ -14,7 +14,7 @@ outputs:
 entries:
 - order: 1
   description: The fixed chain for one event starts with the expected arrival, then the item's supply.
-  path: steps/s09_proposal/chain.py
+  path: system/agent/src/innova_agent/pipeline/chain.py
   symbol: _arrival_and_supply
   test: system/agent/tests/test_pipeline.py::test_tools_are_called_in_the_fixed_order
 - order: 2

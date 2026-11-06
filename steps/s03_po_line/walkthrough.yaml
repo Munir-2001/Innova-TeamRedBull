@@ -3,7 +3,7 @@ title: PO line
 summary: Links each delay line to its open PO line with a confidence; low confidence is marked for a planner
   check.
 main:
-  path: steps/s03_po_line/triage.py
+  path: system/agent/src/innova_agent/pipeline/triage.py
   symbol: triage_email
 inputs:
 - Email lines from step 02; `po_lines` and `item_master` of the package
@@ -54,7 +54,7 @@ entries:
   produces: delay_events
 - order: 7
   description: 'Triage of one email: read it, find its PO lines, keep the lowest link confidence.'
-  path: steps/s03_po_line/triage.py
+  path: system/agent/src/innova_agent/pipeline/triage.py
   symbol: triage_email
   test: system/agent/tests/test_pipeline.py::test_link_confidence_is_the_lowest_candidate
 - order: 8

@@ -1,7 +1,7 @@
 # Shared (steps 2-9): ChainData over a contract package: builds the engine tables once and serves
 #   them per event, as of a day.
 # Input -> output: package folder -> as_of-safe reads.
-# Called by: s09_proposal/run.py, the tools, the API.
+# Called by: innova_agent/pipeline/run.py, the tools, the API.
 """`ContractData`: `ChainData` over a contract package (`$DATA_DIR/contract/`).
 
 Opens the package read-only through `contract.reader.open_contract` (the whole package is

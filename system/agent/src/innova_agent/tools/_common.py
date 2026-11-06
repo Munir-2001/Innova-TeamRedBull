@@ -29,11 +29,6 @@ def order_code(ref: PoLineRef) -> str:
     return f"O{ref.a}{n} /{ref.r}"
 
 
-def open_qty(row: Row) -> float:
-    """Ordered quantity minus the receipts known at the row's as_of (already blanked)."""
-    return float(row["qty"]) - float(row.get("qty_received") or 0.0)
-
-
 def same_email(row: Row, email_id: str) -> bool:
     return norm(str(row["email_id"])) == norm(email_id)
 
