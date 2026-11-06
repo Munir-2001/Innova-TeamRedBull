@@ -109,9 +109,9 @@ make test-e2e
 - [`test_assistant.py::test_why_states_urgency_action_and_numbers_from_the_tools`](../../system/agent/tests/test_assistant.py#L260-L277)
 - [`events.spec.ts`](../../system/web/e2e/events.spec.ts) (an announced item: impact tree, late customer line, draft, and Accept is logged)
 - [`test_api_events.py::test_decision_writes_one_audit_row`](../../system/agent/tests/test_api_events.py#L213-L236)
-- [`test_tools_draft_log.py::test_log_decision_writes_one_audit_row`](../../system/agent/tests/test_tools_draft_log.py#L246-L269)
+- [`test_tools_draft_log.py::test_log_decision_writes_one_audit_row`](../../system/agent/tests/test_tools_draft_log.py#L247-L270)
 - [`test_users_audit.py::test_audit_log_is_append_only`](../../system/agent/tests/test_users_audit.py#L76-L92)
-- [`test_supplier_drafts.py::test_api_draft_use_writes_one_audit_row`](../../system/agent/tests/test_supplier_drafts.py#L384-L408)
+- [`test_supplier_drafts.py::test_api_draft_use_writes_one_audit_row`](../../system/agent/tests/test_supplier_drafts.py#L388-L412)
 - [`test_exports.py`](../../system/agent/tests/test_exports.py)
 <!-- tests:end -->
 
@@ -137,9 +137,9 @@ make test-e2e
 | 3 | Assistant: rule-based answers to why, what if and which customers, every number from a tool. | [`answer.py` → `answer`](../../system/agent/src/innova_agent/assistant/answer.py#L219-L247) | [`test_assistant.py::test_why_states_urgency_action_and_numbers_from_the_tools`](../../system/agent/tests/test_assistant.py#L260-L277) | — |
 | 4 | Decision panel on the event detail: accept, edit or reject the proposal. | [`decision-panel.tsx` → `DecisionPanel`](../../system/web/src/components/events/decision-panel.tsx#L24-L92) | [`events.spec.ts`](../../system/web/e2e/events.spec.ts) (an announced item: impact tree, late customer line, draft, and Accept is logged) | — |
 | 5 | The decision goes through log_decision to one append-only audit_log row; nothing is sent. | [`events.py` → `event_decision`](../../system/agent/src/innova_agent/api/events.py#L264-L294) | [`test_api_events.py::test_decision_writes_one_audit_row`](../../system/agent/tests/test_api_events.py#L213-L236) | — |
-| 6 | The decision becomes one append-only audit entry (tool log_decision). | [`log_decision.py` → `run`](../../system/agent/src/innova_agent/tools/log_decision.py#L10-L27) | [`test_tools_draft_log.py::test_log_decision_writes_one_audit_row`](../../system/agent/tests/test_tools_draft_log.py#L246-L269) | — |
+| 6 | The decision becomes one append-only audit entry (tool log_decision). | [`log_decision.py` → `run`](../../system/agent/src/innova_agent/tools/log_decision.py#L10-L27) | [`test_tools_draft_log.py::test_log_decision_writes_one_audit_row`](../../system/agent/tests/test_tools_draft_log.py#L247-L270) | — |
 | 7 | audit.record appends the row; the table refuses updates and deletes. | [`audit.py` → `record`](../../system/agent/src/innova_agent/audit.py#L10-L28) | [`test_users_audit.py::test_audit_log_is_append_only`](../../system/agent/tests/test_users_audit.py#L76-L92) | — |
-| 8 | The draft is shown, copied or opened in the planner's own mail client (mailto); the copy/open is logged. Nothing is sent. | [`drafts.py` → `event_draft_use`](../../system/agent/src/innova_agent/api/drafts.py#L124-L150) | [`test_supplier_drafts.py::test_api_draft_use_writes_one_audit_row`](../../system/agent/tests/test_supplier_drafts.py#L384-L408) | — |
+| 8 | The draft is shown, copied or opened in the planner's own mail client (mailto); the copy/open is logged. Nothing is sent. | [`drafts.py` → `event_draft_use`](../../system/agent/src/innova_agent/api/drafts.py#L124-L150) | [`test_supplier_drafts.py::test_api_draft_use_writes_one_audit_row`](../../system/agent/tests/test_supplier_drafts.py#L388-L412) | — |
 | 9 | The day list and the decision log export as CSV or PDF. | [`exports.py` → `export_today`](../../system/agent/src/innova_agent/api/exports.py#L101-L125) | [`test_exports.py`](../../system/agent/tests/test_exports.py) | — |
 <!-- walkthrough:end -->
 

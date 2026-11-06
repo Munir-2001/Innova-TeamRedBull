@@ -12,7 +12,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from innova_agent.api.localize import EventText, Localized, event_text, reason_line
 from innova_agent.pipeline.models import DayItem, RunSummary, Source
-from innova_agent.tools._common import order_code
 from innova_agent.tools.models import (
     ArrivalMode,
     ImpactLink,
@@ -21,7 +20,8 @@ from innova_agent.tools.models import (
     Proposal,
     Urgency,
 )
-from innova_agent.tools.propose_action import POOR_SUPPLIER_LATE_SHARE
+from steps.s09_proposal.urgency import POOR_SUPPLIER_LATE_SHARE
+from steps.shared.display import order_code
 
 SourceFilter = Literal["all", "announced", "predicted"]
 

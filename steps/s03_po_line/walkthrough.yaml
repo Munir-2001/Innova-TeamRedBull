@@ -36,7 +36,7 @@ entries:
 - order: 4
   description: The new package (its delay_events still come from silver's build) is checked and becomes
     current.
-  path: steps/shared/nightly/runner.py
+  path: system/agent/src/innova_agent/nightly/runner.py
   symbol: _swap
   test: system/agent/tests/test_nightly_runner.py::test_a_failed_step_keeps_the_previous_package
   silver: analysis/silver_pipeline/build_delay_events.py

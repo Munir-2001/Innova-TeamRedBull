@@ -6,8 +6,8 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from innova_agent.labels import metrics as m
-from innova_agent.labels.read import HUMAN_COLUMNS, PARTS, LabelRow, LoadedSample
+from steps.s02_delay_event.labels import metrics as m
+from steps.s02_delay_event.labels.read import HUMAN_COLUMNS, PARTS, LabelRow, LoadedSample
 
 MODEL_COLUMNS: tuple[str, ...] = ("llm_event_type", "llm_v3_event_type")
 LLM_VERDICTS: tuple[str, ...] = ("y", "partly", "n")

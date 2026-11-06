@@ -17,7 +17,6 @@ from innova_agent.assistant.answer import MAX_LISTED, answer, late_lines
 from innova_agent.assistant.context import item_data
 from innova_agent.assistant.models import WhatIfRequest
 from innova_agent.assistant.router import Language, classify, language
-from innova_agent.assistant.text import fmt_num
 from innova_agent.assistant.validate import check, numbers_in, unknown_numbers
 from innova_agent.assistant.what_if import WhatIfSpec, arrival_parts, parse_what_if
 from innova_agent.fixtures.chain_world import ChainConfig
@@ -35,6 +34,7 @@ from innova_agent.tools.models import (
     PoLineRef,
 )
 from steps.shared.data.contract_data import ContractData
+from steps.shared.display import fmt_num
 from tests.conftest import TEST_TOKEN
 
 ANCHOR = "2025-06-16"

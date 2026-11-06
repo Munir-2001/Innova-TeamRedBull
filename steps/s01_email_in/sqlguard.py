@@ -1,6 +1,6 @@
-# Shared (step 1): lets only a single SELECT / WITH statement reach the source database.
+# Step 1 · Email in: lets only a single SELECT / WITH statement reach the source database.
 # Input -> output: SQL text -> accepted or refused.
-# Called by: shared/nightly/export.py.
+# Called by: s01_email_in/export.py.
 """Only a single SELECT / WITH statement may reach the source database.
 
 Defence in depth: the connection is also read-only (`export.open_source`). The check strips

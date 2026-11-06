@@ -9,15 +9,15 @@ from pathlib import Path
 import pytest
 
 from innova_agent import cli
-from innova_agent.labels import metrics as m
-from innova_agent.labels.read import (
+from steps.s02_delay_event.labels import metrics as m
+from steps.s02_delay_event.labels.read import (
     HUMAN_COLUMNS,
     READ_ONLY_COLUMNS,
     LabelRow,
     LoadedSample,
     load_sample,
 )
-from innova_agent.labels.score import Record, find, score
+from steps.s02_delay_event.labels.score import Record, find, score
 from tests.fixtures_labels import SECRET_STRINGS, build_labelling_set, mark_synthetic
 
 # --- metrics -------------------------------------------------------------------------

@@ -1,1 +1,1 @@
-"""Scorer for the hand-labelled email sample (#4): aggregates only, runs on silver."""
+"""The hand-label CLI (`innova-agent label-score`): scores step 2 against hand-labelled emails."""

@@ -1,4 +1,4 @@
-# Shared (steps 1, 2, 8): the `innova-agent nightly` command.
+# App (steps 1, 2, 8): the `innova-agent nightly` command.
 # Input -> output: CLI args -> run_nightly.
 # Called by: innova_agent/cli.py.
 """`innova-agent nightly`: registered by `cli.build_parser`. Prints step counts, never values."""
@@ -23,8 +23,8 @@ def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
 
 def _run(args: argparse.Namespace) -> int:
     from innova_agent.machine import MachineLockError
+    from innova_agent.nightly.runner import NightlyError, run_nightly
     from steps.shared.nightly.config import NightlyConfigError, load_config, parse_steps
-    from steps.shared.nightly.runner import NightlyError, run_nightly
 
     try:
         cfg = load_config(Path(args.config))
