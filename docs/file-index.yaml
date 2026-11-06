@@ -132,6 +132,7 @@ rules:
   - {glob: "steps/s09_proposal/*", home: step-09, role: "Step 9 file: page, walkthrough or pipeline code"}
   - {glob: "steps/s10_planner_decides/*", home: step-10, role: "Step 10 file: page, walkthrough or pipeline code"}
   - {glob: "steps/shared/*", home: pipeline-shared, role: "Pipeline code used by several steps"}
+  - {glob: "steps/pipeline/*", home: pipeline-shared, role: "The pure engine: calls the steps in order"}
   - {glob: "steps/README.md", home: docs-and-results, role: "The ten boxes: overview diagram and status table"}
   - {glob: "steps/__init__.py", home: pipeline-shared, role: "Marks steps/ as the pipeline package"}
   - {glob: "steps/ruff.toml", home: run-and-deploy, role: "Lint config of the pipeline (extends the agent's)"}
@@ -187,6 +188,8 @@ overrides:
 
   # === step-03 · link to the PO line ===========================================================
   steps/s03_po_line/link.py: {role: "Finds the PO lines an extracted email line may be about"}
+  steps/s03_po_line/events.py: {role: "The engine's events table: each delay event on its PO line"}
+  steps/s04_new_date/arrival.py: {role: "Arrival of the delayed line: ship days, partial split, p80 re-slip in risk mode"}
   system/agent/src/innova_agent/tools/find_po_line.py: {home: step-03, role: "Tool: candidate PO lines for an email or an order number"}
 
   # === step-04 · expected arrival ==============================================================
@@ -195,14 +198,21 @@ overrides:
 
   # === step-05 · stock and other supply ========================================================
   steps/s05_stock_and_other_supply/allocate.py: {role: "Gives supply to demands in need-date order; finds the cover date"}
+  steps/s05_stock_and_other_supply/supply.py: {role: "Other supply: the item's other open PO lines at as_of, for their open qty"}
+  steps/s05_stock_and_other_supply/shortage.py: {role: "Level-1 demands with and without the delay: the extra days short"}
   system/agent/src/innova_agent/tools/stock_and_supply.py: {home: step-05, role: "Tool: free stock at as_of (unknown for now) and the item's other open PO lines"}
   steps/shared/data/lookup.py: {role: "Fast per-line lookups of PO lines and stock used by ContractData"}
   system/agent/tests/test_reference_allocate.py: {home: step-05, role: "Test: allocation semantics"}
-  system/agent/tests/test_reference_open_qty.py: {home: step-06, role: "Test: other open PO lines supply their open qty as of the event"}
+  system/agent/tests/test_reference_open_qty.py: {home: step-05, role: "Test: other open PO lines supply their open qty as of the event"}
 
   # === step-06 · production orders hit =========================================================
-  steps/s06_production_orders/links.py: {role: "Per delay event: the demands of the delayed item and its other open PO lines"}
-  steps/s05_stock_and_other_supply/impact.py: {role: "Per event: extra delay vs baseline, new completion, slack, proposal, urgency, priority"}
+  steps/s06_production_orders/demand.py: {role: "Production orders needing the item as of the email date (level 1), production lead time"}
+  steps/s06_production_orders/bom.py: {role: "BOM where-used and BOM demand of open customer lines without a production order"}
+  steps/s06_production_orders/production.py: {role: "New completion of each hit order and the levels above (extra vs baseline)"}
+  steps/pipeline/build_links.py: {role: "Per delay event: every demand of the delayed item (steps 6-7 in order)"}
+  steps/pipeline/impact_event.py: {role: "Per event: arrival, extra delay vs baseline, new completion, slack, proposal, priority (steps 4-9)"}
+  steps/shared/engine/sql.py: {role: "SQL helpers: code joins with upper(trim()), the Cyberplan ERPDOC, result casts"}
+  steps/shared/engine/checks.py: {role: "The links step's checks for report.md (counts and quantiles only)"}
   steps/shared/engine/invariants.py: {role: "Checks every run: no negative short qty, no over-allocation, slack recomputes, nothing after as_of"}
   steps/shared/engine/run.py: {role: "Runs the engine over a package; writes impact_events, impact_links, report.md"}
   steps/shared/engine/compare.py: {role: "Compares our run with silver's reference, aggregates only"}
@@ -267,7 +277,8 @@ overrides:
   system/web/tests/unit/carbon-stack.test.tsx: {home: step-06, role: "Unit test: carbon-copy promise stack"}
 
   # === step-07 · customer orders and margin ====================================================
-  steps/s07_customer_orders/margin.py: {role: "Customer margin minus T2 per product family (MARGIN_T2=off gives the reference slack)"}
+  steps/s07_customer_orders/margin.py: {role: "Customer slack, and the margin minus T2 per product family (MARGIN_T2=off gives the reference slack)"}
+  steps/s07_customer_orders/customer_links.py: {role: "Customer line of each hit production order: pegging as of the email date, else as-built"}
   "system/web/src/app/(app)/customers/page.tsx": {role: "Customer deliveries at risk (screen 4, read-only for sales)"}
   system/web/src/components/customers/customer-deliveries-table.tsx: {role: "Customer deliveries at risk table"}
   system/agent/tests/test_reference_margin.py: {home: step-07, role: "Test: customer margin minus T2"}
@@ -299,6 +310,7 @@ overrides:
   system/agent/src/innova_agent/tools/propose_action.py: {role: "Tool: the engine's proposal with urgency and the rules that fired"}
   system/agent/src/innova_agent/tools/draft_supplier_email.py: {role: "Tool: one supplier draft per action, Italian or English; never sent"}
   system/agent/src/innova_agent/tools/log_decision.py: {home: step-10, role: "Tool: appends the planner's accept / edit / reject to the audit log"}
+  steps/s09_proposal/proposal.py: {role: "The action per event (accept, ask_partial, chase...) and the priority"}
   steps/s09_proposal/run.py: {role: "run_daily_triage: the day's announced and predicted items through the engine, ranked"}
   steps/s09_proposal/chain.py: {role: "Flow 2: runs the tools for one item in the fixed order"}
   steps/s09_proposal/calls.py: {role: "Calls a tool through the registry and raises if it fails"}
@@ -595,12 +607,12 @@ tests:
   system/agent/tests/test_tools_read.py: system/agent/src/innova_agent/tools/read_email.py
   # step-05
   system/agent/tests/test_reference_allocate.py: steps/s05_stock_and_other_supply/allocate.py
-  system/agent/tests/test_reference_open_qty.py: steps/s06_production_orders/links.py
+  system/agent/tests/test_reference_open_qty.py: steps/s05_stock_and_other_supply/supply.py
   # step-06
-  system/agent/tests/test_reference_links.py: steps/s06_production_orders/links.py
-  system/agent/tests/test_reference_prodlt.py: steps/s06_production_orders/links.py
-  system/agent/tests/test_reference_impact.py: steps/s05_stock_and_other_supply/impact.py
-  system/agent/tests/test_reference_cases.py: steps/s05_stock_and_other_supply/impact.py
+  system/agent/tests/test_reference_links.py: steps/pipeline/build_links.py
+  system/agent/tests/test_reference_prodlt.py: steps/s06_production_orders/demand.py
+  system/agent/tests/test_reference_impact.py: steps/pipeline/impact_event.py
+  system/agent/tests/test_reference_cases.py: steps/pipeline/impact_event.py
   system/agent/tests/test_reference_invariants.py: steps/shared/engine/invariants.py
   system/agent/tests/test_reference_run.py: steps/shared/engine/run.py
   system/agent/tests/test_reference_compare.py: steps/shared/engine/compare.py

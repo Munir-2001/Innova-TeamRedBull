@@ -12,7 +12,7 @@ import pytest
 
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
-from steps.s05_stock_and_other_supply.impact import impact_event
+from steps.pipeline.impact_event import impact_event
 from steps.s07_customer_orders.margin import (
     NO_TERMS,
     MarginTerms,

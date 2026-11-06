@@ -26,7 +26,7 @@ from contextlib import contextmanager
 from datetime import date
 from typing import Any, Protocol
 
-from steps.s05_stock_and_other_supply.impact import Arrival, History
+from steps.s04_new_date.arrival import Arrival, History
 from steps.s07_customer_orders.margin import MarginTerms
 from steps.shared.engine.schema import EngineConfig
 

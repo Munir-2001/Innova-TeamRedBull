@@ -70,7 +70,7 @@ entries:
   test: system/agent/tests/test_tools_read.py::test_find_po_line_by_email_gives_the_linked_lines
 - order: 10
   description: Each delay event becomes one engine event, dated as_of = the email date.
-  path: steps/s06_production_orders/links.py
+  path: steps/s03_po_line/events.py
   symbol: build_events
   test: system/agent/tests/test_reference_links.py::test_one_event_per_delay_event_with_dense_ordered_ids
   silver: analysis/silver_pipeline/build_supply_demand_links.py
