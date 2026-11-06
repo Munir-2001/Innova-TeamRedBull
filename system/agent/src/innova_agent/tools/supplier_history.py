@@ -5,7 +5,7 @@ from statistics import mean
 
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import SupplierHistoryInput, SupplierHistoryOutput
-from steps.s05_stock_and_other_supply.impact import reslip
+from steps.s04_new_date.arrival import reslip
 
 SOURCES = ("po_lines", "delay_events")
 LATE_AFTER_DAYS = 7

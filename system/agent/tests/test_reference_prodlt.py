@@ -11,7 +11,7 @@ from datetime import date, timedelta
 import duckdb
 import pytest
 
-from steps.s06_production_orders.links import _prod_lead_time
+from steps.s06_production_orders.demand import _prod_lead_time
 
 D = date
 AS_OF = D(2025, 6, 1)

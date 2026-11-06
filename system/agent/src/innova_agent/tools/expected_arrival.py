@@ -11,7 +11,7 @@ from innova_agent.tools._common import (
 )
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import ExpectedArrivalInput, ExpectedArrivalOutput
-from steps.s05_stock_and_other_supply.impact import arrival_shift, delayed_arrivals
+from steps.s04_new_date.arrival import arrival_shift, delayed_arrivals
 
 SOURCES = ("delay_events", "po_lines")
 

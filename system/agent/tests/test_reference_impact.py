@@ -6,20 +6,17 @@ from typing import Any
 
 import pytest
 
-from steps.s05_stock_and_other_supply.allocate import allocate
-from steps.s05_stock_and_other_supply.impact import (
-    ACCEPT_REASON,
-    CHASE_REASON,
-    DEMAND_ORDER,
-    NO_DEMAND_REASON,
+from steps.pipeline.impact_event import impact_event
+from steps.s04_new_date.arrival import (
     Reslip,
     arrival_shift,
     delayed_arrivals,
-    demand_order,
-    impact_event,
     quantile_cont,
     reslip,
 )
+from steps.s05_stock_and_other_supply.allocate import allocate
+from steps.s05_stock_and_other_supply.shortage import DEMAND_ORDER, demand_order
+from steps.s09_proposal.proposal import ACCEPT_REASON, CHASE_REASON, NO_DEMAND_REASON
 from steps.shared.engine.schema import (
     EVENT_COLUMNS,
     IMPACT_EVENT_COLUMNS,

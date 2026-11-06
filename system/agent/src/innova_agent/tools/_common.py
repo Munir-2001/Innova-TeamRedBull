@@ -5,7 +5,7 @@ from datetime import date
 
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import ArrivalMode, ArrivalPart, EventRecord, PoLineRef
-from steps.s05_stock_and_other_supply.impact import Arrival, Reslip, reslip
+from steps.s04_new_date.arrival import Arrival, Reslip, reslip
 from steps.shared.data.base import Row, norm
 from steps.shared.engine import schema as rs
 from steps.shared.engine.schema import EngineConfig

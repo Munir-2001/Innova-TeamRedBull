@@ -3,7 +3,7 @@ title: New date
 summary: Turns the new date into arrival dates (ship date + 3 days, two parts on a split) and the delay
   against the first promise.
 main:
-  path: steps/s05_stock_and_other_supply/impact.py
+  path: steps/s04_new_date/arrival.py
   symbol: delayed_arrivals
 inputs:
 - '`events` (from step 03): new date, date kind (ship / arrival), split quantities and dates'
@@ -31,21 +31,21 @@ entries:
 - order: 4
   description: The supplier's p80 re-slip, using only receipts before as_of (all suppliers when the supplier
     has too few).
-  path: steps/s05_stock_and_other_supply/impact.py
+  path: steps/s04_new_date/arrival.py
   symbol: reslip
   test: system/agent/tests/test_reference_impact.py::test_reslip_uses_only_history_received_before_as_of
   silver: analysis/silver_pipeline/build_impact_v0.py
 - order: 5
   description: 'Days added to the announced date: 3 ship days for a ship date, plus the p80 re-slip in
     risk mode.'
-  path: steps/s05_stock_and_other_supply/impact.py
+  path: steps/s04_new_date/arrival.py
   symbol: arrival_shift
   test: system/agent/tests/test_reference_impact.py::test_arrival_shift
   silver: analysis/silver_pipeline/build_impact_v0.py
 - order: 6
   description: The delayed line's arrivals (two on a partial split) and the baseline arrival at its original
     date.
-  path: steps/s05_stock_and_other_supply/impact.py
+  path: steps/s04_new_date/arrival.py
   symbol: delayed_arrivals
   test: system/agent/tests/test_reference_impact.py::test_delayed_arrivals_partial_split_gives_two_arrivals
   silver: analysis/silver_pipeline/build_impact_v0.py

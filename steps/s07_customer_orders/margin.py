@@ -1,7 +1,7 @@
 # Step 7 · Customer orders: customer margin minus T2 (production end -> shipment) per product
 #   family.
 # Input -> output: reference slack + time_terms + item families -> margin, t2_days, t2_source.
-# Called by: s05_stock_and_other_supply/impact.py (_link_row).
+# Called by: steps/pipeline/impact_event.py (_link_row).
 """Customer margin with the time terms (post-parity step, #7;
 docs/reference/post-parity/time-terms.md).
 
@@ -36,6 +36,7 @@ from steps.shared.engine.schema import MarginT2, T2Source
 
 Row = dict[str, Any]
 NO_T2: tuple[int, T2Source] = (0, "none")
+SKIP_SLACK_SOURCES = ("already_shipped", "none")
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,17 @@ def t2_for(item: str | None, mode: MarginT2, margin: MarginTerms) -> tuple[int, 
         return NO_T2
     days = term.median_days if mode == "median" else term.p80_days
     return max(math.ceil(days), 0), mode
+
+
+# Step 7 · Customer orders:
+def _customer_slack(row: Row) -> int | None:
+    due, nc, src = row["customer_due"], row["new_completion"], row["demand_source"]
+    skip = row["customer_link_source"] in SKIP_SLACK_SOURCES
+    if due is None or (nc is None and src != "bom") or skip:
+        return None
+    if src == "bom":
+        return -int(row["delay_days"])
+    return int((due - nc).days)
 
 
 def apply_t2(

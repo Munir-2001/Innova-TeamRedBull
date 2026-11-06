@@ -17,8 +17,9 @@ from innova_agent.tools._common import MODE_TO_ARRIVAL
 from innova_agent.tools.context import ToolTrace
 from innova_agent.tools.impact import SUMMARY_FIELDS
 from innova_agent.tools.models import ArrivalMode, Confidence
+from steps.pipeline.build_links import build_links
 from steps.s03_po_line.triage import lowest_confidence
-from steps.s06_production_orders.links import build_links, other_supply
+from steps.s05_stock_and_other_supply.supply import other_supply
 from steps.s08_supplier_score.predicted import select_predicted, slip_days
 from steps.s09_proposal.chain import needs_draft
 from steps.s09_proposal.models import (

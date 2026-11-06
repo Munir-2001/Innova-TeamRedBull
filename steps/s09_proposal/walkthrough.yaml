@@ -18,14 +18,14 @@ entries:
 - order: 1
   description: 'Proposal: accept, ask_partial, chase_and_reconfirm_customers or chase, from the hit demands
     and late customer lines.'
-  path: steps/s05_stock_and_other_supply/impact.py
+  path: steps/s09_proposal/proposal.py
   symbol: _proposal
   test: system/agent/tests/test_reference_impact.py::test_ask_partial_when_needs_before_the_new_date_are_smaller_than_the_line
   silver: analysis/silver_pipeline/build_impact_v0.py
 - order: 2
   description: The event summary row with the counts and priority = (1 + late lines) x (1 + max delay)
     / days to the first hit.
-  path: steps/s05_stock_and_other_supply/impact.py
+  path: steps/s09_proposal/proposal.py
   symbol: _event_row
   test: system/agent/tests/test_reference_impact.py::test_priority_formula
   silver: analysis/silver_pipeline/build_impact_v0.py

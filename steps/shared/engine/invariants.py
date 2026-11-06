@@ -27,7 +27,7 @@ from dataclasses import dataclass
 import duckdb
 import pyarrow as pa
 
-from steps.s05_stock_and_other_supply.impact import NO_HIT_URGENCY_DAYS
+from steps.s09_proposal.proposal import NO_HIT_URGENCY_DAYS
 from steps.shared.engine.schema import PROPOSALS, T2_SOURCES
 
 PRIORITY_TOLERANCE = 5e-4 + 1e-9  # round(x, 3) on either side, plus float noise
