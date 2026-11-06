@@ -180,3 +180,8 @@ def opened(data: ChainData) -> Iterator[ChainData]:
         yield data
     finally:
         data.close()
+
+
+def open_qty(row: Row) -> float:
+    """Ordered quantity minus the receipts known at the row's as_of (already blanked)."""
+    return float(row["qty"]) - float(row.get("qty_received") or 0.0)

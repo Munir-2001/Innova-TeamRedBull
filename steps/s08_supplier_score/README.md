@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   IN["Inputs<br/>po_lines<br/>supplier_item_leadtimes<br/>risk_scores<br/>delay_events"]
-  SC["Scripts<br/>features.py<br/>predicted.py<br/>pseudo_data.py<br/>score.py"]
+  SC["Scripts<br/>features.py<br/>predicted.py<br/>score.py"]
   SQ[("SQL on<br/>risk_scores")]
   OUT["Outputs<br/>risk_scores<br/>Predicted pseudo events in the day…<br/>The supplier score: late share,…"]
   IN --> SC
@@ -59,8 +59,7 @@ The diagram box: **Supplier score**: late share, mean delay; kept up to date in 
 | File | Role | Key functions |
 |---|---|---|
 | [`features.py`](../../steps/s08_supplier_score/features.py) | Risk-model features of the open PO lines as of a Monday | [`build_features`](../../steps/s08_supplier_score/features.py#L121-L128) |
-| [`predicted.py`](../../steps/s08_supplier_score/predicted.py) | Turns the week's top risk scores into pseudo delay events (our estimate) | [`select_predicted`](../../steps/s08_supplier_score/predicted.py#L121-L136), [`pseudo_event`](../../steps/s08_supplier_score/predicted.py#L70-L99) |
-| [`pseudo_data.py`](../../steps/s08_supplier_score/pseudo_data.py) | A ChainData that also knows the day's predicted pseudo-events | [`WithPseudoEvents`](../../steps/s08_supplier_score/pseudo_data.py#L22-L128) |
+| [`predicted.py`](../../steps/s08_supplier_score/predicted.py) | Turns the week's top risk scores into pseudo delay events (our estimate) | [`select_predicted`](../../steps/s08_supplier_score/predicted.py#L151-L166), [`pseudo_event`](../../steps/s08_supplier_score/predicted.py#L100-L129) |
 | [`score.py`](../../steps/s08_supplier_score/score.py) | Weekly risk scores of the open PO lines, appended to the package | [`run_score`](../../steps/s08_supplier_score/score.py#L179-L221), [`load_card`](../../steps/s08_supplier_score/score.py#L83-L105), [`predict`](../../steps/s08_supplier_score/score.py#L137-L162) |
 <!-- scripts:end -->
 
@@ -180,8 +179,8 @@ cd system/agent && uv run pytest tests/test_nightly_score.py tests/test_risk_sco
 - [`test_nightly_score.py::test_bad_cards_are_refused`](../../system/agent/tests/test_nightly_score.py#L170-L182)
 - [`test_nightly_score.py::test_unknown_categories_become_missing`](../../system/agent/tests/test_nightly_score.py#L148-L156)
 - [`test_risk_scores.py::test_latest_monday_on_or_before_as_of_ordered_by_p_late`](../../system/agent/tests/test_risk_scores.py#L48-L62)
-- [`test_pipeline.py::test_top_k_and_p_min_select`](../../system/agent/tests/test_pipeline.py#L239-L249)
-- [`test_pipeline.py::test_pseudo_events_have_their_own_ids_and_the_estimate`](../../system/agent/tests/test_pipeline.py#L220-L229)
+- [`test_pipeline.py::test_top_k_and_p_min_select`](../../system/agent/tests/test_pipeline.py#L238-L248)
+- [`test_pipeline.py::test_pseudo_events_have_their_own_ids_and_the_estimate`](../../system/agent/tests/test_pipeline.py#L219-L228)
 - [`test_tools_read.py::test_supplier_history_matches_a_hand_computation`](../../system/agent/tests/test_tools_read.py#L213-L224)
 - [`test_reference_impact.py::test_quantile_cont_matches_duckdb_linear_interpolation`](../../system/agent/tests/test_reference_impact.py#L114-L133)
 <!-- tests:end -->
@@ -210,8 +209,8 @@ cd system/agent && uv run pytest tests/test_nightly_score.py tests/test_risk_sco
 | 3 | The model card names the model files and version; a bad or writable-by-others card is refused. | [`score.py` → `load_card`](../../steps/s08_supplier_score/score.py#L83-L105) | [`test_nightly_score.py::test_bad_cards_are_refused`](../../system/agent/tests/test_nightly_score.py#L170-L182) | — |
 | 4 | xgboost plus calibrator give p_late, the expected slip and the top three reasons. | [`score.py` → `predict`](../../steps/s08_supplier_score/score.py#L137-L162) | [`test_nightly_score.py::test_unknown_categories_become_missing`](../../system/agent/tests/test_nightly_score.py#L148-L156) | — |
 | 5 | The app reads the scores of the latest Monday on or before as_of, honest set by default. | [`contract_data.py` → `ContractData.risk_scores`](../../steps/shared/data/contract_data.py#L308-L326) | [`test_risk_scores.py::test_latest_monday_on_or_before_as_of_ordered_by_p_late`](../../system/agent/tests/test_risk_scores.py#L48-L62) | — |
-| 6 | The daily list adds the top predicted-late lines (top k, p_late above a floor, not already announced). | [`predicted.py` → `select_predicted`](../../steps/s08_supplier_score/predicted.py#L121-L136) | [`test_pipeline.py::test_top_k_and_p_min_select`](../../system/agent/tests/test_pipeline.py#L239-L249) | — |
-| 7 | A predicted line becomes a pseudo event with its own id and the model's slip as our estimate. | [`predicted.py` → `pseudo_event`](../../steps/s08_supplier_score/predicted.py#L70-L99) | [`test_pipeline.py::test_pseudo_events_have_their_own_ids_and_the_estimate`](../../system/agent/tests/test_pipeline.py#L220-L229) | — |
+| 6 | The daily list adds the top predicted-late lines (top k, p_late above a floor, not already announced). | [`predicted.py` → `select_predicted`](../../steps/s08_supplier_score/predicted.py#L151-L166) | [`test_pipeline.py::test_top_k_and_p_min_select`](../../system/agent/tests/test_pipeline.py#L238-L248) | — |
+| 7 | A predicted line becomes a pseudo event with its own id and the model's slip as our estimate. | [`predicted.py` → `pseudo_event`](../../steps/s08_supplier_score/predicted.py#L100-L129) | [`test_pipeline.py::test_pseudo_events_have_their_own_ids_and_the_estimate`](../../system/agent/tests/test_pipeline.py#L219-L228) | — |
 | 8 | Tool supplier_history: the supplier's late share from lines received before as_of. | [`supplier_history.py` → `run`](../../system/agent/src/innova_agent/tools/supplier_history.py#L15-L31) | [`test_tools_read.py::test_supplier_history_matches_a_hand_computation`](../../system/agent/tests/test_tools_read.py#L213-L224) | — |
 | 9 | The p80 used for the re-slip, with the same interpolation as DuckDB's quantile_cont. | [`arrival.py` → `quantile_cont`](../../steps/s04_new_date/arrival.py#L38-L45) | [`test_reference_impact.py::test_quantile_cont_matches_duckdb_linear_interpolation`](../../system/agent/tests/test_reference_impact.py#L114-L133) | `analysis/silver_pipeline/build_impact_v0.py` (pending) |
 <!-- walkthrough:end -->

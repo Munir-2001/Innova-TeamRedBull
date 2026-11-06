@@ -1,6 +1,6 @@
 # Step 9 · Proposal: shapes of the daily run and the ranking key (urgency, worst margin, priority).
 # Input -> output: -> DailyRun, DayItem, rank_key.
-# Called by: s09_proposal/run.py, the API.
+# Called by: pipeline/run.py, the API.
 """Shapes of the daily run (docs/reference/agent-plan.md §4, flows 1 and 2; #11).
 
 `run_daily_triage(as_of)` produces one `DailyRun`: the day's items, each an announced delay
@@ -28,6 +28,7 @@ from innova_agent.tools.models import (
     SupplierHistoryOutput,
     Urgency,
 )
+from steps.s08_supplier_score.predicted import PredictedLine
 
 Source = Literal["announced", "predicted"]
 """`announced` = a supplier email (delay_events); `predicted` = a PO line from `risk_scores`."""
@@ -46,26 +47,11 @@ confidence is high."""
 TRIAGE_TOOL_ORDER = ("read_email", "find_po_line")
 """Flow (1): per new email of the day."""
 
-PREDICTED_EVENT_ID_BASE = 1_000_000
-"""Predicted items get event ids from here, so they never collide with the engine's ids."""
-
 URGENCY_RANK: dict[str, int] = {"High": 0, "Medium": 1, "Low": 2}
 
 
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-class PredictedLine(Strict):
-    """A risk_scores row selected for the day (top-k or p >= p_min), before the chain."""
-
-    as_of: date = Field(description="the scoring date (a Monday)")
-    p_late: float
-    expected_slip_days: float | None
-    top_reasons: tuple[str, ...]
-    scored_by: str
-    model_version: str
-    rank: int = Field(description="1 = highest p_late of the selected set")
 
 
 class DayItem(Strict):

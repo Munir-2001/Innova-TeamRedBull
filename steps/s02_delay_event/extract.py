@@ -24,7 +24,6 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from innova_agent.llm.provider import FakeProvider, JsonExtractor, OllamaProvider
 from steps.s01_email_in.mailbox import MailMessage, iter_messages
 from steps.s02_delay_event.clean import CleanLine, clean_date, clean_line
 from steps.s02_delay_event.llm_v3 import (
@@ -39,6 +38,7 @@ from steps.s02_delay_event.llm_v3 import (
 from steps.s02_delay_event.store import ExtractionStore, Row
 from steps.s03_po_line.link import PackageIndex, candidates, qty_scope
 from steps.shared.contract import schema as cs
+from steps.shared.llm.provider import FakeProvider, JsonExtractor, OllamaProvider
 from steps.shared.nightly.config import ExtractConfig
 
 log = logging.getLogger("steps.s02_delay_event.extract")

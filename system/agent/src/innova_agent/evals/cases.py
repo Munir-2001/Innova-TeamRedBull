@@ -21,14 +21,14 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from steps.s09_proposal.case_copies import COPY_LOW_CONFIDENCE, COPY_POOR_SUPPLIER
-from steps.s09_proposal.case_runner import (
+from innova_agent.evals.case_copies import COPY_LOW_CONFIDENCE, COPY_POOR_SUPPLIER
+from innova_agent.evals.case_runner import (
     CaseError,
     CaseRunner,
     event_key,
     record,
 )
-from steps.s09_proposal.models import DayItem
+from innova_agent.pipeline.models import DayItem
 from steps.shared.data.base import PoLineKey, Row
 from steps.shared.data.contract_data import ContractData
 

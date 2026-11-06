@@ -11,13 +11,13 @@ from zoneinfo import ZoneInfo
 import holidays
 
 from innova_agent.engine import priority
-from innova_agent.llm.provider import FakeProvider, LLMProvider
 from innova_agent.readmodel import followups as fu
 from innova_agent.readmodel import schemas as s
 from innova_agent.readmodel.config import RulesConfig
 from innova_agent.readmodel.domain import LineView, build_view, is_at_risk, is_open
 from innova_agent.readmodel.store import DataStore, Row
 from innova_agent.workdays import add_working_days
+from steps.shared.llm.provider import FakeProvider, LLMProvider
 
 ROME = ZoneInfo("Europe/Rome")
 CACHE_SIZE = 64

@@ -41,9 +41,11 @@ from innova_agent.api.events_schemas import (
 from innova_agent.api.ui import as_of_param
 from innova_agent.config import Settings, get_settings
 from innova_agent.demo import latest_reset_id
-from innova_agent.llm.provider import build_provider
 from innova_agent.machine import MachineLockError
 from innova_agent.models import AuditLog
+from innova_agent.pipeline.models import DailyRun, DayItem
+from innova_agent.pipeline.options import PipelineOptions
+from innova_agent.pipeline.run import run_daily_triage
 from innova_agent.readmodel.store import signature
 from innova_agent.roles import Capability
 from innova_agent.scoping import Scope, scoped_run
@@ -55,11 +57,9 @@ from innova_agent.tools.context import (
     ToolContext,
 )
 from innova_agent.tools.models import ArrivalMode, LogDecisionOutput
-from steps.s09_proposal.models import DailyRun, DayItem
-from steps.s09_proposal.options import PipelineOptions
-from steps.s09_proposal.run import run_daily_triage
 from steps.shared.contract.reader import ContractError
 from steps.shared.data.contract_data import ContractData, open_data
+from steps.shared.llm.provider import build_provider
 
 router = APIRouter(tags=["events"], dependencies=[Depends(require_internal_token)])
 

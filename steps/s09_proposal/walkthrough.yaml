@@ -44,13 +44,13 @@ entries:
 - order: 5
   description: 'The day: triage the day''s emails, add the predicted lines, run the chain for each, rank
     with rank_key.'
-  path: steps/s09_proposal/run.py
+  path: system/agent/src/innova_agent/pipeline/run.py
   symbol: run_daily_triage
   test: system/agent/tests/test_pipeline.py::test_announced_items_equal_the_reference_run
   produces: the day list
 - order: 6
   description: 'Today''s ranking: urgency first, then the worst margin, then priority.'
-  path: steps/s09_proposal/models.py
+  path: system/agent/src/innova_agent/pipeline/models.py
   symbol: rank_key
   test: system/agent/tests/test_pipeline.py::test_rank_key_orders_urgency_margin_priority_key
   produces: the ranked day list

@@ -4,17 +4,27 @@ loop, picks read-only tools and words their answer; it never decides.
 Three protocols: `LLMProvider` (status, rephrase), `ChatProvider` (`chat` with tools, for the
 assistant loop) and `JsonExtractor` (`extract_json`: one reading constrained by a JSON schema, for
 the nightly email extraction). `FakeProvider` and `OllamaProvider` implement all three;
-`llm/scripted.py` holds the scripted providers of the tests and evals.
+`innova_agent/llm/scripted.py` holds the scripted providers of the tests and evals.
 """
 
 import json
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import Any, Protocol
 
 import httpx
 
-if TYPE_CHECKING:
-    from innova_agent.config import Settings
+
+class ProviderSettings(Protocol):
+    """The settings `build_provider` reads (the app's `Settings` carries them)."""
+
+    @property
+    def llm_provider(self) -> str: ...
+    @property
+    def ollama_url(self) -> str: ...
+    @property
+    def llm_model(self) -> str: ...
+    @property
+    def llm_timeout_s(self) -> float: ...
 
 
 @dataclass(frozen=True)
@@ -217,7 +227,7 @@ def tool_schema(name: str, description: str, parameters: dict[str, Any]) -> dict
     }
 
 
-def build_provider(settings: "Settings") -> LLMProvider:
+def build_provider(settings: ProviderSettings) -> LLMProvider:
     """`LLM_PROVIDER=ollama` uses the local server; anything else uses the fake provider."""
     if settings.llm_provider == "ollama":
         return OllamaProvider(settings.ollama_url, settings.llm_model, settings.llm_timeout_s)

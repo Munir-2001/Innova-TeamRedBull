@@ -29,15 +29,15 @@ from innova_agent.api.events_schemas import EventCard
 from innova_agent.config import get_settings
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
-from innova_agent.llm.provider import FakeProvider
+from innova_agent.pipeline.models import DayItem
+from innova_agent.pipeline.options import PipelineOptions
+from innova_agent.pipeline.run import run_daily_triage
 from steps.s02_delay_event.clean import clean_line
 from steps.s02_delay_event.extract import _parse
 from steps.s02_delay_event.llm_v3 import V3Line
-from steps.s09_proposal.models import DayItem
-from steps.s09_proposal.options import PipelineOptions
-from steps.s09_proposal.run import run_daily_triage
 from steps.shared.data.contract_data import open_data
 from steps.shared.engine.schema import EngineConfig, MarginT2
+from steps.shared.llm.provider import FakeProvider
 
 ROOT = Path(__file__).resolve().parents[3]
 DOC = ROOT / "docs" / "follow-one-email.md"

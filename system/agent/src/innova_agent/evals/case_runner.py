@@ -1,7 +1,7 @@
 # Step 9 · Proposal: runs the daily pipeline over one package, cached per day, to pick the eval
 #   cases.
 # Input -> output: package + day -> DailyRun.
-# Called by: s09_proposal/cases.py.
+# Called by: evals/cases.py.
 """`CaseRunner`: the daily pipeline over one package, cached per day, for picking and recording the
 eval cases (`cases.py`). Every recorded item comes from a run with the default options on the
 case's `as_of`; scans over all events use runs without the predicted list (an announced item's
@@ -13,10 +13,11 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from steps.s09_proposal.case_copies import make_copy
-from steps.s09_proposal.models import PREDICTED_EVENT_ID_BASE, DailyRun, DayItem
-from steps.s09_proposal.options import PipelineOptions
-from steps.s09_proposal.run import run_daily_triage
+from innova_agent.evals.case_copies import make_copy
+from innova_agent.pipeline.models import DailyRun, DayItem
+from innova_agent.pipeline.options import PipelineOptions
+from innova_agent.pipeline.run import run_daily_triage
+from steps.s08_supplier_score.predicted import PREDICTED_EVENT_ID_BASE
 from steps.shared.data.base import PoLineKey, Row, norm_key
 from steps.shared.data.contract_data import ContractData
 

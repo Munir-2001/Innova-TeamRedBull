@@ -11,7 +11,6 @@ import pytest
 from sqlalchemy import select
 
 from innova_agent.db import session_scope
-from innova_agent.llm.provider import FakeProvider, ProviderStatus
 from innova_agent.models import AuditLog
 from innova_agent.tools import draft_supplier_email as draft
 from innova_agent.tools import impact, log_decision, propose_action, read_email, registry
@@ -37,6 +36,7 @@ from innova_agent.tools.models import (
     ToolErrorOutput,
 )
 from steps.shared.engine.schema import PROPOSALS
+from steps.shared.llm.provider import FakeProvider, ProviderStatus
 from tests.tools_helpers import (
     Row,
     assert_no_truth,

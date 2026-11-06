@@ -15,8 +15,8 @@ from datetime import date
 from pydantic import BaseModel, ConfigDict
 
 from innova_agent.exports.labels import Lang, number, value
+from innova_agent.pipeline.models import DayItem
 from innova_agent.tools.models import ImpactLink
-from steps.s09_proposal.models import DayItem
 from steps.s09_proposal.proposal import ACCEPT_REASON, CHASE_REASON
 
 LANGS: tuple[Lang, ...] = ("it", "en")
