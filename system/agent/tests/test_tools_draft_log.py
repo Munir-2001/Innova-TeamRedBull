@@ -14,7 +14,6 @@ from innova_agent.db import session_scope
 from innova_agent.models import AuditLog
 from innova_agent.tools import draft_supplier_email as draft
 from innova_agent.tools import impact, log_decision, propose_action, read_email, registry
-from innova_agent.tools._common import order_code
 from innova_agent.tools.context import (
     DECISION_ACTION,
     AuditDecisionLog,
@@ -35,6 +34,8 @@ from innova_agent.tools.models import (
     ReadEmailOutput,
     ToolErrorOutput,
 )
+from steps.s09_proposal import draft as step_draft
+from steps.shared.display import order_code
 from steps.shared.engine.schema import PROPOSALS
 from steps.shared.llm.provider import FakeProvider, ProviderStatus
 from tests.tools_helpers import (
@@ -130,7 +131,7 @@ def test_draft_refuses_an_accept(ctx: ToolContext, cases: dict[str, Any]) -> Non
     out = draft.run(
         ctx, DraftSupplierEmailInput(proposal=proposal, event=_event_record(ctx, event))
     )
-    assert out.drafted is False and out.refused_reason == draft.REFUSE_ACCEPT
+    assert out.drafted is False and out.refused_reason == step_draft.REFUSE_ACCEPT
     assert out.source == "none" and out.body == ""
 
 
@@ -193,7 +194,7 @@ def test_draft_falls_back_when_the_provider_drops_a_number(
 ) -> None:
     event = event_of_case(ctx, cases, "two_pos_one_item")
     record, proposal = _event_record(ctx, event), _proposal(ctx, event, "chase")
-    template = draft.render(proposal, record, "it")[1]
+    template = step_draft.render(proposal, record, "it")[1]
     lossy = ToolContext(
         data=ctx.data,
         provider=ScriptedProvider(
@@ -215,7 +216,7 @@ def test_draft_falls_back_when_the_provider_raises(ctx: ToolContext, cases: dict
     broken = ToolContext(data=ctx.data, provider=ScriptedProvider(boom))
     out = draft.run(broken, DraftSupplierEmailInput(proposal=proposal, event=record))
     assert out.source == "template" and out.fallback_reason == "provider error: RuntimeError"
-    assert out.body == draft.render(proposal, record, "it")[1] and out.drafted is True
+    assert out.body == step_draft.render(proposal, record, "it")[1] and out.drafted is True
 
 
 # ---------------------------------------------------------------- log_decision

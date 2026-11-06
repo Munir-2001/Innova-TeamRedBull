@@ -13,13 +13,14 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from steps.s09_proposal.urgency import Urgency as Urgency  # the step's type, re-exported
+
 ArrivalMode = Literal["announced", "with_slip"]
 """`announced` = the supplier's date (+ ship days when it is a ship date); `with_slip` = the
 same plus the supplier's p80 re-slip known at as_of (the engine's `risk` arrival mode)."""
 
 Proposal = Literal["accept", "ask_partial", "chase_and_reconfirm_customers", "chase"]
 """Must equal `reference.schema.PROPOSALS` (a test keeps them the same)."""
-Urgency = Literal["High", "Medium", "Low"]
 Language = Literal["it", "en"]
 PlannerAction = Literal["accept", "edit", "reject"]
 DemandSource = Literal["as_built", "bom"]

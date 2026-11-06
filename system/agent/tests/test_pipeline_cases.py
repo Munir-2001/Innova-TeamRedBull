@@ -18,7 +18,7 @@ from innova_agent.evals.case_runner import DEFAULT_PACKAGE, expected, find_item
 from innova_agent.evals.cases import NAMED_TARGET, NEW_CASES, build_cases
 from innova_agent.pipeline.models import DayItem
 from innova_agent.pipeline.run import run_daily_triage
-from innova_agent.tools.propose_action import POOR_SUPPLIER_LATE_SHARE
+from steps.s09_proposal.urgency import POOR_SUPPLIER_LATE_SHARE
 from steps.shared.contract import schema as cs
 from steps.shared.data.contract_data import ContractData
 from tests.tools_helpers import load_cases, make_package

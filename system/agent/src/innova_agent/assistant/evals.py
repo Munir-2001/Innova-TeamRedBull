@@ -20,7 +20,6 @@ from pydantic import BaseModel, ConfigDict
 from innova_agent.assistant.context import item_data
 from innova_agent.assistant.llm_loop import LoopLimits, run_llm
 from innova_agent.assistant.router import Kind, Language
-from innova_agent.assistant.text import fmt_num
 from innova_agent.assistant.what_if import arrival_parts, parse_what_if
 from innova_agent.llm.scripted import ScriptedProvider, Step
 from innova_agent.pipeline.models import DailyRun, DayItem
@@ -28,6 +27,7 @@ from innova_agent.pipeline.options import PipelineOptions
 from innova_agent.pipeline.run import run_daily_triage
 from innova_agent.tools.context import ToolContext
 from steps.shared.data.base import ChainData
+from steps.shared.display import fmt_num
 from steps.shared.llm.provider import ChatProvider, ChatReply, Message, ToolRequest
 
 ProviderName = Literal["scripted", "ollama"]

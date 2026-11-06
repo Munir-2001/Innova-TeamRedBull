@@ -33,15 +33,15 @@ def is_inside(path: Path, folder: Path) -> bool:
 def _run(args: argparse.Namespace) -> int:
     from openpyxl.utils.exceptions import InvalidFileException
 
-    from innova_agent.labels.read import load_sample
-    from innova_agent.labels.report import write_report
-    from innova_agent.labels.score import score, summary_line
     from innova_agent.machine import (
         MANIFEST,
         MachineLockError,
         ensure_allowed,
         read_synthetic_flag,
     )
+    from steps.s02_delay_event.labels.read import load_sample
+    from steps.s02_delay_event.labels.report import write_report
+    from steps.s02_delay_event.labels.score import score, summary_line
 
     sheets_dir, key_path, out_dir = Path(args.dir), Path(args.key), Path(args.out)
     if not sheets_dir.is_dir():

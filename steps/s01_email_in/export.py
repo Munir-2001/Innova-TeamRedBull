@@ -1,6 +1,6 @@
-# Shared (steps 1, 5, 6, 7): builds the contract package from read-only ERP and Cyberplan views.
+# Step 1 · Email in: builds the contract package from read-only ERP and Cyberplan views.
 # Input -> output: SELECT-only source views -> parquet tables + MANIFEST.json.
-# Called by: shared/nightly/runner.py (make nightly STEPS=export).
+# Called by: innova_agent/nightly/runner.py (make nightly STEPS=export).
 """Step 1, `export`: the contract package from read-only views of the source database.
 
 Per contract table the config names a view (`SELECT * FROM view`) or one SELECT/WITH statement
@@ -25,11 +25,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import Connection, make_url
 
 from innova_agent.machine import ensure_allowed
+from steps.s01_email_in.package import write_package
+from steps.s01_email_in.sqlguard import check_select, view_query
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import check_package
 from steps.shared.nightly.config import ExportConfig, SourceConfig, TableQuery
-from steps.shared.nightly.package import write_package
-from steps.shared.nightly.sqlguard import check_select, view_query
 
 Rows = tuple[list[str], Sequence[Sequence[Any]]]
 Fetch = Callable[[str], Rows]

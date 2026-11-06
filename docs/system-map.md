@@ -4,16 +4,15 @@
 
 One node per file named in the ten walkthroughs (`steps/NN-*/walkthrough.yaml`), in the order the code runs. Edges carry the table or endpoint passed on. Dashed nodes are silver's analysis scripts, which arrive later in `analysis/silver_pipeline/`.
 
-Every node is reachable from an entry point: the import graph reaches 176 of 176 Python modules (the rest of the evidence is in [file-index.md](file-index.md)).
+Every node is reachable from an entry point: the import graph reaches 181 of 181 Python modules (the rest of the evidence is in [file-index.md](file-index.md)).
 
 ```mermaid
 flowchart LR
   subgraph SILVER["Silver Mac, nightly (real data)"]
     direction TB
-    N0["shared/nightly/runner.py<br/>run_nightly"]
-    N1["shared/nightly/sqlguard.py<br/>check_select"]
-    N2["shared/nightly/export.py<br/>run_export"]
-    N3["shared/nightly/package.py<br/>write_package"]
+    N1["s01_email_in/sqlguard.py<br/>check_select"]
+    N2["s01_email_in/export.py<br/>run_export"]
+    N3["s01_email_in/package.py<br/>write_package"]
     N4["s01_email_in/mailbox.py<br/>iter_messages"]
     N5["s02_delay_event/extract.py<br/>_select"]
     N6["s02_delay_event/llm_v3.py<br/>user_prompt"]
@@ -30,6 +29,7 @@ flowchart LR
   end
   subgraph ENGINE["Engine and daily run (steps/s03..s09, steps/shared/engine)"]
     direction TB
+    N0["nightly/runner.py<br/>run_nightly"]
     N7["shared/llm/provider.py<br/>OllamaProvider.extract_json"]
     N13["pipeline/triage.py<br/>triage_email"]
     N14["tools/read_email.py<br/>run"]
@@ -53,24 +53,25 @@ flowchart LR
     N34["s08_supplier_score/predicted.py<br/>select_predicted"]
     N35["tools/supplier_history.py<br/>run"]
     N36["s09_proposal/proposal.py<br/>_proposal"]
-    N37["tools/propose_action.py<br/>_urgency"]
-    N38["tools/draft_supplier_email.py<br/>run"]
-    N39["pipeline/run.py<br/>run_daily_triage"]
-    N40["pipeline/models.py<br/>rank_key"]
-    N43["assistant/answer.py<br/>answe"]
-    N45["tools/log_decision.py<br/>run"]
-    N46["audit.py<br/>record"]
+    N37["s09_proposal/urgency.py<br/>urgency"]
+    N38["s09_proposal/draft.py<br/>rende"]
+    N39["tools/draft_supplier_email.py<br/>run"]
+    N40["pipeline/run.py<br/>run_daily_triage"]
+    N41["pipeline/models.py<br/>rank_key"]
+    N44["assistant/answer.py<br/>answe"]
+    N46["tools/log_decision.py<br/>run"]
+    N47["audit.py<br/>record"]
   end
   subgraph API["API (system/agent)"]
     direction TB
-    N41["api/events.py<br/>events"]
-    N47["api/drafts.py<br/>event_draft_use"]
-    N48["api/exports.py<br/>export_today"]
+    N42["api/events.py<br/>events"]
+    N48["api/drafts.py<br/>event_draft_use"]
+    N49["api/exports.py<br/>export_today"]
   end
   subgraph SCREENS["Screens (system/web)"]
     direction TB
-    N42["app/(app)/page.tsx<br/>TodayPage"]
-    N44["components/events/decision-panel.tsx<br/>DecisionPanel"]
+    N43["app/(app)/page.tsx<br/>TodayPage"]
+    N45["components/events/decision-panel.tsx<br/>DecisionPanel"]
   end
   N0 -->|"nightly run"| N1
   N1 --> N2
@@ -120,16 +121,17 @@ flowchart LR
   N36 -->|"impact_events"| N37
   N37 --> N38
   N38 --> N39
-  N39 -->|"the day list"| N40
-  N40 -->|"the ranked day list"| N41
-  N41 -->|"/ui/events"| N42
-  N42 --> N43
+  N39 --> N40
+  N40 -->|"the day list"| N41
+  N41 -->|"the ranked day list"| N42
+  N42 -->|"/ui/events"| N43
   N43 --> N44
-  N44 -->|"/ui/events/{key}/decision"| N41
-  N41 -->|"audit_log"| N45
-  N45 -->|"audit_log"| N46
-  N46 --> N47
-  N47 -->|"audit_log"| N48
+  N44 --> N45
+  N45 -->|"/ui/events/{key}/decision"| N42
+  N42 -->|"audit_log"| N46
+  N46 -->|"audit_log"| N47
+  N47 --> N48
+  N48 -->|"audit_log"| N49
   S0["pending: build_asof_dataset.sql<br/>(analysis/silver_pipeline/)"]
   S0 -.-> N33
   style S0 stroke-dasharray: 5 5

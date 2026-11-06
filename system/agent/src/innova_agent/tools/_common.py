@@ -23,12 +23,6 @@ def po_ref(row: Row) -> PoLineRef:
     return PoLineRef(a=str(row["a"]), s=str(row["s"] or ""), n=str(row["n"]), r=str(row["r"]))
 
 
-def order_code(ref: PoLineRef) -> str:
-    """Display code of a PO line: `O` + year + 8-digit number + ` /` + line."""
-    n = f"{int(ref.n):08d}" if ref.n.isdigit() else ref.n
-    return f"O{ref.a}{n} /{ref.r}"
-
-
 def same_email(row: Row, email_id: str) -> bool:
     return norm(str(row["email_id"])) == norm(email_id)
 

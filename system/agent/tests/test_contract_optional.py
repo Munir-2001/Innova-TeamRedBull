@@ -11,9 +11,9 @@ import pytest
 
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
+from steps.s01_email_in.export import to_arrow
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import ContractError, check_package, open_contract
-from steps.shared.nightly.export import to_arrow
 
 
 @pytest.fixture(scope="module")

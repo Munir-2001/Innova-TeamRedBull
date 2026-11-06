@@ -1,7 +1,7 @@
 # Step 2 · Delay event: asks the LLM to read each new email and stores the reading, insert-only.
 # Input -> output: new messages + package index -> readings and cleaned lines in the extraction
 #   store.
-# Called by: shared/nightly/runner.py (make nightly STEPS=extract).
+# Called by: innova_agent/nightly/runner.py (make nightly STEPS=extract).
 """Step 2, `extract`: the v3 LLM reading of new emails, insert-only into the extraction store.
 
 Per email not yet read (by message-id): the user prompt of silver's `llm_v3.py` (email date,

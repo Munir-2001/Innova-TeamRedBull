@@ -28,6 +28,7 @@ rules:
   # --- step-02 · read the email (LLM) ---------------------------------------------------------
   - {glob: "system/agent/src/innova_agent/llm/*", home: step-02, role: "The LLM behind a provider interface"}
   - {glob: "system/agent/src/innova_agent/labels/*", home: step-02, role: "Scoring the extraction against hand-labelled emails"}
+  - {glob: "system/agent/src/innova_agent/nightly/*", home: run-and-deploy, role: "The nightly jobs in order (scheduling, not a step)"}
 
   # --- step-06 · production orders hit (engine + Orders at risk) -------------------------------
   - {glob: "system/agent/src/innova_agent/readmodel/*", home: step-06, role: "Read model behind the Orders at risk read API (v1 origin)"}
@@ -152,12 +153,12 @@ overrides:
   docs/setup.md: {home: docs-and-results, role: "Setup guide: laptop quick start, databases, live data on silver, troubleshooting"}
   docs/file-index.yaml: {home: docs-and-results, role: "source of docs/file-index.md: homes, glob rules, overrides, test mapping"}
   # === step-01 · emails in =====================================================================
-  steps/shared/nightly/runner.py: {role: "Runs export, extract and score in order; switches current only if all pass"}
-  steps/shared/nightly/cli.py: {role: "The innova-agent nightly command; prints step counts, never values"}
+  system/agent/src/innova_agent/nightly/runner.py: {role: "Runs export, extract, score and analytics in order; switches current only if all pass"}
+  system/agent/src/innova_agent/nightly/cli.py: {role: "The innova-agent nightly command; prints step counts, never values"}
   steps/shared/nightly/config.py: {role: "Reads and validates the nightly YAML"}
-  steps/shared/nightly/export.py: {role: "Builds the contract package from read-only ERP and Cyberplan views"}
-  steps/shared/nightly/sqlguard.py: {role: "Lets only a single SELECT / WITH reach the source database"}
-  steps/shared/nightly/package.py: {role: "Writes, copies and updates a contract package (parquet + MANIFEST.json)"}
+  steps/s01_email_in/export.py: {role: "Builds the contract package from read-only ERP and Cyberplan views"}
+  steps/s01_email_in/sqlguard.py: {role: "Lets only a single SELECT / WITH reach the source database"}
+  steps/s01_email_in/package.py: {role: "Writes, copies and updates a contract package (parquet + MANIFEST.json)"}
   steps/shared/nightly/analytics.py: {role: "Builds the app's analytics store from the night's package, before current is switched"}
   steps/s01_email_in/mailbox.py: {role: "Reads new emails from an .mbox file or a maildir, read-only"}
   steps/s02_delay_event/store.py: {role: "The extraction store: a DuckDB file keyed by message-id, insert-only"}
@@ -176,10 +177,10 @@ overrides:
   system/agent/src/innova_agent/llm/scripted.py: {role: "Providers that replay a script, for tests and evals without an LLM"}
   system/agent/src/innova_agent/labels/__init__.py: {home: shared-plumbing, role: "Package marker"}
   system/agent/src/innova_agent/labels/cli.py: {role: "The innova-agent label-score command"}
-  system/agent/src/innova_agent/labels/read.py: {role: "Loads the labelling sheets and the key"}
-  system/agent/src/innova_agent/labels/score.py: {role: "Compares extraction with the labels, into aggregate records"}
-  system/agent/src/innova_agent/labels/metrics.py: {role: "Confusion counts, Wilson interval, Cohen's kappa"}
-  system/agent/src/innova_agent/labels/report.py: {role: "Writes label_score.md and label_score.csv"}
+  steps/s02_delay_event/labels/read.py: {role: "Loads the labelling sheets and the key"}
+  steps/s02_delay_event/labels/score.py: {role: "Compares extraction with the labels, into aggregate records"}
+  steps/s02_delay_event/labels/metrics.py: {role: "Confusion counts, Wilson interval, Cohen's kappa"}
+  steps/s02_delay_event/labels/report.py: {role: "Writes label_score.md and label_score.csv"}
   system/agent/src/innova_agent/tools/read_email.py: {home: step-02, role: "Tool: the delay events of one email as the engine sees them (no body)"}
   system/agent/tests/fixtures_labels.py: {home: step-02, role: "Test helper: synthetic labelling sheets with expected scores"}
   system/agent/tests/test_label_score.py: {home: step-02, role: "Test: label-score metrics, sheet loading and CLI on synthetic sheets"}
@@ -313,6 +314,9 @@ overrides:
   system/agent/src/innova_agent/tools/draft_supplier_email.py: {role: "Tool: one supplier draft per action, Italian or English; never sent"}
   system/agent/src/innova_agent/tools/log_decision.py: {home: step-10, role: "Tool: appends the planner's accept / edit / reject to the audit log"}
   steps/s09_proposal/proposal.py: {role: "The action per event (accept, ask_partial, chase...) and the priority"}
+  steps/s09_proposal/urgency.py: {role: "Urgency High / Medium / Low from the impact and the supplier score (30 Oct note)"}
+  steps/s09_proposal/draft.py: {role: "The supplier draft templates per action, in Italian or English"}
+  steps/shared/display.py: {role: "Display formats: the PO line code and the template number format"}
   system/agent/src/innova_agent/pipeline/run.py: {role: "run_daily_triage: the day's announced and predicted items through the engine, ranked"}
   system/agent/src/innova_agent/pipeline/chain.py: {role: "Flow 2: runs the tools for one item in the fixed order"}
   system/agent/src/innova_agent/pipeline/calls.py: {role: "Calls a tool through the registry and raises if it fails"}
@@ -598,14 +602,14 @@ tests:
   system/agent/tests/test_step_docs.py: system/agent/scripts/step_docs.py
   system/agent/tests/test_trace_doc.py: system/agent/scripts/trace.py
   # step-01
-  system/agent/tests/test_nightly_export.py: steps/shared/nightly/export.py
-  system/agent/tests/test_nightly_runner.py: steps/shared/nightly/runner.py
+  system/agent/tests/test_nightly_export.py: steps/s01_email_in/export.py
+  system/agent/tests/test_nightly_runner.py: system/agent/src/innova_agent/nightly/runner.py
   system/agent/tests/test_nightly_analytics.py: steps/shared/nightly/analytics.py
   # step-02
   system/agent/tests/test_nightly_extract.py: steps/s02_delay_event/extract.py
   system/agent/tests/test_nightly_clean.py: steps/s02_delay_event/clean.py
   system/agent/tests/test_llm_provider.py: steps/shared/llm/provider.py
-  system/agent/tests/test_label_score.py: system/agent/src/innova_agent/labels/score.py
+  system/agent/tests/test_label_score.py: steps/s02_delay_event/labels/score.py
   system/agent/tests/test_tools_read.py: system/agent/src/innova_agent/tools/read_email.py
   # step-05
   system/agent/tests/test_reference_allocate.py: steps/s05_stock_and_other_supply/allocate.py
