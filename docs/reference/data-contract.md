@@ -553,10 +553,10 @@ No new input column: the engine reads `line_value` and `qty` of `po_lines` and `
 | events | po_line_value, po_line_qty | DOUBLE | the PO line's `line_value` and `qty` (input of `value_po_delayed`) |
 | links (supply_demand_links) | customer_line_value | DOUBLE | the linked customer line's `line_value` |
 | impact_links | customer_line_value | DOUBLE | the same, on the impact link |
-| impact_events | value_customers_late | DOUBLE | sum of `line_value` over the DISTINCT customer lines `(a, n, r)` with a negative margin on a hit link (the lines `customer_lines_hit` counts); 0 when none; **null** when one of them has no value |
+| impact_events | value_customers_late | DOUBLE | sum of `line_value` over the DISTINCT customer lines `(a, n, r)` with a negative margin on a hit link (the lines `customer_lines_hit` counts) and a **positive** `line_value` (credit / return lines are left out); 0 when none; **null** when one of them has no value |
 | impact_events | value_po_delayed | DOUBLE | PO `line_value` × delayed qty (`qty_used`, else `po_qty`) / ordered qty (`po_lines.qty`); null when the value or the ordered qty is missing or 0 |
 
-Values are taken as exported, in the order currency: about 2 % of the orders are in a foreign currency and are **not converted**; credit lines may be negative. Rounded to cents. The proposal, urgency and priority do not read them.
+Values are taken as exported, in the order currency: about 2 % of the orders are in a foreign currency and are **not converted**. Credit / return lines (`line_value` ≤ 0) are not counted in `value_customers_late`. Rounded to cents. The proposal, urgency and priority do not read them.
 
 ## B9. email_bodies (app side, 3 Nov 2026, #12)
 The contract carries no email text (privacy rule). For the on-prem or demo run only, silver **may** export the text of the emails behind the delay events. File `contract/email_bodies.parquet`, optional, key `(email_id)`, read-only.

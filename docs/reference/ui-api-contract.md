@@ -241,7 +241,7 @@ the display text of `proposal.reason`, `proposal.trace` and `predicted.top_reaso
 (`api/localize.py`; presentation only, the machine strings stay byte-identical; an unknown
 string passes through in both languages). 404 when `key` is not in that day's run.
 `impact.summary` (the tool's `ImpactSummary`) also carries, since 9 Nov (data-contract B10,
-B11): `max_delay_working_days: number`, `value_customers_late: number | null` (sum of the line
+B11): `max_delay_working_days: number`, `value_customers_late: number | null` (sum of the positive line
 values of the distinct customer lines that ship late; null = a late line has no value) and
 `value_po_delayed: number | null` (PO line value × delayed qty / ordered qty). The detail
 screen shows `value_customers_late` as one line, "Valore esposto al ritardo" / "Value exposed

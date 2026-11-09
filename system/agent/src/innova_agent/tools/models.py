@@ -264,8 +264,8 @@ class ImpactSummary(Strict):
     )
     value_customers_late: float | None = Field(
         default=None,
-        description="sum of line values of the distinct customer lines that ship late; null = "
-        "a late line has no value",
+        description="sum of the positive line values of the distinct customer lines that ship "
+        "late (credit lines left out); null = a late line has no value",
     )
     value_po_delayed: float | None = Field(
         default=None, description="PO line value x delayed qty / ordered qty; null = unknown"
