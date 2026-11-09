@@ -214,7 +214,7 @@ export const EventDetail = z.object({
       worst_slack: z.number().nullable(),
       max_delay_days: z.number().nullable(),
       max_delay_working_days: z.number().int().default(0),
-      /** sum of the line values of the distinct customer lines that ship late; null = unknown */
+      /** sum of the positive line values of the distinct late customer lines; null = unknown */
       value_customers_late: z.number().nullable().default(null),
       /** PO line value x delayed qty / ordered qty; null = unknown */
       value_po_delayed: z.number().nullable().default(null),

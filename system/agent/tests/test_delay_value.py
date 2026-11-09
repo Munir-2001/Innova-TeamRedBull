@@ -42,8 +42,12 @@ def lk(
         # a late line without a value: unknown, never 0
         ((lk("1", -3.0, None),), None),
         ((lk("1", -3.0, 1000.0), lk("2", -1.0, None)), None),
-        # credit lines are taken as exported
-        ((lk("1", -3.0, 1000.0), lk("2", -1.0, -200.0)), 800.0),
+        # credit / return lines (value <= 0) are not value at risk: left out, never subtracted
+        ((lk("1", -3.0, 1000.0), lk("2", -1.0, -200.0)), 1000.0),
+        ((lk("1", -3.0, 1000.0), lk("2", -1.0, 0.0)), 1000.0),
+        ((lk("1", -3.0, -200.0),), 0.0),
+        # the same credit line through two links: still left out
+        ((lk("1", -3.0, -200.0), lk("1", -5.0, -200.0, level=2), lk("2", -1.0, 300.0)), 300.0),
     ],
 )
 def test_value_customers_late(links: tuple[dict[str, Any], ...], expected: float | None) -> None:

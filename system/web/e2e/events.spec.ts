@@ -251,6 +251,9 @@ test.describe("Today and the delay event detail (impact events)", () => {
     await signIn(page, "planner");
     await page.goto(`/?as_of=${ANCHOR}&source=announced`);
     await todayRows(page).first().click();
+    // wait for the detail: Today has an "Arrival" group too, so clicking before the navigation
+    // lands switches Today's mode instead
+    await expect(page).toHaveURL(/\/events\/announced-\d+/);
     await page.getByRole("group", { name: "Arrival" }).getByRole("button", { name: "With slip" }).click();
     await expect(page).toHaveURL(/mode=with_slip/);
     await expect(page.getByRole("list", { name: "Impact tree" })).toBeVisible();

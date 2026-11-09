@@ -32,8 +32,8 @@ entries:
   silver: analysis/silver_pipeline/build_impact_v0.py
   produces: impact_events
 - order: 3
-  description: 'Value of the delay: the line values of the distinct customer lines that ship late
-    (null when one has no value), shown next to the proposal.'
+  description: 'Value of the delay: the positive line values of the distinct customer lines that ship
+    late (credit lines left out; null when one has no value), shown next to the proposal.'
   path: steps/s09_proposal/value.py
   symbol: value_customers_late
   test: system/agent/tests/test_delay_value.py::test_value_customers_late
