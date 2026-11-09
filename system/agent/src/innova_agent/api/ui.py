@@ -20,8 +20,8 @@ from innova_agent.readmodel.config import RulesConfig
 from innova_agent.readmodel.service import ReadService
 from innova_agent.readmodel.store import DataStore, DataUnavailableError, signature
 from innova_agent.roles import effective_role
-from innova_agent.workdays import today_in_rome
 from steps.shared.llm.provider import build_provider
+from steps.shared.workdays import today_in_rome
 
 router = APIRouter(tags=["ui"], dependencies=[Depends(require_internal_token)])
 

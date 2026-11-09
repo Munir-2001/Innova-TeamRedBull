@@ -10,7 +10,8 @@ inputs:
 - The proposal, the event, the supplier's language
 - The triaged emails (box 3) and the predicted lines (box 8)
 outputs:
-- '`impact_events`: per event, counts, worst margin, proposal, partial quantity and date, priority'
+- '`impact_events`: per event, counts, worst margin, proposal, partial quantity and date, priority,
+  max delay in working days'
 - Urgency (High / Medium / Low) and the rules that fired
 - A draft reply (never sent)
 - The ranked day list, read by box 10
@@ -23,8 +24,8 @@ entries:
   test: system/agent/tests/test_reference_impact.py::test_ask_partial_when_needs_before_the_new_date_are_smaller_than_the_line
   silver: analysis/silver_pipeline/build_impact_v0.py
 - order: 2
-  description: The event summary row with the counts and priority = (1 + late lines) x (1 + max delay)
-    / days to the first hit.
+  description: The event summary row with the counts, priority = (1 + late lines) x (1 + max delay)
+    / days to the first hit, and the largest delay in working days (not in the priority).
   path: steps/s09_proposal/proposal.py
   symbol: _event_row
   test: system/agent/tests/test_reference_impact.py::test_priority_formula

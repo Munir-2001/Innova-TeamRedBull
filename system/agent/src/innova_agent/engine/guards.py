@@ -6,7 +6,7 @@ from datetime import date
 from innova_agent.engine import priority
 from innova_agent.readmodel import followups as fu
 from innova_agent.readmodel.config import RulesConfig
-from innova_agent.workdays import working_days_between
+from steps.shared.workdays import working_days_between
 
 WEEK_WD = 5
 

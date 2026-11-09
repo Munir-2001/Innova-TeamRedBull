@@ -30,8 +30,8 @@ from innova_agent.roles import Capability
 from innova_agent.scoping import Scope, scoped_run
 from innova_agent.tools.context import DECISION_ACTION, DECISION_ENTITY
 from innova_agent.tools.models import Proposal, Urgency
-from innova_agent.workdays import today_in_rome
 from steps.shared.data.contract_data import ContractData
+from steps.shared.workdays import today_in_rome
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["demo"], dependencies=[Depends(require_internal_token)])

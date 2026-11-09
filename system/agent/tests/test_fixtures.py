@@ -12,7 +12,7 @@ from innova_agent.fixtures.catalog import INTERMEDIARY_ACCOUNT
 from innova_agent.fixtures.export import ANALYTICS_DB, TRUTH_DB, Table, build_tables
 from innova_agent.fixtures.scenario import GeneratorConfig, simulate
 from innova_agent.fixtures.writer import MANIFEST, RealDataGuardError, write_dataset
-from innova_agent.workdays import add_working_days, is_working_day
+from steps.shared.workdays import add_working_days, is_working_day
 
 CFG = GeneratorConfig()
 Rows = list[dict[str, object]]

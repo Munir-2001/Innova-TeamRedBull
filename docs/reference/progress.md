@@ -233,3 +233,6 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 ## Pipeline cleanup: each step its own code (6 Nov 2026, branch `cleanup`)
 - `impact.py` and `links.py` are split into their step folders (arrival in step 4; other supply and shortage in step 5; demand, BOM and production in step 6; customer links and slack in step 7; proposal, urgency and draft templates in step 9); `steps/pipeline/` calls them in order. The daily run and the eval cases moved to the app (`innova_agent/pipeline`, `innova_agent/evals`), since they call the app's tools.
 - Synthetic engine run identical before and after in all four modes (announced/risk x T2 off/median: impact-compare PARITY, parquet tables equal); the 20 eval cases regenerate identical; 1480 agent tests pass. Silver's parity run on the 816 real events is still to do before merging.
+
+## Working days in the engine (9 Nov 2026, branch `feat/workdays-value`, part 1)
+- `steps/shared/workdays.py` (moved from the app); setting `WORKDAYS` (default off) puts the ship days on the Italian calendar; new columns `delay_working_days`, `slack_working_days` (impact_links) and `max_delay_working_days` (impact_events), always filled. Synthetic run: every pre-existing column identical in the four modes, impact-compare PARITY.

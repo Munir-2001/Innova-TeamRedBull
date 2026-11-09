@@ -17,19 +17,37 @@ from steps.s04_new_date.arrival import (
     Arrival,
     Reslip,
     Row,
-    arrival_shift,
+    arrival_date,
     delayed_arrivals,
     event_qty,
 )
 from steps.s05_stock_and_other_supply.shortage import _level1
 from steps.s06_production_orders.production import _propagate, set_new_completions
-from steps.s07_customer_orders.margin import NO_TERMS, MarginTerms, _customer_slack, apply_t2
+from steps.s07_customer_orders.margin import (
+    NO_TERMS,
+    MarginTerms,
+    _customer_slack,
+    apply_t2,
+    delay_working_days,
+    slack_working_days,
+)
 from steps.s09_proposal.proposal import _event_row, _no_demand_row, _proposal
 from steps.shared.engine.schema import IMPACT_LINK_COLUMNS, EngineConfig
 
 _LINK_KEYS = tuple(c for c, _ in IMPACT_LINK_COLUMNS)
 _PASSTHROUGH = tuple(
-    k for k in _LINK_KEYS if k not in {"event_id", "delay_days", "hit", "t2_days", "t2_source"}
+    k
+    for k in _LINK_KEYS
+    if k
+    not in {
+        "event_id",
+        "delay_days",
+        "hit",
+        "t2_days",
+        "t2_source",
+        "delay_working_days",
+        "slack_working_days",
+    }
 )
 
 
@@ -49,7 +67,7 @@ def impact_event(
     if not links:
         return [], _no_demand_row(event)
     delayed, base = delayed_arrivals(event, cfg, slip)
-    new_arr = event["new_date"] + arrival_shift(event, cfg, slip)
+    new_arr = arrival_date(event["new_date"], event, cfg, slip)
     horizon_end = as_of + timedelta(days=cfg.cover_horizon_days)
     d1 = set_new_completions(_level1(links, other + delayed, other + base, horizon_end))
     rows = d1 + _propagate(links, d1)
@@ -68,4 +86,7 @@ def _link_row(event_id: Any, row: Row, cfg: EngineConfig, margin: MarginTerms) -
         _customer_slack(row), row, cfg.margin_t2, margin
     )
     out["hit"] = row["delay_days"] > 0
+    # post-parity: the same delay and margin in Italian working days (calendar columns unchanged)
+    out["delay_working_days"] = delay_working_days(row)
+    out["slack_working_days"] = slack_working_days(out["customer_slack"], row["customer_due"])
     return {k: out[k] for k in _LINK_KEYS}

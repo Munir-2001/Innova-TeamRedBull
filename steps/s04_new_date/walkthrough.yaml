@@ -11,6 +11,7 @@ inputs:
 outputs:
 - The delayed arrivals (one or two date + quantity pairs) and the baseline arrival at `d_original`
 - The re-slip days added
+- 'With WORKDAYS = on: the ship days on the Italian calendar (25 Apr, 1 May, weekends skipped)'
 entries:
 - order: 1
   description: The fixed chain for one event starts with the expected arrival, then the item's supply.
@@ -43,6 +44,12 @@ entries:
   test: system/agent/tests/test_reference_impact.py::test_arrival_shift
   silver: analysis/silver_pipeline/build_impact_v0.py
 - order: 6
+  description: 'One announced date -> its arrival: + 3 ship days (Italian working days with WORKDAYS
+    = on, else calendar days, the reference) + the re-slip in risk mode.'
+  path: steps/s04_new_date/arrival.py
+  symbol: arrival_date
+  test: system/agent/tests/test_working_days_engine.py::test_ship_days_calendar_vs_working
+- order: 7
   description: The delayed line's arrivals (two on a partial split) and the baseline arrival at its original
     date.
   path: steps/s04_new_date/arrival.py

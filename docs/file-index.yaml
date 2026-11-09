@@ -528,7 +528,7 @@ overrides:
   system/agent/src/innova_agent/whereami.py: {home: shared-plumbing, role: "innova-agent whereami: profile, DATA_DIR, marker, flags (no data)"}
   system/agent/src/innova_agent/data_shell.py: {home: shared-plumbing, role: "make data-shell: read-only SQL (SELECT / WITH) on DATA_DIR, behind the machine lock"}
   system/agent/src/innova_agent/logging_setup.py: {home: shared-plumbing, role: "JSON logging, with email addresses scrubbed"}
-  system/agent/src/innova_agent/workdays.py: {home: shared-plumbing, role: "Working days on the Italian calendar, supplier closures, today in Rome"}
+  steps/shared/workdays.py: {home: shared-plumbing, role: "Working days on the Italian calendar, supplier closures, today in Rome"}
   system/agent/src/innova_agent/bench.py: {home: shared-plumbing, role: "make bench: wall time, peak memory, API latency (aggregates only)"}
   system/agent/src/innova_agent/api/__init__.py: {role: "Package marker"}
   system/agent/src/innova_agent/api/main.py: {role: "Builds the FastAPI app and mounts every router"}
@@ -556,7 +556,7 @@ overrides:
   system/web/src/lib/api/cached.ts: {role: "Per-request dedupe of agent calls"}
   system/web/src/lib/api/user-header.ts: {role: "Sends the signed-in user's id to the agent"}
   system/web/src/lib/utils.ts: {home: shared-plumbing, role: "cn() class-name helper"}
-  system/web/src/lib/workdays.ts: {home: shared-plumbing, role: "Italian working days, mirroring the agent's workdays.py"}
+  system/web/src/lib/workdays.ts: {home: shared-plumbing, role: "Italian working days, mirroring steps/shared/workdays.py"}
   system/web/src/lib/fixtures.ts: {home: shared-plumbing, role: "Invented data for the unit tests"}
   system/agent/tests/__init__.py: {role: "Package marker"}
   system/agent/tests/conftest.py: {role: "Test setup: DB fixtures on the separate innova_test DB"}
@@ -695,8 +695,8 @@ tests:
   system/agent/tests/test_logging.py: system/agent/src/innova_agent/logging_setup.py
   system/agent/tests/test_machine_lock.py: system/agent/src/innova_agent/machine.py
   system/agent/tests/test_data_shell.py: system/agent/src/innova_agent/data_shell.py
-  system/agent/tests/test_workdays.py: system/agent/src/innova_agent/workdays.py
-  system/agent/tests/test_today_in_rome.py: system/agent/src/innova_agent/workdays.py
+  system/agent/tests/test_workdays.py: steps/shared/workdays.py
+  system/agent/tests/test_today_in_rome.py: steps/shared/workdays.py
   system/agent/tests/test_bench.py: system/agent/src/innova_agent/bench.py
   system/agent/tests/test_app_role.py: system/agent/alembic/versions/0004_app_role.py
   system/agent/tests/test_contract_reader.py: steps/shared/contract/reader.py
