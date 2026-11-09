@@ -311,6 +311,7 @@ def render_report(result: RunResult, package: ContractPackage, cfg: EngineConfig
         f"- arrival mode: {cfg.arrival}",
         f"- margin T2: {cfg.margin_t2}"
         + (" (reference slack, parity)" if cfg.margin_t2 == "off" else ""),
+        f"- ship days: {'working days' if cfg.workdays == 'on' else 'calendar days (parity)'}",
         f"- contract version: {package.manifest.get('contract_version')} ({kind})",
         f"- export date: {package.manifest.get('export_date')}",
         f"- run date: {date.today().isoformat()}",

@@ -16,8 +16,8 @@ from innova_agent.readmodel import schemas as s
 from innova_agent.readmodel.config import RulesConfig
 from innova_agent.readmodel.domain import LineView, build_view, is_at_risk, is_open
 from innova_agent.readmodel.store import DataStore, Row
-from innova_agent.workdays import add_working_days
 from steps.shared.llm.provider import FakeProvider, LLMProvider
+from steps.shared.workdays import add_working_days
 
 ROME = ZoneInfo("Europe/Rome")
 CACHE_SIZE = 64

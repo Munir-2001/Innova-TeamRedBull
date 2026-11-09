@@ -189,7 +189,9 @@ def _impact_run(args: argparse.Namespace) -> int:
         result = run_reference(
             data_dir,
             EngineConfig(
-                arrival=args.arrival, margin_t2=args.margin_t2 or get_settings().margin_t2
+                arrival=args.arrival,
+                margin_t2=args.margin_t2 or get_settings().margin_t2,
+                workdays=args.workdays or get_settings().workdays,
             ),
             out_dir,
             aggregates_only=args.aggregates_only,
@@ -368,6 +370,13 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="T2 in the customer margin (default: MARGIN_T2, median); 'off' = the reference "
         "slack (parity runs)",
+    )
+    ir.add_argument(
+        "--workdays",
+        choices=["off", "on"],
+        default=None,
+        help="ship days as Italian working days (default: WORKDAYS, off); 'off' = calendar days "
+        "(parity runs)",
     )
     ir.add_argument(
         "--aggregates-only",

@@ -162,9 +162,9 @@ def test_no_customer_link_carries_no_t2() -> None:
     assert (row["customer_slack"], row["t2_days"], row["t2_source"]) == (None, 0, "none")
 
 
-def test_output_has_the_t2_columns_last() -> None:
+def test_output_has_the_t2_then_the_working_day_columns_last() -> None:
     names = [c for c, _ in IMPACT_LINK_COLUMNS]
-    assert names[-2:] == ["t2_days", "t2_source"]
+    assert names[-4:] == ["t2_days", "t2_source", "delay_working_days", "slack_working_days"]
     row, _ = _one("median")
     assert list(row) == names
 
@@ -252,7 +252,9 @@ def test_median_changes_only_the_margin_and_what_reads_it(package_dir: Path, arr
     med = run_reference(package_dir, replace(base, margin_t2="median"))
     assert med.invariant_problems == ()
     keep = [
-        c for c, _ in IMPACT_LINK_COLUMNS if c not in ("customer_slack", "t2_days", "t2_source")
+        c
+        for c, _ in IMPACT_LINK_COLUMNS
+        if c not in ("customer_slack", "t2_days", "t2_source", "slack_working_days")
     ]
     assert off.impact_links.select(keep).equals(med.impact_links.select(keep))
     off_rows, med_rows = off.impact_links.to_pylist(), med.impact_links.to_pylist()

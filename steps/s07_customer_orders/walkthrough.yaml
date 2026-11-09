@@ -9,7 +9,8 @@ inputs:
 - New completions from step 06
 outputs:
 - The customer link on each `supply_demand_links` row, with its source (mrp / as_built / bom) and confidence
-- '`impact_links`: per demand, delay_days, customer margin, T2 days and source, hit or not'
+- '`impact_links`: per demand, delay_days, customer margin, T2 days and source, hit or not; the
+  delay and the margin in Italian working days'
 entries:
 - order: 1
   description: Cyberplan pegging, with the first export date of each production order to customer line
@@ -54,7 +55,19 @@ entries:
   symbol: apply_t2
   test: system/agent/tests/test_reference_margin.py::test_apply_t2
 - order: 8
-  description: 'One impact_links row per demand: delay_days, margin, T2 and whether it is hit.'
+  description: The link's delay in Italian working days (planned completion -> new completion), at
+    least 1 when the calendar delay is not 0.
+  path: steps/s07_customer_orders/margin.py
+  symbol: delay_working_days
+  test: system/agent/tests/test_working_days_engine.py::test_delay_working_days
+- order: 9
+  description: The customer margin in Italian working days, with the sign of the calendar margin.
+  path: steps/s07_customer_orders/margin.py
+  symbol: slack_working_days
+  test: system/agent/tests/test_working_days_engine.py::test_slack_working_days_keeps_the_sign
+- order: 10
+  description: 'One impact_links row per demand: delay_days, margin, T2, the working-day columns and
+    whether it is hit.'
   path: steps/pipeline/impact_event.py
   symbol: _link_row
   test: system/agent/tests/test_reference_impact.py::test_output_keys_match_the_column_lists_exactly

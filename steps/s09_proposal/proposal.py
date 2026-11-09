@@ -94,6 +94,8 @@ def _event_row(event: Row, out_links: list[Row], d1: list[Row], proposal: Propos
         "partial_qty": proposal.partial_qty,
         "partial_by": proposal.partial_by,
         "priority": round((1 + n_neg) * (1 + max_delay) / urg_days, 3),
+        # post-parity: the largest link delay in Italian working days (not in the priority)
+        "max_delay_working_days": max((int(r["delay_working_days"]) for r in out_links), default=0),
     }
     return {k: row[k] for k in _EVENT_KEYS}
 
@@ -115,5 +117,6 @@ def _no_demand_row(event: Row) -> Row:
         proposal="accept",
         reason=NO_DEMAND_REASON,
         priority=0.0,
+        max_delay_working_days=0,
     )
     return row

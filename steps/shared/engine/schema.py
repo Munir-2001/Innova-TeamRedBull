@@ -20,6 +20,8 @@ MarginT2 = Literal["median", "p80", "off"]
 """Which T2 time term the customer margin subtracts (`reference.margin`); `off` = the reference
 slack exactly (parity mode)."""
 T2Source = Literal["median", "p80", "none"]
+Workdays = Literal["off", "on"]
+"""Ship days as calendar days (`off`, the reference, parity) or Italian working days (`on`)."""
 MARGIN_T2_MODES: tuple[MarginT2, ...] = ("median", "p80", "off")
 T2_SOURCES: tuple[T2Source, ...] = ("median", "p80", "none")
 
@@ -51,6 +53,9 @@ class EngineConfig:
     # item's family; `off` (the default here) = the reference slack. The app sets it from the
     # MARGIN_T2 setting (default median).
     margin_t2: MarginT2 = "off"
+    # post-parity: `on` adds the ship days as Italian working days (`steps.shared.workdays`);
+    # `off` (the default) = calendar days, as the reference. The app sets it from WORKDAYS.
+    workdays: Workdays = "off"
 
 
 def _cols(spec: str, kind: pa.DataType) -> list[tuple[str, pa.DataType]]:
@@ -102,8 +107,9 @@ LINK_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     ("need_before_new_date", BOOL),
 )
 
-# impact_links: the reference's `keep` list, plus the post-parity T2 columns at the end (#7):
-# `t2_days` subtracted from the customer margin and its `t2_source` (median / p80 / none).
+# impact_links: the reference's `keep` list, plus the post-parity columns at the end: T2 (#7),
+# `t2_days` subtracted from the customer margin and its `t2_source` (median / p80 / none); the
+# delay and the margin in Italian working days (`delay_working_days`, `slack_working_days`).
 IMPACT_LINK_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     ("event_id", I64),
     ("as_of", DATE),
@@ -122,6 +128,8 @@ IMPACT_LINK_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     *_cols("t_prod_completed t_customer_shipped", DATE),
     ("t2_days", I64),
     ("t2_source", STR),
+    ("delay_working_days", I64),
+    ("slack_working_days", I64),
 )
 
 IMPACT_EVENT_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
@@ -137,6 +145,8 @@ IMPACT_EVENT_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     ("partial_qty", F64),
     ("partial_by", DATE),
     ("priority", F64),
+    # post-parity: the largest link delay in Italian working days
+    ("max_delay_working_days", I64),
 )
 
 

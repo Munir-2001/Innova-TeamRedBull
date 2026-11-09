@@ -534,6 +534,17 @@ File `contract/time_terms.parquet`, optional, key `(family)`, reference data (as
 - **Silver must export it** (not yet): one row per family from the as-built history (production completed → customer line shipped), median and p80 in days and the number of links. Silver's #7 numbers: overall median 2 d, p80 8 d; slower families medians 3–13 d, p80s 14–38 d. Exported by the nightly job as an optional view named `time_terms` (`docs/reference/nightly.md`), like `risk_scores`. The values are aggregates over the history, so a replay of 2025 reads terms that include later shipments: accepted as a calibration constant, like the risk model's training (decisions, 3 Nov).
 - **Synthetic.** Families on produced items: fan products `FC`, kits and the sub-assembly `KT` (no `time_terms` row: T2 falls back to 0), `PD0816AA` and `PD0832AA` `AH`, `PD0824AA` `CH`, the other products `HP`; components have none. Terms: HP 2 / 8 (1,840 links), FC 2 / 8 (610), AH 5 / 14 (220), CH 11 / 32 (64). Assigned by code, without the rng: no other table changes. The real-scale package: products `HP`, 1 in 10 `AH`, 1 in 20 `CH`, kits and subs `KT`; the same four terms.
 
+## B10. Working days in the engine output (app side, 9 Nov 2026)
+No new input. The engine adds three output columns at the end of its tables (after the T2 columns), always filled, counted on the Italian calendar (`steps/shared/workdays.py`); the calendar columns do not change:
+
+| table | column | type | meaning |
+|---|---|---|---|
+| impact_links | delay_working_days | BIGINT | `delay_days` in working days: planned completion -> new completion (BOM demand: need date -> need date + delay_days) |
+| impact_links | slack_working_days | BIGINT | the customer margin in working days (from due − margin to the due date); null when the margin is null |
+| impact_events | max_delay_working_days | BIGINT | the largest `delay_working_days` of the event |
+
+A value that is not 0 in calendar days counts at least ±1 working day, with the same sign. Setting `WORKDAYS=on` (default `off`, the reference) also adds the 3 ship days of a ship date as working days.
+
 ## B9. email_bodies (app side, 3 Nov 2026, #12)
 The contract carries no email text (privacy rule). For the on-prem or demo run only, silver **may** export the text of the emails behind the delay events. File `contract/email_bodies.parquet`, optional, key `(email_id)`, read-only.
 

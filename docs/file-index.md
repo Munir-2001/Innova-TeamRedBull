@@ -18,7 +18,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 10 · Planner decides](#step-10--planner-decides) | 46 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 27 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 96 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 63 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 64 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 35 |
 | [Docs and results](#docs-and-results) | 82 |
 
@@ -252,12 +252,12 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
-| [`steps/__init__.py`](../steps/__init__.py) | Marks steps/ as the pipeline package | — | `steps/pipeline/build_links.py`, `steps/pipeline/impact_event.py`, `steps/s01_email_in/export.py` (+45) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`steps/__init__.py`](../steps/__init__.py) | Marks steps/ as the pipeline package | — | `steps/pipeline/build_links.py`, `steps/pipeline/impact_event.py`, `steps/s01_email_in/export.py` (+46) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/pipeline/__init__.py`](../steps/pipeline/__init__.py) | The pure engine: calls the steps in order | — | `steps/pipeline/build_links.py`, `steps/pipeline/impact_event.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/pipeline/build_links.py`](../steps/pipeline/build_links.py) | Per delay event: every demand of the delayed item (steps 6-7 in order) | [`test_reference_links.py`](../system/agent/tests/test_reference_links.py) | `steps/shared/data/contract_data.py`, `steps/shared/engine/run.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/pipeline/impact_event.py`](../steps/pipeline/impact_event.py) | Per event: arrival, extra delay vs baseline, new completion, slack, proposal, priority (steps 4-9) | [`test_reference_cases.py`](../system/agent/tests/test_reference_cases.py), [`test_reference_impact.py`](../system/agent/tests/test_reference_impact.py) | `steps/shared/engine/run.py`, `tools/impact.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/shared/README.md`](../steps/shared/README.md) | Pipeline code used by several steps | — | — |
-| [`steps/shared/__init__.py`](../steps/shared/__init__.py) | Pipeline code used by several steps | — | `steps/shared/contract/export_schema.py`, `steps/shared/contract/reader.py`, `steps/shared/contract/schema.py` (+14) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`steps/shared/__init__.py`](../steps/shared/__init__.py) | Pipeline code used by several steps | — | `steps/shared/contract/export_schema.py`, `steps/shared/contract/reader.py`, `steps/shared/contract/schema.py` (+15) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/shared/contract/__init__.py`](../steps/shared/contract/__init__.py) | Pipeline code used by several steps | — | `data_shell.py`, `evals/case_copies.py`, `fixtures/chain_scale.py` (+16) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/shared/contract/export_schema.py`](../steps/shared/contract/export_schema.py) | Writes the schema out as Markdown (contract_v3_schema.md) | [`test_contract_schema_doc.py`](../system/agent/tests/test_contract_schema_doc.py) | `cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/shared/contract/reader.py`](../steps/shared/contract/reader.py) | Checks a package against the schema and opens it read-only | [`test_contract_reader.py`](../system/agent/tests/test_contract_reader.py) | `api/events.py`, `cli.py`, `evidence/cli.py` (+6) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
@@ -385,6 +385,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
+| [`steps/shared/workdays.py`](../steps/shared/workdays.py) | Working days on the Italian calendar, supplier closures, today in Rome | [`test_today_in_rome.py`](../system/agent/tests/test_today_in_rome.py), [`test_workdays.py`](../system/agent/tests/test_workdays.py) | `api/demo.py`, `api/ui.py`, `engine/guards.py` (+11) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/alembic.ini`](../system/agent/alembic.ini) | Postgres migrations (Alembic) | — | — |
 | [`system/agent/alembic/env.py`](../system/agent/alembic/env.py) | Postgres migrations (Alembic) | — | — |
 | [`system/agent/alembic/script.py.mako`](../system/agent/alembic/script.py.mako) | Postgres migrations (Alembic) | — | — |
@@ -394,7 +395,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/alembic/versions/0004_app_role.py`](../system/agent/alembic/versions/0004_app_role.py) | Postgres migrations (Alembic) | [`test_app_role.py`](../system/agent/tests/test_app_role.py) | — |
 | [`system/agent/alembic/versions/0005_follow_up_eml.py`](../system/agent/alembic/versions/0005_follow_up_eml.py) | Postgres migrations (Alembic) | — | — |
 | [`system/agent/alembic/versions/0006_role_model_v2.py`](../system/agent/alembic/versions/0006_role_model_v2.py) | Postgres migrations (Alembic) | — | — |
-| [`system/agent/src/innova_agent/__init__.py`](../system/agent/src/innova_agent/__init__.py) | Package marker | — | `api/access.py`, `api/admin.py`, `api/assistant.py` (+97) · reached from: API app (uvicorn `innova_agent.api.main:app`), Alembic migrations, CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/__init__.py`](../system/agent/src/innova_agent/__init__.py) | Package marker | — | `api/access.py`, `api/admin.py`, `api/assistant.py` (+96) · reached from: API app (uvicorn `innova_agent.api.main:app`), Alembic migrations, CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/api/__init__.py`](../system/agent/src/innova_agent/api/__init__.py) | Package marker | — | `api/access.py`, `api/admin.py`, `api/assistant.py` (+12) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/api/deps.py`](../system/agent/src/innova_agent/api/deps.py) | Shared dependencies: DB session, internal-token check | — | `api/access.py`, `api/admin.py`, `api/assistant.py` (+7) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/api/main.py`](../system/agent/src/innova_agent/api/main.py) | Builds the FastAPI app and mounts every router | — | entry point: the API app (Dockerfile, compose) |
@@ -429,9 +430,9 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/readmodel/__init__.py`](../system/agent/src/innova_agent/readmodel/__init__.py) | Package marker | — | `api/ui.py`, `drafting.py`, `engine/guards.py` (+6) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/tools/__init__.py`](../system/agent/src/innova_agent/tools/__init__.py) | Package marker | — | `api/drafts.py`, `api/events.py`, `assistant/answer.py` (+15) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/whereami.py`](../system/agent/src/innova_agent/whereami.py) | innova-agent whereami: profile, DATA_DIR, marker, flags (no data) | — | `cli.py`, `data_shell.py` · reached from: CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/workdays.py`](../system/agent/src/innova_agent/workdays.py) | Working days on the Italian calendar, supplier closures, today in Rome | [`test_today_in_rome.py`](../system/agent/tests/test_today_in_rome.py), [`test_workdays.py`](../system/agent/tests/test_workdays.py) | `api/demo.py`, `api/ui.py`, `engine/guards.py` (+9) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/tests/__init__.py`](../system/agent/tests/__init__.py) | Package marker | — | — |
 | [`system/agent/tests/conftest.py`](../system/agent/tests/conftest.py) | Test setup: DB fixtures on the separate innova_test DB | — | — |
+| [`system/agent/tests/test_working_days_engine.py`](../system/agent/tests/test_working_days_engine.py) | pytest test or helper (synthetic data only) | — | — |
 | [`system/agent/tests/tools_helpers.py`](../system/agent/tests/tools_helpers.py) | Test helper: shared synthetic package for tool tests | — | — |
 | [`system/web/e2e/global-setup.ts`](../system/web/e2e/global-setup.ts) | e2e setup: fresh test DB and one user per role | — | — |
 | [`system/web/e2e/helpers.ts`](../system/web/e2e/helpers.ts) | e2e helpers: replay date, sign-in, Today rows | — | — |
@@ -445,7 +446,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/src/lib/api/user-header.ts`](../system/web/src/lib/api/user-header.ts) | Sends the signed-in user's id to the agent | — | — |
 | [`system/web/src/lib/fixtures.ts`](../system/web/src/lib/fixtures.ts) | Invented data for the unit tests | [`fixtures-components.test.tsx`](../system/web/tests/unit/fixtures-components.test.tsx) | — |
 | [`system/web/src/lib/utils.ts`](../system/web/src/lib/utils.ts) | cn() class-name helper | — | — |
-| [`system/web/src/lib/workdays.ts`](../system/web/src/lib/workdays.ts) | Italian working days, mirroring the agent's workdays.py | — | — |
+| [`system/web/src/lib/workdays.ts`](../system/web/src/lib/workdays.ts) | Italian working days, mirroring steps/shared/workdays.py | — | — |
 | [`system/web/tests/unit/server-only-stub.ts`](../system/web/tests/unit/server-only-stub.ts) | Stub for server-only imports in unit tests | — | — |
 | [`system/web/tests/unit/setup.ts`](../system/web/tests/unit/setup.ts) | Vitest setup | — | — |
 

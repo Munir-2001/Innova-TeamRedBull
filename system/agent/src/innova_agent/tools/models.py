@@ -230,6 +230,12 @@ class ImpactLink(Strict):
     t2_source: T2Source = Field(
         default="none", description="median / p80 of the family's T2, or none (T2 = 0)"
     )
+    delay_working_days: int = Field(
+        default=0, description="delay_days in Italian working days (planned -> new completion)"
+    )
+    slack_working_days: int | None = Field(
+        default=None, description="customer margin in Italian working days; < 0 = late"
+    )
 
 
 class ImpactSummary(Strict):
@@ -250,6 +256,9 @@ class ImpactSummary(Strict):
     partial_qty: float | None
     partial_by: date | None
     priority: float
+    max_delay_working_days: int = Field(
+        default=0, description="the largest link delay in Italian working days"
+    )
 
 
 class ImpactOutput(ToolOutput):
