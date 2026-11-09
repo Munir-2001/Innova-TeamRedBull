@@ -4,7 +4,7 @@
 
 One node per file named in the ten walkthroughs (`steps/NN-*/walkthrough.yaml`), in the order the code runs. Edges carry the table or endpoint passed on. Dashed nodes are silver's analysis scripts, which arrive later in `analysis/silver_pipeline/`.
 
-Every node is reachable from an entry point: the import graph reaches 181 of 181 Python modules (the rest of the evidence is in [file-index.md](file-index.md)).
+Every node is reachable from an entry point: the import graph reaches 182 of 182 Python modules (the rest of the evidence is in [file-index.md](file-index.md)).
 
 ```mermaid
 flowchart LR
@@ -53,25 +53,26 @@ flowchart LR
     N34["s08_supplier_score/predicted.py<br/>select_predicted"]
     N35["tools/supplier_history.py<br/>run"]
     N36["s09_proposal/proposal.py<br/>_proposal"]
-    N37["s09_proposal/urgency.py<br/>urgency"]
-    N38["s09_proposal/draft.py<br/>rende"]
-    N39["tools/draft_supplier_email.py<br/>run"]
-    N40["pipeline/run.py<br/>run_daily_triage"]
-    N41["pipeline/models.py<br/>rank_key"]
-    N44["assistant/answer.py<br/>answe"]
-    N46["tools/log_decision.py<br/>run"]
-    N47["audit.py<br/>record"]
+    N37["s09_proposal/value.py<br/>value_customers_late"]
+    N38["s09_proposal/urgency.py<br/>urgency"]
+    N39["s09_proposal/draft.py<br/>rende"]
+    N40["tools/draft_supplier_email.py<br/>run"]
+    N41["pipeline/run.py<br/>run_daily_triage"]
+    N42["pipeline/models.py<br/>rank_key"]
+    N45["assistant/answer.py<br/>answe"]
+    N47["tools/log_decision.py<br/>run"]
+    N48["audit.py<br/>record"]
   end
   subgraph API["API (system/agent)"]
     direction TB
-    N42["api/events.py<br/>events"]
-    N48["api/drafts.py<br/>event_draft_use"]
-    N49["api/exports.py<br/>export_today"]
+    N43["api/events.py<br/>events"]
+    N49["api/drafts.py<br/>event_draft_use"]
+    N50["api/exports.py<br/>export_today"]
   end
   subgraph SCREENS["Screens (system/web)"]
     direction TB
-    N43["app/(app)/page.tsx<br/>TodayPage"]
-    N45["components/events/decision-panel.tsx<br/>DecisionPanel"]
+    N44["app/(app)/page.tsx<br/>TodayPage"]
+    N46["components/events/decision-panel.tsx<br/>DecisionPanel"]
   end
   N0 -->|"nightly run"| N1
   N1 --> N2
@@ -122,16 +123,17 @@ flowchart LR
   N37 --> N38
   N38 --> N39
   N39 --> N40
-  N40 -->|"the day list"| N41
-  N41 -->|"the ranked day list"| N42
-  N42 -->|"/ui/events"| N43
-  N43 --> N44
+  N40 --> N41
+  N41 -->|"the day list"| N42
+  N42 -->|"the ranked day list"| N43
+  N43 -->|"/ui/events"| N44
   N44 --> N45
-  N45 -->|"/ui/events/{key}/decision"| N42
-  N42 -->|"audit_log"| N46
-  N46 -->|"audit_log"| N47
-  N47 --> N48
-  N48 -->|"audit_log"| N49
+  N45 --> N46
+  N46 -->|"/ui/events/{key}/decision"| N43
+  N43 -->|"audit_log"| N47
+  N47 -->|"audit_log"| N48
+  N48 --> N49
+  N49 -->|"audit_log"| N50
   S0["pending: build_asof_dataset.sql<br/>(analysis/silver_pipeline/)"]
   S0 -.-> N33
   style S0 stroke-dasharray: 5 5

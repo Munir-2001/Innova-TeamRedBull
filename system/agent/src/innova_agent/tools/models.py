@@ -236,6 +236,9 @@ class ImpactLink(Strict):
     slack_working_days: int | None = Field(
         default=None, description="customer margin in Italian working days; < 0 = late"
     )
+    customer_line_value: float | None = Field(
+        default=None, description="the linked customer line's value as exported (EUR, no FX)"
+    )
 
 
 class ImpactSummary(Strict):
@@ -258,6 +261,14 @@ class ImpactSummary(Strict):
     priority: float
     max_delay_working_days: int = Field(
         default=0, description="the largest link delay in Italian working days"
+    )
+    value_customers_late: float | None = Field(
+        default=None,
+        description="sum of line values of the distinct customer lines that ship late; null = "
+        "a late line has no value",
+    )
+    value_po_delayed: float | None = Field(
+        default=None, description="PO line value x delayed qty / ordered qty; null = unknown"
     )
 
 

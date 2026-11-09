@@ -135,6 +135,11 @@ export const ImpactLink = z.object({
   /** T2 (production end -> shipment) subtracted from customer_slack, and where it came from (#7) */
   t2_days: z.number().int().default(0),
   t2_source: z.enum(["median", "p80", "none"]).default("none"),
+  /** the delay and the customer margin in Italian working days (post-parity) */
+  delay_working_days: z.number().int().default(0),
+  slack_working_days: z.number().int().nullable().default(null),
+  /** the linked customer line's value as exported (EUR, no currency conversion) */
+  customer_line_value: z.number().nullable().default(null),
 });
 export type ImpactLink = z.infer<typeof ImpactLink>;
 
@@ -208,6 +213,11 @@ export const EventDetail = z.object({
       short_qty: z.number(),
       worst_slack: z.number().nullable(),
       max_delay_days: z.number().nullable(),
+      max_delay_working_days: z.number().int().default(0),
+      /** sum of the line values of the distinct customer lines that ship late; null = unknown */
+      value_customers_late: z.number().nullable().default(null),
+      /** PO line value x delayed qty / ordered qty; null = unknown */
+      value_po_delayed: z.number().nullable().default(null),
     }),
   }),
   proposal: z.object({

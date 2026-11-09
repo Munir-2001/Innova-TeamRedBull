@@ -236,3 +236,6 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 
 ## Working days in the engine (9 Nov 2026, branch `feat/workdays-value`, part 1)
 - `steps/shared/workdays.py` (moved from the app); setting `WORKDAYS` (default off) puts the ship days on the Italian calendar; new columns `delay_working_days`, `slack_working_days` (impact_links) and `max_delay_working_days` (impact_events), always filled. Synthetic run: every pre-existing column identical in the four modes, impact-compare PARITY.
+
+## Value of the delay (9 Nov 2026, branch `feat/workdays-value`, part 2)
+- New `impact_links.customer_line_value`, `impact_events.value_customers_late` (distinct late customer lines, null when one has no value) and `value_po_delayed`; in the impact tool and `GET /ui/events/{key}`; the event detail shows "Valore esposto al ritardo". Synthetic run: every pre-existing column identical in the four modes, PARITY.

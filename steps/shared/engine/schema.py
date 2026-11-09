@@ -82,6 +82,9 @@ EVENT_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     ("qty_later", F64),
     ("date_later", DATE),
     ("split_status", STR),
+    # post-parity (value of the delay): the PO line's exported value and ordered quantity
+    ("po_line_value", F64),
+    ("po_line_qty", F64),
 )
 
 # links: one row per event x demand (production order at some level, or BOM demand).
@@ -105,6 +108,8 @@ LINK_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     ("confidence", STR),
     *_cols("t_prod_completed t_customer_shipped", DATE),
     ("need_before_new_date", BOOL),
+    # post-parity (value of the delay): the linked customer line's exported value
+    ("customer_line_value", F64),
 )
 
 # impact_links: the reference's `keep` list, plus the post-parity columns at the end: T2 (#7),
@@ -130,6 +135,8 @@ IMPACT_LINK_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     ("t2_source", STR),
     ("delay_working_days", I64),
     ("slack_working_days", I64),
+    # post-parity: the linked customer line's value as exported (EUR, no currency conversion)
+    ("customer_line_value", F64),
 )
 
 IMPACT_EVENT_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
@@ -147,6 +154,9 @@ IMPACT_EVENT_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     ("priority", F64),
     # post-parity: the largest link delay in Italian working days
     ("max_delay_working_days", I64),
+    # post-parity: value of the delay (`s09_proposal.value`), as exported, null when unknown
+    ("value_customers_late", F64),
+    ("value_po_delayed", F64),
 )
 
 

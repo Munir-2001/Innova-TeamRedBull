@@ -12,7 +12,8 @@ inputs:
 outputs:
 - '`link_candidates` in the extraction store'
 - The `current` package, checked against the contract
-- 'Per email: its PO lines and link confidence (the triage), and the engine `events`, one per delay event'
+- 'Per email: its PO lines and link confidence (the triage), and the engine `events`, one per delay event
+  (with the PO line''s value and ordered quantity, for the value of the delay)'
 entries:
 - order: 1
   description: The open PO lines and the item catalogue of the package are indexed so each email line

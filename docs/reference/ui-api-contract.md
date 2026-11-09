@@ -205,6 +205,10 @@ type ImpactLink = {
   hit: boolean; confidence: "high" | "medium" | "low" | null;
   t2_days: number;                    // 3 Nov, #7: T2 (production end -> shipment) in the margin
   t2_source: "median" | "p80" | "none"; // MARGIN_T2 and the produced item's family; none = 0
+  // 9 Nov, post-parity (data-contract B10, B11)
+  delay_working_days: number;         // delay_days in Italian working days
+  slack_working_days: number | null;  // customer margin in Italian working days; < 0 = late
+  customer_line_value: number | null; // the linked customer line's value as exported (EUR, no FX)
 };
 ```
 
@@ -236,6 +240,12 @@ with `Localized = { it, en }` (`reason_line` as on the card),
 the display text of `proposal.reason`, `proposal.trace` and `predicted.top_reasons`
 (`api/localize.py`; presentation only, the machine strings stay byte-identical; an unknown
 string passes through in both languages). 404 when `key` is not in that day's run.
+`impact.summary` (the tool's `ImpactSummary`) also carries, since 9 Nov (data-contract B10,
+B11): `max_delay_working_days: number`, `value_customers_late: number | null` (sum of the line
+values of the distinct customer lines that ship late; null = a late line has no value) and
+`value_po_delayed: number | null` (PO line value × delayed qty / ordered qty). The detail
+screen shows `value_customers_late` as one line, "Valore esposto al ritardo" / "Value exposed
+to the delay" (euro, two decimals, the UI language's separators; null = "—").
 
 ### `GET /ui/events/{key}/links?as_of&mode[&offset&limit]`
 `{ as_of, mode, key, event_id, items: ImpactLink[], total }` — the impact tree of the detail

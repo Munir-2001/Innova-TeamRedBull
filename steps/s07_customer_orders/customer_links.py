@@ -33,7 +33,8 @@ def _customer_lines(con: duckdb.DuckDBPyConnection) -> None:
         SELECT a AS ca, s AS cs, n AS cn, r AS cr, upper(trim(order_code)) AS ccode, customer,
                item AS citem, qty AS cqty, d_order AS c_order, d_requested, d_confirmed,
                coalesce(d_original, d_requested) AS c_due,
-               d_shipped AS t_shipped, d_first_shipment AS t_first_shipment
+               d_shipped AS t_shipped, d_first_shipment AS t_first_shipment,
+               line_value AS cvalue  -- post-parity: value of the delay (s09_proposal.value)
         FROM customer_lines""")
 
 
@@ -114,7 +115,8 @@ def _links(con: duckdb.DuckDBPyConnection) -> None:
                     ELSE 'low' END AS confidence,
                -- truth for the backtest only (never used as input)
                x.t_completed AS t_prod_completed, cl.t_shipped AS t_customer_shipped,
-               (x.need_date < e.new_date) AS need_before_new_date
+               (x.need_date < e.new_date) AS need_before_new_date,
+               cl.cvalue AS customer_line_value
         FROM (SELECT event_id, level, need_item, demand_source, pa, ps, pn, pr, prod_code,
                      prod_item, prod_qty, p_order, d_plan_start, d_plan_end, subcontracted,
                      qty_needed, need_date, need_date_final, partly_issued, path, t_completed,

@@ -115,7 +115,7 @@ WHERE snapshot_on = snap.s AND day = day.d AND {src.stock_item} = ?
 | [`contract_data.py` → `ContractData.stock`](../../steps/shared/data/contract_data.py#L287-L307) | `steps/shared/data` | Stock at as_of from the latest snapshot; None means unknown (today the engine ignores it). |
 | [`stock_and_supply.py` → `run`](../../system/agent/src/innova_agent/tools/stock_and_supply.py#L12-L34) | `system/agent/src/innova_agent/tools` | Tool stock_and_supply: stock (or unknown) and the other open PO lines, without the delayed one. |
 | [`impact.py` → `run`](../../system/agent/src/innova_agent/tools/impact.py#L67-L89) | `system/agent/src/innova_agent/tools` | Tool impact: runs the engine for one event and returns its links and summary. |
-| [`impact_event.py` → `impact_event`](../../steps/pipeline/impact_event.py#L54-L76) | `steps/pipeline` | One event: other supply plus the delayed arrivals, against the event's demands, with and without the delay. |
+| [`impact_event.py` → `impact_event`](../../steps/pipeline/impact_event.py#L55-L77) | `steps/pipeline` | One event: other supply plus the delayed arrivals, against the event's demands, with and without the delay. |
 <!-- shared:end -->
 
 ## How to run
@@ -143,8 +143,8 @@ cd system/agent && uv run pytest tests/test_reference_allocate.py tests/test_ref
 - [`test_data_contract.py::test_stock_is_none_when_unknown`](../../system/agent/tests/test_data_contract.py#L501-L513)
 - [`test_tools_read.py::test_stock_and_supply_exclude_and_until`](../../system/agent/tests/test_tools_read.py#L260-L280)
 - [`test_tools_impact.py::test_impact_tool_equals_the_reference_run`](../../system/agent/tests/test_tools_impact.py#L80-L100)
-- [`test_reference_impact.py::test_two_pos_for_one_item_other_supply_on_time_means_accept`](../../system/agent/tests/test_reference_impact.py#L361-L369)
-- [`test_reference_impact.py::test_common_part_only_the_extra_shortage_is_blamed`](../../system/agent/tests/test_reference_impact.py#L311-L329)
+- [`test_reference_impact.py::test_two_pos_for_one_item_other_supply_on_time_means_accept`](../../system/agent/tests/test_reference_impact.py#L363-L371)
+- [`test_reference_impact.py::test_common_part_only_the_extra_shortage_is_blamed`](../../system/agent/tests/test_reference_impact.py#L313-L331)
 - [`test_reference_allocate.py::test_allocate`](../../system/agent/tests/test_reference_allocate.py#L12-L94)
 <!-- tests:end -->
 
@@ -171,8 +171,8 @@ cd system/agent && uv run pytest tests/test_reference_allocate.py tests/test_ref
 | 4 | Stock at as_of from the latest snapshot; None means unknown (today the engine ignores it). | [`contract_data.py` → `ContractData.stock`](../../steps/shared/data/contract_data.py#L287-L307) | [`test_data_contract.py::test_stock_is_none_when_unknown`](../../system/agent/tests/test_data_contract.py#L501-L513) | — |
 | 5 | Tool stock_and_supply: stock (or unknown) and the other open PO lines, without the delayed one. | [`stock_and_supply.py` → `run`](../../system/agent/src/innova_agent/tools/stock_and_supply.py#L12-L34) | [`test_tools_read.py::test_stock_and_supply_exclude_and_until`](../../system/agent/tests/test_tools_read.py#L260-L280) | — |
 | 6 | Tool impact: runs the engine for one event and returns its links and summary. | [`impact.py` → `run`](../../system/agent/src/innova_agent/tools/impact.py#L67-L89) | [`test_tools_impact.py::test_impact_tool_equals_the_reference_run`](../../system/agent/tests/test_tools_impact.py#L80-L100) | — |
-| 7 | One event: other supply plus the delayed arrivals, against the event's demands, with and without the delay. | [`impact_event.py` → `impact_event`](../../steps/pipeline/impact_event.py#L54-L76) | [`test_reference_impact.py::test_two_pos_for_one_item_other_supply_on_time_means_accept`](../../system/agent/tests/test_reference_impact.py#L361-L369) | `analysis/silver_pipeline/build_impact_v0.py` (pending) |
-| 8 | Level-1 demands sorted by need date get supply in arrival order; delay_days = extra days short vs the baseline. | [`shortage.py` → `_level1`](../../steps/s05_stock_and_other_supply/shortage.py#L29-L47) | [`test_reference_impact.py::test_common_part_only_the_extra_shortage_is_blamed`](../../system/agent/tests/test_reference_impact.py#L311-L329) | `analysis/silver_pipeline/build_impact_v0.py` (pending) |
+| 7 | One event: other supply plus the delayed arrivals, against the event's demands, with and without the delay. | [`impact_event.py` → `impact_event`](../../steps/pipeline/impact_event.py#L55-L77) | [`test_reference_impact.py::test_two_pos_for_one_item_other_supply_on_time_means_accept`](../../system/agent/tests/test_reference_impact.py#L363-L371) | `analysis/silver_pipeline/build_impact_v0.py` (pending) |
+| 8 | Level-1 demands sorted by need date get supply in arrival order; delay_days = extra days short vs the baseline. | [`shortage.py` → `_level1`](../../steps/s05_stock_and_other_supply/shortage.py#L29-L47) | [`test_reference_impact.py::test_common_part_only_the_extra_shortage_is_blamed`](../../system/agent/tests/test_reference_impact.py#L313-L331) | `analysis/silver_pipeline/build_impact_v0.py` (pending) |
 | 9 | Allocation: the cover date of each demand is the first day cumulative supply reaches cumulative demand. | [`allocate.py` → `allocate`](../../steps/s05_stock_and_other_supply/allocate.py#L17-L38) | [`test_reference_allocate.py::test_allocate`](../../system/agent/tests/test_reference_allocate.py#L12-L94) | — |
 <!-- walkthrough:end -->
 

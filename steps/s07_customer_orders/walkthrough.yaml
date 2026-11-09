@@ -10,7 +10,7 @@ inputs:
 outputs:
 - The customer link on each `supply_demand_links` row, with its source (mrp / as_built / bom) and confidence
 - '`impact_links`: per demand, delay_days, customer margin, T2 days and source, hit or not; the
-  delay and the margin in Italian working days'
+  delay and the margin in Italian working days, and the linked customer line''s value'
 entries:
 - order: 1
   description: Cyberplan pegging, with the first export date of each production order to customer line
