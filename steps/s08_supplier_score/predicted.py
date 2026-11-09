@@ -126,6 +126,8 @@ def pseudo_event(score: Row, line: Row, as_of: date, rank: int) -> Row:
         "qty_later": None,
         "date_later": None,
         "split_status": "none",
+        "po_line_value": line.get("line_value"),
+        "po_line_qty": line.get("qty"),
     }
 
 

@@ -47,6 +47,7 @@ _PASSTHROUGH = tuple(
         "t2_source",
         "delay_working_days",
         "slack_working_days",
+        "customer_line_value",
     }
 )
 
@@ -89,4 +90,7 @@ def _link_row(event_id: Any, row: Row, cfg: EngineConfig, margin: MarginTerms) -
     # post-parity: the same delay and margin in Italian working days (calendar columns unchanged)
     out["delay_working_days"] = delay_working_days(row)
     out["slack_working_days"] = slack_working_days(out["customer_slack"], row["customer_due"])
+    # post-parity: the linked customer line's value (None when not in the links, e.g. old rows)
+    value = row.get("customer_line_value")
+    out["customer_line_value"] = float(value) if value is not None else None
     return {k: out[k] for k in _LINK_KEYS}

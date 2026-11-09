@@ -176,13 +176,13 @@ GROUP BY 1, 2
 SELECT * FROM links_t ORDER BY ALL
 ```
 
-[`customer_links.py` → `_climb`](../../steps/s07_customer_orders/customer_links.py#L42-L67) (line 45), reads —:
+[`customer_links.py` → `_climb`](../../steps/s07_customer_orders/customer_links.py#L43-L68) (line 46), reads —:
 
 ```sql
 CREATE OR REPLACE TEMP TABLE dem AS SELECT *, NULL::VARCHAR AS path FROM dem1
 ```
 
-[`customer_links.py` → `_climb`](../../steps/s07_customer_orders/customer_links.py#L42-L67) (line 48), reads `events`, `production_components`, `prod_to_customer`:
+[`customer_links.py` → `_climb`](../../steps/s07_customer_orders/customer_links.py#L43-L68) (line 49), reads `events`, `production_components`, `prod_to_customer`:
 
 ```sql
 INSERT INTO dem
@@ -216,7 +216,7 @@ GROUP BY ALL
 | Function | Lives in | What it does here |
 |---|---|---|
 | [`build_links.py` → `build_links`](../../steps/pipeline/build_links.py#L34-L51) | `steps/pipeline` | Build the links: one row per event and affected demand (production order at any level, or BOM demand). |
-| [`customer_links.py` → `_climb`](../../steps/s07_customer_orders/customer_links.py#L42-L67) | `steps/s07_customer_orders` | Climb: an order with no customer link whose item feeds another released order adds that order one level up. |
+| [`customer_links.py` → `_climb`](../../steps/s07_customer_orders/customer_links.py#L43-L68) | `steps/s07_customer_orders` | Climb: an order with no customer link whose item feeds another released order adds that order one level up. |
 <!-- shared:end -->
 
 ## How to run
@@ -242,9 +242,9 @@ cd system/agent && uv run pytest tests/test_reference_links.py tests/test_refere
 - [`test_reference_cases.py::test_level2_climb_reaches_the_parent_order`](../../system/agent/tests/test_reference_cases.py#L417-L439)
 - [`test_reference_cases.py::test_where_used_takes_only_the_bom_line_valid_on_as_of`](../../system/agent/tests/test_reference_cases.py#L624-L670)
 - [`test_reference_links.py::test_bom_only_customer_line`](../../system/agent/tests/test_reference_links.py#L258-L283)
-- [`test_reference_impact.py::test_parent_is_late_by_the_child_overshoot_minus_the_baseline`](../../system/agent/tests/test_reference_impact.py#L431-L467)
-- [`test_reference_impact.py::test_propagation_chains_through_level_three_and_stops_at_an_empty_level`](../../system/agent/tests/test_reference_impact.py#L470-L493)
-- [`test_reference_impact.py::test_parent_without_need_date_or_without_plan_end`](../../system/agent/tests/test_reference_impact.py#L496-L509)
+- [`test_reference_impact.py::test_parent_is_late_by_the_child_overshoot_minus_the_baseline`](../../system/agent/tests/test_reference_impact.py#L433-L469)
+- [`test_reference_impact.py::test_propagation_chains_through_level_three_and_stops_at_an_empty_level`](../../system/agent/tests/test_reference_impact.py#L472-L495)
+- [`test_reference_impact.py::test_parent_without_need_date_or_without_plan_end`](../../system/agent/tests/test_reference_impact.py#L498-L511)
 <!-- tests:end -->
 
 ## Status
@@ -265,12 +265,12 @@ cd system/agent && uv run pytest tests/test_reference_links.py tests/test_refere
 |---|---|---|---|---|
 | 1 | Build the links: one row per event and affected demand (production order at any level, or BOM demand). | [`build_links.py` → `build_links`](../../steps/pipeline/build_links.py#L34-L51) | [`test_reference_links.py::test_fan_out`](../../system/agent/tests/test_reference_links.py#L179-L200) | `analysis/silver_pipeline/build_supply_demand_links.py` (pending) |
 | 2 | Level 1: released production orders that still need the item, need date = planned completion - 1. | [`demand.py` → `_level_one`](../../steps/s06_production_orders/demand.py#L31-L47) | [`test_reference_cases.py::test_component_issued_on_as_of_is_no_demand_for_that_item_only`](../../system/agent/tests/test_reference_cases.py#L538-L567) | `analysis/silver_pipeline/build_supply_demand_links.py` (pending) |
-| 3 | Climb: an order with no customer link whose item feeds another released order adds that order one level up. | [`customer_links.py` → `_climb`](../../steps/s07_customer_orders/customer_links.py#L42-L67) | [`test_reference_cases.py::test_level2_climb_reaches_the_parent_order`](../../system/agent/tests/test_reference_cases.py#L417-L439) | `analysis/silver_pipeline/build_supply_demand_links.py` (pending) |
+| 3 | Climb: an order with no customer link whose item feeds another released order adds that order one level up. | [`customer_links.py` → `_climb`](../../steps/s07_customer_orders/customer_links.py#L43-L68) | [`test_reference_cases.py::test_level2_climb_reaches_the_parent_order`](../../system/agent/tests/test_reference_cases.py#L417-L439) | `analysis/silver_pipeline/build_supply_demand_links.py` (pending) |
 | 4 | Where-used: from the item up through every BOM valid on as_of (no phantom rule, as in silver's reference). | [`bom.py` → `_where_used`](../../steps/s06_production_orders/bom.py#L33-L50) | [`test_reference_cases.py::test_where_used_takes_only_the_bom_line_valid_on_as_of`](../../system/agent/tests/test_reference_cases.py#L624-L670) | `analysis/silver_pipeline/build_supply_demand_links.py` (pending) |
 | 5 | BOM demand: open customer lines with no released production order whose item's BOM holds the delayed item. | [`bom.py` → `_bom_links`](../../steps/s06_production_orders/bom.py#L54-L73) | [`test_reference_links.py::test_bom_only_customer_line`](../../system/agent/tests/test_reference_links.py#L258-L283) | `analysis/silver_pipeline/build_supply_demand_links.py` (pending) |
-| 6 | Higher levels: a parent order is late by how much the child's new completion passes its need date, minus the baseline. | [`production.py` → `_propagate`](../../steps/s06_production_orders/production.py#L33-L51) | [`test_reference_impact.py::test_parent_is_late_by_the_child_overshoot_minus_the_baseline`](../../system/agent/tests/test_reference_impact.py#L431-L467) | `analysis/silver_pipeline/build_impact_v0.py` (pending) |
-| 7 | The extra lateness of one parent: the worst child overshoot minus what was already late without the delay. | [`production.py` → `_parent_extra`](../../steps/s06_production_orders/production.py#L55-L62) | [`test_reference_impact.py::test_propagation_chains_through_level_three_and_stops_at_an_empty_level`](../../system/agent/tests/test_reference_impact.py#L470-L493) | — |
-| 8 | New completion of a production order = planned completion + delay_days. | [`production.py` → `_new_completion`](../../steps/s06_production_orders/production.py#L24-L26) | [`test_reference_impact.py::test_parent_without_need_date_or_without_plan_end`](../../system/agent/tests/test_reference_impact.py#L496-L509) | — |
+| 6 | Higher levels: a parent order is late by how much the child's new completion passes its need date, minus the baseline. | [`production.py` → `_propagate`](../../steps/s06_production_orders/production.py#L33-L51) | [`test_reference_impact.py::test_parent_is_late_by_the_child_overshoot_minus_the_baseline`](../../system/agent/tests/test_reference_impact.py#L433-L469) | `analysis/silver_pipeline/build_impact_v0.py` (pending) |
+| 7 | The extra lateness of one parent: the worst child overshoot minus what was already late without the delay. | [`production.py` → `_parent_extra`](../../steps/s06_production_orders/production.py#L55-L62) | [`test_reference_impact.py::test_propagation_chains_through_level_three_and_stops_at_an_empty_level`](../../system/agent/tests/test_reference_impact.py#L472-L495) | — |
+| 8 | New completion of a production order = planned completion + delay_days. | [`production.py` → `_new_completion`](../../steps/s06_production_orders/production.py#L24-L26) | [`test_reference_impact.py::test_parent_without_need_date_or_without_plan_end`](../../system/agent/tests/test_reference_impact.py#L498-L511) | — |
 <!-- walkthrough:end -->
 
 ## Known limits and next

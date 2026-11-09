@@ -16,7 +16,7 @@ import { DRAFT_LANGUAGES, type ArrivalMode, type DecisionEntry, type EmailText, 
 import { defaultDraftLanguage } from "@/lib/drafts";
 import type { Locale } from "@/lib/i18n/config";
 import { withAsOf } from "@/lib/asof";
-import { formatDate, formatFixed, formatNumber, formatPercent, formatSignedDays, formatTime } from "@/lib/format";
+import { formatDate, formatEuro, formatFixed, formatNumber, formatPercent, formatSignedDays, formatTime } from "@/lib/format";
 import { isDemoParam, withDemo } from "@/lib/demo";
 import {
   anyPlannerActionLabel,
@@ -173,6 +173,9 @@ function ProposalCard({
           </Field>
           <Field label={t("event.prodOrdersHit")}>{s.prod_orders_hit}</Field>
           <Field label={t("event.shortQty")}>{formatNumber(s.short_qty, t.locale)}</Field>
+          <Field label={t("event.valueExposed")}>
+            <span data-testid="value-exposed">{s.value_customers_late === null ? "—" : formatEuro(s.value_customers_late, t.locale)}</span>
+          </Field>
           {p.partial_qty !== null && p.action === "ask_partial" ? (
             <Field label={t("event.askPartial")}>
               {t("event.partialQty", { qty: formatNumber(p.partial_qty, t.locale) })}

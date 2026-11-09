@@ -35,6 +35,11 @@ export function formatFixed(value: number, locale: Locale, digits: number): stri
   return formatNumber(value, locale, { minDigits: digits, maxDigits: digits });
 }
 
+/** Euro amount with cents and the UI language's separators: "1.234,50 €" (it) / "1,234.50 €" (en). */
+export function formatEuro(value: number, locale: Locale): string {
+  return `${formatFixed(value, locale, 2)} €`;
+}
+
 /** 0.42 → "42%". */
 export function formatPercent(p: number, locale: Locale): string {
   return `${formatNumber(Math.round(p * 100), locale)}%`;

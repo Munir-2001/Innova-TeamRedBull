@@ -162,9 +162,15 @@ def test_no_customer_link_carries_no_t2() -> None:
     assert (row["customer_slack"], row["t2_days"], row["t2_source"]) == (None, 0, "none")
 
 
-def test_output_has_the_t2_then_the_working_day_columns_last() -> None:
+def test_output_has_the_post_parity_columns_last() -> None:
     names = [c for c, _ in IMPACT_LINK_COLUMNS]
-    assert names[-4:] == ["t2_days", "t2_source", "delay_working_days", "slack_working_days"]
+    assert names[-5:] == [
+        "t2_days",
+        "t2_source",
+        "delay_working_days",
+        "slack_working_days",
+        "customer_line_value",
+    ]
     row, _ = _one("median")
     assert list(row) == names
 

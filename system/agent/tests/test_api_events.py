@@ -175,6 +175,15 @@ def test_detail_and_links(client: TestClient, anchor_run: DailyRun, source: str)
         assert [r["en"] for r in text["top_reasons"]] != list(item.predicted.top_reasons)
     else:
         assert text["top_reasons"] is None
+    # post-parity: the working-day and value fields reach the detail
+    summary = detail["impact"]["summary"]
+    for field in ("max_delay_working_days", "value_customers_late", "value_po_delayed"):
+        assert field in summary
+    assert summary["value_po_delayed"] is not None  # the synthetic PO lines carry a value
+    assert all(
+        {"delay_working_days", "slack_working_days", "customer_line_value"} <= set(link)
+        for link in detail["impact"]["links"]
+    )
     links = get(client, f"/ui/events/{key}/links")
     assert links["event_id"] == item.event_id
     assert links["items"] == [link.model_dump(mode="json") for link in item.impact.links]

@@ -282,6 +282,8 @@ def test_fan_out_counts_and_proposal() -> None:
         "partial_by": D(2026, 1, 25),
         "priority": 5.667,  # (1 + 4) * (1 + 16) / 15
         "max_delay_working_days": 12,  # Mon 26 Jan -> Wed 11 Feb 2026
+        "value_customers_late": None,  # the hand-built links carry no line value
+        "value_po_delayed": None,
     }
 
 
@@ -571,6 +573,8 @@ def test_no_links_gives_the_fixed_accept_row() -> None:
         "partial_by": None,
         "priority": 0.0,
         "max_delay_working_days": 0,
+        "value_customers_late": 0.0,
+        "value_po_delayed": None,
     }
 
 

@@ -427,7 +427,7 @@ Keys and links: delay_events (a, s, n, r) -> po_lines; po_lines.item = productio
   - Keys are VARCHAR. `s` is often `''`.
   - The customer account has 7 digits; the supplier account has 8.
   - `order_code` is display-only.
-- **Prices.** `price` and `line_value` are never needed by the engine. The importer drops them.
+- **Prices.** `price` is never needed by the engine. `line_value` of `po_lines` and `customer_lines` is read only for the value of the delay (post-parity, B11), never by the reference engine; the Postgres importer drops both.
 - **Component → production order link (to confirm with silver).** Part A says `production_components (a, s, n, r) -> production_orders`. But the component `r` takes thousands of values, while the production-order `r` is mostly 1 digit. Phase 1 on the real data found the working join is the header: `(a, s, n)`, or `production_order` = `left(order_code, 13)`. The app joins on `(a, s, n)` and reports orphan links as warnings.
 - **Cyberplan text fields.** `QTY` and the dates (`STDATE`, `DUEDATE`, `EXPDATE`) are text and are parsed on import. `left(ERPDOC, 13)` is the production-order code.
 - **Duplicate BOM lines.** `bom_line` may hold the same child twice in one BOM with the same validity (different `md_riga`, often a different quantity). The engine reads every row, as the reference does; the where-used keeps the largest quantity per top item. Never deduplicate on import.
@@ -544,6 +544,19 @@ No new input. The engine adds three output columns at the end of its tables (aft
 | impact_events | max_delay_working_days | BIGINT | the largest `delay_working_days` of the event |
 
 A value that is not 0 in calendar days counts at least ±1 working day, with the same sign. Setting `WORKDAYS=on` (default `off`, the reference) also adds the 3 ship days of a ship date as working days.
+
+## B11. Value of the delay in the engine output (app side, 9 Nov 2026)
+No new input column: the engine reads `line_value` and `qty` of `po_lines` and `line_value` of `customer_lines`, already in Part A. Added at the end of the tables, the reference columns unchanged:
+
+| table | column | type | meaning |
+|---|---|---|---|
+| events | po_line_value, po_line_qty | DOUBLE | the PO line's `line_value` and `qty` (input of `value_po_delayed`) |
+| links (supply_demand_links) | customer_line_value | DOUBLE | the linked customer line's `line_value` |
+| impact_links | customer_line_value | DOUBLE | the same, on the impact link |
+| impact_events | value_customers_late | DOUBLE | sum of `line_value` over the DISTINCT customer lines `(a, n, r)` with a negative margin on a hit link (the lines `customer_lines_hit` counts); 0 when none; **null** when one of them has no value |
+| impact_events | value_po_delayed | DOUBLE | PO `line_value` × delayed qty (`qty_used`, else `po_qty`) / ordered qty (`po_lines.qty`); null when the value or the ordered qty is missing or 0 |
+
+Values are taken as exported, in the order currency: about 2 % of the orders are in a foreign currency and are **not converted**; credit lines may be negative. Rounded to cents. The proposal, urgency and priority do not read them.
 
 ## B9. email_bodies (app side, 3 Nov 2026, #12)
 The contract carries no email text (privacy rule). For the on-prem or demo run only, silver **may** export the text of the emails behind the delay events. File `contract/email_bodies.parquet`, optional, key `(email_id)`, read-only.

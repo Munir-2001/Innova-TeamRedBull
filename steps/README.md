@@ -26,7 +26,7 @@ flowchart LR
   subgraph DECIDE["DECIDE"]
     direction TB
     B8["<b>8 Supplier score</b><br/>in: po_lines, supplier_item_leadtimes, risk_scores<br/>scripts: features.py, predicted.py, score.py<br/>SQL on: risk_scores<br/>out: risk_scores, Predicted pseudo events in the day…, The…"]
-    B9["<b>9 Proposal</b><br/>in: impact_links, The supplier score box 8, The proposal, the…<br/>scripts: draft.py, proposal.py, urgency.py<br/>SQL on: —<br/>out: impact_events, Urgency High / Medium / Low and…, A draft…"]
+    B9["<b>9 Proposal</b><br/>in: impact_links, The supplier score box 8, The proposal, the…<br/>scripts: draft.py, proposal.py, urgency.py, value.py<br/>SQL on: —<br/>out: impact_events, Urgency High / Medium / Low and…, A draft…"]
     B10["<b>10 Planner decides</b><br/>in: The ranked day list box 9, The planner's question, The…<br/>scripts: shared / app code<br/>SQL on: —<br/>out: API GET /ui/events, GET…, API POST…"]
   end
   B1 --> B2

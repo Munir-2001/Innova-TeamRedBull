@@ -2,6 +2,7 @@
 #   chase) with its reason and partial quantity, and the event summary row with the priority.
 # Input -> output: level-1 rows + impact_links rows of one event -> one impact_events row.
 # Called by: steps/pipeline/impact_event.py; shared/engine/invariants.py (NO_HIT_URGENCY_DAYS).
+#   The value of the delay comes from steps/s09_proposal/value.py.
 """Proposal and priority, ported as is from the event loop of `build_impact_v0.py::main`.
 
 Priority = (1 + customer lines late) x (1 + max delay days) / days to the earliest hit need."""
@@ -10,7 +11,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from steps.s04_new_date.arrival import Row
+from steps.s04_new_date.arrival import Row, event_qty
+from steps.s09_proposal.value import value_customers_late, value_po_delayed
 from steps.shared.engine.schema import IMPACT_EVENT_COLUMNS
 
 NO_HIT_URGENCY_DAYS = 999
@@ -96,6 +98,9 @@ def _event_row(event: Row, out_links: list[Row], d1: list[Row], proposal: Propos
         "priority": round((1 + n_neg) * (1 + max_delay) / urg_days, 3),
         # post-parity: the largest link delay in Italian working days (not in the priority)
         "max_delay_working_days": max((int(r["delay_working_days"]) for r in out_links), default=0),
+        # post-parity: value of the delay (not in the proposal, urgency or priority)
+        "value_customers_late": value_customers_late(out_links),
+        "value_po_delayed": value_po_delayed(event, event_qty(event)),
     }
     return {k: row[k] for k in _EVENT_KEYS}
 
@@ -118,5 +123,7 @@ def _no_demand_row(event: Row) -> Row:
         reason=NO_DEMAND_REASON,
         priority=0.0,
         max_delay_working_days=0,
+        value_customers_late=0.0,
+        value_po_delayed=value_po_delayed(event, event_qty(event)),
     )
     return row
