@@ -716,3 +716,6 @@ No `innova-agent` command or `make` target changed.
 
 ## 2026-11-09 — Credit lines left out of the value at risk (branch `feat/workdays-value`)
 - Question: Part A's `customer_lines.line_value` goes down to negative values (credit / return lines). Should a late credit line lower `value_customers_late`? Choice (Jacopo, after review): no. Only late customer lines with a **positive** `line_value` count; lines with `line_value` ≤ 0 are left out, never subtracted. Why: a credit or return line is not value at risk, and subtracting it would hide the exposure of the real orders. A late line with no value still makes the total null. `value_po_delayed` is unchanged (taken as exported).
+
+## 2026-11-11 — Rebase of the cleanup and workdays/value work on PR #41
+- Question: #41 adds the `analytics` step to the nightly runner (`steps/shared/nightly/runner.py`), which the cleanup moved to `innova_agent/nightly/runner.py`. Choice: the moved runner keeps the step as #41 wrote it (export -> extract -> score -> analytics, then the switch); `steps/shared/nightly/analytics.py` stays where #41 put it, next to the nightly config, since steps 1, 2 and 8 and the runner read from there. #41's `data_shell.py` now imports `sqlguard` from its new home, `steps/s01_email_in/sqlguard.py`. Why: keep #41's behaviour unchanged and only follow the moves.

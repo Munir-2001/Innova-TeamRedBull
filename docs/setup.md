@@ -212,7 +212,7 @@ make create-admin EMAIL=you@innova.example NAME="Your Name"   # once per machine
    ```
    `make reload-data` recreates the API container: Docker resolves the `current` symlink when the container is created, so a plain restart would keep yesterday's package. The web keeps running. The derived store holds no email subject, sender or body.
 
-**What the read-only guard refuses** (`steps/shared/nightly/sqlguard.py` and the connection):
+**What the read-only guard refuses** (`steps/s01_email_in/sqlguard.py` and the connection):
 - anything but one `SELECT` / `WITH` statement: `INSERT`, `UPDATE`, `DELETE`, `MERGE`, `CREATE`, `DROP`, `ALTER`, `COPY`, `ATTACH`, `PRAGMA`, `SET`, `CALL`, `EXEC`, `INTO`, two statements, …: `nightly failed at package: UnsafeSqlError: the statement must start with SELECT or WITH; previous package kept`;
 - a view name that is not a plain `schema.name`;
 - any dialect other than Postgres (`SET TRANSACTION READ ONLY`), SQLite (`query_only`) and DuckDB (`read_only`), unless `trust_readonly_login: true` states that IT's login is SELECT-only;
