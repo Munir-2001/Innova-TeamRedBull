@@ -28,26 +28,33 @@ The pipeline code is in `steps/` (one importable package per box of the process 
 | `docs/reference/decisions.md` | Decisions log |
 | `docs/reference/progress.md` | Progress and demo notes |
 
-## Two machines
+## Machines
 
-| | Silver Mac | Black laptop (this repo) |
-|---|---|---|
-| Data | real Innova data, read-only originals | **synthetic data only** |
-| Work | email extraction (local LLM), delay_events, supply_demand_links, BOM / Cyberplan exports, risk model, backtest on real history | the app: synthetic generator, importer, impact engine, UI |
-| Shares | schemas and value ranges, never rows | code |
-| `.env` | `MACHINE=silver` (`make env PROFILE=silver DATA_DIR=…`) | `MACHINE=laptop` (default when unset): the lock refuses any data not marked synthetic (`innova_agent/machine.py`) |
+**Rule change of 11 Nov 2026 (decided by Munir, `docs/reference/decisions.md`):** this laptop now develops and runs on **real** Innova data, which lives **only** in `~/InnovaData/`, outside the repo. Synthetic data stays only as small test fixtures for the tests and CI. GitHub Actions never sees real data.
 
-- The silver Mac shares only schemas and value ranges (`docs/silver/`). Ask Munir for a new silver export when the contract must change.
-- Real data never enters this repo, its tests, fixtures, logs or commits.
-- The engine code written here is run on real history **on the silver Mac**, which exports its real data in the contract format there. **Real data never comes to this laptop.**
-- The silver Mac runs long Ollama jobs. Never plan tests that need the LLM on both machines at once; this laptop runs no LLM.
+| | Silver Mac | This laptop on real data | Tests and CI |
+|---|---|---|---|
+| Data | real Innova data, read-only originals | real data, **only under `~/InnovaData/`** (read-only) | **synthetic fixtures only** |
+| Work | email extraction (local LLM), delay_events, contract exports, risk model, backtest | the app, the engine and the nightly on the real package | `make test`, the GitHub Actions jobs |
+| Profile | `.env`: `MACHINE=silver` (`make env PROFILE=silver DATA_DIR=…`) | `profiles/local.yaml` (git-ignored, from `profiles/local.example.yaml`): `MACHINE=local`, `DATA_DIR` under `~/InnovaData` | `MACHINE=laptop` (default when unset) |
+| Lock (`innova_agent/machine.py`) | opens everything | opens real data only when its resolved path (symlinks followed) is under `REAL_DATA_ROOT` (default `~/InnovaData`) and outside the repo | refuses any data not marked synthetic |
+
+- `make check` (whereami + contract-check), `make dev` and `make nightly` read `profiles/local.yaml` when it exists. Tests, lint, seeds and impact runs never do: every test starts on `MACHINE=laptop`.
+- **Never copy real data into the repo** (not into `var/`, fixtures, `results/`, docs or screenshots), and never point `DATA_DIR` inside it.
+- **Never print real values.** In output, logs, tests, commits, issues and PRs: counts, column names and formats only. No rows, no item / order / supplier / customer codes, no names, no email text or addresses.
+- **Never send real data to any external service** (no cloud APIs, no uploads, no pasting into issues or chats).
+- **Guard:** `make hooks` once per clone. The pre-commit hook and CI run `system/agent/scripts/check_no_real_data.py`: it blocks data files outside `tests/fixtures/` and `results/`, `/Users/…` paths, 8-digit accounts, order codes, non-example email addresses and `FORNITORE_`/`CLIENTE_` tokens. Invented codes go in `system/agent/scripts/synthetic_codes.txt`.
+- The silver Mac shares schemas and value ranges (`docs/silver/`). Ask Munir for a new silver export when the contract must change.
+- The silver Mac runs long Ollama jobs. Never plan tests that need the LLM on both machines at once; this laptop runs no LLM (`LLM_PROVIDER=fake`).
 
 ## Hard rules
 
 **Data and privacy**
 - Runs fully on-prem / on a laptop: no cloud services, no external APIs, no telemetry.
-- Real data lives outside the repo (env `DATA_DIR`). The repo contains only synthetic fixtures. Never commit `.duckdb`, `.parquet`, `.mbox` or `.csv` files from Innova.
-- Supplier, customer and people's names are personal or commercial data: show them in the app, never put them in logs, test snapshots or commit messages.
+- Real data lives outside the repo, on this laptop only under `~/InnovaData/` (env `DATA_DIR`, read-only). The repo contains only synthetic fixtures. Never commit `.duckdb`, `.parquet`, `.mbox` or `.csv` files from Innova (the guard blocks them).
+- Supplier, customer and people's names are personal or commercial data: show them in the app, never put them in output, logs, tests, test snapshots, commits, issues or PRs. The same holds for item, order, supplier and customer codes, email text and addresses: report counts, column names and formats only.
+- Real data never goes to an external service.
+- The tool never writes to the ERP or Cyberplan.
 
 **Dates**
 - The tool never runs its own MRP for live use and **never modifies MRP delivery/need dates**. Supplier promises and proposals are stored in our own tables.
@@ -227,6 +234,6 @@ When the user says "overnight" or is away:
 
 **No Ollama** unless the user explicitly says the GPU is free. Build everything LLM-dependent behind the provider interface, test it with the fake provider, and mark real-LLM checks "to run in the morning".
 
-**Personal data:** never print, log, snapshot or commit real email bodies, subjects, senders, or supplier, customer or people's names.
+**Personal data:** never print, log, snapshot or commit real email bodies, subjects, senders, or supplier, customer or people's names, nor item / order / supplier / customer codes. Real data stays in `~/InnovaData/`: never read it into the repo; report counts, column names and formats only.
 
 **Reporting:** keep `docs/reference/progress.md` updated. At the end, write `docs/overnight-report.md (move the previous one to archive/docs/)`: per task, done or not, test results, decisions and assumptions, problems, and what to check in the morning. Short and plain.

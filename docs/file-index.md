@@ -19,7 +19,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 23 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 96 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 62 |
-| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 32 |
+| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 37 |
 | [Docs and results](#docs-and-results) | 81 |
 
 ## Step 01 · Email in
@@ -434,18 +434,23 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
 | [`.env.example`](../.env.example) | Template of the environment settings (make env) | — | — |
-| [`.github/workflows/docs-check.yml`](../.github/workflows/docs-check.yml) | GitHub Actions: the docs checks only (step-docs, trace), no Docker | — | — |
+| [`.githooks/pre-commit`](../.githooks/pre-commit) | Git hook (make hooks): the real-data guard before every commit | — | — |
+| [`.github/workflows/docs-check.yml`](../.github/workflows/docs-check.yml) | GitHub Actions: the docs checks (step-docs, trace) and the real-data guard, no Docker | — | — |
 | [`.gitignore`](../.gitignore) | Keeps real data, .env and build output out of git | — | — |
 | [`Makefile`](../Makefile) | Every developer command (make help lists them) | — | — |
 | [`docker-compose.yml`](../docker-compose.yml) | Includes system/infra/docker/compose.yaml so docker compose works from the root | — | — |
+| [`profiles/local.example.yaml`](../profiles/local.example.yaml) | Machine profile example (placeholders); the real profile is git-ignored | — | — |
 | [`steps/ruff.toml`](../steps/ruff.toml) | Lint config of the pipeline (extends the agent's) | — | — |
 | [`system/agent/Dockerfile`](../system/agent/Dockerfile) | Image of the agent API | — | — |
 | [`system/agent/Dockerfile.dockerignore`](../system/agent/Dockerfile.dockerignore) | What the agent image build (repo-root context) may see | — | — |
 | [`system/agent/config/costs.example.yaml`](../system/agent/config/costs.example.yaml) | Example cost figures for innova-agent evidence value | — | — |
 | [`system/agent/config/rules.json`](../system/agent/config/rules.json) | Trigger thresholds used by Settings and the line detail's follow-up preview | — | — |
 | [`system/agent/pyproject.toml`](../system/agent/pyproject.toml) | Package, dependencies, innova-agent command, pytest/ruff/mypy settings | — | — |
+| [`system/agent/scripts/check_no_real_data.py`](../system/agent/scripts/check_no_real_data.py) | Real-data guard (pre-commit + CI): data files, /Users/ paths, accounts, order codes, emails, sender tokens; never prints a value | [`test_real_data_guard.py`](../system/agent/tests/test_real_data_guard.py) | — |
+| [`system/agent/scripts/profile_env.py`](../system/agent/scripts/profile_env.py) | Reads profiles/<name>.yaml for the Makefile (flat KEY: value, allowed keys only) | [`test_profile_env.py`](../system/agent/tests/test_profile_env.py) | — |
 | [`system/agent/scripts/step_docs.py`](../system/agent/scripts/step_docs.py) | make step-docs: walkthrough tables, file index and system map from the code; --check fails on drift | [`test_step_docs.py`](../system/agent/tests/test_step_docs.py) | — |
 | [`system/agent/scripts/step_pages.py`](../system/agent/scripts/step_pages.py) | Developer script | — | — |
+| [`system/agent/scripts/synthetic_codes.txt`](../system/agent/scripts/synthetic_codes.txt) | Registry of the invented codes the repo may carry (read by the real-data guard) | — | — |
 | [`system/agent/scripts/trace.py`](../system/agent/scripts/trace.py) | make trace: one synthetic email through every hop -> docs/follow-one-email.md; EVENT=<key> prints to stdout only | [`test_trace_doc.py`](../system/agent/tests/test_trace_doc.py) | — |
 | [`system/agent/uv.lock`](../system/agent/uv.lock) | Locked Python dependency versions (uv) | — | — |
 | [`system/infra/docker/README.md`](../system/infra/docker/README.md) | Docker stack and Postgres setup | — | — |
