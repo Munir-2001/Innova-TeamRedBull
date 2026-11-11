@@ -48,7 +48,7 @@ CONFIDENCE_RANK = "CASE confidence WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 
 
 def _sql_str(value: object) -> str:
     """A single-quoted SQL string literal (paths cannot be bound as parameters in ATTACH or
-    read_parquet), so a DATA_DIR such as /Users/o'neil/data still works."""
+    read_parquet), so a DATA_DIR such as /srv/o'neil/data still works."""
     return "'" + str(value).replace("'", "''") + "'"
 
 
