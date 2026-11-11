@@ -26,6 +26,10 @@ def _clear_caches() -> None:
 def _isolated_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("INTERNAL_API_TOKEN", TEST_TOKEN)
     monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:9")  # nothing listens: LLM "down"
+    # Tests are synthetic only: whatever .env or a profile exports (MACHINE=local or silver,
+    # a real DATA_DIR), every test starts on MACHINE=laptop, so real data stays locked.
+    monkeypatch.setenv("MACHINE", "laptop")
+    monkeypatch.setenv("LLM_PROVIDER", "fake")
     test_url = os.environ.get("TEST_DATABASE_URL")
     if test_url:
         monkeypatch.setenv("DATABASE_URL", test_url)

@@ -4,8 +4,12 @@
 name: innova-followup
 
 x-agent-env: &agent-env
-  # laptop (default) = synthetic data only; silver = the silver Mac (real data). See README.
+  # laptop (default) = synthetic data only; local = this laptop on real data (profiles/local.yaml;
+  # `make dev` checks on the host that DATA_DIR is under ~/InnovaData before mounting it);
+  # silver = the silver Mac (real data). See CLAUDE.md "Machines".
   MACHINE: ${MACHINE:-laptop}
+  # Inside the container the only real-data folder is the read-only mount below.
+  REAL_DATA_ROOT: /data
   DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-innova}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-innova}
   DATA_DIR: /data
   OLLAMA_URL: http://host.docker.internal:11434

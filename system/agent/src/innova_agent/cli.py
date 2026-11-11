@@ -10,13 +10,27 @@ from pathlib import Path
 
 from innova_agent.config import get_settings
 from innova_agent.logging_setup import configure_logging
-from innova_agent.machine import MachineLockError
+from innova_agent.machine import MachineLockError, real_data_root, under_real_root
 from innova_agent.models import Role
 
 log = logging.getLogger("innova_agent.cli")
 
 
+def _refuse_real_root(out_dir: Path) -> bool:
+    """Synthetic data is never written under REAL_DATA_ROOT (read-only real data), whatever
+    the machine. Prints the refusal and returns True when `out_dir` is there."""
+    if not under_real_root(out_dir, real_data_root(), None):
+        return False
+    print(
+        f"seed-synthetic refused: {out_dir} is under REAL_DATA_ROOT (real data, read-only)",
+        file=sys.stderr,
+    )
+    return True
+
+
 def _seed_synthetic(args: argparse.Namespace) -> int:
+    if _refuse_real_root(Path(args.out or get_settings().data_dir)):
+        return 2
     if args.scale == "real":
         return _seed_real(args)
     from innova_agent.fixtures.chain_world import ChainConfig
