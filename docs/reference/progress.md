@@ -224,3 +224,10 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 
 ## Pipeline code in steps/ (5 Nov 2026)
 - The extraction, linking, engine and daily-run code moved (whole files) into `steps/s01..s09` and `steps/shared`; each step page now shows its inputs, outputs, scripts, the SQL read from the code, shared code, tests and a per-step diagram. Synthetic impact run byte-identical before and after.
+
+## Real-data safeguards (11 Nov 2026)
+- Rule change: this laptop runs on real data, only under `~/InnovaData/`; tests and CI stay synthetic (`docs/reference/decisions.md`, "Real data on this laptop").
+- `MACHINE=local` in the lock: real data only under `REAL_DATA_ROOT` and outside the repo (symlinks followed); `laptop` unchanged; tests forced to laptop + fake LLM.
+- `profiles/local.example.yaml` → git-ignored `profiles/local.yaml`; `make check` (whereami + contract-check), `make dev`, `make nightly` read it.
+- Real-data guard: `make hooks` (pre-commit on staged files), CI job `real-data-guard` (whole tree), `make guard`; synthetic codes registered in `system/agent/scripts/synthetic_codes.txt`.
+- **How to see it:** `make guard`; `make check` after creating `profiles/local.yaml`; `uv run pytest tests/test_real_data_guard.py tests/test_profile_env.py tests/test_machine_lock.py`.
