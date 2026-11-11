@@ -32,6 +32,8 @@ from innova_agent.machine import (
     allows,
     ensure_package_allowed,
     ensure_store_allowed,
+    repo_root,
+    under_real_root,
 )
 from innova_agent.readmodel.store import DataStore
 from innova_agent.whereami import describe
@@ -101,7 +103,7 @@ def _machine(monkeypatch: pytest.MonkeyPatch, machine: str | None) -> None:
 @pytest.mark.parametrize(
     ("env", "expected"),
     [(None, "laptop"), ("", "laptop"), ("  ", "laptop"), ("laptop", "laptop"),
-     ("silver", "silver"), ("SILVER", "silver")],
+     ("silver", "silver"), ("SILVER", "silver"), ("local", "local"), (" Local ", "local")],
 )  # fmt: skip
 def test_machine_setting(monkeypatch: pytest.MonkeyPatch, env: str | None, expected: str) -> None:
     _machine(monkeypatch, env)
@@ -389,3 +391,180 @@ def test_whereami_on_a_missing_folder(tmp_path: Path, monkeypatch: pytest.Monkey
     _machine(monkeypatch, None)
     report = describe(get_settings())
     assert not report.allowed and "(missing)" in report.lines[1]
+
+
+# ---- MACHINE=local: real data only under REAL_DATA_ROOT, never inside the repo -------------------
+REPO = repo_root()
+LOCAL_LOCKED = "MACHINE=local and may open real data only under REAL_DATA_ROOT"
+
+
+def test_repo_root_is_this_checkout() -> None:
+    assert REPO is not None and (REPO / "steps").is_dir() and (REPO / "system" / "agent").is_dir()
+    assert repo_root(Path("/")) is None
+
+
+@pytest.fixture
+def real_root(tmp_path: Path) -> Path:
+    """A stand-in for ~/InnovaData: a temp folder, with no real data in it."""
+    assert REPO is not None
+    root = tmp_path / "InnovaData"
+    (root / "contract_real").mkdir(parents=True)
+    (tmp_path / "elsewhere").mkdir()
+    (root / "escape").symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+    (root / "into-repo").symlink_to(REPO, target_is_directory=True)
+    (tmp_path / "alias").symlink_to(root, target_is_directory=True)
+    return root
+
+
+@pytest.mark.parametrize(
+    ("relative", "inside"),
+    [
+        (".", True),  # the root itself
+        ("contract_real", True),
+        ("contract_real/contract", True),  # need not exist yet
+        ("../elsewhere", False),  # outside the root
+        ("contract_real/../../elsewhere", False),  # `..` leaves the root
+        ("escape", False),  # a symlink in the root that points outside it
+        ("escape/x", False),
+        ("into-repo", False),  # a symlink in the root that points into the repo
+        ("../alias/contract_real", True),  # a symlink to the root resolves into it
+    ],
+)
+def test_under_real_root(real_root: Path, relative: str, inside: bool) -> None:
+    assert under_real_root(real_root / relative, real_root, REPO) is inside
+
+
+def test_inside_the_repo_is_refused_even_under_the_root() -> None:
+    assert REPO is not None
+    assert not under_real_root(REPO / "system" / "agent" / "var", REPO, REPO)
+    assert not under_real_root(REPO, REPO.parent, REPO)
+    assert under_real_root(REPO.parent / "not-the-repo", REPO.parent, REPO)
+
+
+def _local(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
+    monkeypatch.setenv("REAL_DATA_ROOT", str(root))
+    _machine(monkeypatch, "local")
+
+
+@pytest.mark.parametrize(
+    ("machine", "synthetic", "where", "allowed"),
+    [("local", True, "outside", True), ("local", False, "inside", True),
+     ("local", None, "inside", True), ("local", False, "outside", False),
+     ("local", None, "outside", False), ("local", False, None, False),
+     ("laptop", False, "inside", False), ("laptop", None, "inside", False),
+     ("laptop", True, "outside", True), ("silver", False, "outside", True)],
+)  # fmt: skip
+def test_allows_with_a_path(
+    real_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    machine: Any,
+    synthetic: bool | None,
+    where: str | None,
+    allowed: bool,
+) -> None:
+    _local(monkeypatch, real_root)
+    paths = {"inside": real_root / "contract_real", "outside": real_root.parent / "elsewhere"}
+    assert allows(machine, synthetic, paths[where] if where else None) is allowed
+
+
+@pytest.fixture(scope="module")
+def local_root(real_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """REAL_DATA_ROOT stand-in holding a copy of the package marked real (synthetic rows)."""
+    root = tmp_path_factory.mktemp("innova-data") / "InnovaData"
+    shutil.copytree(real_dir, root / "contract_real")
+    return root
+
+
+@pytest.mark.parametrize("opener", sorted(OPENERS))
+@pytest.mark.parametrize(
+    ("data", "opens"), [("under-root", True), ("real", False), ("synthetic", True)]
+)
+def test_opening_points_on_local(
+    request: pytest.FixtureRequest,
+    local_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    opener: str,
+    data: str,
+    opens: bool,
+) -> None:
+    data_dir: Path = (
+        local_root / "contract_real"
+        if data == "under-root"
+        else request.getfixturevalue(f"{data}_dir")
+    )
+    _local(monkeypatch, local_root)
+    if opens:
+        _close(OPENERS[opener](data_dir))
+        return
+    with pytest.raises(MachineLockError) as caught:
+        OPENERS[opener](data_dir)
+    assert LOCAL_LOCKED in str(caught.value) and str(data_dir) in str(caught.value)
+
+
+def test_local_refuses_a_real_package_inside_the_repo(
+    real_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Even with REAL_DATA_ROOT set to the repo itself, nothing inside the repo opens."""
+    assert REPO is not None
+    inside = REPO / "system" / "agent" / "var" / "test-local-lock"
+    shutil.rmtree(inside, ignore_errors=True)
+    shutil.copytree(real_dir / cs.CONTRACT_DIR, inside / cs.CONTRACT_DIR)
+    try:
+        _local(monkeypatch, REPO)
+        with pytest.raises(MachineLockError):
+            ensure_package_allowed(inside)
+    finally:
+        shutil.rmtree(inside, ignore_errors=True)
+
+
+def test_local_refuses_a_symlink_that_escapes_the_root(
+    real_dir: Path, real_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shutil.copytree(real_dir / cs.CONTRACT_DIR, real_root.parent / "elsewhere" / cs.CONTRACT_DIR)
+    _local(monkeypatch, real_root)
+    with pytest.raises(MachineLockError):
+        ensure_package_allowed(real_root / "escape")
+
+
+@pytest.mark.parametrize(("data", "allowed"), [("under-root", True), ("real", False)])
+def test_whereami_on_local(
+    request: pytest.FixtureRequest,
+    local_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    data: str,
+    allowed: bool,
+) -> None:
+    real_dir: Path = request.getfixturevalue("real_dir")
+    data_dir = local_root / "contract_real" if data == "under-root" else real_dir
+    monkeypatch.setenv("DATA_DIR", str(data_dir))
+    _local(monkeypatch, local_root)
+    assert cli.main(["whereami"]) == (0 if allowed else 1)
+    out = capsys.readouterr().out
+    assert "MACHINE          local" in out and f"REAL_DATA_ROOT   {local_root}" in out
+    assert "LLM_PROVIDER     fake" in out
+    last = out.rstrip().splitlines()[-1]
+    assert last.startswith("✓") if allowed else "only under REAL_DATA_ROOT" in last
+
+
+@pytest.mark.parametrize("scale", ["small", "real"])
+def test_seed_synthetic_never_writes_under_the_real_root(
+    real_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    scale: str,
+) -> None:
+    monkeypatch.setenv("REAL_DATA_ROOT", str(real_root))
+    _clear_caches()
+    out = real_root / "synthetic"
+    assert cli.main(["seed-synthetic", "--scale", scale, "--out", str(out)]) == 2
+    assert "under REAL_DATA_ROOT" in capsys.readouterr().err and not out.exists()
+
+
+def test_local_defaults_to_innova_data_and_the_fake_llm(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("REAL_DATA_ROOT", raising=False)
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    _machine(monkeypatch, "local")
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.machine == "local" and settings.llm_provider == "fake"
+    assert Path(settings.real_data_root).expanduser() == Path.home() / "InnovaData"
