@@ -1,6 +1,6 @@
 # Shared (steps 1, 6, 7, 10): builds the app's analytics store next to the night's package.
 # Input -> output: contract package -> innova_analytics.duckdb + emails/ + model/ + MANIFEST.json.
-# Called by: shared/nightly/runner.py (every night that builds a package, before the switch).
+# Called by: innova_agent/nightly/runner.py (every night that builds a package, before the switch).
 """The analytics store, derived from the contract package of the night.
 
 The web's top bar, Orders at risk, Customer deliveries and search read the analytics store
