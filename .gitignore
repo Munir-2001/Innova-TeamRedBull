@@ -23,7 +23,7 @@
 *.feather
 *.arrow
 # Only hand-made test fixtures may carry CSVs
-!system/agent/tests/fixtures/**/*.csv
+!**/tests/fixtures/**/*.csv
 # The vetted, aggregated results pack (results/README.md). Only these two patterns, nothing else.
 !/results/*.csv
 !/results/*.json
@@ -35,6 +35,17 @@
 /data/
 system/agent/var/
 /DATA_DIR/
+# Real data lives ONLY in ~/InnovaData, outside the repo (11 Nov 2026); never a copy in here
+**/InnovaData/
+**/innova-data/
+**/contract_real*/
+*.mbx
+*.parquet.*
+
+# Machine profiles point at real data paths: only the placeholder examples are tracked
+/profiles/*.yaml
+/profiles/*.yml
+!/profiles/*.example.yaml
 
 # Secrets
 .env
