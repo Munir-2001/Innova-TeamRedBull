@@ -114,15 +114,17 @@ class OpenLine:
 
 
 def open_po_line(data_dir: Path, sent: date) -> OpenLine:
-    """One PO line open at `sent` (ordered at least a week before, not received yet)."""
-    row = duckdb.execute(
-        "SELECT a, s, n, r, item, qty, d_original, supplier FROM read_parquet(?) "
-        "WHERE d_order <= ? AND (d_received IS NULL OR d_received >= ?) "
-        "ORDER BY d_order, a, n, r LIMIT 1",
-        [str(data_dir / cs.CONTRACT_DIR / cs.PO_LINES.file), sent - timedelta(days=7), sent],
-    ).fetchone()
-    assert row is not None
-    return OpenLine(*row)
+    """One PO line open at `sent` (ordered at least a week before, not received yet).
+    Own connection: a half-read result left on duckdb's default connection blocks later tests."""
+    with duckdb.connect() as con:
+        rows = con.execute(
+            "SELECT a, s, n, r, item, qty, d_original, supplier FROM read_parquet(?) "
+            "WHERE d_order <= ? AND (d_received IS NULL OR d_received >= ?) "
+            "ORDER BY d_order, a, n, r LIMIT 1",
+            [str(data_dir / cs.CONTRACT_DIR / cs.PO_LINES.file), sent - timedelta(days=7), sent],
+        ).fetchall()
+    assert rows
+    return OpenLine(*rows[0])
 
 
 def line(**fields: Any) -> dict[str, Any]:
