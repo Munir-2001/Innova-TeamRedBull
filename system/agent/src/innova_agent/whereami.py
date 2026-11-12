@@ -115,6 +115,7 @@ def describe(settings: Settings) -> Report:
         f"ROLE_MODEL       {settings.role_model}",
         f"PLANNER_SCOPING  {settings.planner_scoping}",
         f"MARGIN_T2        {settings.margin_t2}",
+        f"WORKDAYS         {settings.workdays}",
         f"SHOW_EMAIL_TEXT  {str(settings.show_email_text).lower()}",
     ]
     allowed, verdict = _verdict(settings, exists, (package, store))

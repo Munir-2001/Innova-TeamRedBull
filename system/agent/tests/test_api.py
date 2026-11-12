@@ -11,8 +11,8 @@ from innova_agent.api import auth as auth_api
 from innova_agent.api.deps import get_llm
 from innova_agent.api.main import create_app
 from innova_agent.db import session_scope
-from innova_agent.llm.provider import ProviderStatus
 from innova_agent.models import AuditLog, Job, JobStatus, Role
+from steps.shared.llm.provider import ProviderStatus
 from tests.conftest import TEST_TOKEN
 
 PASSWORD = "correct horse battery"

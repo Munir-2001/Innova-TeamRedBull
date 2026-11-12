@@ -6,7 +6,7 @@ import csv
 from collections.abc import Sequence
 from pathlib import Path
 
-from innova_agent.labels.score import Record
+from steps.s02_delay_event.labels.score import Record
 
 CSV_NAME = "label_score.csv"
 MD_NAME = "label_score.md"

@@ -189,7 +189,9 @@ def _impact_run(args: argparse.Namespace) -> int:
         result = run_reference(
             data_dir,
             EngineConfig(
-                arrival=args.arrival, margin_t2=args.margin_t2 or get_settings().margin_t2
+                arrival=args.arrival,
+                margin_t2=args.margin_t2 or get_settings().margin_t2,
+                workdays=args.workdays or get_settings().workdays,
             ),
             out_dir,
             aggregates_only=args.aggregates_only,
@@ -236,8 +238,8 @@ def _eval_cases(args: argparse.Namespace) -> int:
     import json
     import tempfile
 
+    from innova_agent.evals.cases import build_cases
     from innova_agent.fixtures.chain_writer import CASES_FILE
-    from steps.s09_proposal.cases import build_cases
     from steps.shared.contract.reader import ContractError
     from steps.shared.data.contract_data import ContractData
 
@@ -263,10 +265,10 @@ def _eval_cases(args: argparse.Namespace) -> int:
 def _eval_assistant(args: argparse.Namespace) -> int:
     from innova_agent.assistant import evals
     from innova_agent.assistant.llm_loop import LoopLimits
-    from innova_agent.llm.provider import ChatProvider, OllamaProvider
-    from steps.s09_proposal.options import PipelineOptions
+    from innova_agent.pipeline.options import PipelineOptions
     from steps.shared.contract.reader import ContractError
     from steps.shared.data.contract_data import ContractData
+    from steps.shared.llm.provider import ChatProvider, OllamaProvider
 
     settings = get_settings()
     provider_for: evals.ProviderFor = evals.scripted_provider
@@ -370,6 +372,13 @@ def build_parser() -> argparse.ArgumentParser:
         "slack (parity runs)",
     )
     ir.add_argument(
+        "--workdays",
+        choices=["off", "on"],
+        default=None,
+        help="ship days as Italian working days (default: WORKDAYS, off); 'off' = calendar days "
+        "(parity runs)",
+    )
+    ir.add_argument(
         "--aggregates-only",
         action="store_true",
         help="write only impact_links / impact_events + report.md (what impact-compare reads)",
@@ -406,7 +415,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     from innova_agent.evidence.cli import add_parser as add_evidence
     from innova_agent.labels.cli import add_parser as add_label_score
-    from steps.shared.nightly.cli import add_parser as add_nightly
+    from innova_agent.nightly.cli import add_parser as add_nightly
 
     add_label_score(sub)
     add_evidence(sub)

@@ -52,8 +52,9 @@ def test_every_step_has_a_page_with_the_same_sections() -> None:
 
 def test_the_sql_on_the_pages_is_read_from_the_code() -> None:
     page = sd.generate()[sd.step_dir(6) / "README.md"]
-    for snippet in sp.sql_in(sd.ROOT, "steps/s06_production_orders/links.py"):
-        assert snippet.text in page
+    for rel in ("steps/s06_production_orders/demand.py", "steps/s06_production_orders/bom.py"):
+        for snippet in sp.sql_in(sd.ROOT, rel):
+            assert snippet.text in page
 
 
 def test_every_tracked_file_has_exactly_one_home() -> None:

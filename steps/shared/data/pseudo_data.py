@@ -1,6 +1,6 @@
 # Step 8 · Supplier score: a ChainData that also knows the day's predicted pseudo-events.
 # Input -> output: ChainData + pseudo-events -> ChainData.
-# Called by: s09_proposal/run.py.
+# Called by: innova_agent/pipeline/run.py, the assistant context, the perf tests.
 """`WithPseudoEvents`: a `ChainData` that also knows the day's predicted pseudo-events.
 
 The tools read events, demands and other supply by event id; this wrapper answers those reads
@@ -11,7 +11,7 @@ does nothing."""
 
 from datetime import date
 
-from steps.s05_stock_and_other_supply.impact import Arrival, History
+from steps.s04_new_date.arrival import Arrival, History
 from steps.s07_customer_orders.margin import MarginTerms
 from steps.shared.data.base import HONEST_SET, ChainData, PoLineKey, Row
 from steps.shared.engine.schema import EngineConfig

@@ -37,7 +37,7 @@ from innova_agent.evidence.value import (
 )
 from innova_agent.evidence.whatif import DEFAULT_RATES, Simulation, simulate_all, whatif_stats
 from innova_agent.evidence.workload import workload_stats
-from steps.s09_proposal.options import PipelineOptions
+from innova_agent.pipeline.options import PipelineOptions
 from steps.shared.contract.reader import ContractError
 from steps.shared.data.base import HONEST_SET
 from steps.shared.data.contract_data import ContractData

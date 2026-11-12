@@ -427,7 +427,7 @@ Keys and links: delay_events (a, s, n, r) -> po_lines; po_lines.item = productio
   - Keys are VARCHAR. `s` is often `''`.
   - The customer account has 7 digits; the supplier account has 8.
   - `order_code` is display-only.
-- **Prices.** `price` and `line_value` are never needed by the engine. The importer drops them.
+- **Prices.** `price` is never needed by the engine. `line_value` of `po_lines` and `customer_lines` is read only for the value of the delay (post-parity, B11), never by the reference engine; the Postgres importer drops both.
 - **Component → production order link (to confirm with silver).** Part A says `production_components (a, s, n, r) -> production_orders`. But the component `r` takes thousands of values, while the production-order `r` is mostly 1 digit. Phase 1 on the real data found the working join is the header: `(a, s, n)`, or `production_order` = `left(order_code, 13)`. The app joins on `(a, s, n)` and reports orphan links as warnings.
 - **Cyberplan text fields.** `QTY` and the dates (`STDATE`, `DUEDATE`, `EXPDATE`) are text and are parsed on import. `left(ERPDOC, 13)` is the production-order code.
 - **Duplicate BOM lines.** `bom_line` may hold the same child twice in one BOM with the same validity (different `md_riga`, often a different quantity). The engine reads every row, as the reference does; the where-used keeps the largest quantity per top item. Never deduplicate on import.
@@ -533,6 +533,30 @@ File `contract/time_terms.parquet`, optional, key `(family)`, reference data (as
 - **Use.** Margin of an as-built link = `customer_due − (new_completion + T2)`; of a BOM link = `−delay_days − T2`. The produced item is the link's production order item (`prod_item`) for as-built demand, the customer line's item for BOM demand. T2 = the family's median (setting `MARGIN_T2=median`, the default) or p80 (`MARGIN_T2=p80`), rounded up to whole days. `MARGIN_T2=off`, no table, no family or no row for the family: T2 = 0, i.e. the reference slack (parity mode). `impact_links` carries `t2_days` and `t2_source` (`median`, `p80` or `none`).
 - **Silver must export it** (not yet): one row per family from the as-built history (production completed → customer line shipped), median and p80 in days and the number of links. Silver's #7 numbers: overall median 2 d, p80 8 d; slower families medians 3–13 d, p80s 14–38 d. Exported by the nightly job as an optional view named `time_terms` (`docs/reference/nightly.md`), like `risk_scores`. The values are aggregates over the history, so a replay of 2025 reads terms that include later shipments: accepted as a calibration constant, like the risk model's training (decisions, 3 Nov).
 - **Synthetic.** Families on produced items: fan products `FC`, kits and the sub-assembly `KT` (no `time_terms` row: T2 falls back to 0), `PD0816AA` and `PD0832AA` `AH`, `PD0824AA` `CH`, the other products `HP`; components have none. Terms: HP 2 / 8 (1,840 links), FC 2 / 8 (610), AH 5 / 14 (220), CH 11 / 32 (64). Assigned by code, without the rng: no other table changes. The real-scale package: products `HP`, 1 in 10 `AH`, 1 in 20 `CH`, kits and subs `KT`; the same four terms.
+
+## B10. Working days in the engine output (app side, 9 Nov 2026)
+No new input. The engine adds three output columns at the end of its tables (after the T2 columns), always filled, counted on the Italian calendar (`steps/shared/workdays.py`); the calendar columns do not change:
+
+| table | column | type | meaning |
+|---|---|---|---|
+| impact_links | delay_working_days | BIGINT | `delay_days` in working days: planned completion -> new completion (BOM demand: need date -> need date + delay_days) |
+| impact_links | slack_working_days | BIGINT | the customer margin in working days (from due − margin to the due date); null when the margin is null |
+| impact_events | max_delay_working_days | BIGINT | the largest `delay_working_days` of the event |
+
+A value that is not 0 in calendar days counts at least ±1 working day, with the same sign. Setting `WORKDAYS=on` (default `off`, the reference) also adds the 3 ship days of a ship date as working days.
+
+## B11. Value of the delay in the engine output (app side, 9 Nov 2026)
+No new input column: the engine reads `line_value` and `qty` of `po_lines` and `line_value` of `customer_lines`, already in Part A. Added at the end of the tables, the reference columns unchanged:
+
+| table | column | type | meaning |
+|---|---|---|---|
+| events | po_line_value, po_line_qty | DOUBLE | the PO line's `line_value` and `qty` (input of `value_po_delayed`) |
+| links (supply_demand_links) | customer_line_value | DOUBLE | the linked customer line's `line_value` |
+| impact_links | customer_line_value | DOUBLE | the same, on the impact link |
+| impact_events | value_customers_late | DOUBLE | sum of `line_value` over the DISTINCT customer lines `(a, n, r)` with a negative margin on a hit link (the lines `customer_lines_hit` counts) and a **positive** `line_value` (credit / return lines are left out); 0 when none; **null** when one of them has no value |
+| impact_events | value_po_delayed | DOUBLE | PO `line_value` × delayed qty (`qty_used`, else `po_qty`) / ordered qty (`po_lines.qty`); null when the value or the ordered qty is missing or 0 |
+
+Values are taken as exported, in the order currency: about 2 % of the orders are in a foreign currency and are **not converted**. Credit / return lines (`line_value` ≤ 0) are not counted in `value_customers_late`. Rounded to cents. The proposal, urgency and priority do not read them.
 
 ## B9. email_bodies (app side, 3 Nov 2026, #12)
 The contract carries no email text (privacy rule). For the on-prem or demo run only, silver **may** export the text of the emails behind the delay events. File `contract/email_bodies.parquet`, optional, key `(email_id)`, read-only.

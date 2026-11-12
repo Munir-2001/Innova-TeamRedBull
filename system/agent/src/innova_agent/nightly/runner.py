@@ -1,7 +1,7 @@
-# Shared (steps 1, 2, 8): runs export -> extract -> score in order and switches `current` only if
-#   all pass.
+# App (steps 1, 2, 8): runs export -> extract -> score -> analytics in order and switches
+#   `current` only if all pass.
 # Input -> output: nightly config -> a new contract package.
-# Called by: shared/nightly/cli.py (make nightly).
+# Called by: innova_agent/nightly/cli.py (make nightly).
 """The nightly runner: export → extract → score → analytics, then an atomic switch of `current`.
 
 Layout under `output_root`:
@@ -33,19 +33,19 @@ from typing import Any
 
 import pyarrow.parquet as pq
 
-from innova_agent.llm.provider import JsonExtractor
 from innova_agent.machine import MachineLockError, ensure_allowed, ensure_package_allowed
 from innova_agent.readmodel.store import DataStore
+from steps.s01_email_in.export import ExportError, run_export
 from steps.s01_email_in.mailbox import MailboxError
+from steps.s01_email_in.package import copy_package, replace_table
+from steps.s01_email_in.sqlguard import UnsafeSqlError
 from steps.s02_delay_event.extract import build_extractor, run_extract
 from steps.s08_supplier_score.score import ScoreError, run_score
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import ContractError, check_package
+from steps.shared.llm.provider import JsonExtractor
 from steps.shared.nightly.analytics import build_store
 from steps.shared.nightly.config import NightlyConfig, NightlyConfigError, ScoreConfig
-from steps.shared.nightly.export import ExportError, run_export
-from steps.shared.nightly.package import copy_package, replace_table
-from steps.shared.nightly.sqlguard import UnsafeSqlError
 
 log = logging.getLogger("innova_agent.nightly")
 

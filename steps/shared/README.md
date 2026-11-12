@@ -14,28 +14,24 @@ Whole files that serve more than one box of the diagram. They are not split: eac
 | File | Function | Used by steps |
 |---|---|---|
 | `contract/reader.py` | [`check_package`](../../steps/shared/contract/reader.py#L133-L157) | 3 PO line |
-| `data/contract_data.py` | [`ContractData.delay_events`](../../steps/shared/data/contract_data.py#L142-L149) | 2 Delay event, 3 PO line |
-| `data/contract_data.py` | [`ContractData.email_body`](../../steps/shared/data/contract_data.py#L344-L350) | 10 Planner decides |
-| `data/contract_data.py` | [`ContractData.engine_tables_for`](../../steps/shared/data/contract_data.py#L172-L187) | 6 Production orders |
-| `data/contract_data.py` | [`ContractData.event`](../../steps/shared/data/contract_data.py#L194-L196) | 3 PO line |
-| `data/contract_data.py` | [`ContractData.events`](../../steps/shared/data/contract_data.py#L190-L191) | 3 PO line |
-| `data/contract_data.py` | [`ContractData.find_po_lines`](../../steps/shared/data/contract_data.py#L249-L257) | 3 PO line |
-| `data/contract_data.py` | [`ContractData.links`](../../steps/shared/data/contract_data.py#L199-L200) | 6 Production orders |
-| `data/contract_data.py` | [`ContractData.margin_terms`](../../steps/shared/data/contract_data.py#L338-L341) | 7 Customer orders |
-| `data/contract_data.py` | [`ContractData.open_po_lines`](../../steps/shared/data/contract_data.py#L237-L246) | 5 Stock and other supply |
-| `data/contract_data.py` | [`ContractData.other_supply`](../../steps/shared/data/contract_data.py#L203-L204) | 5 Stock and other supply |
-| `data/contract_data.py` | [`ContractData.po_line`](../../steps/shared/data/contract_data.py#L227-L234) | 3 PO line |
-| `data/contract_data.py` | [`ContractData.received_lines`](../../steps/shared/data/contract_data.py#L271-L279) | 8 Supplier score |
-| `data/contract_data.py` | [`ContractData.reslip_history`](../../steps/shared/data/contract_data.py#L207-L213) | 4 New date, 8 Supplier score |
-| `data/contract_data.py` | [`ContractData.risk_scores`](../../steps/shared/data/contract_data.py#L306-L324) | 8 Supplier score |
-| `data/contract_data.py` | [`ContractData.stock`](../../steps/shared/data/contract_data.py#L283-L303) | 5 Stock and other supply |
-| `data/contract_data.py` | [`ContractData.supplier_language`](../../steps/shared/data/contract_data.py#L353-L354) | 9 Proposal |
-| `engine/run.py` | [`_impact_all`](../../steps/shared/engine/run.py#L138-L168) | 5 Stock and other supply |
-| `engine/run.py` | [`_reslip_history`](../../steps/shared/engine/run.py#L118-L122) | 8 Supplier score |
-| `engine/run.py` | [`run_reference`](../../steps/shared/engine/run.py#L72-L113) | 6 Production orders |
-| `nightly/export.py` | [`run_export`](../../steps/shared/nightly/export.py#L170-L187) | 1 Email in |
-| `nightly/package.py` | [`write_package`](../../steps/shared/nightly/package.py#L24-L51) | 1 Email in |
-| `nightly/runner.py` | [`_swap`](../../steps/shared/nightly/runner.py#L253-L257) | 3 PO line |
-| `nightly/runner.py` | [`run_nightly`](../../steps/shared/nightly/runner.py#L158-L232) | 1 Email in |
-| `nightly/sqlguard.py` | [`check_select`](../../steps/shared/nightly/sqlguard.py#L59-L76) | 1 Email in |
+| `data/contract_data.py` | [`ContractData.delay_events`](../../steps/shared/data/contract_data.py#L146-L153) | 2 Delay event, 3 PO line |
+| `data/contract_data.py` | [`ContractData.email_body`](../../steps/shared/data/contract_data.py#L348-L354) | 10 Planner decides |
+| `data/contract_data.py` | [`ContractData.engine_tables_for`](../../steps/shared/data/contract_data.py#L176-L191) | 6 Production orders |
+| `data/contract_data.py` | [`ContractData.event`](../../steps/shared/data/contract_data.py#L198-L200) | 3 PO line |
+| `data/contract_data.py` | [`ContractData.events`](../../steps/shared/data/contract_data.py#L194-L195) | 3 PO line |
+| `data/contract_data.py` | [`ContractData.find_po_lines`](../../steps/shared/data/contract_data.py#L253-L261) | 3 PO line |
+| `data/contract_data.py` | [`ContractData.links`](../../steps/shared/data/contract_data.py#L203-L204) | 6 Production orders |
+| `data/contract_data.py` | [`ContractData.margin_terms`](../../steps/shared/data/contract_data.py#L342-L345) | 7 Customer orders |
+| `data/contract_data.py` | [`ContractData.open_po_lines`](../../steps/shared/data/contract_data.py#L241-L250) | 5 Stock and other supply |
+| `data/contract_data.py` | [`ContractData.other_supply`](../../steps/shared/data/contract_data.py#L207-L208) | 5 Stock and other supply |
+| `data/contract_data.py` | [`ContractData.po_line`](../../steps/shared/data/contract_data.py#L231-L238) | 3 PO line |
+| `data/contract_data.py` | [`ContractData.received_lines`](../../steps/shared/data/contract_data.py#L275-L283) | 8 Supplier score |
+| `data/contract_data.py` | [`ContractData.reslip_history`](../../steps/shared/data/contract_data.py#L211-L217) | 4 New date, 8 Supplier score |
+| `data/contract_data.py` | [`ContractData.risk_scores`](../../steps/shared/data/contract_data.py#L310-L328) | 8 Supplier score |
+| `data/contract_data.py` | [`ContractData.stock`](../../steps/shared/data/contract_data.py#L287-L307) | 5 Stock and other supply |
+| `data/contract_data.py` | [`ContractData.supplier_language`](../../steps/shared/data/contract_data.py#L357-L358) | 9 Proposal |
+| `engine/run.py` | [`_impact_all`](../../steps/shared/engine/run.py#L137-L167) | 5 Stock and other supply |
+| `engine/run.py` | [`_reslip_history`](../../steps/shared/engine/run.py#L117-L121) | 8 Supplier score |
+| `engine/run.py` | [`run_reference`](../../steps/shared/engine/run.py#L71-L112) | 6 Production orders |
+| `llm/provider.py` | [`OllamaProvider.extract_json`](../../steps/shared/llm/provider.py#L186-L206) | 2 Delay event |
 <!-- shared:end -->

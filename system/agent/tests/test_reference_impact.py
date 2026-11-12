@@ -6,20 +6,17 @@ from typing import Any
 
 import pytest
 
-from steps.s05_stock_and_other_supply.allocate import allocate
-from steps.s05_stock_and_other_supply.impact import (
-    ACCEPT_REASON,
-    CHASE_REASON,
-    DEMAND_ORDER,
-    NO_DEMAND_REASON,
+from steps.pipeline.impact_event import impact_event
+from steps.s04_new_date.arrival import (
     Reslip,
     arrival_shift,
     delayed_arrivals,
-    demand_order,
-    impact_event,
     quantile_cont,
     reslip,
 )
+from steps.s05_stock_and_other_supply.allocate import allocate
+from steps.s05_stock_and_other_supply.shortage import DEMAND_ORDER, demand_order
+from steps.s09_proposal.proposal import ACCEPT_REASON, CHASE_REASON, NO_DEMAND_REASON
 from steps.shared.engine.schema import (
     EVENT_COLUMNS,
     IMPACT_EVENT_COLUMNS,
@@ -284,6 +281,9 @@ def test_fan_out_counts_and_proposal() -> None:
         "partial_qty": 100.0,
         "partial_by": D(2026, 1, 25),
         "priority": 5.667,  # (1 + 4) * (1 + 16) / 15
+        "max_delay_working_days": 12,  # Mon 26 Jan -> Wed 11 Feb 2026
+        "value_customers_late": None,  # the hand-built links carry no line value
+        "value_po_delayed": None,
     }
 
 
@@ -572,6 +572,9 @@ def test_no_links_gives_the_fixed_accept_row() -> None:
         "partial_qty": None,
         "partial_by": None,
         "priority": 0.0,
+        "max_delay_working_days": 0,
+        "value_customers_late": 0.0,
+        "value_po_delayed": None,
     }
 
 

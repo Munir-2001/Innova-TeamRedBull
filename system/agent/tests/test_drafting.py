@@ -5,9 +5,9 @@ from datetime import date
 import pytest
 
 from innova_agent.drafting import check_rephrase, compose
-from innova_agent.llm.provider import FakeProvider
 from innova_agent.readmodel.config import RulesConfig
 from innova_agent.readmodel.domain import build_view
+from steps.shared.llm.provider import FakeProvider
 from tests.readmodel_helpers import DATA_END, email, facts
 
 VIEW = build_view(

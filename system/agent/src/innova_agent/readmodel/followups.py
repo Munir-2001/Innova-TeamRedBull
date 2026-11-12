@@ -12,7 +12,7 @@ from typing import Literal
 
 from innova_agent.readmodel.config import RulesConfig
 from innova_agent.readmodel.domain import NOT_WAITING_OUTBOUND, LineView
-from innova_agent.workdays import add_working_days, working_days_between
+from steps.shared.workdays import add_working_days, working_days_between
 
 Trigger = Literal[
     "no_confirmation",

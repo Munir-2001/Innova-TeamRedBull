@@ -16,7 +16,7 @@ import pyarrow as pa
 
 from innova_agent.fixtures.catalog import INNOVA_ADDRESS, SupplierProfile
 from innova_agent.fixtures.scenario import Row, Sim, line_key, po_ref
-from innova_agent.workdays import add_working_days, working_days_between
+from steps.shared.workdays import add_working_days, working_days_between
 
 ROME = ZoneInfo("Europe/Rome")
 PREDICTIONS_FROM = date(2025, 4, 1)  # dictionary §5: scores only for the test period

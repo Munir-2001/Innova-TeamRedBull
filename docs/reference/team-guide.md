@@ -26,7 +26,7 @@ These run on the silver Mac today; at Innova they become one scheduled job (`mak
 
 | Step | In | Code | Out | Run |
 |---|---|---|---|---|
-| **1. Export** | Read-only ERP and Cyberplan views (POs, production orders, customer lines, BOM, pegging) | `steps/shared/nightly/export.py`, `sqlguard.py` (SELECT only), `package.py` | A **contract package**: one parquet file per table plus `MANIFEST.json`, in `packages/<night>/contract/` | `make nightly CONFIG=…` |
+| **1. Export** | Read-only ERP and Cyberplan views (POs, production orders, customer lines, BOM, pegging) | `steps/s01_email_in/export.py`, `sqlguard.py` (SELECT only), `package.py` | A **contract package**: one parquet file per table plus `MANIFEST.json`, in `packages/<night>/contract/` | `make nightly CONFIG=…` |
 | **2. Extract** | New emails in the purchasing mailbox (.mbox or maildir) | `steps/s02_delay_event/extract.py`, `llm_v3.py` (silver's prompt), `link.py`; the LLM behind `agent/llm/provider.py` | Delay events (type, new date, quantity, PO reference), stored insert-only in `extraction/extract.duckdb` | `make nightly` |
 | **3. Score** | Open PO lines in the package; the risk model files (xgboost + calibrator + model card) | `steps/s08_supplier_score/score.py`, `features.py` | The `risk_scores` table: p_late, expected slip and top reasons per open line, every Monday | `make nightly` |
 | **4. Check** | The new package | `steps/shared/contract/schema.py`, `reader.py` | Pass or fail. Only a passing package becomes `current`; otherwise yesterday's stays | `make contract-check` |
@@ -50,10 +50,10 @@ Pure, tested code. It reads the package **as of the email date**, so it never us
 
 | Step | In | Code | Out |
 |---|---|---|---|
-| **5. Links** | The delay event, the PO line, other open PO lines for the item, production orders needing the item, the BOM, customer pegging | `steps/s06_production_orders/links.py` | The **demands**: which production orders and customer lines need this item, and by when |
+| **5. Links** | The delay event, the PO line, other open PO lines for the item, production orders needing the item, the BOM, customer pegging | `steps/pipeline/build_links.py` (`s06_production_orders/demand.py`, `bom.py`, `s07_customer_orders/customer_links.py`) | The **demands**: which production orders and customer lines need this item, and by when |
 | **6. Allocation** | Demands, sorted by need date; supply in arrival order (the delayed line at its new date) | `steps/s05_stock_and_other_supply/allocate.py`, `impact.py` | Each demand's cover date, with and without the delay. **Only the extra delay counts** |
-| **7. Customer margin** | New completion of each production order; customer due date; T2 = production end → shipment, per product family (#30) | `steps/s05_stock_and_other_supply/impact.py`, `margin.py` (#30) | **Margin per customer line** = due − (new completion + T2). Negative means late |
-| **8. Proposal** | The margins, the shortage and the supplier's history | `steps/s05_stock_and_other_supply/impact.py`; `agent/tools/propose_action.py` | **Action** (accept / chase / ask partial / chase + reconfirm customers), **urgency** (High / Medium / Low), **priority**, the rules that fired |
+| **7. Customer margin** | New completion of each production order; customer due date; T2 = production end → shipment, per product family (#30) | `steps/s06_production_orders/production.py`, `s07_customer_orders/margin.py` (#30) | **Margin per customer line** = due − (new completion + T2). Negative means late |
+| **8. Proposal** | The margins, the shortage and the supplier's history | `steps/s09_proposal/proposal.py`, `urgency.py`; `agent/tools/propose_action.py` | **Action** (accept / chase / ask partial / chase + reconfirm customers), **urgency** (High / Medium / Low), **priority**, the rules that fired |
 
 - **Commands:** `make impact-run` runs the engine on a whole package. Its outputs are `impact_events.parquet`, `impact_links.parquet` and `report.md`, aggregates only.
 - **Parity check:** `make impact-compare` compares our engine with silver's reference ([parity-kit.md](parity-kit.md)).
@@ -65,7 +65,7 @@ Pure, tested code. It reads the package **as of the email date**, so it never us
 
 | Step | In | Code | Out |
 |---|---|---|---|
-| **9. Daily run** | The day's delay emails (announced) and the Monday risk list, top 50 (predicted) | `steps/s09_proposal/run.py`, `triage.py`, `predicted.py` | **Today's list**: every item through steps 5–8, ranked by urgency, then worst margin, then priority. Predicted items are marked *our estimate* |
+| **9. Daily run** | The day's delay emails (announced) and the Monday risk list, top 50 (predicted) | `innova_agent/pipeline/run.py`, `triage.py`; `steps/s08_supplier_score/predicted.py` | **Today's list**: every item through steps 5–8, ranked by urgency, then worst margin, then priority. Predicted items are marked *our estimate* |
 | **10. Draft** | The proposal, the event and the supplier's language | `agent/tools/draft_supplier_email.py` | A draft email (Italian or English) with the PO, item, quantity and dates; **never sent** |
 
 - **Checks:** `make eval-cases` writes the 20 fixed test cases (`system/evals/delay_cases.jsonl`). `make eval-assistant` checks the assistant's tool use (`system/evals/assistant_tools.jsonl`).
