@@ -12,7 +12,13 @@ from datetime import date
 from typing import Any
 
 from steps.s04_new_date.arrival import Row, event_qty
-from steps.s09_proposal.value import value_customers_late, value_po_delayed
+from steps.s09_proposal.value import (
+    CustomerLineKey,
+    customer_line_key,
+    late_links,
+    value_customers_late,
+    value_po_delayed,
+)
 from steps.shared.engine.schema import IMPACT_EVENT_COLUMNS
 
 NO_HIT_URGENCY_DAYS = 999
@@ -32,13 +38,8 @@ class Proposal:
 
 
 # Step 9 · Proposal:
-def _late_lines(out_links: list[Row]) -> list[Row]:
-    return [r for r in out_links if r["hit"] and (r["customer_slack"] or 0) < 0]
-
-
-# Step 9 · Proposal:
-def _customer_line_keys(rows: list[Row]) -> set[tuple[Any, Any, Any]]:
-    return {(r["ca"], r["cn"], r["cr"]) for r in rows}
+def _customer_line_keys(rows: list[Row]) -> set[CustomerLineKey]:
+    return {customer_line_key(r) for r in rows}
 
 
 # Step 9 · Proposal:
@@ -49,7 +50,7 @@ def _prod_order_keys(rows: list[Row]) -> set[tuple[Any, Any]]:
 # Step 9 · Proposal:
 def _proposal(d1: list[Row], out_links: list[Row], qty: float, new_arr: date) -> Proposal:
     hit = [r for r in out_links if r["hit"]]
-    neg = _late_lines(out_links)
+    neg = late_links(out_links)
     urgent = [r for r in d1 if r["delay_days"] > 0 and r["need_date"] < new_arr]
     partial_qty = sum(float(r["qty_needed"] or 0) for r in urgent) if urgent else None
     partial_by = min(r["need_date"] for r in urgent) if urgent else None
@@ -71,7 +72,7 @@ def _proposal(d1: list[Row], out_links: list[Row], qty: float, new_arr: date) ->
 def _event_row(event: Row, out_links: list[Row], d1: list[Row], proposal: Proposal) -> Row:
     as_of = event["as_of"]
     hit = [r for r in out_links if r["hit"]]
-    neg = _late_lines(out_links)
+    neg = late_links(out_links)
     n_neg = len(_customer_line_keys(neg))
     # reference: `int(A.delay_days.max())` raises on an event whose links all lack a need date
     max_delay = max((int(r["delay_days"]) for r in out_links), default=0)

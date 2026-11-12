@@ -131,6 +131,14 @@ def test_slack_working_days_keeps_the_sign(
     assert slack_working_days(margin, due) == expected
 
 
+def test_sentinel_due_date_does_not_stop_the_run() -> None:
+    """A customer line due 9999-12-31 (an ERP placeholder) gives a huge margin, not an error."""
+    due = D(9999, 12, 31)
+    margin = (due - D(2026, 4, 1)).days
+    working = slack_working_days(margin, due)
+    assert working is not None and 0 < working < margin
+
+
 def _link(**over: Any) -> dict[str, Any]:
     row: dict[str, Any] = {
         "event_id": 1,
