@@ -143,8 +143,12 @@ def test_pdf_attachments_reads_pdfs_only() -> None:
         ("list.xlsx", "vnd.ms-excel", b"xx", "attachment"),
         ("inline.pdf", "pdf", pdf, "inline"),
     )
+    bare = EmailMessage()  # a PDF part without a Content-Disposition header
+    bare.set_content(pdf, maintype="application", subtype="pdf", params={"name": "bare.pdf"})
+    del bare["Content-Disposition"]
+    msg.attach(bare)
     found = pdf_attachments(msg)
-    assert [p.filename for p in found] == ["conf.pdf", "inline.pdf"]
+    assert [p.filename for p in found] == ["conf.pdf", "inline.pdf", "bare.pdf"]
     assert all(p.status == "ok" and "N123456A" in p.text for p in found)
 
 
