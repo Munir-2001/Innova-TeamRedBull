@@ -137,6 +137,17 @@ def _whereami(args: argparse.Namespace) -> int:
     return 0 if report.allowed else 1
 
 
+def _data_shell(args: argparse.Namespace) -> int:
+    from innova_agent.data_shell import shell
+
+    data_dir = Path(args.data_dir or get_settings().data_dir)
+    try:
+        return shell(data_dir, args.sql)
+    except FileNotFoundError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+
+
 def _contract_schema(args: argparse.Namespace) -> int:
     from steps.shared.contract.export_schema import render
 
@@ -335,6 +346,12 @@ def build_parser() -> argparse.ArgumentParser:
         "whereami", help="machine profile, DATA_DIR and its synthetic/real marker (no data shown)"
     )
     wa.set_defaults(func=_whereami)
+    ds = sub.add_parser(
+        "data-shell", help="read-only SQL (SELECT / WITH) on the tables in DATA_DIR"
+    )
+    ds.add_argument("--data-dir", help="data folder (default: DATA_DIR)")
+    ds.add_argument("--sql", help="run one statement and exit (default: interactive)")
+    ds.set_defaults(func=_data_shell)
     sc = sub.add_parser("contract-schema", help="print the contract schema as Markdown (no data)")
     sc.add_argument("--out", help="write to this file instead of stdout")
     sc.set_defaults(func=_contract_schema)

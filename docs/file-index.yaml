@@ -146,6 +146,7 @@ overrides:
   system/agent/tests/test_step_docs.py: {home: run-and-deploy, role: "step pages, file index and system map equal a fresh generation; one home per file; every module reachable"}
   system/agent/tests/test_trace_doc.py: {home: run-and-deploy, role: "follow-one-email equals a fresh trace; every function it names exists"}
   .github/workflows/docs-check.yml: {home: run-and-deploy, role: "GitHub Actions: the docs checks only (step-docs, trace), no Docker"}
+  docs/setup.md: {home: docs-and-results, role: "Setup guide: laptop quick start, databases, live data on silver, troubleshooting"}
   docs/file-index.yaml: {home: docs-and-results, role: "source of docs/file-index.md: homes, glob rules, overrides, test mapping"}
   # === step-01 · emails in =====================================================================
   steps/shared/nightly/runner.py: {role: "Runs export, extract and score in order; switches current only if all pass"}
@@ -154,10 +155,12 @@ overrides:
   steps/shared/nightly/export.py: {role: "Builds the contract package from read-only ERP and Cyberplan views"}
   steps/shared/nightly/sqlguard.py: {role: "Lets only a single SELECT / WITH reach the source database"}
   steps/shared/nightly/package.py: {role: "Writes, copies and updates a contract package (parquet + MANIFEST.json)"}
+  steps/shared/nightly/analytics.py: {role: "Builds the app's analytics store from the night's package, before current is switched"}
   steps/s01_email_in/mailbox.py: {role: "Reads new emails from an .mbox file or a maildir, read-only"}
   steps/s02_delay_event/store.py: {role: "The extraction store: a DuckDB file keyed by message-id, insert-only"}
   steps/s03_po_line/triage.py: {role: "Flow 1: the day's emails to their delay events and PO links"}
   system/agent/tests/nightly_helpers.py: {home: step-01, role: "Test helper: fake ERP source, synthetic mbox, tiny risk model"}
+  system/agent/tests/test_nightly_analytics.py: {home: step-01, role: "Test: a nightly run leaves contract + analytics store in current; every API endpoint answers on it; as_of and the lock hold"}
   system/agent/tests/test_nightly_export.py: {home: step-01, role: "Test: the export step from read-only views"}
   system/agent/tests/test_nightly_runner.py: {home: step-01, role: "Test: step order, stop on failure, atomic current switch"}
 
@@ -505,6 +508,7 @@ overrides:
   system/agent/src/innova_agent/jobs.py: {home: shared-plumbing, role: "The jobs table (last import for /health)"}
   system/agent/src/innova_agent/machine.py: {home: shared-plumbing, role: "MACHINE profile and the real-data lock"}
   system/agent/src/innova_agent/whereami.py: {home: shared-plumbing, role: "innova-agent whereami: profile, DATA_DIR, marker, flags (no data)"}
+  system/agent/src/innova_agent/data_shell.py: {home: shared-plumbing, role: "make data-shell: read-only SQL (SELECT / WITH) on DATA_DIR, behind the machine lock"}
   system/agent/src/innova_agent/logging_setup.py: {home: shared-plumbing, role: "JSON logging, with email addresses scrubbed"}
   system/agent/src/innova_agent/workdays.py: {home: shared-plumbing, role: "Working days on the Italian calendar, supplier closures, today in Rome"}
   system/agent/src/innova_agent/bench.py: {home: shared-plumbing, role: "make bench: wall time, peak memory, API latency (aggregates only)"}
@@ -542,6 +546,7 @@ overrides:
   system/agent/tests/test_cli.py: {role: "Test: seed and create-user commands"}
   system/agent/tests/test_logging.py: {role: "Test: email scrubbing in logs"}
   system/agent/tests/test_machine_lock.py: {role: "Test: laptop / silver x synthetic / real at every opening point, whereami"}
+  system/agent/tests/test_data_shell.py: {role: "Test: data-shell opens read-only, refuses writes and outside files, machine lock first"}
   system/agent/tests/test_workdays.py: {role: "Test: Italian calendar and closures"}
   system/agent/tests/test_today_in_rome.py: {role: "Test: today is the Italian date"}
   system/agent/tests/test_bench.py: {role: "Test: the bench steps, report and CLI on a tiny real-scale package"}
@@ -581,6 +586,7 @@ tests:
   # step-01
   system/agent/tests/test_nightly_export.py: steps/shared/nightly/export.py
   system/agent/tests/test_nightly_runner.py: steps/shared/nightly/runner.py
+  system/agent/tests/test_nightly_analytics.py: steps/shared/nightly/analytics.py
   # step-02
   system/agent/tests/test_nightly_extract.py: steps/s02_delay_event/extract.py
   system/agent/tests/test_nightly_clean.py: steps/s02_delay_event/clean.py
@@ -670,6 +676,7 @@ tests:
   system/agent/tests/test_cli.py: system/agent/src/innova_agent/cli.py
   system/agent/tests/test_logging.py: system/agent/src/innova_agent/logging_setup.py
   system/agent/tests/test_machine_lock.py: system/agent/src/innova_agent/machine.py
+  system/agent/tests/test_data_shell.py: system/agent/src/innova_agent/data_shell.py
   system/agent/tests/test_workdays.py: system/agent/src/innova_agent/workdays.py
   system/agent/tests/test_today_in_rome.py: system/agent/src/innova_agent/workdays.py
   system/agent/tests/test_bench.py: system/agent/src/innova_agent/bench.py
