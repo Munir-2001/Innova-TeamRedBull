@@ -67,3 +67,41 @@ def test_fast_count_matches_the_day_by_day_definition() -> None:
             is_working_day(lo + timedelta(days=i)) for i in range(1, (hi - lo).days + 1)
         )
         assert working_days_between(start, end) == naive
+
+
+def _naive(start: date, end: date, closures: frozenset[date] = frozenset()) -> int:
+    lo, hi, sign = (start, end, 1) if end >= start else (end, start, -1)
+    return sign * sum(
+        is_working_day(lo + timedelta(days=i), closures) for i in range((hi - lo).days + 1) if i
+    )
+
+
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [
+        (date(2100, 11, 1), date(2101, 2, 1)),  # the holiday calendar ends in 2100
+        (date(9999, 10, 1), date(9999, 12, 31)),  # sentinel dates of ERP exports
+    ],
+)
+def test_calendar_edges_match_the_day_by_day_definition(start: date, end: date) -> None:
+    assert working_days_between(start, end) == _naive(start, end)
+    assert working_days_between(end, start) == -_naive(start, end)
+
+
+def test_sentinel_date_counts_without_error() -> None:
+    """A sentinel due date (9999-12-31) must not stop an engine run (RecursionError before)."""
+    mid, far = date(2026, 1, 1), date(9999, 12, 31)
+    total = working_days_between(mid, far)
+    assert total == -working_days_between(far, mid)
+    # additive: split at a date between the two
+    cut = mid + (far - mid) // 2
+    assert total == working_days_between(mid, cut) + working_days_between(cut, far)
+
+
+def test_closures_count_once_and_only_on_working_days() -> None:
+    # a Monday, a Saturday and Christmas: only the Monday removes a working day
+    closures = frozenset({date(2025, 10, 27), date(2025, 10, 25), date(2025, 12, 25)})
+    start, end = date(2025, 10, 1), date(2026, 1, 31)
+    assert working_days_between(start, end, closures) == _naive(start, end, closures)
+    assert working_days_between(start, end, closures) == working_days_between(start, end) - 1
+    assert working_days_between(end, start, closures) == -_naive(start, end, closures)
