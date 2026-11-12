@@ -1,0 +1,139 @@
+# Step 1 · Email in: reads the text layer of a message's PDF attachments and strips what is not
+#   order data.
+# Input -> output: a parsed email message -> one PdfText per PDF attachment (cleaned text).
+# Called by: s01_email_in/mailbox.py (parse_message).
+"""PDF attachments of supplier emails: text layer (PyMuPDF), a page limit, safe cleaning.
+
+Supplier order confirmations and delivery notes carry the confirmed date per line in the PDF, not
+in the body (docs/reference/pdf-attachments-report.md). **The only filter is the number of pages**
+(`MAX_PAGES`, config `extract.pdf_max_pages`): a PDF with more pages is not read. It is set above
+the largest relevant PDF of the real mailbox (56 pages), so it only stops catalogues. Every other
+PDF is read, whatever its type.
+
+The text layer is read page by page in layout order (`get_text(sort=True)`): 14,745 of 14,748 real
+PDFs have one, and it is exact and fast (about 6 ms a page). A PDF without usable text is marked
+`unreadable` (an OCR step can read it later); it is never guessed.
+
+Cleaning never removes a line that holds order data: an Innova item code, a date, a quantity or a
+PO reference. Within that rule it drops:
+1. terms-and-conditions pages (title in the first lines, no item code or PO reference on the page)
+2. page headers / footers repeated on several pages of the same PDF (kept once)
+3. legal, bank, privacy, CONAI and sanctions lines, and contact lines (phone, fax, e-mail, web)
+4. empty lines; runs of 3+ spaces become 2 (the column layout stays readable)
+On the real mailbox (6,148 incoming PDFs): 0 item codes and 0 PO references lost, 0.33% of dates
+and 0.06% of quantities lost (all on terms-and-conditions pages), 31% of the characters kept.
+"""
+
+import re
+from collections import Counter
+from dataclasses import dataclass
+from email.message import EmailMessage
+
+import pymupdf
+
+MAX_PAGES = 60  # above the largest relevant PDF on the real mailbox (56 pages)
+MIN_USABLE = 100  # fewer letters / digits than this: unreadable
+
+ITEM = re.compile(r"(?<![A-Z0-9])(?:\d{4})?N\d{6}[A-Z](?![A-Za-z0-9])")
+DATE = re.compile(r"(?<![\d/.-])\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2})(?![\d/.-])")
+QTY = re.compile(r"\b\d{1,3}(?:\.\d{3})*,\d{1,3}\b|\b\d+\s?(?:pz|pcs|nr|kg|mt|m)\b", re.I)
+PO_REF = re.compile(
+    r"(?i)(?:v[s/]\.?\s*(?:ordine|ord\.?|rif\.?)|vostr[oia]\s*(?:ordine|ord\.?|rif)|"
+    r"your\s*(?:order|ref|p\.?o)|rif\.?\s*(?:ordine|ord\.?)|ordine fornitore|order\s*no)"
+    r"[^\d\n]{0,25}\d"
+)
+TNC_TITLE = re.compile(
+    r"(?i)condizioni generali|general (terms|conditions)|terms and conditions|"
+    r"allgemeine (gesch[äa]fts|liefer|verkaufs)bedingungen|conditions g[ée]n[ée]rales"
+)
+LEGAL = re.compile(
+    r"(?i)\biban\b|\bswift\b|\bbic\b|\babi\b|\bcab\b|c/c bancario|banca\b|bank\b|"
+    r"capitale sociale|cap\.\s*soc|registro (delle )?imprese|r\.e\.a\.|\brea\b|codice fiscale|"
+    r"partita iva|p\.\s?iva|vat (no|number|reg)|ust-?id|tribunale|foro competente|"
+    r"informativa|privacy|gdpr|regolamento \(ue\)|d\.?\s?lgs|ai sensi dell|"
+    r"conai|contributo ambientale|sanzion|sanction|russia|bielorussia|belarus"
+)
+CONTACT = re.compile(r"(?i)\btel\b|\btel\.|telefono|phone|\bfax\b|e-?mail|\bwww\.|https?://|@")
+SPACES = re.compile(r"[ \t]{3,}")
+
+
+@dataclass(frozen=True)
+class PdfText:
+    filename: str
+    n_pages: int
+    status: str  # ok | unreadable | too_many_pages | error
+    text: str = ""  # cleaned text; empty unless status is ok
+
+
+def order_data(line: str) -> bool:
+    """An item code, a date, a quantity or a PO reference. The layout text puts columns side by
+    side, so a bank or phone note can share a line with order data: such a line always stays."""
+    return bool(ITEM.search(line) or DATE.search(line) or QTY.search(line) or PO_REF.search(line))
+
+
+def clean_pages(pages: list[str]) -> str:
+    """The cleaning rules of the module docstring; pages are marked `[page N]` when several."""
+    kept = []
+    for text in pages:
+        head = "\n".join(text.strip().splitlines()[:6])
+        if TNC_TITLE.search(head) and not ITEM.search(text) and not PO_REF.search(text):
+            continue
+        kept.append([line.rstrip() for line in text.splitlines()])
+    on_pages = Counter(s for page in kept for s in {line.strip() for line in page} if s)
+    repeated = {s for s, k in on_pages.items() if k >= 2} if len(kept) >= 2 else set()
+    seen: set[str] = set()
+    out = []
+    for number, page in enumerate(kept, 1):
+        if len(kept) > 1:
+            out.append(f"[page {number}]")
+        for line in page:
+            s = line.strip()
+            if not s:
+                continue
+            if not order_data(s):
+                if s in repeated and s in seen:
+                    continue
+                seen.add(s)
+                if LEGAL.search(s) or CONTACT.search(s):
+                    continue
+            out.append(SPACES.sub("  ", line))
+    return "\n".join(out)
+
+
+def unreadable(text: str) -> bool:
+    """Too little text, or mostly unprintable glyphs (fonts without a character map)."""
+    odd = sum(1 for ch in text if ord(ch) >= 0xE000 or ch == "�")
+    return sum(ch.isalnum() for ch in text) < MIN_USABLE or odd > 0.05 * max(len(text), 1)
+
+
+def read_pdf(data: bytes, filename: str, max_pages: int = MAX_PAGES) -> PdfText:
+    """One PDF's cleaned text layer; a broken file is `error`, never an exception."""
+    try:
+        with pymupdf.open(stream=data, filetype="pdf") as doc:  # type: ignore[no-untyped-call]
+            n_pages = doc.page_count
+            if n_pages > max_pages:
+                return PdfText(filename, n_pages, "too_many_pages")
+            pages = [page.get_text(sort=True) for page in doc]
+    except Exception:  # noqa: BLE001 - damaged or encrypted PDF
+        return PdfText(filename, 0, "error")
+    text = clean_pages(pages)
+    if unreadable(text):
+        return PdfText(filename, n_pages, "unreadable")
+    return PdfText(filename, n_pages, "ok", text)
+
+
+def _is_pdf(part: EmailMessage) -> bool:
+    name = (part.get_filename() or "").lower()
+    return part.get_content_type() == "application/pdf" or name.endswith(".pdf")
+
+
+def pdf_attachments(msg: EmailMessage, max_pages: int = MAX_PAGES) -> tuple[PdfText, ...]:
+    """Every PDF attached to (or inlined in) the message, in message order."""
+    out = []
+    for part in msg.walk():
+        if part.get_content_disposition() not in ("attachment", "inline") or not _is_pdf(part):
+            continue
+        payload = part.get_payload(decode=True)
+        data = payload if isinstance(payload, bytes) else b""
+        out.append(read_pdf(data, str(part.get_filename() or "attachment.pdf"), max_pages))
+    return tuple(out)

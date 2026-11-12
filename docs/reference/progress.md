@@ -224,3 +224,7 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 
 ## Pipeline code in steps/ (5 Nov 2026)
 - The extraction, linking, engine and daily-run code moved (whole files) into `steps/s01..s09` and `steps/shared`; each step page now shows its inputs, outputs, scripts, the SQL read from the code, shared code, tests and a per-step diagram. Synthetic impact run byte-identical before and after.
+
+## PDF attachments in the nightly extraction (12 Nov 2026)
+- Step 01 reads the text layer of the PDFs attached to incoming emails (`steps/s01_email_in/attachments.py`). The only filter is a page limit (60); the cleaning keeps every line with order data. Step 02 sends body + PDFs (and the PDFs of earlier thread messages as context) in one call (prompt v3pdf), and confirms dates and quantities against the body and the email's own PDFs.
+- Report: `docs/reference/pdf-attachments-report.md`. Not done: an LLM run with PDFs, OCR for PDFs without text.

@@ -1,22 +1,33 @@
-# Step 2 · Delay event: the extraction prompt (silver's v3) and the output schema the LLM must fill.
-# Input -> output: email text -> prompt; model JSON -> V3Reading.
+# Step 2 · Delay event: the extraction prompt (silver's v3 + PDF attachments) and the output schema
+#   the LLM must fill.
+# Input -> output: email text and PDF texts -> prompt; model JSON -> V3Reading.
 # Called by: s02_delay_event/extract.py.
 """The v3 extraction prompt and schema, ported from silver's `pipeline/llm_v3.py` (prompt v3).
 
-Same enums, JSON schema, system prompt, body cut and user-prompt layout. One difference: the
-three example PO numbers in the prompt are replaced by invented ones (this repo never carries
-real order numbers); `extract.system_prompt_file` lets silver run its exact text. The model's
-output is validated with `V3Reading` before anything is stored.
+Same enums, JSON schema, system prompt, body cut and user-prompt layout. Differences:
+- the three example PO numbers in the prompt are invented (this repo never carries real order
+  numbers); `extract.system_prompt_file` lets silver run its exact text;
+- prompt "v3pdf": the email's PDF attachments (cleaned text layer, step 01) follow the body as
+  "--- Attachment N: <file>, <pages> pages ---", and `ATTACHMENTS` is appended to the system
+  prompt. The schema is v3's, unchanged.
+The model's output is validated with `V3Reading` before anything is stored.
 """
 
 import re
+from collections.abc import Sequence
 from datetime import date
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-PROMPT_VERSION = "v3"
+PROMPT_VERSION = "v3pdf"
 BODY_CHARS, CTX_CHARS, N_CTX = 6000, 800, 2
+PDF_CHARS, ALL_PDF_CHARS = 12000, 30000  # per attachment, all attachments of one email
+CTX_PDF_CHARS, CTX_PDFS = 3000, 2  # per attachment of an earlier thread message, attachments shown
+
+Attachment = tuple[str, int, str]  # (file name, pages, cleaned text or "[unreadable]")
+# an earlier thread message: (date, sent by Innova, body) or (..., its attachments)
+Context = tuple[date, bool, str] | tuple[date, bool, str, Sequence[Attachment]]
 
 EVENTS = (
     "order_confirmation",
@@ -127,6 +138,29 @@ Dates: output YYYY-MM-DD. Italian dates are DD/MM/YYYY. Resolve relative dates (
 proposed_date: a date the sender only PROPOSES or asks about ("can we ship on 22 Oct?"); not a promise.
 confidence: how clear the email is."""
 
+ATTACHMENTS = """
+
+ATTACHMENTS: after "--- Email to read ---" the email may be followed by its PDF attachments, each under
+"--- Attachment N: <file>, <pages> pages ---". They belong to this email: read them as part of it.
+Supplier order confirmations, delivery notes (DDT) and forwarder documents list the order lines in
+columns: take Innova's PO number, item code, quantity and date of each line from the column under its
+header ("Vs. ordine", "Articolo", "Q.ta", "Consegna", "Data sped."). One line per order line in the
+documents. If the body and an attachment disagree on a date, the body is newer: use the body's date.
+A document that is Innova's own purchase order ("Ordine fornitore n. X del D") sent back holds dates
+Innova asked for: they are old_date, never new_date. Text marked [unreadable] holds no facts.
+Partial: if a document shows that only part of a line ships now (acconto) and the rest later (saldo),
+fill qty_now/date_now and qty_later/date_later.
+Earlier messages in the thread may show their own attachments ("[attachment: <file>, <pages> pages]",
+e.g. Innova's purchase order with the dates Innova asked for, or an earlier confirmation). They are
+context only: use them to understand which order lines the email is about and what was agreed
+before (old_date), never as new_date."""
+
+
+def system_prompt(base: str | None = None) -> str:
+    """v3's system prompt (or silver's exact text) plus the attachment rules."""
+    return (base if base is not None else SYSTEM).rstrip() + ATTACHMENTS
+
+
 QUOTE_HEADER = re.compile(
     r"^(?:-{2,}\s*(?:original message|messaggio originale)|\*?(?:from|da|von|de):\*?\s"
     r"|on .{5,120} wrote:|il .{5,120} ha scritto:)",
@@ -184,20 +218,34 @@ def user_prompt(
     email_date: date,
     subject: str,
     body: str,
-    context: list[tuple[date, bool, str]],
+    context: Sequence[Context],
+    attachments: Sequence[Attachment] = (),
 ) -> tuple[str, bool]:
     """The user message of silver's loop. `context` = earlier thread messages, most recent first:
-    (date, sent by Innova, body). Returns (prompt, truncated)."""
+    (date, sent by Innova, body[, attachments]); each context message shows at most CTX_PDFS
+    attachments of CTX_PDF_CHARS. `attachments` = the email's own PDFs, each cut at PDF_CHARS and
+    all together at ALL_PDF_CHARS. Returns (prompt, truncated)."""
     parts = [
         f"Email date: {email_date.isoformat()} ({email_date.strftime('%A')})",
         f"Subject: {subject or ''}",
     ]
     if context:
         parts.append("--- Earlier messages in the thread (most recent first), context only ---")
-        for c_date, by_innova, c_body in context[:N_CTX]:
+        for c_date, by_innova, c_body, *rest in context[:N_CTX]:
             who = "Innova" if by_innova else "other party"
             parts.append(f"[{c_date.isoformat()}, from {who}] {cut(c_body)[:CTX_CHARS]}")
+            for name, pages, text in (rest[0] if rest else ())[:CTX_PDFS]:
+                parts.append(f"[attachment: {name}, {pages} pages] {text[:CTX_PDF_CHARS]}")
     parts.append("--- Email to read ---")
     new_part = cut(body)
     parts.append(new_part[:BODY_CHARS])
-    return "\n".join(parts), len(new_part) > BODY_CHARS
+    truncated = len(new_part) > BODY_CHARS
+    budget = ALL_PDF_CHARS
+    for k, (name, pages, text) in enumerate(attachments, 1):
+        room = max(min(PDF_CHARS, budget), 0)
+        truncated = truncated or len(text) > room
+        kept = text[:room] if room else "[omitted: too long]"
+        budget -= len(kept)
+        parts.append(f"--- Attachment {k}: {name}, {pages} pages ---")
+        parts.append(kept)
+    return "\n".join(parts), truncated

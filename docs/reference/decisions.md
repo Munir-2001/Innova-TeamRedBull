@@ -624,3 +624,14 @@ Question: which v1 code (the follow-up tracker of phases 1–4, 26–27 Oct) can
 | `innova_agent.reference.invariants` | `steps.shared.engine.invariants` |
 | `innova_agent.reference.compare` | `steps.shared.engine.compare` |
 | `innova_agent.reference.schema` | `steps.shared.engine.schema` |
+
+## 2026-11-12 — PDF attachments in the nightly extraction (steps 01–02)
+- **Question.** Supplier order confirmations put the confirmed date per line in the PDF; the body-only extraction missed those delays. How to read them? Details and numbers: `docs/reference/pdf-attachments-report.md`.
+- **Choice: the PDF's text layer (PyMuPDF), not OCR.** 14,745 of 14,748 real PDFs have one; it is exact and ~18,000× faster than OCR. PDFs without usable text are marked `unreadable`.
+- **The only filter is the number of pages** (`extract.pdf_max_pages`, default 60, above the largest relevant PDF, 56 pages). **No filter on document type, ERP links or a classifier:** those were tested, but their relevance label was rule-derived, so no drop could be shown to be safe.
+- **Cleaning** never removes a line with an item code, a date, a quantity or a PO reference. Real mailbox: 0 item codes and 0 PO references lost.
+- **Two passes over the mailbox in step 02:** first without PDFs to select the emails; then the PDFs of those emails and their thread context only.
+- **Prompt v3pdf:** v3 schema unchanged; the email's PDFs follow the body; earlier thread messages show up to 2 PDFs as context.
+- **The date / quantity check** searches the body and the email's own PDFs, never the context.
+- **Dependency:** `pymupdf` (AGPL-3.0 or commercial; to confirm with Innova for an internal tool).
+- **Test fix:** `tests/nightly_helpers.open_po_line` left a half-read result on duckdb's shared default connection. DuckDB 2.0 then refused later `duckdb.sql` calls, and 5 importer tests failed depending on test order. It now uses its own connection.

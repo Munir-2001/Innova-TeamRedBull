@@ -4,7 +4,7 @@
 
 One node per file named in the ten walkthroughs (`steps/NN-*/walkthrough.yaml`), in the order the code runs. Edges carry the table or endpoint passed on. Dashed nodes are silver's analysis scripts, which arrive later in `analysis/silver_pipeline/`.
 
-Every node is reachable from an entry point: the import graph reaches 158 of 158 Python modules (the rest of the evidence is in [file-index.md](file-index.md)).
+Every node is reachable from an entry point: the import graph reaches 159 of 159 Python modules (the rest of the evidence is in [file-index.md](file-index.md)).
 
 ```mermaid
 flowchart LR
@@ -16,133 +16,136 @@ flowchart LR
     N3["shared/nightly/package.py<br/>write_package"]
     N4["s01_email_in/mailbox.py<br/>iter_messages"]
     N5["s02_delay_event/extract.py<br/>_select"]
-    N6["s02_delay_event/llm_v3.py<br/>user_prompt"]
-    N8["s02_delay_event/clean.py<br/>clean_date"]
-    N9["s02_delay_event/store.py<br/>ExtractionStore.insert_reading"]
-    N10["s03_po_line/link.py<br/>PackageIndex.load"]
-    N24["s08_supplier_score/score.py<br/>run_score"]
-    N25["s08_supplier_score/features.py<br/>build_features"]
+    N6["s01_email_in/attachments.py<br/>pdf_attachments"]
+    N7["s02_delay_event/llm_v3.py<br/>user_prompt"]
+    N9["s02_delay_event/clean.py<br/>clean_date"]
+    N10["s02_delay_event/store.py<br/>ExtractionStore.insert_reading"]
+    N11["s03_po_line/link.py<br/>PackageIndex.load"]
+    N25["s08_supplier_score/score.py<br/>run_score"]
+    N26["s08_supplier_score/features.py<br/>build_features"]
   end
   subgraph PACKAGE["Contract package (steps/shared: contract, data)"]
     direction TB
-    N11["shared/contract/reader.py<br/>check_package"]
-    N12["shared/data/contract_data.py<br/>ContractData.delay_events"]
+    N12["shared/contract/reader.py<br/>check_package"]
+    N13["shared/data/contract_data.py<br/>ContractData.delay_events"]
   end
   subgraph ENGINE["Engine and daily run (steps/s03..s09, steps/shared/engine)"]
     direction TB
-    N7["llm/provider.py<br/>OllamaProvider.extract_json"]
-    N13["s03_po_line/triage.py<br/>triage_email"]
-    N14["tools/read_email.py<br/>run"]
-    N15["tools/find_po_line.py<br/>run"]
-    N16["s06_production_orders/links.py<br/>build_events"]
-    N17["s09_proposal/chain.py<br/>_arrival_and_supply"]
-    N18["tools/expected_arrival.py<br/>run"]
-    N19["s05_stock_and_other_supply/impact.py<br/>reslip"]
-    N20["tools/stock_and_supply.py<br/>run"]
-    N21["tools/impact.py<br/>run"]
-    N22["s05_stock_and_other_supply/allocate.py<br/>allocate"]
-    N23["s07_customer_orders/margin.py<br/>t2_fo"]
-    N26["s08_supplier_score/predicted.py<br/>select_predicted"]
-    N27["tools/supplier_history.py<br/>run"]
-    N28["tools/propose_action.py<br/>_urgency"]
-    N29["tools/draft_supplier_email.py<br/>run"]
-    N30["s09_proposal/run.py<br/>run_daily_triage"]
-    N31["s09_proposal/models.py<br/>rank_key"]
-    N34["assistant/answer.py<br/>answe"]
-    N36["tools/log_decision.py<br/>run"]
-    N37["audit.py<br/>record"]
+    N8["llm/provider.py<br/>OllamaProvider.extract_json"]
+    N14["s03_po_line/triage.py<br/>triage_email"]
+    N15["tools/read_email.py<br/>run"]
+    N16["tools/find_po_line.py<br/>run"]
+    N17["s06_production_orders/links.py<br/>build_events"]
+    N18["s09_proposal/chain.py<br/>_arrival_and_supply"]
+    N19["tools/expected_arrival.py<br/>run"]
+    N20["s05_stock_and_other_supply/impact.py<br/>reslip"]
+    N21["tools/stock_and_supply.py<br/>run"]
+    N22["tools/impact.py<br/>run"]
+    N23["s05_stock_and_other_supply/allocate.py<br/>allocate"]
+    N24["s07_customer_orders/margin.py<br/>t2_fo"]
+    N27["s08_supplier_score/predicted.py<br/>select_predicted"]
+    N28["tools/supplier_history.py<br/>run"]
+    N29["tools/propose_action.py<br/>_urgency"]
+    N30["tools/draft_supplier_email.py<br/>run"]
+    N31["s09_proposal/run.py<br/>run_daily_triage"]
+    N32["s09_proposal/models.py<br/>rank_key"]
+    N35["assistant/answer.py<br/>answe"]
+    N37["tools/log_decision.py<br/>run"]
+    N38["audit.py<br/>record"]
   end
   subgraph API["API (system/agent)"]
     direction TB
-    N32["api/events.py<br/>events"]
-    N38["api/drafts.py<br/>event_draft_use"]
-    N39["api/exports.py<br/>export_today"]
+    N33["api/events.py<br/>events"]
+    N39["api/drafts.py<br/>event_draft_use"]
+    N40["api/exports.py<br/>export_today"]
   end
   subgraph SCREENS["Screens (system/web)"]
     direction TB
-    N33["app/(app)/page.tsx<br/>TodayPage"]
-    N35["components/events/decision-panel.tsx<br/>DecisionPanel"]
+    N34["app/(app)/page.tsx<br/>TodayPage"]
+    N36["components/events/decision-panel.tsx<br/>DecisionPanel"]
   end
   N0 -->|"nightly run"| N1
   N1 --> N2
   N2 --> N3
   N3 -->|"contract package"| N4
   N4 -->|"mail messages"| N5
-  N5 --> N6
-  N6 --> N7
-  N7 --> N5
-  N5 -->|"v3 reading"| N8
-  N8 --> N9
-  N9 -->|"extract_runs, extract_lines"| N10
-  N10 --> N0
-  N0 -->|"current package"| N11
-  N11 --> N12
-  N12 -->|"delay_events"| N13
-  N13 --> N14
+  N5 -->|"emails to read"| N6
+  N6 -->|"cleaned PDF text per email"| N5
+  N5 --> N7
+  N7 --> N8
+  N8 --> N5
+  N5 -->|"v3 reading"| N9
+  N9 --> N10
+  N10 -->|"extract_runs, extract_lines"| N11
+  N11 --> N0
+  N0 -->|"current package"| N12
+  N12 --> N13
+  N13 -->|"delay_events"| N14
   N14 --> N15
   N15 --> N16
-  N16 -->|"events"| N17
-  N17 --> N18
-  N18 --> N12
-  N12 --> N19
-  N19 -->|"delayed arrivals"| N16
-  N16 -->|"other supply"| N12
-  N12 --> N20
-  N20 --> N21
-  N21 --> N19
-  N19 --> N22
-  N22 -->|"cover dates, delay_days"| N16
-  N16 -->|"supply_demand_links"| N19
-  N19 --> N23
-  N23 --> N19
-  N19 -->|"impact_links"| N24
-  N24 --> N25
-  N25 --> N24
-  N24 -->|"risk_scores"| N12
-  N12 --> N26
-  N26 -->|"predicted pseudo events"| N27
-  N27 --> N19
-  N19 -->|"impact_events"| N28
-  N28 --> N29
+  N16 --> N17
+  N17 -->|"events"| N18
+  N18 --> N19
+  N19 --> N13
+  N13 --> N20
+  N20 -->|"delayed arrivals"| N17
+  N17 -->|"other supply"| N13
+  N13 --> N21
+  N21 --> N22
+  N22 --> N20
+  N20 --> N23
+  N23 -->|"cover dates, delay_days"| N17
+  N17 -->|"supply_demand_links"| N20
+  N20 --> N24
+  N24 --> N20
+  N20 -->|"impact_links"| N25
+  N25 --> N26
+  N26 --> N25
+  N25 -->|"risk_scores"| N13
+  N13 --> N27
+  N27 -->|"predicted pseudo events"| N28
+  N28 --> N20
+  N20 -->|"impact_events"| N29
   N29 --> N30
-  N30 -->|"the day list"| N31
-  N31 -->|"the ranked day list"| N32
-  N32 -->|"/ui/events"| N33
-  N33 --> N34
+  N30 --> N31
+  N31 -->|"the day list"| N32
+  N32 -->|"the ranked day list"| N33
+  N33 -->|"/ui/events"| N34
   N34 --> N35
-  N35 -->|"/ui/events/{key}/decision"| N32
-  N32 -->|"audit_log"| N36
-  N36 -->|"audit_log"| N37
-  N37 --> N38
-  N38 -->|"audit_log"| N39
+  N35 --> N36
+  N36 -->|"/ui/events/{key}/decision"| N33
+  N33 -->|"audit_log"| N37
+  N37 -->|"audit_log"| N38
+  N38 --> N39
+  N39 -->|"audit_log"| N40
   S0["pending: build_asof_dataset.sql<br/>(analysis/silver_pipeline/)"]
-  S0 -.-> N25
+  S0 -.-> N26
   style S0 stroke-dasharray: 5 5
   S1["pending: build_delay_events.py<br/>(analysis/silver_pipeline/)"]
-  S1 -.-> N8
+  S1 -.-> N9
   style S1 stroke-dasharray: 5 5
   S2["pending: build_delay_events.py<br/>(analysis/silver_pipeline/)"]
   S2 -.-> N0
   style S2 stroke-dasharray: 5 5
   S3["pending: build_impact_v0.py<br/>(analysis/silver_pipeline/)"]
-  S3 -.-> N19
+  S3 -.-> N20
   style S3 stroke-dasharray: 5 5
   S4["pending: build_impact_v0.py<br/>(analysis/silver_pipeline/)"]
-  S4 -.-> N16
+  S4 -.-> N17
   style S4 stroke-dasharray: 5 5
   S5["pending: build_supply_demand_links.py<br/>(analysis/silver_pipeline/)"]
-  S5 -.-> N16
+  S5 -.-> N17
   style S5 stroke-dasharray: 5 5
   S6["pending: export_results.py<br/>(analysis/silver_pipeline/)"]
   S6 -.-> N2
   style S6 stroke-dasharray: 5 5
   S7["pending: llm_v3.py<br/>(analysis/silver_pipeline/)"]
-  S7 -.-> N6
+  S7 -.-> N7
   style S7 stroke-dasharray: 5 5
   S8["pending: relink_v2.py<br/>(analysis/silver_pipeline/)"]
-  S8 -.-> N10
+  S8 -.-> N11
   style S8 stroke-dasharray: 5 5
   S9["pending: train_asof.py<br/>(analysis/silver_pipeline/)"]
-  S9 -.-> N24
+  S9 -.-> N25
   style S9 stroke-dasharray: 5 5
 ```

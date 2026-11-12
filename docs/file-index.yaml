@@ -155,6 +155,7 @@ overrides:
   steps/shared/nightly/sqlguard.py: {role: "Lets only a single SELECT / WITH reach the source database"}
   steps/shared/nightly/package.py: {role: "Writes, copies and updates a contract package (parquet + MANIFEST.json)"}
   steps/s01_email_in/mailbox.py: {role: "Reads new emails from an .mbox file or a maildir, read-only"}
+  steps/s01_email_in/attachments.py: {role: "Reads the text layer of PDF attachments (page limit, safe cleaning)"}
   steps/s02_delay_event/store.py: {role: "The extraction store: a DuckDB file keyed by message-id, insert-only"}
   steps/s03_po_line/triage.py: {role: "Flow 1: the day's emails to their delay events and PO links"}
   system/agent/tests/nightly_helpers.py: {home: step-01, role: "Test helper: fake ERP source, synthetic mbox, tiny risk model"}
@@ -581,6 +582,7 @@ tests:
   # step-01
   system/agent/tests/test_nightly_export.py: steps/shared/nightly/export.py
   system/agent/tests/test_nightly_runner.py: steps/shared/nightly/runner.py
+  system/agent/tests/test_attachments.py: steps/s01_email_in/attachments.py
   # step-02
   system/agent/tests/test_nightly_extract.py: steps/s02_delay_event/extract.py
   system/agent/tests/test_nightly_clean.py: steps/s02_delay_event/clean.py

@@ -12,7 +12,7 @@ flowchart LR
   SHARED["steps/shared<br/>contract reader, ContractData,<br/>engine run, nightly runner"]
   subgraph READ["READ THE EMAIL"]
     direction TB
-    B1["<b>1 Email in</b><br/>in: po_lines, production_orders, production_components<br/>scripts: mailbox.py<br/>SQL on: —<br/>out: A new contract package with the…, The list of new emails…"]
+    B1["<b>1 Email in</b><br/>in: po_lines, production_orders, production_components<br/>scripts: attachments.py, mailbox.py<br/>SQL on: —<br/>out: A new contract package with the…, The list of new emails…"]
     B2["<b>2 Delay event</b><br/>in: The new emails from step 01…, The contract package to look…<br/>scripts: clean.py, extract.py, llm_v3.py, store.py<br/>SQL on: extract_lines, extract_runs<br/>out: extract_runs, extract_lines, link_candidates"]
     B3["<b>3 PO line</b><br/>in: po_lines, item_master, delay_events<br/>scripts: link.py, triage.py<br/>SQL on: delay_events, po_lines<br/>out: link_candidates, The current package, checked…, events"]
     B4["<b>4 New date</b><br/>in: events, delay_events, po_lines<br/>scripts: shared / app code<br/>SQL on: delay_events<br/>out: The delayed arrivals one or two…, The re-slip days added"]
@@ -60,7 +60,7 @@ flowchart LR
 | Box | What the code does | Main file | Status |
 |---|---|---|---|
 | [1 Email in](s01_email_in/README.md) | Reads the day's new emails from the purchasing mailbox and exports the ERP and Cyberplan data to the contract package, nightly. | [`runner.py` → `run_nightly`](../steps/shared/nightly/runner.py#L154-L227) | partial |
-| [2 Delay event](s02_delay_event/README.md) | The LLM reads each email (fake provider on the laptop); plain code cleans the new date, quantity, reason and split into delay events. | [`extract.py` → `run_extract`](../steps/s02_delay_event/extract.py#L255-L283) | partial |
+| [2 Delay event](s02_delay_event/README.md) | The LLM reads each email (fake provider on the laptop); plain code cleans the new date, quantity, reason and split into delay events. | [`extract.py` → `run_extract`](../steps/s02_delay_event/extract.py#L311-L340) | partial |
 | [3 PO line](s03_po_line/README.md) | Links each delay line to its open PO line with a confidence; low confidence is marked for a planner check. | [`triage.py` → `triage_email`](../steps/s03_po_line/triage.py#L42-L57) | done |
 | [4 New date](s04_new_date/README.md) | Turns the new date into arrival dates (ship date + 3 days, two parts on a split) and the delay against the first promise. | [`impact.py` → `delayed_arrivals`](../steps/s05_stock_and_other_supply/impact.py#L100-L114) | done |
 | [5 Stock and other supply](s05_stock_and_other_supply/README.md) | Gives the item's supply to its demands in need-date order, with and without the delay; only the extra shortage counts. | [`allocate.py` → `allocate`](../steps/s05_stock_and_other_supply/allocate.py#L17-L38) | partial |

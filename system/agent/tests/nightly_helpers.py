@@ -17,6 +17,7 @@ from typing import Any
 import duckdb
 import joblib
 import numpy as np
+import pymupdf
 import xgboost as xgb
 from sklearn.isotonic import IsotonicRegression
 
@@ -65,6 +66,7 @@ class FakeMail:
     sent: datetime
     in_reply_to: str | None = None
     html: bool = False
+    pdfs: tuple[tuple[str, bytes], ...] = ()  # (file name, PDF bytes) attachments
 
 
 def mail_bytes(mail: FakeMail) -> bytes:
@@ -85,7 +87,20 @@ def mail_bytes(mail: FakeMail) -> bytes:
         )
     else:
         msg.set_content(mail.body)
+    for name, data in mail.pdfs:
+        msg.add_attachment(data, maintype="application", subtype="pdf", filename=name)
     return msg.as_bytes()
+
+
+def make_pdf(pages: list[str]) -> bytes:
+    """A synthetic PDF with a text layer, one string per page (lines split on newlines)."""
+    doc = pymupdf.open()
+    for text in pages:
+        page = doc.new_page()
+        page.insert_text((40, 60), text, fontsize=9)
+    data: bytes = doc.tobytes()
+    doc.close()
+    return data
 
 
 def write_mbox(path: Path, mails: list[FakeMail]) -> Path:

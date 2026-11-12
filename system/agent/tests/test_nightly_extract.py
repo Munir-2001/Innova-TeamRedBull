@@ -16,7 +16,7 @@ from innova_agent.llm.provider import FAKE_READING, FakeProvider, OllamaProvider
 from innova_agent.llm.scripted import ScriptedExtractor
 from steps.s01_email_in.mailbox import MailboxError, iter_messages, parse_message
 from steps.s02_delay_event.extract import build_extractor, run_extract
-from steps.s02_delay_event.llm_v3 import SCHEMA, SYSTEM
+from steps.s02_delay_event.llm_v3 import ATTACHMENTS, SCHEMA, SYSTEM
 from steps.s02_delay_event.store import ExtractionStore
 from steps.shared.nightly.config import ExtractConfig, MailboxConfig
 from tests.nightly_helpers import (
@@ -336,7 +336,8 @@ def test_since_limit_and_system_prompt_file(po: OpenLine, tmp_path: Path) -> Non
     cfg = _cfg(mbox, since="2025-06-10", limit=2, system_prompt_file=str(prompt_file))
     counts = _run(cfg, tmp_path / "s.duckdb", None, Spy([]))
 
-    assert counts["read_ok"] == 2 and seen == ["SYSTEM PROMPT FROM SILVER"] * 2
+    # silver's exact text, plus the attachment rules
+    assert counts["read_ok"] == 2 and seen == ["SYSTEM PROMPT FROM SILVER" + ATTACHMENTS] * 2
     early = _cfg(mbox, since="2025-06-11")
     assert _run(early, tmp_path / "s2.duckdb", None, Spy([]))["before_since"] == 4
 

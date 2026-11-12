@@ -93,6 +93,9 @@ class ExtractConfig(_Strict):
     system_prompt_file: Path | None = Field(
         default=None, description="replace the built-in v3 system prompt (silver's exact text)"
     )
+    pdf_max_pages: int = Field(
+        default=60, ge=1, description="PDF attachments with more pages are not read (catalogues)"
+    )
 
 
 class ScoreConfig(_Strict):
