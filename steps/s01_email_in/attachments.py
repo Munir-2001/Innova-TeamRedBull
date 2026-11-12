@@ -128,10 +128,11 @@ def _is_pdf(part: EmailMessage) -> bool:
 
 
 def pdf_attachments(msg: EmailMessage, max_pages: int = MAX_PAGES) -> tuple[PdfText, ...]:
-    """Every PDF attached to (or inlined in) the message, in message order."""
+    """Every PDF part of the message, in message order, with or without a Content-Disposition
+    header (56 incoming PDFs of the real mailbox have none) and inside attached emails."""
     out = []
     for part in msg.walk():
-        if part.get_content_disposition() not in ("attachment", "inline") or not _is_pdf(part):
+        if not _is_pdf(part):
             continue
         payload = part.get_payload(decode=True)
         data = payload if isinstance(payload, bytes) else b""

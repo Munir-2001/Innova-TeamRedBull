@@ -52,7 +52,7 @@ On the 6,148 incoming PDFs:
 ## 6. How it enters the nightly process
 
 - **Step 01** (`steps/s01_email_in/attachments.py`, called from `mailbox.parse_message`):
-  - reads the PDFs page by page from the text layer;
+  - reads every PDF part page by page from the text layer, with or without a `Content-Disposition` header (56 more incoming PDFs, 41 of them with our item codes) and inside attached emails;
   - applies the page limit;
   - cleans the text.
 - **Step 02** (`extract.py`) reads the mailbox **twice**: first without PDFs, to select the emails to read; then the PDFs of those emails and of the (up to 2) earlier messages in their threads only.
