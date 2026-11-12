@@ -46,6 +46,8 @@ test.describe("Italian UI by default, English on the toggle", () => {
     await expect(page.getByText("Proposta", { exact: true })).toBeVisible();
     await expect(fieldValue(page, "Data originale")).toHaveText(/^\d{2}\/\d{2}\/\d{4}$/);
     await expect(fieldValue(page, "Priorità")).toHaveText(/^\d+(\.\d{3})*,\d{2}$/);
+    // the value of the delay: the late customer lines' value, in euro with Italian separators
+    await expect(fieldValue(page, "Valore esposto al ritardo")).toHaveText(/^\d{1,3}(\.\d{3})*,\d{2} €$/);
 
     // the agent's English text is shown in Italian (the API keeps the machine strings)
     const proposal = page.getByRole("region", { name: "Proposta" });
@@ -80,6 +82,7 @@ test.describe("Italian UI by default, English on the toggle", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.getByRole("list", { name: "Impact tree" })).toBeVisible();
     await expect(fieldValue(page, "Priority")).toHaveText(/^\d+(,\d{3})*\.\d{2}$/);
+    await expect(fieldValue(page, "Value exposed to the delay")).toHaveText(/^\d{1,3}(,\d{3})*\.\d{2} €$/);
     await expect(page.getByRole("region", { name: "Proposal" })).toContainText("2 customer lines would ship late.");
     await expect(page.getByRole("region", { name: "Proposal" }).getByTestId("reason-line")).toContainText("customer margin −");
     expect((await page.context().cookies()).find((c) => c.name === "innova_lang")?.value).toBe("en");

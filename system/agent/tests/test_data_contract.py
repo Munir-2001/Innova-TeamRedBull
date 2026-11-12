@@ -25,8 +25,8 @@ from duckdb import Error as DuckDBError
 from innova_agent.config import get_settings
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import CASES_FILE, write_contract
-from steps.s05_stock_and_other_supply.impact import reslip
-from steps.s06_production_orders.links import other_supply
+from steps.s04_new_date.arrival import reslip
+from steps.s05_stock_and_other_supply.supply import other_supply
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import open_contract
 from steps.shared.data.base import AsOfError, PoLineKey

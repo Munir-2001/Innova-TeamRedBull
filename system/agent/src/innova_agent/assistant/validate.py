@@ -18,7 +18,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from innova_agent.assistant.text import MONTHS, fmt_num, normalise
+from innova_agent.assistant.text import MONTHS, normalise
+from steps.shared.display import fmt_num
 
 SMALL_INTS = frozenset(str(i) for i in range(11))
 

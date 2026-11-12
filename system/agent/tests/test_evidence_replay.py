@@ -28,8 +28,8 @@ from innova_agent.evidence.replay import (
     working_days,
 )
 from innova_agent.evidence.truth import Truth, is_late, load_truth
-from steps.s09_proposal.options import PipelineOptions
-from steps.s09_proposal.run import run_daily_triage
+from innova_agent.pipeline.options import PipelineOptions
+from innova_agent.pipeline.run import run_daily_triage
 from steps.shared.data.contract_data import ContractData
 from tests.tools_helpers import make_package
 

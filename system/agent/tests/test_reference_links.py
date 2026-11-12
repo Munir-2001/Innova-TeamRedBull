@@ -22,16 +22,12 @@ import pytest
 
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import CASES_FILE, write_contract
-from steps.s06_production_orders.links import (
-    OTHER_SUPPLY_COLUMNS,
-    build_events,
-    build_links,
-    event_summary,
-    link_checks,
-    other_supply,
-)
+from steps.pipeline.build_links import build_links
+from steps.s03_po_line.events import build_events
+from steps.s05_stock_and_other_supply.supply import OTHER_SUPPLY_COLUMNS, other_supply
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import open_contract
+from steps.shared.engine.checks import event_summary, link_checks
 from steps.shared.engine.schema import (
     CONFIDENCES,
     CUSTOMER_LINK_SOURCES,

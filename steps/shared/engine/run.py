@@ -25,15 +25,14 @@ import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from steps.s05_stock_and_other_supply.impact import Arrival, History, Reslip, impact_event, reslip
-from steps.s06_production_orders.links import (
-    build_events,
-    build_links,
-    link_checks,
-    other_supply,
-)
+from steps.pipeline.build_links import build_links
+from steps.pipeline.impact_event import impact_event
+from steps.s03_po_line.events import build_events
+from steps.s04_new_date.arrival import Arrival, History, Reslip, reslip
+from steps.s05_stock_and_other_supply.supply import other_supply
 from steps.s07_customer_orders.margin import NO_TERMS, MarginTerms, load_margin_terms
 from steps.shared.contract.reader import ContractPackage, open_contract
+from steps.shared.engine.checks import link_checks
 from steps.shared.engine.invariants import CHECKS, InvariantError, check_invariants
 from steps.shared.engine.schema import (
     IMPACT_EVENT_COLUMNS,
@@ -312,6 +311,7 @@ def render_report(result: RunResult, package: ContractPackage, cfg: EngineConfig
         f"- arrival mode: {cfg.arrival}",
         f"- margin T2: {cfg.margin_t2}"
         + (" (reference slack, parity)" if cfg.margin_t2 == "off" else ""),
+        f"- ship days: {'working days' if cfg.workdays == 'on' else 'calendar days (parity)'}",
         f"- contract version: {package.manifest.get('contract_version')} ({kind})",
         f"- export date: {package.manifest.get('export_date')}",
         f"- run date: {date.today().isoformat()}",

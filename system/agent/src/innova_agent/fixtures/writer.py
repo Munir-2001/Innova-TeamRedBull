@@ -11,14 +11,32 @@ from innova_agent.fixtures.export import ANALYTICS_DB, Table, build_tables
 from innova_agent.fixtures.scenario import GeneratorConfig, simulate
 
 MANIFEST = "MANIFEST.json"
+CONTRACT_DIR = "contract"  # steps.shared.contract.schema.CONTRACT_DIR
 
 
 class RealDataGuardError(RuntimeError):
     """Raised when the target folder holds data that is not marked synthetic."""
 
 
+def _is_synthetic(manifest: Path) -> bool:
+    try:
+        loaded = json.loads(manifest.read_text("utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return False
+    return isinstance(loaded, dict) and loaded.get("synthetic") is True
+
+
 def ensure_synthetic_target(out_dir: Path) -> None:
-    """Refuse to write into a folder holding real data (no synthetic MANIFEST)."""
+    """Refuse to write into a folder holding real data (no synthetic MANIFEST).
+
+    A contract package alone (the nightly's `current`, no analytics store) counts too: its
+    manifest must say synthetic, else nothing is written next to it.
+    """
+    package = out_dir / CONTRACT_DIR / MANIFEST
+    if package.exists() and not _is_synthetic(package):
+        raise RealDataGuardError(
+            f"{package.parent} is not a synthetic contract package; refusing to write next to it"
+        )
     if not (out_dir / ANALYTICS_DB).exists():
         return
     manifest = out_dir / MANIFEST

@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from innova_agent.api import ui
-from innova_agent.workdays import today_in_rome
+from steps.shared.workdays import today_in_rome
 from tests import test_ui_api as base
 from tests.test_ui_api import get
 

@@ -18,8 +18,9 @@ from innova_agent.api.main import create_app
 from innova_agent.exports import labels
 from innova_agent.exports.render import BOM, to_csv, to_pdf
 from innova_agent.exports.tables import Decision, decisions_table, event_key
-from steps.s09_proposal.models import PREDICTED_EVENT_ID_BASE, DailyRun
-from steps.s09_proposal.run import run_daily_triage
+from innova_agent.pipeline.models import DailyRun
+from innova_agent.pipeline.run import run_daily_triage
+from steps.s08_supplier_score.predicted import PREDICTED_EVENT_ID_BASE
 from steps.shared.data.contract_data import ContractData
 from tests.conftest import TEST_TOKEN
 from tests.tools_helpers import make_package
