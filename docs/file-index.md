@@ -6,7 +6,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | Home | Files |
 |---|---|
-| [Step 01 · Email in](#step-01--email-in) | 6 |
+| [Step 01 · Email in](#step-01--email-in) | 7 |
 | [Step 02 · Delay event](#step-02--delay-event) | 16 |
 | [Step 03 · PO line](#step-03--po-line) | 6 |
 | [Step 04 · New date](#step-04--new-date) | 4 |
@@ -20,14 +20,15 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 96 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 62 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 32 |
-| [Docs and results](#docs-and-results) | 81 |
+| [Docs and results](#docs-and-results) | 82 |
 
 ## Step 01 · Email in
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
 | [`steps/s01_email_in/README.md`](../steps/s01_email_in/README.md) | Step 1 file: page, walkthrough or pipeline code | — | — |
-| [`steps/s01_email_in/__init__.py`](../steps/s01_email_in/__init__.py) | Step 1 file: page, walkthrough or pipeline code | — | `steps/s01_email_in/mailbox.py` · reached from: CLI `innova-agent` (make targets) |
+| [`steps/s01_email_in/__init__.py`](../steps/s01_email_in/__init__.py) | Step 1 file: page, walkthrough or pipeline code | — | `steps/s01_email_in/attachments.py`, `steps/s01_email_in/mailbox.py` · reached from: CLI `innova-agent` (make targets) |
+| [`steps/s01_email_in/attachments.py`](../steps/s01_email_in/attachments.py) | Reads the text layer of PDF attachments (page limit, safe cleaning) | [`test_attachments.py`](../system/agent/tests/test_attachments.py) | `steps/s01_email_in/mailbox.py`, `steps/s02_delay_event/extract.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/mailbox.py`](../steps/s01_email_in/mailbox.py) | Reads new emails from an .mbox file or a maildir, read-only | — | `steps/s02_delay_event/extract.py`, `steps/shared/nightly/runner.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/walkthrough.yaml`](../steps/s01_email_in/walkthrough.yaml) | Step 1 file: page, walkthrough or pipeline code | — | — |
 | [`system/agent/tests/nightly_helpers.py`](../system/agent/tests/nightly_helpers.py) | Test helper: fake ERP source, synthetic mbox, tiny risk model | — | — |
@@ -237,7 +238,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
-| [`steps/__init__.py`](../steps/__init__.py) | Marks steps/ as the pipeline package | — | `steps/s01_email_in/mailbox.py`, `steps/s02_delay_event/clean.py`, `steps/s02_delay_event/extract.py` (+36) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`steps/__init__.py`](../steps/__init__.py) | Marks steps/ as the pipeline package | — | `steps/s01_email_in/attachments.py`, `steps/s01_email_in/mailbox.py`, `steps/s02_delay_event/clean.py` (+37) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/shared/README.md`](../steps/shared/README.md) | Pipeline code used by several steps | — | — |
 | [`steps/shared/__init__.py`](../steps/shared/__init__.py) | Pipeline code used by several steps | — | `steps/shared/contract/export_schema.py`, `steps/shared/contract/reader.py`, `steps/shared/contract/schema.py` (+13) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/shared/contract/__init__.py`](../steps/shared/contract/__init__.py) | Pipeline code used by several steps | — | `fixtures/chain_scale.py`, `fixtures/chain_tables.py`, `fixtures/chain_writer.py` (+14) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
@@ -490,6 +491,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`docs/reference/label-score.md`](../docs/reference/label-score.md) | Living doc | — | — |
 | [`docs/reference/nightly.md`](../docs/reference/nightly.md) | Living doc | — | — |
 | [`docs/reference/parity-kit.md`](../docs/reference/parity-kit.md) | Living doc | — | — |
+| [`docs/reference/pdf-attachments-report.md`](../docs/reference/pdf-attachments-report.md) | Living doc | — | — |
 | [`docs/reference/perf.md`](../docs/reference/perf.md) | Living doc | — | — |
 | [`docs/reference/post-parity/open-qty.md`](../docs/reference/post-parity/open-qty.md) | Living doc | — | — |
 | [`docs/reference/post-parity/prodlt-hindsight.md`](../docs/reference/post-parity/prodlt-hindsight.md) | Living doc | — | — |
