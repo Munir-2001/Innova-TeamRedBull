@@ -111,6 +111,7 @@ def test_full_run_through_the_cli(
         ("package", "ok"),
         ("extract", "ok"),
         ("score", "ok"),
+        ("analytics", "ok"),
         ("swap", "ok"),
         ("run", "ok"),
     ]

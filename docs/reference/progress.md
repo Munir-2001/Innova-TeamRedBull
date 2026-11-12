@@ -224,3 +224,8 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 
 ## Pipeline code in steps/ (5 Nov 2026)
 - The extraction, linking, engine and daily-run code moved (whole files) into `steps/s01..s09` and `steps/shared`; each step page now shows its inputs, outputs, scripts, the SQL read from the code, shared code, tests and a per-step diagram. Synthetic impact run byte-identical before and after.
+
+## Setup guide (5 Nov 2026)
+- `docs/setup.md`: what runs where, prerequisites, laptop quick start, Postgres and DATA_DIR access, live data on silver (contract package, nightly job, schedule), running one step, troubleshooting from real failures. Verified on a fresh clone of `main` and on synthetic stand-ins for the live paths; linked from README, CONTRIBUTING, docs/README, steps/README and the Docker README.
+- New: `make db-shell` and `make data-shell` (both read-only, tested), `make test` stops early without `.env`. Fixed: seeding next to a contract package (the nightly's `current`), and `make eval-cases` writing to the wrong folder.
+- The nightly now derives the app's analytics store from each package (`analytics` step), so `DATA_DIR = <output_root>/current` serves every screen; `make reload-data` after each night. Verified on synthetic stand-ins (DuckDB and Postgres ERP sources): every API endpoint and web page 200.
