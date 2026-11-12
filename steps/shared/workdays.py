@@ -1,5 +1,6 @@
 """Working-day arithmetic on the Italian calendar, plus optional extra closure days."""
 
+from bisect import bisect_right
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from functools import lru_cache
@@ -41,42 +42,26 @@ def add_working_days(start: date, n: int, closures: Iterable[date] = ()) -> date
     return day
 
 
-@lru_cache(maxsize=64)
-def _year_prefix(year: int) -> tuple[int, ...]:
-    """prefix[i] = working days from 1 Jan to day i of the year (1-based), both included."""
-    counts = [0]
-    day = date(year, 1, 1)
-    while day.year == year:
-        counts.append(counts[-1] + is_working_day(day))
-        day += timedelta(days=1)
-    return tuple(counts)
-
-
-@lru_cache(maxsize=64)
-def _before_year(year: int) -> int:
-    """Working days in all years from 2000 up to (not including) `year`; may be negative."""
-    if year == 2000:
-        return 0
-    if year > 2000:
-        return _before_year(year - 1) + _year_prefix(year - 1)[-1]
-    return _before_year(year + 1) - _year_prefix(year)[-1]
+@lru_cache(maxsize=1)
+def _weekday_holidays() -> tuple[date, ...]:
+    """Every Italian holiday that falls Monday-Friday, sorted. The `holidays` package knows the
+    years start_year..end_year only (none outside), so this is the whole calendar, and a date in
+    any year (sentinels such as 9999-12-31 included) is counted without a per-year loop."""
+    known = holidays.country_holidays("IT")
+    years = range(known.start_year, known.end_year + 1)
+    days = holidays.country_holidays("IT", years=years)
+    return tuple(sorted(d for d in days if d.weekday() < SATURDAY))
 
 
 def _index(day: date) -> int:
-    return _before_year(day.year) + _year_prefix(day.year)[day.timetuple().tm_yday]
+    """Working days from 1 Jan of year 1 up to `day`, both included (no closures)."""
+    ordinal = day.toordinal()  # 1 = Monday 1 Jan of year 1
+    weekdays = 5 * (ordinal // 7) + min(ordinal % 7, 5)
+    return weekdays - bisect_right(_weekday_holidays(), day)
 
 
 def working_days_between(start: date, end: date, closures: Iterable[date] = ()) -> int:
-    """Working days in (start, end]; negative if end < start."""
-    if end == start:
-        return 0
-    closed = frozenset(closures)
-    if not closed:  # fast path: cached prefix counts per year
-        return _index(end) - _index(start)
-    lo, hi, sign = (start, end, 1) if end > start else (end, start, -1)
-    count = sum(
-        1
-        for offset in range(1, (hi - lo).days + 1)
-        if is_working_day(lo + timedelta(days=offset), closed)
-    )
-    return sign * count
+    """Working days in (start, end]; negative if end < start. Any dates in 1..9999."""
+    lo, hi, sign = (start, end, 1) if end >= start else (end, start, -1)
+    closed = sum(1 for c in frozenset(closures) if lo < c <= hi and is_working_day(c))
+    return sign * (_index(hi) - _index(lo) - closed)
