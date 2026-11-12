@@ -19,8 +19,8 @@ import duckdb
 
 from innova_agent.machine import ensure_package_allowed, ensure_store_allowed
 from innova_agent.whereami import ANALYTICS_DB
+from steps.s01_email_in.sqlguard import UnsafeSqlError, check_select
 from steps.shared.contract import schema as cs
-from steps.shared.nightly.sqlguard import UnsafeSqlError, check_select
 
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 HELP = (

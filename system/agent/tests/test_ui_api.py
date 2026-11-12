@@ -16,7 +16,7 @@ from innova_agent.api.main import create_app
 from innova_agent.fixtures.export import TRUTH_DB
 from innova_agent.fixtures.scenario import GeneratorConfig
 from innova_agent.fixtures.writer import write_dataset
-from innova_agent.workdays import today_in_rome
+from steps.shared.workdays import today_in_rome
 from tests.conftest import TEST_TOKEN
 
 AS_OF = "2025-06-30"

@@ -1,7 +1,7 @@
 """Priority = risk × impact × urgency (deterministic, documented in docs/reference/decisions.md)."""
 
 from innova_agent.readmodel.domain import LineView
-from innova_agent.workdays import working_days_between
+from steps.shared.workdays import working_days_between
 
 STATE_WEIGHT = {
     "overdue": 1.0,

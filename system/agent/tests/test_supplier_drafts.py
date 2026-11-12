@@ -16,6 +16,8 @@ from innova_agent.api import events as events_api
 from innova_agent.api.main import create_app
 from innova_agent.assistant.validate import check
 from innova_agent.models import AuditLog
+from innova_agent.pipeline.models import DailyRun
+from innova_agent.pipeline.run import run_daily_triage
 from innova_agent.tools import draft_supplier_email as draft
 from innova_agent.tools import impact, propose_action, read_email
 from innova_agent.tools.context import ToolContext
@@ -31,9 +33,9 @@ from innova_agent.tools.models import (
     ReadEmailInput,
 )
 from steps.s08_supplier_score.predicted import PREDICTED_EVENT_TYPE
-from steps.s09_proposal.models import DailyRun
-from steps.s09_proposal.run import run_daily_triage
+from steps.s09_proposal import draft as step_draft
 from steps.shared.data.contract_data import ContractData
+from steps.shared.display import order_code
 from tests.conftest import TEST_TOKEN
 from tests.tools_helpers import assert_no_truth, event_of_case, load_cases, make_ctx, make_package
 
@@ -173,7 +175,7 @@ def test_draft_per_action_and_language(
         ctx,
         DraftSupplierEmailInput(proposal=proposal, event=record, language=language, impact=full),
     )
-    code = draft.order_code(record.po_line)
+    code = order_code(record.po_line)
     facts = {
         "code": code,
         "line": record.po_line.r,
@@ -184,11 +186,11 @@ def test_draft_per_action_and_language(
     assert out.subject.startswith(subject.format(**facts))
     for phrase in phrases:
         assert phrase.format(**facts) in out.body, phrase
-    assert draft.po_number(record) in out.body and f"{record.qty_used:g}" in out.body
+    assert step_draft.po_number(record) in out.body and f"{record.qty_used:g}" in out.body
     assert record.d_original is not None and record.d_original.strftime("%d/%m/%Y") in out.body
     # every number of the draft comes from the tool outputs it was built from
     assert check(
-        f"{out.subject}\n{out.body}", [proposal, record, full, {"n": draft.po_number(record)}]
+        f"{out.subject}\n{out.body}", [proposal, record, full, {"n": step_draft.po_number(record)}]
     )
     assert not draft.draft_numbers_unknown(f"{out.subject}\n{out.body}", proposal, record, full)
     # no customer is named: customer accounts and order numbers stay out of the supplier's draft
@@ -212,9 +214,9 @@ def test_accept_has_no_draft(
             proposal=_proposal(base, "accept"), event=record, language=language, impact=imp
         ),
     )
-    assert not out.drafted and out.refused_reason == draft.REFUSE_ACCEPT and out.body == ""
+    assert not out.drafted and out.refused_reason == step_draft.REFUSE_ACCEPT and out.body == ""
     with pytest.raises(ValueError, match="accept"):
-        draft.render(_proposal(base, "accept"), record, language)
+        step_draft.render(_proposal(base, "accept"), record, language)
 
 
 @pytest.mark.parametrize(
@@ -229,8 +231,8 @@ def test_customer_lines_singular_and_none(
 ) -> None:
     record, imp, base = case
     proposal = _proposal(base, "chase_and_reconfirm_customers")
-    assert one in draft.render(proposal, record, language, _with(imp, 1, None))[1]
-    none = draft.render(proposal, record, language, _with(imp, 0, None))[1]
+    assert one in step_draft.render(proposal, record, language, _with(imp, 1, None))[1]
+    none = step_draft.render(proposal, record, language, _with(imp, 0, None))[1]
     assert "incide" not in none and "affects" not in none
 
 
@@ -238,14 +240,16 @@ def test_customer_lines_singular_and_none(
 def test_requested_date_rules(case: tuple[EventRecord, ImpactOutput, ProposeActionOutput]) -> None:
     record, imp, _ = case
     inside = record.as_of + timedelta(days=1)
-    assert draft.requested_date(record, None) is None
-    assert draft.requested_date(record, _with(imp, 0, inside)) == inside
-    assert draft.requested_date(record, _with(imp, 0, record.as_of)) is None  # not after the email
+    assert step_draft.requested_date(record, None) is None
+    assert step_draft.requested_date(record, _with(imp, 0, inside)) == inside
     assert (
-        draft.requested_date(record, _with(imp, 0, record.new_date)) is None
+        step_draft.requested_date(record, _with(imp, 0, record.as_of)) is None
+    )  # not after the email
+    assert (
+        step_draft.requested_date(record, _with(imp, 0, record.new_date)) is None
     )  # not before arrival
     no_links = imp.model_copy(update={"links": ()})
-    assert draft.requested_date(record, no_links) is None
+    assert step_draft.requested_date(record, no_links) is None
 
 
 @pytest.mark.parametrize(
@@ -259,7 +263,7 @@ def test_without_a_requested_date_the_supplier_is_asked_for_the_earliest(
     case: tuple[EventRecord, ImpactOutput, ProposeActionOutput], language: Language, asked: str
 ) -> None:
     record, imp, base = case
-    body = draft.render(_proposal(base, "chase"), record, language, _with(imp, 0, None))[1]
+    body = step_draft.render(_proposal(base, "chase"), record, language, _with(imp, 0, None))[1]
     assert asked in body and "n/d" not in body
 
 
@@ -275,7 +279,7 @@ def test_partial_without_a_date(
 ) -> None:
     record, imp, base = case
     proposal = _proposal(base, "ask_partial").model_copy(update={"partial_by": None})
-    assert partial in draft.render(proposal, record, language, imp)[1]
+    assert partial in step_draft.render(proposal, record, language, imp)[1]
 
 
 # ---------------------------------------------------------------- predicted wording
@@ -309,7 +313,7 @@ def test_a_draft_with_an_unknown_number_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     record, imp, base = case
-    monkeypatch.setitem(draft._CLOSING, "it", "Tel. 0444 555199")
+    monkeypatch.setitem(step_draft._CLOSING, "it", "Tel. 0444 555199")
     out = draft.run(
         ctx, DraftSupplierEmailInput(proposal=_proposal(base, "chase"), event=record, impact=imp)
     )
@@ -355,7 +359,7 @@ def test_api_draft_in_both_languages(client: TestClient, anchor_run: DailyRun) -
         assert body["body"].startswith(greeting) and body["subject"]
         assert check(
             f"{body['subject']}\n{body['body']}",
-            [item.proposal, item.event, item.impact, {"n": draft.po_number(item.event)}],
+            [item.proposal, item.event, item.impact, {"n": step_draft.po_number(item.event)}],
         )
     assert _draft(client, item.key, "fr").status_code == 422
     assert client.get(f"/ui/events/{item.key}/draft", params={"as_of": ANCHOR}).status_code == 401
@@ -366,7 +370,7 @@ def test_api_draft_refusals(client: TestClient, package_dir: Path, anchor_run: D
     accept = next((i for i in anchor_run.items if i.proposal.action == "accept"), None)
     if accept is not None:
         out = _draft(client, accept.key, "it").json()
-        assert not out["drafted"] and out["refused_reason"] == draft.REFUSE_ACCEPT
+        assert not out["drafted"] and out["refused_reason"] == step_draft.REFUSE_ACCEPT
     with ContractData(package_dir) as data:
         day = run_daily_triage(data, date.fromisoformat(LINK_BY_HAND_DAY))
     by_hand = next(i for i in day.items if i.link_by_hand)

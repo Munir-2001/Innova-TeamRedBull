@@ -18,9 +18,9 @@ from innova_agent.api.main import create_app
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
 from innova_agent.models import AuditLog
+from innova_agent.pipeline.models import DailyRun
+from innova_agent.pipeline.run import run_daily_triage
 from innova_agent.tools.context import DECISION_ACTION
-from steps.s09_proposal.models import DailyRun
-from steps.s09_proposal.run import run_daily_triage
 from steps.shared.data.contract_data import ContractData
 from tests.conftest import TEST_TOKEN
 
@@ -175,6 +175,15 @@ def test_detail_and_links(client: TestClient, anchor_run: DailyRun, source: str)
         assert [r["en"] for r in text["top_reasons"]] != list(item.predicted.top_reasons)
     else:
         assert text["top_reasons"] is None
+    # post-parity: the working-day and value fields reach the detail
+    summary = detail["impact"]["summary"]
+    for field in ("max_delay_working_days", "value_customers_late", "value_po_delayed"):
+        assert field in summary
+    assert summary["value_po_delayed"] is not None  # the synthetic PO lines carry a value
+    assert all(
+        {"delay_working_days", "slack_working_days", "customer_line_value"} <= set(link)
+        for link in detail["impact"]["links"]
+    )
     links = get(client, f"/ui/events/{key}/links")
     assert links["event_id"] == item.event_id
     assert links["items"] == [link.model_dump(mode="json") for link in item.impact.links]

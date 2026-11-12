@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from innova_agent.config import Settings, get_settings
 from innova_agent.db import session_scope
-from innova_agent.llm.provider import LLMProvider, OllamaProvider
+from steps.shared.llm.provider import LLMProvider, OllamaProvider
 
 
 def get_session() -> Iterator[Session]:

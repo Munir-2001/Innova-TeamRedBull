@@ -1,7 +1,7 @@
 # Shared (steps 2-9): ChainData over a contract package: builds the engine tables once and serves
 #   them per event, as of a day.
 # Input -> output: package folder -> as_of-safe reads.
-# Called by: s09_proposal/run.py, the tools, the API.
+# Called by: innova_agent/pipeline/run.py, the tools, the API.
 """`ContractData`: `ChainData` over a contract package (`$DATA_DIR/contract/`).
 
 Opens the package read-only through `contract.reader.open_contract` (the whole package is
@@ -28,8 +28,10 @@ from typing import Any
 import pyarrow as pa
 
 from innova_agent.config import get_settings
-from steps.s05_stock_and_other_supply.impact import Arrival, History
-from steps.s06_production_orders.links import build_events, build_links, other_supply
+from steps.pipeline.build_links import build_links
+from steps.s03_po_line.events import build_events
+from steps.s04_new_date.arrival import Arrival, History
+from steps.s05_stock_and_other_supply.supply import other_supply
 from steps.s07_customer_orders.margin import MarginTerms, load_margin_terms
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import ContractPackage, open_contract
@@ -80,8 +82,10 @@ class ContractData:
     def __init__(
         self, data_dir: Path, cfg: EngineConfig | None = None, *, fast: bool = True
     ) -> None:
-        # the app's engine settings: the T2 margin from MARGIN_T2 (default median, #7)
-        self._cfg = cfg or EngineConfig(margin_t2=get_settings().margin_t2)
+        # the app's engine settings: the T2 margin from MARGIN_T2 (default median, #7) and the
+        # ship days from WORKDAYS (default off)
+        settings = get_settings()
+        self._cfg = cfg or EngineConfig(margin_t2=settings.margin_t2, workdays=settings.workdays)
         self._fast = fast
         self._package, self._con = open_contract(Path(data_dir), materialize=fast)
         self._engine: _Engine | None = None

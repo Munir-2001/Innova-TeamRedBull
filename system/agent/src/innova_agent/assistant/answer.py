@@ -24,6 +24,7 @@ from innova_agent.assistant.models import AssistantAnswer, FactValue, ToolCall, 
 from innova_agent.assistant.router import Kind, Language, classify, language
 from innova_agent.assistant.validate import check
 from innova_agent.assistant.what_if import WhatIfSpec, arrival_parts, parse_what_if
+from innova_agent.pipeline.models import DayItem
 from innova_agent.tools import registry
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import (
@@ -33,7 +34,6 @@ from innova_agent.tools.models import (
     ProposeActionOutput,
     ToolErrorOutput,
 )
-from steps.s09_proposal.models import DayItem
 
 MAX_LISTED = 10
 WHAT_IF_MODE = "announced"
