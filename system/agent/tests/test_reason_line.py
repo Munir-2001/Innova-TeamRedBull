@@ -31,6 +31,7 @@ def lk(**over: Any) -> ImpactLink:
         "hit": True,
         "t2_days": 0,
         "t2_source": "none",
+        "delay_working_days": 0,
     }
     row.update(over)
     return ImpactLink.model_validate(row)

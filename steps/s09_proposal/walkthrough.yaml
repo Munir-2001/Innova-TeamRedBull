@@ -10,7 +10,8 @@ inputs:
 - The proposal, the event, the supplier's language
 - The triaged emails (box 3) and the predicted lines (box 8)
 outputs:
-- '`impact_events`: per event, counts, worst margin, proposal, partial quantity and date, priority'
+- '`impact_events`: per event, counts, worst margin, proposal, partial quantity and date, priority,
+  max delay in working days, the value of the delay (late customer lines, delayed PO part)'
 - Urgency (High / Medium / Low) and the rules that fired
 - A draft reply (never sent)
 - The ranked day list, read by box 10
@@ -18,39 +19,56 @@ entries:
 - order: 1
   description: 'Proposal: accept, ask_partial, chase_and_reconfirm_customers or chase, from the hit demands
     and late customer lines.'
-  path: steps/s05_stock_and_other_supply/impact.py
+  path: steps/s09_proposal/proposal.py
   symbol: _proposal
   test: system/agent/tests/test_reference_impact.py::test_ask_partial_when_needs_before_the_new_date_are_smaller_than_the_line
   silver: analysis/silver_pipeline/build_impact_v0.py
 - order: 2
-  description: The event summary row with the counts and priority = (1 + late lines) x (1 + max delay)
-    / days to the first hit.
-  path: steps/s05_stock_and_other_supply/impact.py
+  description: The event summary row with the counts, priority = (1 + late lines) x (1 + max delay)
+    / days to the first hit, and the largest delay in working days (not in the priority).
+  path: steps/s09_proposal/proposal.py
   symbol: _event_row
   test: system/agent/tests/test_reference_impact.py::test_priority_formula
   silver: analysis/silver_pipeline/build_impact_v0.py
   produces: impact_events
 - order: 3
-  description: Urgency High / Medium / Low, with the rule that fired (draft thresholds).
-  path: system/agent/src/innova_agent/tools/propose_action.py
-  symbol: _urgency
-  test: system/agent/tests/test_tools_impact.py::test_propose_action_urgency_table
+  description: 'Value of the delay: the positive line values of the distinct customer lines that ship
+    late (credit lines left out; null when one has no value), shown next to the proposal.'
+  path: steps/s09_proposal/value.py
+  symbol: value_customers_late
+  test: system/agent/tests/test_delay_value.py::test_value_customers_late
 - order: 4
+  description: The delayed part of the PO line's value (line value x delayed qty / ordered qty).
+  path: steps/s09_proposal/value.py
+  symbol: value_po_delayed
+  test: system/agent/tests/test_delay_value.py::test_value_po_delayed
+- order: 5
+  description: Urgency High / Medium / Low, with the rule that fired (draft thresholds).
+  path: steps/s09_proposal/urgency.py
+  symbol: urgency
+  test: system/agent/tests/test_tools_impact.py::test_propose_action_urgency_table
+- order: 6
+  description: 'The draft template for the action, in Italian or English, from the facts the tools computed
+    (PO, dates, partial quantity, customer lines hit).'
+  path: steps/s09_proposal/draft.py
+  symbol: render
+  test: system/agent/tests/test_supplier_drafts.py::test_draft_per_action_and_language
+- order: 7
   description: Supplier draft in Italian or English from the facts; refused on a medium link or an accept;
     never sent.
   path: system/agent/src/innova_agent/tools/draft_supplier_email.py
   symbol: run
   test: system/agent/tests/test_tools_draft_log.py::test_draft_refuses_a_medium_link
-- order: 5
+- order: 8
   description: 'The day: triage the day''s emails, add the predicted lines, run the chain for each, rank
     with rank_key.'
-  path: steps/s09_proposal/run.py
+  path: system/agent/src/innova_agent/pipeline/run.py
   symbol: run_daily_triage
   test: system/agent/tests/test_pipeline.py::test_announced_items_equal_the_reference_run
   produces: the day list
-- order: 6
+- order: 9
   description: 'Today''s ranking: urgency first, then the worst margin, then priority.'
-  path: steps/s09_proposal/models.py
+  path: system/agent/src/innova_agent/pipeline/models.py
   symbol: rank_key
   test: system/agent/tests/test_pipeline.py::test_rank_key_orders_urgency_margin_priority_key
   produces: the ranked day list

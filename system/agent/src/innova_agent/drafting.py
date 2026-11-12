@@ -9,9 +9,9 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
-from innova_agent.llm.provider import LLMProvider
 from innova_agent.readmodel import followups as fu
 from innova_agent.readmodel.domain import LineView
+from steps.shared.llm.provider import LLMProvider
 
 # Any token containing a digit: 25/06485, CMP-1000, 50, 30/06/2025, 2025, …
 _TOKEN = re.compile(r"[\w/.·-]*\d[\w/.·-]*")

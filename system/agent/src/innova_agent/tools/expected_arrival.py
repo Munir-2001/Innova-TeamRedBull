@@ -11,7 +11,7 @@ from innova_agent.tools._common import (
 )
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import ExpectedArrivalInput, ExpectedArrivalOutput
-from steps.s05_stock_and_other_supply.impact import arrival_shift, delayed_arrivals
+from steps.s04_new_date.arrival import arrival_date, delayed_arrivals
 
 SOURCES = ("delay_events", "po_lines")
 
@@ -21,7 +21,7 @@ def run(ctx: ToolContext, inp: ExpectedArrivalInput) -> ExpectedArrivalOutput:
     cfg = engine_config(ctx, inp.mode)
     slip = slip_for(ctx, event, cfg)
     delayed, _base = delayed_arrivals(event, cfg, slip)
-    shift_days = arrival_shift(event, cfg, slip).days
+    shift_days = (arrival_date(event["new_date"], event, cfg, slip) - event["new_date"]).days
     return ExpectedArrivalOutput(
         as_of=event["as_of"],
         sources=SOURCES,

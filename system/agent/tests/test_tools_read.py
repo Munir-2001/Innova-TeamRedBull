@@ -20,7 +20,7 @@ from innova_agent.tools.models import (
     SupplierHistoryInput,
     ToolErrorOutput,
 )
-from steps.s05_stock_and_other_supply.impact import reslip
+from steps.s04_new_date.arrival import reslip
 from steps.shared.contract import schema as cs
 from steps.shared.data.base import AsOfError
 from tests.tools_helpers import (

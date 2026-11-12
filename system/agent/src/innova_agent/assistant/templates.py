@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from datetime import date
 
 from innova_agent.assistant.router import Language
-from innova_agent.assistant.text import fmt_num
 from innova_agent.tools.models import ArrivalPart, ImpactSummary, Proposal, Urgency
+from steps.shared.display import fmt_num
 
 ACTION_LABEL: dict[Language, dict[Proposal, str]] = {
     "en": {

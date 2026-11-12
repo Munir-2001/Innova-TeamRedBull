@@ -3,7 +3,7 @@ title: New date
 summary: Turns the new date into arrival dates (ship date + 3 days, two parts on a split) and the delay
   against the first promise.
 main:
-  path: steps/s05_stock_and_other_supply/impact.py
+  path: steps/s04_new_date/arrival.py
   symbol: delayed_arrivals
 inputs:
 - '`events` (from step 03): new date, date kind (ship / arrival), split quantities and dates'
@@ -11,10 +11,11 @@ inputs:
 outputs:
 - The delayed arrivals (one or two date + quantity pairs) and the baseline arrival at `d_original`
 - The re-slip days added
+- 'With WORKDAYS = on: the ship days on the Italian calendar (25 Apr, 1 May, weekends skipped)'
 entries:
 - order: 1
   description: The fixed chain for one event starts with the expected arrival, then the item's supply.
-  path: steps/s09_proposal/chain.py
+  path: system/agent/src/innova_agent/pipeline/chain.py
   symbol: _arrival_and_supply
   test: system/agent/tests/test_pipeline.py::test_tools_are_called_in_the_fixed_order
 - order: 2
@@ -31,21 +32,27 @@ entries:
 - order: 4
   description: The supplier's p80 re-slip, using only receipts before as_of (all suppliers when the supplier
     has too few).
-  path: steps/s05_stock_and_other_supply/impact.py
+  path: steps/s04_new_date/arrival.py
   symbol: reslip
   test: system/agent/tests/test_reference_impact.py::test_reslip_uses_only_history_received_before_as_of
   silver: analysis/silver_pipeline/build_impact_v0.py
 - order: 5
   description: 'Days added to the announced date: 3 ship days for a ship date, plus the p80 re-slip in
     risk mode.'
-  path: steps/s05_stock_and_other_supply/impact.py
+  path: steps/s04_new_date/arrival.py
   symbol: arrival_shift
   test: system/agent/tests/test_reference_impact.py::test_arrival_shift
   silver: analysis/silver_pipeline/build_impact_v0.py
 - order: 6
+  description: 'One announced date -> its arrival: + 3 ship days (Italian working days with WORKDAYS
+    = on, else calendar days, the reference) + the re-slip in risk mode.'
+  path: steps/s04_new_date/arrival.py
+  symbol: arrival_date
+  test: system/agent/tests/test_working_days_engine.py::test_ship_days_calendar_vs_working
+- order: 7
   description: The delayed line's arrivals (two on a partial split) and the baseline arrival at its original
     date.
-  path: steps/s05_stock_and_other_supply/impact.py
+  path: steps/s04_new_date/arrival.py
   symbol: delayed_arrivals
   test: system/agent/tests/test_reference_impact.py::test_delayed_arrivals_partial_split_gives_two_arrivals
   silver: analysis/silver_pipeline/build_impact_v0.py

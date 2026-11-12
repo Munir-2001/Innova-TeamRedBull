@@ -52,10 +52,3 @@ def normalise(text: str) -> str:
     """Lower case, accents dropped (`perché` -> `perche`, `venerdì` -> `venerdi`)."""
     decomposed = unicodedata.normalize("NFKD", text)
     return "".join(c for c in decomposed if not unicodedata.combining(c)).lower()
-
-
-def fmt_num(value: float) -> str:
-    """The template's number format: at most 3 decimals, no trailing zeros (15.0 -> `15`,
-    7.5 -> `7.5`, 1.9286 -> `1.929`)."""
-    text = f"{float(value):.3f}".rstrip("0").rstrip(".")
-    return "0" if text == "-0" else text

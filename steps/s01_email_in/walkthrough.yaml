@@ -3,7 +3,7 @@ title: Email in
 summary: Reads the day's new emails from the purchasing mailbox and exports the ERP and Cyberplan data
   to the contract package, nightly.
 main:
-  path: steps/shared/nightly/runner.py
+  path: system/agent/src/innova_agent/nightly/runner.py
   symbol: run_nightly
 inputs:
 - 'Read-only ERP and Cyberplan views: `po_lines`, `production_orders`, `production_components`, `customer_lines`,
@@ -15,28 +15,28 @@ outputs:
 - The list of new emails (not read yet, not from Innova, sent by as_of), with the cleaned text of their PDF attachments, handed to step 02
 entries:
 - order: 1
-  description: The nightly job runs its steps in order (export, extract, score) and keeps yesterday's
+  description: The nightly job runs its steps in order (export, extract, score, analytics) and keeps yesterday's
     package when one fails.
-  path: steps/shared/nightly/runner.py
+  path: system/agent/src/innova_agent/nightly/runner.py
   symbol: run_nightly
   test: system/agent/tests/test_nightly_runner.py::test_full_run_through_the_cli
   produces: nightly run
 - order: 2
   description: Every source query must be one SELECT (or WITH) statement; anything that could write is
     refused.
-  path: steps/shared/nightly/sqlguard.py
+  path: steps/s01_email_in/sqlguard.py
   symbol: check_select
   test: system/agent/tests/test_nightly_export.py::test_single_select_statements_pass
 - order: 3
   description: Export reads the read-only views (PO lines, production, customers, BOM, pegging, delay_events)
     into a new package.
-  path: steps/shared/nightly/export.py
+  path: steps/s01_email_in/export.py
   symbol: run_export
   test: system/agent/tests/test_nightly_export.py::test_export_equals_the_original_package
   silver: analysis/silver_pipeline/export_results.py
 - order: 4
   description: One parquet file per contract table plus MANIFEST.json, written next to the current package.
-  path: steps/shared/nightly/package.py
+  path: steps/s01_email_in/package.py
   symbol: write_package
   test: system/agent/tests/test_nightly_export.py::test_values_are_coerced_to_the_contract_types
   produces: contract package

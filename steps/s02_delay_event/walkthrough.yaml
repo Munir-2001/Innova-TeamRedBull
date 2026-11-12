@@ -35,7 +35,7 @@ entries:
   silver: analysis/silver_pipeline/llm_v3.py
 - order: 4
   description: 'One structured call: the model must answer JSON that follows the v3 schema.'
-  path: system/agent/src/innova_agent/llm/provider.py
+  path: steps/shared/llm/provider.py
   symbol: OllamaProvider.extract_json
   test: system/agent/tests/test_nightly_extract.py::test_ollama_extract_json_posts_the_schema
 - order: 5

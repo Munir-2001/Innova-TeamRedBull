@@ -23,7 +23,7 @@ from innova_agent.tools.models import (
     StockAndSupplyOutput,
     SupplierHistoryOutput,
 )
-from steps.s05_stock_and_other_supply.impact import delayed_arrivals, reslip
+from steps.s04_new_date.arrival import delayed_arrivals, reslip
 from steps.shared.engine.run import RunResult, run_reference
 from steps.shared.engine.schema import EngineConfig
 from tests.tools_helpers import (

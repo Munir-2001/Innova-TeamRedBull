@@ -1,10 +1,10 @@
 """`stock_and_supply`: free stock at `as_of` (None = unknown) and the item's other open PO lines
 at their original promise, optionally without the delayed line and only up to `until`."""
 
-from innova_agent.tools._common import open_qty, po_ref
+from innova_agent.tools._common import po_ref
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import StockAndSupplyInput, StockAndSupplyOutput, SupplyLine
-from steps.shared.data.base import norm_key
+from steps.shared.data.base import norm_key, open_qty
 
 SOURCES = ("po_lines", "stock_projection")
 

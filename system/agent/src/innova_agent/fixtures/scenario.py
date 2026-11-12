@@ -18,7 +18,7 @@ from innova_agent.fixtures.catalog import (
     SupplierProfile,
     build_suppliers,
 )
-from innova_agent.workdays import add_working_days, is_working_day
+from steps.shared.workdays import add_working_days, is_working_day
 
 Row = dict[str, Any]
 PO_SERIES = "1"

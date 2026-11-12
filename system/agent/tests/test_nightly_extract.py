@@ -12,12 +12,12 @@ import pytest
 
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
-from innova_agent.llm.provider import FAKE_READING, FakeProvider, OllamaProvider
 from innova_agent.llm.scripted import ScriptedExtractor
 from steps.s01_email_in.mailbox import MailboxError, iter_messages, parse_message
 from steps.s02_delay_event.extract import build_extractor, run_extract
 from steps.s02_delay_event.llm_v3 import ATTACHMENTS, SCHEMA, SYSTEM
 from steps.s02_delay_event.store import ExtractionStore
+from steps.shared.llm.provider import FAKE_READING, FakeProvider, OllamaProvider
 from steps.shared.nightly.config import ExtractConfig, MailboxConfig
 from tests.nightly_helpers import (
     OWN_DOMAIN,

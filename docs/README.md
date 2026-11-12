@@ -4,6 +4,7 @@ One line per living doc. Retired docs and code are listed in [archive/README.md]
 
 **Start here**
 
+- [setup.md](setup.md): from nothing to a running app, the databases, live data on silver, troubleshooting.
 - [follow-one-email.md](follow-one-email.md): how it works in 5 minutes: one synthetic email through every hop (`make trace`).
 - [system-map.md](system-map.md): the whole pipeline on one diagram (`make step-docs`).
 - [steps/](../steps/README.md): the ten boxes of the process diagram, one page each (`01-email-in` … `10-planner-decides`).

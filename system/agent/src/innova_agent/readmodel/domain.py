@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from typing import Literal
 
 from innova_agent.readmodel.config import RulesConfig
-from innova_agent.workdays import working_days_between
+from steps.shared.workdays import working_days_between
 
 State = Literal[
     "ordered",

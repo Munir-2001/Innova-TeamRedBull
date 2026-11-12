@@ -12,7 +12,8 @@ from innova_agent.tools.models import (
     ImpactOutput,
     ImpactSummary,
 )
-from steps.s05_stock_and_other_supply.impact import delayed_arrivals, impact_event
+from steps.pipeline.impact_event import impact_event
+from steps.s04_new_date.arrival import delayed_arrivals
 from steps.s07_customer_orders.margin import NO_TERMS
 from steps.shared.data.base import Row
 from steps.shared.engine.schema import IMPACT_EVENT_COLUMNS, IMPACT_LINK_COLUMNS

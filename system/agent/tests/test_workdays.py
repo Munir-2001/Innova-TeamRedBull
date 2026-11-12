@@ -2,7 +2,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from innova_agent.workdays import add_working_days, is_working_day, working_days_between
+from steps.shared.workdays import add_working_days, is_working_day, working_days_between
 
 
 @pytest.mark.parametrize(
@@ -55,7 +55,7 @@ def test_fast_count_matches_the_day_by_day_definition() -> None:
     """The cached prefix count must equal counting working days in (start, end] one by one."""
     import random
 
-    from innova_agent.workdays import is_working_day
+    from steps.shared.workdays import is_working_day
 
     rng = random.Random(7)
     base = date(2023, 6, 1)

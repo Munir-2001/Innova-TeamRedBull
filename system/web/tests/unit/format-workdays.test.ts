@@ -4,6 +4,7 @@ import {
   formatDate,
   formatDateTime,
   formatDayCount,
+  formatEuro,
   formatFixed,
   formatGreetingDate,
   formatNumber,
@@ -88,6 +89,16 @@ describe("number formatting: Italian separators in IT, English in EN", () => {
     ["it", 1234567.891, "1.234.567,89"],
   ] as const)("%s %d -> %s", (locale, value, text) => {
     expect(formatNumber(value, locale)).toBe(text);
+  });
+
+  it.each([
+    ["it", 1234.5, "1.234,50 €"],
+    ["en", 1234.5, "1,234.50 €"],
+    ["it", 0, "0,00 €"],
+    ["it", 1239000, "1.239.000,00 €"],
+    ["it", -200, "-200,00 €"],
+  ] as const)("euro %s %d -> %s", (locale, value, text) => {
+    expect(formatEuro(value, locale)).toBe(text);
   });
 
   it("fixes decimals, percents and signed days", () => {
