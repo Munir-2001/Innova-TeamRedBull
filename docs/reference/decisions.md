@@ -745,3 +745,21 @@ No `innova-agent` command or `make` target changed.
   - (a) when the email body and its PDF give different dates, the body's date is the promise (the body is newer);
   - (b) dates on Innova's own purchase order sent back by the supplier are never a new date (they are what Innova asked for).
   - To check in the pilot: the labelled set must hold a few emails of each kind, to see whether the LLM follows both rules.
+
+## 2026-11-14 — pdfplumber replaces PyMuPDF for the PDF text layer
+- **Question.** PyMuPDF is AGPL-3.0 or paid. Is there a permissive library that reads supplier PDFs as well?
+- **Choice: pdfplumber (MIT, on pdfminer.six).** It was the only one of nine candidates that matched PyMuPDF on every check:
+  - all values found;
+  - table rows kept on one line: 100% on 535 synthetic rows and on the local sample.
+- **The others:**
+  - pypdfium2, pdftext, pypdf and Tika keep 22–85% of the rows together, and as few as 37% on the local sample;
+  - pdfminer.six keeps none;
+  - pypdf in layout mode reaches 90%, but it failed on one PDF generator.
+  - Numbers and method: `docs/reference/pdf-attachments-report.md` §8.
+- **Why rows matter:** a row split across lines leaves the LLM to guess which date belongs to which item.
+- **Cost:** about 3× slower (49 vs 16 ms a page on the laptop). Fine for a nightly run that reads only that day's emails.
+- **Tests:** synthetic PDFs are now written by hand in `tests/nightly_helpers.make_pdf`, so no PDF-writing library is needed.
+- **Open:**
+  - confirm on silver's 40-PDF accuracy set;
+  - re-run the cleaning numbers there.
+  - This supersedes the PyMuPDF choice of 12 Nov and the 1.x pin above.

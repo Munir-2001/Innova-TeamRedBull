@@ -25,7 +25,7 @@ Mailbox: 35,827 emails (Jan 2024 – Dec 2025); about 14,750 PDF attachments.
 | Accuracy | exact | dates 104/105, item codes 165/166, order refs 66/66 (40 PDFs) |
 | Speed | ~6 ms per page | ~103 s per page |
 
-The text layer is exact and about 18,000× faster. PDFs without usable text are marked `unreadable`; there is no OCR step yet.
+The text layer is exact and about 18,000× faster. PDFs without usable text are marked `unreadable`; there is no OCR step yet. These numbers were measured with PyMuPDF; the nightly now reads the text layer with **pdfplumber** (§8).
 
 ## 4. Filtering: only the number of pages
 
@@ -74,6 +74,34 @@ On the 6,148 incoming PDFs:
 - **No LLM run with PDFs yet:** pilot on 200 emails, Qwen 2.5 14B vs a larger model, scored on a hand-labelled set.
 - **OCR** for the `unreadable` PDFs.
 - **Silver's `build_delay_events.py`:** its date check must also search the PDF text.
-- **PyMuPDF licence** (AGPL-3.0 or commercial): to confirm with Innova for an internal on-prem tool. Pinned to 1.x (no dependencies); compare `pypdf` / `pdfminer.six` on the 40-PDF set as a fallback.
+- **Library licence: closed.** pdfplumber (MIT) replaced PyMuPDF (AGPL-3.0), see §8. To confirm on silver: the 40-PDF accuracy set and the cleaning numbers of §5 with pdfplumber.
 - **Cleaning loss to re-measure:** the 0.33% above counted only the dates the old dd/mm/yyyy rule recognised; the cleaning now keeps every line with a date in the shared recogniser's forms.
 - **Our own PO PDFs:** 19% of their line dates differ from `d_original`. Which date is the baseline is a question for silver.
+
+## 8. Library choice: pdfplumber (14 Nov 2026)
+
+PyMuPDF is AGPL-3.0 or paid. Nine permissive alternatives were compared on the laptop (synthetic data and a local sample, aggregates only). What matters for the LLM is that **a table row stays on one line**: the item code, the quantity and the date together. Nearly every library finds the values; they differ on rows.
+
+| Library (licence) | Values found, synthetic | Rows on one line, synthetic | Rows on one line, local sample | ms / page |
+|---|---|---|---|---|
+| PyMuPDF, sorted (AGPL), the earlier choice | 100% | 100% | 100% | 16 |
+| **pdfplumber (MIT)** | 100% | **100%** | **100%** | 49 |
+| pypdf, layout mode (BSD) | 92% | 92% | 90% | 12 |
+| pypdfium2 (Apache / BSD) | 100% | 85% | 37% | 3 |
+| pdftext (Apache) | 100% | 85% | 37% | 21 |
+| pypdf (BSD) | 100% | 22% | 44% | 19 |
+| extractous / Tika (Apache) | 100% | 85% | 44% | 146 |
+| pdfminer.six (MIT) | 81% | 0% | 0% | 56 |
+
+- **Synthetic:** 48 order confirmations and delivery notes with known answers (535 table rows), from six generators and layouts: tables with wrapped descriptions, fixed columns without a grid, several pages with repeated headers, an HTML table, landscape with the date column first, letter-spaced 7 pt text.
+- **Local sample:** 32 supplier PDFs, with no answer key. The reference is what at least half of the libraries found (194 item codes, 201 dates, 32 PO references). pdfplumber found all of them.
+- **Why the others lose rows:**
+  - pypdfium2, pdftext, pypdf and Tika follow the order the text was written into the PDF, so a wrapped description pushes the quantity and date onto later lines;
+  - pdfminer.six splits letter-spaced text into single letters and found 31% of the PO references;
+  - pypdf and pdfminer.six read nothing from the HTML-rendered PDF.
+- **Cost:** about 3× slower than PyMuPDF. That doesn't matter for a nightly run that reads only that day's emails.
+- **Dependencies:** pdfminer.six (MIT), pypdfium2 (Apache / BSD), Pillow, cryptography; PyMuPDF is gone.
+- **Not tested:**
+  - Poppler `pdftotext` (GPL: the same licence question);
+  - ML-based parsers such as Docling and marker (too heavy for a text layer).
+- **To confirm on silver:** run the comparison on the 40-PDF accuracy set, which has answers.
