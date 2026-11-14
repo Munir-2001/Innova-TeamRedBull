@@ -7,9 +7,14 @@
 Same enums, JSON schema, system prompt, body cut and user-prompt layout. Differences:
 - the three example PO numbers in the prompt are invented (this repo never carries real order
   numbers); `extract.system_prompt_file` lets silver run its exact text;
-- prompt "v3pdf": the email's PDF attachments (cleaned text layer, step 01) follow the body as
+- prompt "v3pdf" (`extract.read_pdfs: true`, off by default until the pilot is scored): the
+  email's PDF attachments (cleaned text layer, step 01) follow the body as
   "--- Attachment N: <file>, <pages> pages ---", and `ATTACHMENTS` is appended to the system
   prompt. The schema is v3's, unchanged.
+- Budgets: the whole prompt must fit Ollama's `num_ctx` (default 16,384 tokens), which silently
+  cuts a longer prompt. Worst case: system ~4.8k chars + body 6,000 + context 2 × (800 + 2 ×
+  1,500) + attachments 24,000 ≈ 42k chars ≈ 14k tokens at 3 chars a token, leaving ~2k for the
+  answer. The attachments share their budget fairly (`_shares`).
 The model's output is validated with `V3Reading` before anything is stored.
 """
 
@@ -20,10 +25,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-PROMPT_VERSION = "v3pdf"
+PROMPT_VERSION, PROMPT_VERSION_PDF = "v3", "v3pdf"
 BODY_CHARS, CTX_CHARS, N_CTX = 6000, 800, 2
-PDF_CHARS, ALL_PDF_CHARS = 12000, 30000  # per attachment, all attachments of one email
-CTX_PDF_CHARS, CTX_PDFS = 3000, 2  # per attachment of an earlier thread message, attachments shown
+PDF_CHARS, ALL_PDF_CHARS = 12000, 24000  # per attachment, all attachments of one email
+CTX_PDF_CHARS, CTX_PDFS = 1500, 2  # per attachment of an earlier thread message, attachments shown
+FORWARDED = " (in a forwarded email, context only)"  # appended to a forwarded PDF's file name
 
 Attachment = tuple[str, int, str]  # (file name, pages, cleaned text or "[unreadable]")
 # an earlier thread message: (date, sent by Innova, body) or (..., its attachments)
@@ -153,7 +159,8 @@ fill qty_now/date_now and qty_later/date_later.
 Earlier messages in the thread may show their own attachments ("[attachment: <file>, <pages> pages]",
 e.g. Innova's purchase order with the dates Innova asked for, or an earlier confirmation). They are
 context only: use them to understand which order lines the email is about and what was agreed
-before (old_date), never as new_date."""
+before (old_date), never as new_date. The same holds for an attachment whose header says
+"(in a forwarded email, context only)": it belongs to an older email."""
 
 
 def system_prompt(base: str | None = None) -> str:
@@ -220,11 +227,12 @@ def user_prompt(
     body: str,
     context: Sequence[Context],
     attachments: Sequence[Attachment] = (),
-) -> tuple[str, bool]:
+) -> tuple[str, bool, bool]:
     """The user message of silver's loop. `context` = earlier thread messages, most recent first:
     (date, sent by Innova, body[, attachments]); each context message shows at most CTX_PDFS
-    attachments of CTX_PDF_CHARS. `attachments` = the email's own PDFs, each cut at PDF_CHARS and
-    all together at ALL_PDF_CHARS. Returns (prompt, truncated)."""
+    attachments of CTX_PDF_CHARS. `attachments` = the email's PDFs (most relevant first), each cut
+    at PDF_CHARS and all together at ALL_PDF_CHARS, shared fairly. Returns (prompt, body cut,
+    a PDF cut): the two flags stay apart so v3 and v3pdf readings remain comparable."""
     parts = [
         f"Email date: {email_date.isoformat()} ({email_date.strftime('%A')})",
         f"Subject: {subject or ''}",
@@ -239,13 +247,21 @@ def user_prompt(
     parts.append("--- Email to read ---")
     new_part = cut(body)
     parts.append(new_part[:BODY_CHARS])
-    truncated = len(new_part) > BODY_CHARS
-    budget = ALL_PDF_CHARS
-    for k, (name, pages, text) in enumerate(attachments, 1):
-        room = max(min(PDF_CHARS, budget), 0)
-        truncated = truncated or len(text) > room
-        kept = text[:room] if room else "[omitted: too long]"
-        budget -= len(kept)
+    rooms = _shares([len(text) for _, _, text in attachments], ALL_PDF_CHARS, PDF_CHARS)
+    for k, ((name, pages, text), room) in enumerate(zip(attachments, rooms, strict=True), 1):
         parts.append(f"--- Attachment {k}: {name}, {pages} pages ---")
-        parts.append(kept)
-    return "\n".join(parts), truncated
+        parts.append(text[:room] if room else "[omitted: too long]")
+    pdf_cut = any(len(text) > room for (_, _, text), room in zip(attachments, rooms, strict=True))
+    return "\n".join(parts), len(new_part) > BODY_CHARS, pdf_cut
+
+
+def _shares(lengths: Sequence[int], total: int, cap: int) -> list[int]:
+    """Max-min fair split of `total` chars: short texts keep everything, what they leave goes to
+    the long ones, nobody gets more than `cap`. A long first PDF can no longer crowd out the rest."""
+    rooms = [0] * len(lengths)
+    left = total
+    by_length = sorted(range(len(lengths)), key=lengths.__getitem__)
+    for j, i in enumerate(by_length):
+        rooms[i] = min(lengths[i], cap, left // (len(lengths) - j))
+        left -= rooms[i]
+    return rooms

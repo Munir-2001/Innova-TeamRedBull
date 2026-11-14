@@ -336,8 +336,12 @@ def test_since_limit_and_system_prompt_file(po: OpenLine, tmp_path: Path) -> Non
     cfg = _cfg(mbox, since="2025-06-10", limit=2, system_prompt_file=str(prompt_file))
     counts = _run(cfg, tmp_path / "s.duckdb", None, Spy([]))
 
-    # silver's exact text, plus the attachment rules
-    assert counts["read_ok"] == 2 and seen == ["SYSTEM PROMPT FROM SILVER" + ATTACHMENTS] * 2
+    # silver's exact text; the attachment rules are added only when PDFs are read
+    assert counts["read_ok"] == 2 and seen == ["SYSTEM PROMPT FROM SILVER"] * 2
+    seen.clear()
+    with_pdfs = _cfg(mbox, since="2025-06-10", limit=1, system_prompt_file=str(prompt_file))
+    _run(with_pdfs.model_copy(update={"read_pdfs": True}), tmp_path / "s3.duckdb", None, Spy([]))
+    assert seen == ["SYSTEM PROMPT FROM SILVER" + ATTACHMENTS]
     early = _cfg(mbox, since="2025-06-11")
     assert _run(early, tmp_path / "s2.duckdb", None, Spy([]))["before_since"] == 4
 
@@ -414,19 +418,53 @@ def test_ollama_extract_json_posts_the_schema(monkeypatch: pytest.MonkeyPatch) -
         def raise_for_status(self) -> None: ...
 
         def json(self) -> dict[str, Any]:
-            return {"message": {"content": '{"ok": 1}'}}
+            return {"message": {"content": '{"ok": 1}'}, "prompt_eval_count": 900, "eval_count": 50}
 
     def post(url: str, json: dict[str, Any], timeout: float) -> Resp:
         sent.update(url=url, body=json, timeout=timeout)
         return Resp()
 
     monkeypatch.setattr(httpx, "post", post)
-    out = OllamaProvider("http://x/", "m:1", 5).extract_json("sys", "user", SCHEMA, 7)
+    ollama = OllamaProvider("http://x/", "m:1", 5, num_ctx=8192)
+    out = ollama.extract_json("sys", "user", SCHEMA, 7)
 
     assert out == '{"ok": 1}' and sent["url"] == "http://x/api/chat" and sent["timeout"] == 7
     body = sent["body"]
-    assert body["format"] == SCHEMA and body["options"] == {"temperature": 0, "num_ctx": 6144}
+    assert body["format"] == SCHEMA and body["options"] == {"temperature": 0, "num_ctx": 8192}
+    assert ollama.last_tokens == (900, 50)  # Ollama's counts: the run row's prompt size
     assert [m["role"] for m in body["messages"]] == ["system", "user"] and body["stream"] is False
+
+
+def test_the_prompt_size_is_recorded(po: OpenLine, tmp_path: Path) -> None:
+    """Prompt chars always; Ollama's token counts when the provider reports them, and
+    `ctx_full` when prompt + answer reached `num_ctx` (Ollama may have cut the prompt)."""
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po)[:2])
+
+    class Counting(ScriptedExtractor):
+        def extract_json(
+            self, system: str, user: str, schema: dict[str, Any], timeout_s: float
+        ) -> str:
+            self.last_tokens = (1000, 100) if not self.seen else (16000, 500)
+            return super().extract_json(system, user, schema, timeout_s)
+
+    store = tmp_path / "store.duckdb"
+    _run(_cfg(mbox), store, None, Counting([]))
+    rows = _rows(
+        store, "SELECT prompt_chars > 0, prompt_tokens, ctx_full FROM extract_runs ORDER BY 2"
+    )
+    assert rows == [(True, 1000, False), (True, 16000, True)]
+
+
+def test_an_older_store_gets_the_new_columns(tmp_path: Path) -> None:
+    store = tmp_path / "old.duckdb"
+    with duckdb.connect(str(store)) as con:
+        con.execute(
+            "CREATE TABLE extract_runs (run_id TEXT, message_id TEXT, attempt INTEGER, "
+            "status TEXT, truncated BOOLEAN, PRIMARY KEY (message_id, attempt))"
+        )
+    ExtractionStore(store).close()
+    cols = {r[0] for r in _rows(store, "DESCRIBE extract_runs")}
+    assert {"pdf_truncated", "prompt_chars", "prompt_tokens", "ctx_full"} <= cols
 
 
 def test_a_store_error_is_recorded_and_retried(

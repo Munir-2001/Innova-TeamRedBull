@@ -14,28 +14,41 @@ The text layer is read page by page in layout order (`get_text(sort=True)`): 14,
 PDFs have one, and it is exact and fast (about 6 ms a page). A PDF without usable text is marked
 `unreadable` (an OCR step can read it later); it is never guessed.
 
-Cleaning never removes a line that holds order data: an Innova item code, a date, a quantity or a
-PO reference. Within that rule it drops:
+Cleaning never removes a line that holds order data: an Innova item code, a date in any form
+`steps/shared/dates.py` knows (the recogniser step 02 confirms dates with: dd/mm/yyyy, ISO, month
+names, week numbers, relative dates), a quantity or a PO reference. Within that rule it drops:
 1. terms-and-conditions pages (title in the first lines, no item code or PO reference on the page)
 2. page headers / footers repeated on several pages of the same PDF (kept once)
 3. legal, bank, privacy, CONAI and sanctions lines, and contact lines (phone, fax, e-mail, web)
 4. empty lines; runs of 3+ spaces become 2 (the column layout stays readable)
-On the real mailbox (6,148 incoming PDFs): 0 item codes and 0 PO references lost, 0.33% of dates
-and 0.06% of quantities lost (all on terms-and-conditions pages), 31% of the characters kept.
+On the real mailbox (6,148 incoming PDFs, measured with the earlier dd/mm/yyyy-only rule): 0
+item codes and 0 PO references lost, 0.33% of dates and 0.06% of quantities lost, 31% of the
+characters kept. That date figure counted only the dates the old rule itself recognised: to
+re-measure with the shared recogniser on silver.
+
+PDFs inside an attached email (`message/rfc822`, a forward) are `origin="forwarded"`: context,
+never the email's own evidence. `relevance` ranks a message's PDFs (confirmations and delivery
+notes first) for the prompt budget of step 02.
+
+The PDF library (PyMuPDF) is imported only when a PDF is read: body-only runs do not need it.
 """
 
+import logging
 import re
 from collections import Counter
-from dataclasses import dataclass
-from email.message import EmailMessage
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
+from email.message import Message
+from typing import Literal
 
-import pymupdf
+from steps.shared.dates import mentions_date
+
+log = logging.getLogger("steps.s01_email_in.attachments")
 
 MAX_PAGES = 60  # above the largest relevant PDF on the real mailbox (56 pages)
 MIN_USABLE = 100  # fewer letters / digits than this: unreadable
 
 ITEM = re.compile(r"(?<![A-Z0-9])(?:\d{4})?N\d{6}[A-Z](?![A-Za-z0-9])")
-DATE = re.compile(r"(?<![\d/.-])\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2})(?![\d/.-])")
 QTY = re.compile(r"\b\d{1,3}(?:\.\d{3})*,\d{1,3}\b|\b\d+\s?(?:pz|pcs|nr|kg|mt|m)\b", re.I)
 PO_REF = re.compile(
     r"(?i)(?:v[s/]\.?\s*(?:ordine|ord\.?|rif\.?)|vostr[oia]\s*(?:ordine|ord\.?|rif)|"
@@ -55,20 +68,30 @@ LEGAL = re.compile(
 )
 CONTACT = re.compile(r"(?i)\btel\b|\btel\.|telefono|phone|\bfax\b|e-?mail|\bwww\.|https?://|@")
 SPACES = re.compile(r"[ \t]{3,}")
+# the documents that carry the confirmed dates first, drawings / price lists / catalogues last
+RELEVANT = re.compile(
+    r"(?i)conferma|confirm|best[äa]tigung|accus[ée] de r[ée]ception|bolla|documento di trasporto|"
+    r"lieferschein|delivery note|packing|avviso|avis|(?<![a-z])(?:ddt|awb|cmr)(?![a-z])"
+)
+IRRELEVANT = re.compile(r"(?i)disegn|drawing|zeichnung|listino|price ?list|preisliste|catalog")
+
+Status = Literal["ok", "unreadable", "too_many_pages", "error"]
+Origin = Literal["own", "forwarded"]
 
 
 @dataclass(frozen=True)
 class PdfText:
     filename: str
     n_pages: int
-    status: str  # ok | unreadable | too_many_pages | error
+    status: Status
     text: str = ""  # cleaned text; empty unless status is ok
+    origin: Origin = "own"  # forwarded = inside an attached email: context only
 
 
 def order_data(line: str) -> bool:
     """An item code, a date, a quantity or a PO reference. The layout text puts columns side by
     side, so a bank or phone note can share a line with order data: such a line always stays."""
-    return bool(ITEM.search(line) or DATE.search(line) or QTY.search(line) or PO_REF.search(line))
+    return bool(ITEM.search(line) or QTY.search(line) or PO_REF.search(line) or mentions_date(line))
 
 
 def clean_pages(pages: list[str]) -> str:
@@ -108,13 +131,16 @@ def unreadable(text: str) -> bool:
 
 def read_pdf(data: bytes, filename: str, max_pages: int = MAX_PAGES) -> PdfText:
     """One PDF's cleaned text layer; a broken file is `error`, never an exception."""
+    import pymupdf  # noqa: PLC0415 - lazy: only runs that read PDFs need the library
+
     try:
         with pymupdf.open(stream=data, filetype="pdf") as doc:  # type: ignore[no-untyped-call]
             n_pages = doc.page_count
             if n_pages > max_pages:
                 return PdfText(filename, n_pages, "too_many_pages")
             pages = [page.get_text(sort=True) for page in doc]
-    except Exception:  # noqa: BLE001 - damaged or encrypted PDF
+    except Exception as exc:  # noqa: BLE001 - damaged or encrypted PDF
+        log.warning("pdf not read: %s", type(exc).__name__)  # the class only, never the name
         return PdfText(filename, 0, "error")
     text = clean_pages(pages)
     if unreadable(text):
@@ -122,19 +148,42 @@ def read_pdf(data: bytes, filename: str, max_pages: int = MAX_PAGES) -> PdfText:
     return PdfText(filename, n_pages, "ok", text)
 
 
-def _is_pdf(part: EmailMessage) -> bool:
+def _is_pdf(part: Message) -> bool:
     name = (part.get_filename() or "").lower()
     return part.get_content_type() == "application/pdf" or name.endswith(".pdf")
 
 
-def pdf_attachments(msg: EmailMessage, max_pages: int = MAX_PAGES) -> tuple[PdfText, ...]:
+def _parts(part: Message, forwarded: bool = False) -> Iterator[tuple[Message, bool]]:
+    """`Message.walk` that says whether a part sits inside an attached email."""
+    yield part, forwarded
+    if part.is_multipart():
+        inner = forwarded or part.get_content_type() == "message/rfc822"
+        for sub in part.get_payload():
+            assert isinstance(sub, Message)  # noqa: S101 - a multipart payload is a list of parts
+            yield from _parts(sub, inner)
+
+
+def pdf_attachments(msg: Message, max_pages: int = MAX_PAGES) -> tuple[PdfText, ...]:
     """Every PDF part of the message, in message order, with or without a Content-Disposition
-    header (56 incoming PDFs of the real mailbox have none) and inside attached emails."""
+    header (56 incoming PDFs of the real mailbox have none); those inside an attached email are
+    `forwarded`."""
     out = []
-    for part in msg.walk():
+    for part, forwarded in _parts(msg):
         if not _is_pdf(part):
             continue
         payload = part.get_payload(decode=True)
         data = payload if isinstance(payload, bytes) else b""
-        out.append(read_pdf(data, str(part.get_filename() or "attachment.pdf"), max_pages))
+        pdf = read_pdf(data, str(part.get_filename() or "attachment.pdf"), max_pages)
+        out.append(replace(pdf, origin="forwarded") if forwarded else pdf)
     return tuple(out)
+
+
+def relevance(pdf: PdfText) -> int:
+    """Higher first: order confirmations, delivery notes and forwarder documents (by file name or
+    the first lines), then the rest, then drawings, price lists and catalogues; unread PDFs last."""
+    if pdf.status != "ok":
+        return 0
+    head = pdf.filename + "\n" + pdf.text[:500]
+    if RELEVANT.search(head):
+        return 3
+    return 1 if IRRELEVANT.search(head) else 2
