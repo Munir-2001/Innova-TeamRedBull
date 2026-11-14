@@ -28,7 +28,8 @@ entries:
   test: system/agent/tests/test_nightly_extract.py::test_provider_choice
 - order: 3
   description: 'The user prompt: email date, subject, up to two earlier thread messages with their PDFs
-    (context only), the body cut before quoted history, then the email''s own PDFs (prompt v3pdf).'
+    (context only), the body cut before quoted history, then, with `extract.read_pdfs` (prompt
+    v3pdf), the email''s PDFs: its own first, most relevant first, sharing the budget fairly.'
   path: steps/s02_delay_event/llm_v3.py
   symbol: user_prompt
   test: system/agent/tests/test_attachments.py::test_user_prompt_adds_the_attachments_after_the_body
@@ -52,8 +53,9 @@ entries:
   test: system/agent/tests/test_nightly_clean.py::test_clean_date
   silver: analysis/silver_pipeline/build_delay_events.py
 - order: 7
-  description: 'Each line is cleaned: the new date must appear in the body or the email''s own PDFs
-    (never only in the thread context), order numbers parsed, partial splits recognised.'
+  description: 'Each line is cleaned: the new date must appear in the body (explicit) or the email''s
+    own PDFs (explicit_pdf), never only in the thread context or a forwarded PDF; order numbers
+    parsed, partial splits recognised.'
   path: steps/s02_delay_event/clean.py
   symbol: clean_line
   test: system/agent/tests/test_nightly_clean.py::test_clean_line_counts_nulled_dates_and_confirms_the_date

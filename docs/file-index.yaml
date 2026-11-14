@@ -530,6 +530,7 @@ overrides:
   system/agent/src/innova_agent/data_shell.py: {home: shared-plumbing, role: "make data-shell: read-only SQL (SELECT / WITH) on DATA_DIR, behind the machine lock"}
   system/agent/src/innova_agent/logging_setup.py: {home: shared-plumbing, role: "JSON logging, with email addresses scrubbed"}
   steps/shared/workdays.py: {home: shared-plumbing, role: "Working days on the Italian calendar, supplier closures, today in Rome"}
+  steps/shared/dates.py: {home: shared-plumbing, role: "Dates written in supplier text: one recogniser for the PDF cleaning and the date check"}
   system/agent/src/innova_agent/bench.py: {home: shared-plumbing, role: "make bench: wall time, peak memory, API latency (aggregates only)"}
   system/agent/src/innova_agent/api/__init__.py: {role: "Package marker"}
   system/agent/src/innova_agent/api/main.py: {role: "Builds the FastAPI app and mounts every router"}
