@@ -60,8 +60,9 @@ entries:
   test: system/agent/tests/test_nightly_extract.py::test_since_limit_and_system_prompt_file
   produces: emails to read
 - order: 8
-  description: 'PDF attachments are read from their text layer (PyMuPDF), page by page, only for the
-    emails step 02 reads that night and the earlier messages of their threads.'
+  description: 'With `extract.read_pdfs` on, PDF attachments are read from their text layer (PyMuPDF),
+    page by page, only for the emails step 02 reads that night and the earlier messages of their
+    threads. PDFs inside a forwarded email are marked as context.'
   path: steps/s01_email_in/attachments.py
   symbol: pdf_attachments
   test: system/agent/tests/test_attachments.py::test_parse_message_reads_pdfs_only_when_asked
@@ -73,7 +74,8 @@ entries:
   test: system/agent/tests/test_attachments.py::test_read_pdf_status
 - order: 10
   description: 'Cleaning drops terms-and-conditions pages, repeated page headers, legal, bank and contact
-    lines, but never a line with an item code, a date, a quantity or a PO reference.'
+    lines, but never a line with an item code, a date (any form of steps/shared/dates.py, the
+    recogniser step 02 uses), a quantity or a PO reference.'
   path: steps/s01_email_in/attachments.py
   symbol: clean_pages
   test: system/agent/tests/test_attachments.py::test_clean_pages

@@ -730,3 +730,18 @@ No `innova-agent` command or `make` target changed.
 - **The date / quantity check** searches the body and the email's own PDFs, never the context.
 - **Dependency:** `pymupdf` (AGPL-3.0 or commercial; to confirm with Innova for an internal tool).
 - **Test fix:** `tests/nightly_helpers.open_po_line` left a half-read result on duckdb's shared default connection. DuckDB 2.0 then refused later `duckdb.sql` calls, and 5 importer tests failed depending on test order. It now uses its own connection.
+
+## 2026-11-14 — Review of #46 (PDF attachments): fixes
+- **PDFs off by default.** `extract.read_pdfs: false` keeps prompt v3 (body only) as the nightly default. Switch to v3pdf only after the 200-email pilot is scored on the hand-labelled set (#4/#21), with the numbers in the PR. Why: no LLM run with PDFs has been made yet.
+- **Context window.** Ollama cuts a prompt longer than `num_ctx` without an error, and silver's 6,144 was smaller than the worst v3pdf prompt. `extract.num_ctx` (default 16,384) is now sent; the budgets were cut so the worst prompt (~42k chars, ~14k tokens at 3 chars a token) fits with ~2k left for the answer: all PDFs 30k → 24k chars, a context PDF 3k → 1.5k. Every run row stores `prompt_chars`, Ollama's `prompt_tokens` and `ctx_full` (prompt + answer reached `num_ctx`). A cloud model (e.g. Haiku) is not an option under the on-prem rule without Innova's consent.
+- **PyMuPDF pinned to 1.x** (`>=1.24.10,<2`): 2.0 pulls onnxruntime, networkx and its layout models (~190 MB) that the text layer does not use. Imported only when a PDF is read. The licence (AGPL-3.0 or commercial) is still open with Innova; the library sits behind `read_pdf` only, so `pypdf` (BSD) or `pdfminer.six` (MIT) can replace it after a comparison on the 40-PDF accuracy set (silver).
+- **One date recogniser** (`steps/shared/dates.py`) for the PDF cleaning (step 01) and the date check (step 02): dd/mm/yyyy, ISO, month names (IT/EN/DE/FR), week numbers, relative dates. Before, the cleaning knew only dd/mm/yyyy and could drop "settimana 48 … e-mail", "KW 48 … Tel." or "2025-11-26, contact …@…". The earlier "0.33% of dates lost" counted only dates the old rule recognised: to re-measure on silver.
+- **Forwarded PDFs are context.** A PDF inside an attached email (`message/rfc822`) is `origin=forwarded`: shown with "(in a forwarded email, context only)", never used to confirm a date or a quantity.
+- **`explicit_pdf`.** A new date found only in the email's own PDFs is `explicit_pdf`, not `explicit` (a confirmation lists every line's dates, the old ones too). Still counted as confirmed; the pilot measures its precision apart.
+- **Attachment budget.** The email's own PDFs come first, most relevant first (confirmation, DDT, delivery note, packing list before drawings, price lists, catalogues), and share the 24k chars max-min fairly: a long first PDF can no longer push the confirmation out.
+- **Visibility.** Run counts `pdf_<status>` and `pdf_own` / `pdf_forwarded`; a PDF read error logs the exception class (never the file name); both mailbox passes log their time. `truncated` again means the body only; `pdf_truncated` is new.
+- **Label-score** splits every section by the key's optional `prompt_version` column, so v3 and v3pdf numbers are read apart.
+- **Assumptions, to confirm with Innova** (business questions 1–2 of the review; they stay in the prompt until answered):
+  - (a) when the email body and its PDF give different dates, the body's date is the promise (the body is newer);
+  - (b) dates on Innova's own purchase order sent back by the supplier are never a new date (they are what Innova asked for).
+  - To check in the pilot: the labelled set must hold a few emails of each kind, to see whether the LLM follows both rules.
