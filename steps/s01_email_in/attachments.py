@@ -2,7 +2,7 @@
 #   order data.
 # Input -> output: a parsed email message -> one PdfText per PDF attachment (cleaned text).
 # Called by: s01_email_in/mailbox.py (parse_message).
-"""PDF attachments of supplier emails: text layer (PyMuPDF), a page limit, safe cleaning.
+"""PDF attachments of supplier emails: text layer (pdfplumber), a page limit, safe cleaning.
 
 Supplier order confirmations and delivery notes carry the confirmed date per line in the PDF, not
 in the body (docs/reference/pdf-attachments-report.md). **The only filter is the number of pages**
@@ -10,9 +10,11 @@ in the body (docs/reference/pdf-attachments-report.md). **The only filter is the
 the largest relevant PDF of the real mailbox (56 pages), so it only stops catalogues. Every other
 PDF is read, whatever its type.
 
-The text layer is read page by page in layout order (`get_text(sort=True)`): 14,745 of 14,748 real
-PDFs have one, and it is exact and fast (about 6 ms a page). A PDF without usable text is marked
-`unreadable` (an OCR step can read it later); it is never guessed.
+The text layer is read page by page with pdfplumber (MIT, on pdfminer.six): it groups the
+characters into lines by their position, so a table row stays on one line (item code, quantity
+and date together). 14,745 of 14,748 real PDFs have a text layer. A PDF without usable text is
+marked `unreadable` (an OCR step can read it later); it is never guessed. pdfplumber replaced
+PyMuPDF (AGPL-3.0) after a comparison of nine libraries (docs/reference/decisions.md, 14 Nov).
 
 Cleaning never removes a line that holds order data: an Innova item code, a date in any form
 `steps/shared/dates.py` knows (the recogniser step 02 confirms dates with: dd/mm/yyyy, ISO, month
@@ -30,9 +32,10 @@ PDFs inside an attached email (`message/rfc822`, a forward) are `origin="forward
 never the email's own evidence. `relevance` ranks a message's PDFs (confirmations and delivery
 notes first) for the prompt budget of step 02.
 
-The PDF library (PyMuPDF) is imported only when a PDF is read: body-only runs do not need it.
+The PDF library is imported only when a PDF is read: body-only runs do not need it.
 """
 
+import io
 import logging
 import re
 from collections import Counter
@@ -131,14 +134,14 @@ def unreadable(text: str) -> bool:
 
 def read_pdf(data: bytes, filename: str, max_pages: int = MAX_PAGES) -> PdfText:
     """One PDF's cleaned text layer; a broken file is `error`, never an exception."""
-    import pymupdf  # noqa: PLC0415 - lazy: only runs that read PDFs need the library
+    import pdfplumber  # noqa: PLC0415 - lazy: only runs that read PDFs need the library
 
     try:
-        with pymupdf.open(stream=data, filetype="pdf") as doc:  # type: ignore[no-untyped-call]
-            n_pages = doc.page_count
+        with pdfplumber.open(io.BytesIO(data)) as pdf:
+            n_pages = len(pdf.pages)
             if n_pages > max_pages:
                 return PdfText(filename, n_pages, "too_many_pages")
-            pages = [page.get_text(sort=True) for page in doc]
+            pages = [page.extract_text() or "" for page in pdf.pages]
     except Exception as exc:  # noqa: BLE001 - damaged or encrypted PDF
         log.warning("pdf not read: %s", type(exc).__name__)  # the class only, never the name
         return PdfText(filename, 0, "error")

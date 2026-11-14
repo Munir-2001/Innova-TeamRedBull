@@ -20,7 +20,7 @@ dependencies = [
     "openpyxl>=3.1.5",
     "pyyaml>=6.0",
     "fpdf2>=2.9.0",
-    "pymupdf>=1.24.10,<2",  # 2.x pulls onnxruntime + layout models (~190 MB); 1.x has no deps
+    "pdfplumber>=0.11,<0.12",  # PDF text layer; MIT (PyMuPDF is AGPL), see decisions 14 Nov
 ]
 
 [project.scripts]

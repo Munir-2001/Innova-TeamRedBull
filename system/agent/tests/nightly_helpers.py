@@ -17,7 +17,6 @@ from typing import Any
 import duckdb
 import joblib
 import numpy as np
-import pymupdf
 import xgboost as xgb
 from sklearn.isotonic import IsotonicRegression
 
@@ -101,14 +100,39 @@ def mail_bytes(mail: FakeMail) -> bytes:
 
 
 def make_pdf(pages: list[str]) -> bytes:
-    """A synthetic PDF with a text layer, one string per page (lines split on newlines)."""
-    doc = pymupdf.open()
-    for text in pages:
-        page = doc.new_page()
-        page.insert_text((40, 60), text, fontsize=9)
-    data: bytes = doc.tobytes()
-    doc.close()
-    return data
+    """A minimal synthetic PDF with a text layer, one string per page (lines split on newlines),
+    in Helvetica. Written by hand, so the tests need no PDF-writing library."""
+
+    def esc(line: str) -> str:
+        return line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+    n = len(pages)
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [%s] /Count %d >>"
+        % (b" ".join(b"%d 0 R" % (4 + 2 * k) for k in range(n)), n),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ]
+    for k, text in enumerate(pages):
+        shown = "".join(f"({esc(line)}) Tj T* " for line in text.splitlines())
+        stream = f"BT /F1 7 Tf 9 TL 20 800 Td {shown}ET".encode("cp1252")
+        objects.append(
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 842] "
+            b"/Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>" % (5 + 2 * k)
+        )
+        objects.append(b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream))
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1,
+        xref,
+    )
+    return bytes(out)
 
 
 def write_mbox(path: Path, mails: list[FakeMail]) -> Path:
