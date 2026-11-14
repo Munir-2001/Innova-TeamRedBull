@@ -53,10 +53,20 @@ def rate(section: str, group: str, metric: str, k: int, n: int) -> Record:
     )
 
 
+def version_groups(rows: Sequence[LabelRow]) -> list[tuple[str, list[LabelRow]]]:
+    """One group per `prompt_version` of the key (v3, v3pdf): a pilot's before / after numbers
+    are read apart. No groups when the key has no version."""
+    versions = sorted({r.key.get("prompt_version", "") for r in rows} - {""})
+    return [
+        (f"prompt_version={v}", [r for r in rows if r.key.get("prompt_version") == v])
+        for v in versions
+    ]
+
+
 def stratum_groups(rows: Sequence[LabelRow]) -> list[tuple[str, list[LabelRow]]]:
     strata = sorted({r.key["stratum"] or "blank" for r in rows})
     by = [(f"stratum={s}", [r for r in rows if (r.key["stratum"] or "blank") == s]) for s in strata]
-    return [(ALL, list(rows)), *by]
+    return [(ALL, list(rows)), *by, *version_groups(rows)]
 
 
 # --- 1. delay detection -------------------------------------------------------------
@@ -117,15 +127,17 @@ def delay_detection(rows: Sequence[LabelRow]) -> list[Record]:
 def extraction(rows: Sequence[LabelRow]) -> list[Record]:
     delays = [r for r in rows if m.yes_no(r.human["H_is_delay"]) is True]
     out: list[Record] = []
-    for field, llm_col, human_col, compare in EXTRACTION_FIELDS:
-        verdicts = [
-            compare(r.key[llm_col], r.human[human_col])
-            for r in delays
-            if not m.is_blank_or_unsure(r.human[human_col])
-        ]
-        read = [v for v in verdicts if v is not None]
-        out.append(rate("extraction", field, "accuracy", sum(read), len(read)))
-        out.append(count("extraction", field, "human_unreadable", len(verdicts) - len(read)))
+    for suffix, members in [("", delays)] + [(f"|{g}", v) for g, v in version_groups(delays)]:
+        for field, llm_col, human_col, compare in EXTRACTION_FIELDS:
+            verdicts = [
+                compare(r.key[llm_col], r.human[human_col])
+                for r in members
+                if not m.is_blank_or_unsure(r.human[human_col])
+            ]
+            read = [v for v in verdicts if v is not None]
+            group = field + suffix
+            out.append(rate("extraction", group, "accuracy", sum(read), len(read)))
+            out.append(count("extraction", group, "human_unreadable", len(verdicts) - len(read)))
     return out
 
 
