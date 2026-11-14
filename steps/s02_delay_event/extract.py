@@ -5,12 +5,15 @@
 """Step 2, `extract`: the v3 LLM reading of new emails, insert-only into the extraction store.
 
 Per email not yet read (by message-id): the user prompt of silver's `llm_v3.py` (email date,
-subject, up to two earlier thread messages with their PDFs as context, the cut body, then its
-own PDF attachments from step 01), one `extract_json` call through the provider interface with
-the v3 JSON schema, pydantic validation, the per-line cleaning of `build_delay_events.py` (dates
-and quantities confirmed against the body and the email's own PDFs) and the PO-line candidates
-from the contract package. The mailbox is read twice: once without PDFs, then the PDFs of the
-selected emails and their context only. One
+subject, up to two earlier thread messages as context, the cut body), one `extract_json` call
+through the provider interface with the v3 JSON schema, pydantic validation, the per-line
+cleaning of `build_delay_events.py` and the PO-line candidates from the contract package.
+
+With `extract.read_pdfs` (prompt v3pdf, off by default until the pilot is scored) the prompt
+also carries the PDFs of step 01: the email's own, most relevant first, then those of a forwarded
+email (context), and those of the earlier thread messages (context). Dates are confirmed against
+the body (`explicit`) or the email's own PDFs (`explicit_pdf`), never against context. The mailbox
+is then read twice: once without PDFs, then the PDFs of the selected emails and their context. One
 email = one transaction. A failure is stored with a reason code and retried on the next run up
 to `max_attempts`. Bodies, subjects and senders never go to logs or error codes: counts only.
 """
@@ -27,13 +30,17 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from steps.s01_email_in.attachments import PdfText
+from steps.s01_email_in.attachments import PdfText, relevance
 from steps.s01_email_in.mailbox import MailMessage, iter_messages
 from steps.s02_delay_event.clean import CleanLine, clean_date, clean_line
 from steps.s02_delay_event.llm_v3 import (
+    FORWARDED,
     N_CTX,
     PROMPT_VERSION,
+    PROMPT_VERSION_PDF,
     SCHEMA,
+    SYSTEM,
+    Attachment,
     Context,
     V3Reading,
     cut,
@@ -67,7 +74,7 @@ class ExtractResult:
 def build_extractor(cfg: ExtractConfig) -> JsonExtractor:
     """`provider: ollama` uses the local server (silver, GPU free); anything else the fake."""
     if cfg.provider == "ollama":
-        return OllamaProvider(cfg.ollama_url, cfg.model, cfg.timeout_s)
+        return OllamaProvider(cfg.ollama_url, cfg.model, cfg.timeout_s, num_ctx=cfg.num_ctx)
     return FakeProvider()
 
 
@@ -93,6 +100,20 @@ def _attachment_text(pdf: PdfText) -> str:
     return "[unreadable]"
 
 
+def _attached(pdfs: tuple[PdfText, ...]) -> list[Attachment]:
+    """The prompt's attachments: the email's own first, then forwarded ones (labelled context),
+    each group most relevant first (confirmations and delivery notes before drawings)."""
+    ranked = sorted(pdfs, key=lambda p: (p.origin != "own", -relevance(p)))
+    return [
+        (
+            p.filename + (FORWARDED if p.origin == "forwarded" else ""),
+            p.n_pages,
+            _attachment_text(p),
+        )
+        for p in ranked
+    ]
+
+
 def _earlier(sent: datetime, thread: list[MailMessage]) -> list[MailMessage]:
     """The N_CTX earlier messages of the same thread, most recent first (silver's CTX_SQL)."""
     earlier = [m for m in thread if m.sent_at is not None and m.sent_at < sent]
@@ -107,7 +128,7 @@ def _context(sent: datetime, thread: list[MailMessage], own: frozenset[str]) -> 
             m.sent_date or sent.date(),
             m.sender_domain in own,
             m.body,
-            [(p.filename, p.n_pages, _attachment_text(p)) for p in m.attachments],
+            _attached(m.attachments),
         )
         for m in _earlier(sent, thread)
     ]
@@ -232,6 +253,7 @@ class _Job:
     cfg: ExtractConfig
     provider: JsonExtractor
     system: str
+    prompt_version: str
     index: PackageIndex
     threads: dict[str, list[MailMessage]]
     own: frozenset[str]
@@ -242,22 +264,25 @@ def _read(job: _Job, msg: MailMessage, run: Row) -> tuple[Row, list[Row], list[R
     if sent is None or msg.sent_at is None:
         raise ReadingError("missing_date")
     context = _context(msg.sent_at, job.threads.get(msg.thread_id, []), job.own)
-    attached = [(p.filename, p.n_pages, _attachment_text(p)) for p in msg.attachments]
-    prompt, truncated = user_prompt(sent, msg.subject, msg.body, context, attached)
+    prompt, truncated, pdf_truncated = user_prompt(
+        sent, msg.subject, msg.body, context, _attached(msg.attachments)
+    )
     try:
         raw = job.provider.extract_json(job.system, prompt, SCHEMA, job.cfg.timeout_s)
     except Exception as exc:  # any provider failure is recorded, never its message
         raise ReadingError(f"provider_error:{type(exc).__name__}") from None
+    tokens: tuple[int, int] | None = getattr(job.provider, "last_tokens", None)
     reading = _parse(raw)
-    # dates and quantities are confirmed against the email itself (body + its own PDFs), never
-    # against the thread context: an old confirmation's date cannot pass as a new promise
-    text = "\n".join([msg.subject or "", cut(msg.body), *(p.text for p in msg.attachments)])
+    # dates and quantities are confirmed against the email itself (body, then its own PDFs),
+    # never against context (thread, forwarded PDFs): an old date cannot pass as a new promise
+    text = (msg.subject or "") + "\n" + cut(msg.body)
+    pdf_text = "\n".join(p.text for p in msg.attachments if p.origin == "own")
     proposed, nulled = clean_date(reading.proposed_date, sent)
     base = {"run_id": run["run_id"], "message_id": msg.message_id, "sent_date": sent}
     lines: list[Row] = []
     cands: list[Row] = []
     for line_no, model_line in enumerate(reading.lines, 1):
-        cleaned, flags = clean_line(line_no, model_line, sent, text)
+        cleaned, flags = clean_line(line_no, model_line, sent, text, pdf_text)
         nulled += flags
         line, found = _line_rows(base, reading, cleaned, job.index, sent)
         lines.append(line)
@@ -266,6 +291,10 @@ def _read(job: _Job, msg: MailMessage, run: Row) -> tuple[Row, list[Row], list[R
         **run,
         "status": "ok",
         "truncated": truncated,
+        "pdf_truncated": pdf_truncated,
+        "prompt_chars": len(job.system) + len(prompt),
+        "prompt_tokens": tokens[0] if tokens else None,
+        "ctx_full": sum(tokens) >= job.cfg.num_ctx if tokens else None,
         "event_type": reading.event_type,
         "sender_role": reading.sender_role,
         "affects_delivery": reading.affects_delivery,
@@ -318,19 +347,27 @@ def run_extract(
 ) -> ExtractResult:
     """Read every new email of the mailbox; resumable (done message-ids are skipped)."""
     base = cfg.system_prompt_file.read_text("utf-8") if cfg.system_prompt_file else None
-    system = system_prompt(base)
+    system = system_prompt(base) if cfg.read_pdfs else (base if base is not None else SYSTEM)
+    version = PROMPT_VERSION_PDF if cfg.read_pdfs else PROMPT_VERSION
     own = frozenset(d.lower() for d in cfg.own_domains)
+    started = time.monotonic()
     messages = _unique(iter_messages(cfg.mailbox, read_pdfs=False))  # pass 1: no PDFs
+    log.info("mailbox pass 1 (no PDFs): %.1f s", time.monotonic() - started)
     has_package = package_dir is not None and (package_dir / cs.CONTRACT_DIR).is_dir()
     index = PackageIndex.load(package_dir) if package_dir and has_package else PackageIndex.empty()
     counts: Counter[str] = Counter(messages=len(messages))
     with ExtractionStore(store_path) as store:
         todo, skipped = _select(messages, cfg, store, as_of)
         counts.update(skipped)
-        messages = _with_pdfs(cfg, messages, todo)  # pass 2: PDFs of todo + their context
-        by_id = {m.message_id: m for m in messages}
-        todo = [by_id[m.message_id] for m in todo]
-        job = _Job(cfg, provider, system, index, _threads(messages), own)
+        if cfg.read_pdfs:
+            started = time.monotonic()
+            messages = _with_pdfs(cfg, messages, todo)  # pass 2: PDFs of todo + their context
+            log.info("mailbox pass 2 (PDFs): %.1f s", time.monotonic() - started)
+            by_id = {m.message_id: m for m in messages}
+            todo = [by_id[m.message_id] for m in todo]
+            counts.update(f"pdf_{p.status}" for m in todo for p in m.attachments)
+            counts.update(f"pdf_{p.origin}" for m in todo for p in m.attachments)
+        job = _Job(cfg, provider, system, version, index, _threads(messages), own)
         attempts = store.attempts()
         for msg in todo:
             _read_and_store(job, store, msg, attempts.get(msg.message_id, 0) + 1, counts)
@@ -348,7 +385,7 @@ def _read_and_store(
         "message_id": msg.message_id,
         "attempt": attempt,
         "model": job.provider.model,
-        "prompt_version": PROMPT_VERSION,
+        "prompt_version": job.prompt_version,
         "sent_date": msg.sent_date,
         "thread_id": msg.thread_id,
     }

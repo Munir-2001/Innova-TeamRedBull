@@ -14,18 +14,22 @@ from innova_agent.fixtures.chain_writer import write_contract
 from innova_agent.llm.scripted import ScriptedExtractor
 from steps.s01_email_in.attachments import (
     MAX_PAGES,
+    PdfText,
     clean_pages,
     order_data,
     pdf_attachments,
     read_pdf,
+    relevance,
 )
 from steps.s01_email_in.mailbox import parse_message
 from steps.s02_delay_event.extract import run_extract
 from steps.s02_delay_event.llm_v3 import (
+    ALL_PDF_CHARS,
     ATTACHMENTS,
     CTX_PDF_CHARS,
     PDF_CHARS,
     SYSTEM,
+    _shares,
     system_prompt,
     user_prompt,
 )
@@ -56,6 +60,12 @@ FILLER = "Descrizione articolo valvola ottone filettata " * 4  # enough text to 
         ("PZ  1.200,000", True),
         ("Vs. ordine n. 7.037", True),
         ("Banca XYZ  Vs. ordine 7.037 del 12/03/2025", True),  # bank note sharing a data line
+        # dates step 02 understands, on a line that also holds a contact word (review #46, 4)
+        ("Consegna prevista settimana 48, vi confermeremo via e-mail", True),
+        ("Liefertermin KW 48 - Rückfragen Tel. 0049 000", True),
+        ("New ship date 2025-11-26, contact sales@example.test", True),
+        ("Delivery 26 November 2025, phone +44 000", True),
+        ("Lieferung am 26. November, Fax 0049 000", True),
         ("IBAN IT60X0542811101000000123456", False),
         ("Grazie per la collaborazione", False),
     ],
@@ -170,16 +180,67 @@ def test_parse_message_reads_pdfs_only_when_asked() -> None:
     assert parse_message(raw, read_pdfs={"<other@x>"}.__contains__).attachments == ()
 
 
+def test_pdf_attachments_marks_pdfs_of_a_forwarded_email() -> None:
+    pdf = make_pdf([f"N123456A  PZ 10,000  25/03/2025  {FILLER}"])
+    inner = _message(("old_conf.pdf", "pdf", pdf, "attachment"))
+    msg = _message(("conf.pdf", "pdf", pdf, "attachment"))
+    msg.add_attachment(inner)  # message/rfc822: a forward
+    found = pdf_attachments(msg)
+    assert [(p.filename, p.origin) for p in found] == [
+        ("conf.pdf", "own"),
+        ("old_conf.pdf", "forwarded"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "status", "expected"),
+    [
+        ("conferma_ordine.pdf", "", "ok", 3),
+        ("doc1.pdf", "ORDER CONFIRMATION\nN123456A", "ok", 3),
+        ("DDT_123.pdf", "", "ok", 3),
+        ("doc2.pdf", "Fattura", "ok", 2),
+        ("disegno_N123456A.pdf", "", "ok", 1),
+        ("conferma.pdf", "", "unreadable", 0),
+    ],
+)
+def test_relevance(name: str, text: str, status: str, expected: int) -> None:
+    assert relevance(PdfText(name, 1, status, text)) == expected  # type: ignore[arg-type]
+
+
 def test_user_prompt_adds_the_attachments_after_the_body() -> None:
-    prompt, truncated = user_prompt(
+    prompt, truncated, pdf_cut = user_prompt(
         SENT, "Conferma", "in allegato", [], [("conf.pdf", 1, "N123456A 25/03/2025")]
     )
     body_at = prompt.index("--- Email to read ---")
     att_at = prompt.index("--- Attachment 1: conf.pdf, 1 pages ---")
-    assert body_at < att_at and prompt.endswith("N123456A 25/03/2025") and not truncated
+    assert body_at < att_at and prompt.endswith("N123456A 25/03/2025")
+    assert not truncated and not pdf_cut
 
-    long_prompt, cut_it = user_prompt(SENT, "s", "b", [], [("big.pdf", 9, "x" * (PDF_CHARS + 5))])
-    assert cut_it and "x" * PDF_CHARS in long_prompt and "x" * (PDF_CHARS + 1) not in long_prompt
+    long_prompt, body_cut, cut_it = user_prompt(
+        SENT, "s", "b", [], [("big.pdf", 9, "x" * (PDF_CHARS + 5))]
+    )
+    assert cut_it and not body_cut  # a PDF cut is not a body cut (v3 rows stay comparable)
+    assert "x" * PDF_CHARS in long_prompt and "x" * (PDF_CHARS + 1) not in long_prompt
+
+
+@pytest.mark.parametrize(
+    ("lengths", "total", "cap", "expected"),
+    [
+        ([100, 50], 1000, 500, [100, 50]),  # all fits
+        ([5000, 100], 1000, 800, [800, 100]),  # a long first PDF leaves room for the second
+        ([5000, 5000, 5000], 900, 800, [300, 300, 300]),  # equal shares
+        ([5000, 200, 5000], 1000, 800, [400, 200, 400]),  # the short one's spare goes to the rest
+        ([], 1000, 800, []),
+    ],
+)
+def test_shares_are_fair(lengths: list[int], total: int, cap: int, expected: list[int]) -> None:
+    assert _shares(lengths, total, cap) == expected
+
+
+def test_a_long_first_pdf_does_not_crowd_out_the_next() -> None:
+    big, conf = "d" * (ALL_PDF_CHARS * 2), "N123456A 30/06/2025"
+    prompt, _, pdf_cut = user_prompt(SENT, "s", "b", [], [("big.pdf", 9, big), ("c.pdf", 1, conf)])
+    assert pdf_cut and conf in prompt and "[omitted" not in prompt
 
 
 def test_context_messages_show_their_attachments_capped() -> None:
@@ -192,7 +253,7 @@ def test_context_messages_show_their_attachments_capped() -> None:
         ),
         (date(2025, 6, 1), False, "Grazie"),  # a plain context message, no attachments
     ]
-    prompt, _ = user_prompt(SENT, "Re: ordine", "conferma", context, [])
+    prompt, _, _ = user_prompt(SENT, "Re: ordine", "conferma", context, [])
     ctx = prompt[: prompt.index("--- Email to read ---")]
     assert "[attachment: po.pdf, 1 pages] N123456A" in ctx and "from Innova" in ctx
     assert "y" * CTX_PDF_CHARS not in ctx  # capped
@@ -213,12 +274,24 @@ def package(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return out
 
 
+def _cfg(mbox: Path, read_pdfs: bool = True) -> ExtractConfig:
+    return ExtractConfig.model_validate(
+        {
+            "mailbox": {"kind": "mbox", "path": str(mbox)},
+            "own_domains": [OWN_DOMAIN],
+            "read_pdfs": read_pdfs,
+        }
+    )
+
+
 def _rows(store: Path, sql: str) -> list[tuple[Any, ...]]:
     with duckdb.connect(str(store), read_only=True) as con:
         return con.execute(sql).fetchall()
 
 
-def test_a_date_only_in_the_pdf_becomes_a_usable_event(package: Path, tmp_path: Path) -> None:
+def _confirmation_mail(package: Path, tmp_path: Path, forwarded: bool = False) -> tuple[Path, str]:
+    """A supplier email whose only date (30/06/2025) is in its PDF, or in the PDF of an email
+    it forwards; returns (mbox, the scripted answer)."""
     po: OpenLine = open_po_line(package, SENT)
     order = f"{po.a[2:]}/{po.n}"
     pdf = make_pdf(
@@ -227,39 +300,79 @@ def test_a_date_only_in_the_pdf_becomes_a_usable_event(package: Path, tmp_path: 
             f"{po.item}   PZ {po.qty:.0f}   30/06/2025\n{FILLER}"
         ]
     )
-    mails = [
-        FakeMail(
-            "<c1@supplier.example.test>",
-            "sales@supplier.example.test",
-            "Conferma ordine",
-            "Buongiorno, in allegato la nostra conferma.",
-            at(SENT),
-            pdfs=(("conferma.pdf", pdf),),
-        ),
-    ]
-    mbox = write_mbox(tmp_path / "in.mbox", mails)
+    pdfs = (("conferma.pdf", pdf),)
+    mail = FakeMail(
+        "<c1@supplier.example.test>",
+        "sales@supplier.example.test",
+        "Conferma ordine",
+        "Buongiorno, in allegato la nostra conferma.",
+        at(SENT),
+        pdfs=() if forwarded else pdfs,
+        forwarded_pdfs=pdfs if forwarded else (),
+    )
+    mbox = write_mbox(tmp_path / "in.mbox", [mail])
     answer = reading(
         "new_delivery_date",
         [line(order_number=order, item_code=po.item, quantity=po.qty, new_date="2025-06-30")],
     )
+    return mbox, answer
+
+
+def test_a_date_only_in_the_pdf_becomes_a_usable_event(package: Path, tmp_path: Path) -> None:
+    mbox, answer = _confirmation_mail(package, tmp_path)
     provider = ScriptedExtractor([by_subject({"Conferma ordine": answer})])
     store = tmp_path / "store.duckdb"
-    cfg = ExtractConfig.model_validate(
-        {"mailbox": {"kind": "mbox", "path": str(mbox)}, "own_domains": [OWN_DOMAIN]}
-    )
 
     counts = run_extract(
-        cfg, store_path=store, package_dir=package, as_of=SENT, provider=provider
+        _cfg(mbox), store_path=store, package_dir=package, as_of=SENT, provider=provider
     ).counts
 
     assert counts["read_ok"] == 1 and counts["usable_events"] == 1
+    assert counts["pdf_ok"] == 1 and counts["pdf_own"] == 1
     prompt = provider.seen[0]
     assert "--- Attachment 1: conferma.pdf, 1 pages ---" in prompt and "30/06/2025" in prompt
-    # the date is not in the body, only in the PDF: still confirmed as written in the text
+    # the date is not in the body, only in the PDF: confirmed, and marked as found in a PDF
     assert _rows(store, "SELECT new_date, date_status, usable FROM extract_lines") == [
-        (date(2025, 6, 30), "explicit", True)
+        (date(2025, 6, 30), "explicit_pdf", True)
     ]
-    assert _rows(store, "SELECT prompt_version FROM extract_runs") == [("v3pdf",)]
+    runs = _rows(
+        store, "SELECT prompt_version, truncated, pdf_truncated, prompt_chars FROM extract_runs"
+    )
+    assert runs[0][:3] == ("v3pdf", False, False) and runs[0][3] > len(prompt)
+
+
+def test_pdfs_are_off_by_default(package: Path, tmp_path: Path) -> None:
+    """Until the pilot is scored the nightly reads the body only, with prompt v3."""
+    mbox, answer = _confirmation_mail(package, tmp_path)
+    provider = ScriptedExtractor([by_subject({"Conferma ordine": answer})])
+    store = tmp_path / "store.duckdb"
+
+    counts = run_extract(
+        _cfg(mbox, read_pdfs=False),
+        store_path=store,
+        package_dir=package,
+        as_of=SENT,
+        provider=provider,
+    ).counts
+
+    assert counts["read_ok"] == 1 and "pdf_ok" not in counts
+    assert "Attachment" not in provider.seen[0] and "ATTACHMENTS:" not in provider.seen_system[0]
+    assert _rows(store, "SELECT prompt_version FROM extract_runs") == [("v3",)]
+    assert _rows(store, "SELECT date_status FROM extract_lines") == [("not_in_text",)]
+
+
+def test_a_forwarded_pdf_is_context_never_evidence(package: Path, tmp_path: Path) -> None:
+    mbox, answer = _confirmation_mail(package, tmp_path, forwarded=True)
+    provider = ScriptedExtractor([by_subject({"Conferma ordine": answer})])
+    store = tmp_path / "store.duckdb"
+
+    counts = run_extract(
+        _cfg(mbox), store_path=store, package_dir=package, as_of=SENT, provider=provider
+    ).counts
+
+    assert counts["read_ok"] == 1 and counts["pdf_forwarded"] == 1
+    assert "conferma.pdf (in a forwarded email, context only)" in provider.seen[0]
+    assert _rows(store, "SELECT date_status, usable FROM extract_lines") == [("not_in_text", False)]
 
 
 def test_thread_pdfs_are_context_never_evidence(package: Path, tmp_path: Path) -> None:
@@ -295,9 +408,7 @@ def test_thread_pdfs_are_context_never_evidence(package: Path, tmp_path: Path) -
     )
     provider = ScriptedExtractor([by_subject({"Re: Ordine": answer})])
     store = tmp_path / "store.duckdb"
-    cfg = ExtractConfig.model_validate(
-        {"mailbox": {"kind": "mbox", "path": str(mbox)}, "own_domains": [OWN_DOMAIN]}
-    )
+    cfg = _cfg(mbox)
 
     counts = run_extract(
         cfg, store_path=store, package_dir=package, as_of=SENT, provider=provider

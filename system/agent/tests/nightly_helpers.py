@@ -67,6 +67,7 @@ class FakeMail:
     in_reply_to: str | None = None
     html: bool = False
     pdfs: tuple[tuple[str, bytes], ...] = ()  # (file name, PDF bytes) attachments
+    forwarded_pdfs: tuple[tuple[str, bytes], ...] = ()  # PDFs inside an attached (forwarded) email
 
 
 def mail_bytes(mail: FakeMail) -> bytes:
@@ -89,6 +90,13 @@ def mail_bytes(mail: FakeMail) -> bytes:
         msg.set_content(mail.body)
     for name, data in mail.pdfs:
         msg.add_attachment(data, maintype="application", subtype="pdf", filename=name)
+    if mail.forwarded_pdfs:
+        inner = EmailMessage()
+        inner["Subject"] = "forwarded"
+        inner.set_content("the original email")
+        for name, data in mail.forwarded_pdfs:
+            inner.add_attachment(data, maintype="application", subtype="pdf", filename=name)
+        msg.add_attachment(inner)  # message/rfc822
     return msg.as_bytes()
 
 
