@@ -1029,3 +1029,12 @@ No `innova-agent` command or `make` target changed.
 - **Accepted, not fixed: old bare-id rows.** Decisions logged before 16 Nov under a bare numeric id can still attach to whichever event holds that id tonight. Accepted because such rows exist only in demo / dev databases. Revisit before go-live: count real rows; if any, a rekey migration.
 - **Check.** Synthetic `impact-run` vs main: PARITY.
 
+## 2026-11-15 — Anthropic provider for the order confirmations (step 1 of 6)
+- **Question.** The new order-confirmations feature reads supplier PDFs. CLAUDE.md says "no cloud services". Can we use Claude Haiku, with the API key Innova provided?
+- **Choice.** Add the code of an Anthropic provider (`steps/shared/llm/anthropic.py`), **off by default**: `build_pdf_extractor` returns the fake reader unless it is asked for `anthropic` with a key. Authorised by the user for this feature only; the key was provided by Innova. The delay pipeline is unchanged (`provider.py`, `build_provider`, the Ollama/fake default).
+- **Why / conditions.** The integration is written ahead of the data agreement requested from Innova. Until that agreement is signed: no real call, no real data, tests run without network with a recording client and a fake key. The key lives only in `.env` (git-ignored) and is never logged, printed, put in an exception or a repr.
+- **Plain httpx, not the `anthropic` package.** One POST to `/v1/messages`, `anthropic-version: 2023-06-01`; PDFs as base64 `document` blocks (file name as `title`), then the text; the schema is enforced by one forced tool (`tool_choice` = that tool) whose input is the answer.
+- **No `temperature: 0`.** The brief asked for it, but Claude Haiku 5.5 rejects any `temperature` other than the default 1 with a 400 (current API docs). It is not sent; the forced tool and its schema pin the output. With a forced tool, Haiku 5.5 answers with the tool call and no thinking.
+- **Unusable answers are errors.** No `tool_use` block, `stop_reason` `refusal` (no server-side fallback on Haiku 5.5) or `max_tokens` (the tool input would be cut) raise `PdfExtractionError`; HTTP errors and timeouts propagate, as in `OllamaProvider`. Token counts are kept in `last_tokens` either way.
+- **Docs tooling.** `make step-docs-check` fails on a module no entry point reaches. Until step 2 wires the reader into the app, `scripts/step_docs.py` lists it as its own entry point, "Order confirmations (not wired yet)"; `docs/file-index.yaml` gives the three new files a home. Remove that entry point when the app imports the module.
+

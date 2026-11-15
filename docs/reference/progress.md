@@ -254,3 +254,8 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - Report: `docs/reference/pdf-attachments-report.md`. Not done: an LLM run with PDFs, OCR for PDFs without text.
 - 14 Nov, review fixes (#46): PDFs off by default (`extract.read_pdfs`), `num_ctx` 16,384 with smaller budgets and the prompt size per email, PyMuPDF 1.x imported lazily, one shared date recogniser (`steps/shared/dates.py`), forwarded PDFs as context, `explicit_pdf`, fair attachment budget, PDF counts, `pdf_truncated`, label-score per `prompt_version`. To run on silver: the 200-email pilot, the cleaning loss with the new recogniser, the full-mailbox time of both passes, the pypdf / pdfminer comparison.
 - 14 Nov: the PDF text layer is now read with pdfplumber (MIT) instead of PyMuPDF (AGPL-3.0), after a comparison of nine libraries (report §8): the only one that kept every table row on one line, as PyMuPDF did. Test PDFs are written by hand. To confirm on silver: the 40-PDF accuracy set.
+
+## Order confirmations, step 1 of 6: PDF reader on Claude Haiku (15 Nov 2026, branch `feat/confirmations`)
+- New `steps/shared/llm/anthropic.py`: `PdfJsonExtractor`, `FakePdfExtractor` (default), `AnthropicPdfExtractor` (httpx, model `claude-haiku-5-5`, forced schema tool, injectable HTTP client), `build_pdf_extractor`. Off by default; not called by the app yet. Tests: `test_llm_anthropic.py` (no network). Manual check: `system/agent/scripts/try_pdf_extractor.py`, needs `ANTHROPIC_API_KEY`, to run only after the data agreement with Innova.
+- No existing code changed except the docs tool's entry point list (decisions, 15 Nov). Synthetic engine run byte-identical before and after in all four modes (announced/risk x T2 off/median), impact-compare PARITY.
+
