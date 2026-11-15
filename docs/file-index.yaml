@@ -192,8 +192,8 @@ overrides:
   steps/shared/llm/anthropic.py: {home: shared-plumbing, role: "Order confirmations (not wired yet): PDF reader on the Anthropic API, off by default, and its fake"}
   steps/confirmations/README.md: {home: docs-and-results, role: "Order confirmations: what the reader does, what it does not do yet, how to try it"}
   steps/confirmations/schema.py: {role: "Order confirmations: the reading Haiku returns (values as text) and the forced tool's JSON schema"}
-  steps/confirmations/prompt.py: {role: "Order confirmations: prompt conf-v1 (system instructions and user text)"}
-  steps/confirmations/normalize.py: {role: "Order confirmations: numbers, dates, order references and units from text, with a flag"}
+  steps/confirmations/prompt.py: {role: "Order confirmations: prompt conf-v2 (system instructions and user text)"}
+  steps/confirmations/normalize.py: {role: "Order confirmations: numbers, dates, order references, units, Innova item shape and date kind from the label"}
   steps/confirmations/read.py: {role: "Order confirmations: choose the PDFs, call the extractor, validate and normalize the reading"}
   system/agent/src/innova_agent/llm/scripted.py: {role: "Providers that replay a script, for tests and evals without an LLM"}
   system/agent/src/innova_agent/labels/__init__.py: {home: shared-plumbing, role: "Package marker"}

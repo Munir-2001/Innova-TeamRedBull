@@ -265,3 +265,8 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - Synthetic engine run byte-identical before and after in all four modes, impact-compare PARITY.
 - Next (step 3): store the readings, match order references and items with the ERP purchase orders.
 
+## Order confirmations, step 2b: fixes after the first real run (15 Nov 2026, branch `feat/confirmations`)
+- The first real run on 3 confirmations showed swapped item codes, `date_kind` always unknown, the requested date never filled, a date missing although in the evidence, and one `schema_error` with no detail. Fixed in `steps/confirmations/`: swapped codes put back by the Innova code shape (`item_fix`), date kind from the label (`date_kind_source`), `missing_but_in_evidence` flag, type tolerance (`from_number`, out-of-enum fallbacks, `coerced`), `error_fields` on schema errors, order references with a year, prompt `conf-v2`.
+- Synthetic layouts A, B, C now reproduce those cases in shape. Synthetic engine run byte-identical in all four modes, impact-compare PARITY.
+- To do: re-run the script on the same 3 confirmations and compare with the first run.
+
