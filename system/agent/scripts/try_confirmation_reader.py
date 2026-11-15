@@ -45,6 +45,8 @@ def main() -> int:
     extractor = AnthropicPdfExtractor(api_key, model=args.model, timeout_s=args.timeout)
     reading = read_confirmation(chosen, args.email_date, extractor, args.timeout)
     print(reading.model_dump_json(indent=2))
+    for field in reading.error_fields:  # path and error type only, never the values
+        print(f"schema error: {field}", file=sys.stderr)
     if reading.tokens:
         print(f"tokens: input={reading.tokens[0]} output={reading.tokens[1]}", file=sys.stderr)
     return 0 if reading.status in ("ok", "no_pdf") else 1

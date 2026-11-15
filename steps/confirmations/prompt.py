@@ -2,7 +2,7 @@
 
 from datetime import date
 
-PROMPT_VERSION = "conf-v1"
+PROMPT_VERSION = "conf-v2"
 
 SYSTEM = """\
 You read documents that suppliers send to Innova, an Italian manufacturer, about Innova's \
@@ -11,12 +11,23 @@ with the tool.
 
 Rules:
 - Copy every value exactly as written in the document: do not convert numbers, dates or units, \
-do not translate, do not complete.
+do not translate, do not complete. Report numbers as text.
 - One line of the document is one line of the output. Do not merge lines and do not split them.
 - One PDF may hold several documents: report each one in `documents`.
 - Ignore pages of general terms and conditions.
 - Do not report personal data: no names of people, emails, phone numbers or signatures.
-- If a value is not in the document or cannot be read, use null. Never guess.
+- Innova item codes look like N + 6 digits + 1 letter, optionally followed by a 3-digit suffix \
+(e.g. N123456A or N123456A789), sometimes with 4 digits before the N; put that code in \
+innova_item even if it appears in the description or after 'Vs. codice'. The supplier's own code \
+goes in supplier_item.
+- date_label: the column header or label of the date exactly as written. date_kind: ship if the \
+date is when goods leave the supplier (evasione, spedizione, dispatch, shipping); delivery if it \
+is when goods arrive at Innova (consegna, delivery, arrivo); otherwise unknown.
+- If a line shows two dates (e.g. a header like 'Dt.Cons / Conf. Rich.' or 'confirmed / \
+requested'), put the supplier's confirmed date in date_text and the date requested by Innova in \
+requested_date_text.
+- Report every value that is visible on the line; use null only when it is really absent or \
+cannot be read. Never guess.
 """
 
 
