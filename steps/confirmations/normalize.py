@@ -1,0 +1,121 @@
+"""Pure, deterministic conversion of the values Haiku copies as text.
+
+Every parser returns the value (or None) and a flag:
+- `ok`: converted;
+- `missing`: no text;
+- `ambiguous`: readable more than one way (e.g. "1.234", or two dates);
+- `unparsed`: not a value of that kind.
+"""
+
+import re
+from collections.abc import Iterable
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from typing import Literal
+
+from steps.shared.dates import NUMERIC, explicit_dates
+
+Flag = Literal["ok", "missing", "ambiguous", "unparsed"]
+Style = Literal["it", "en"]
+
+_NUMBER = re.compile(r"-?\d[\d.,]*")
+_DIGIT_SPACE = re.compile(r"(?<=\d)\s+(?=\d)")
+_DECORATION = re.compile(r"(?i)€|eur|usd|\$|%")
+_ORDER_REF = re.compile(r"(?<![\d/])(\d{2,10})(?:\s*/\s*([A-Za-z]{1,3}))?(?![\w/])")
+
+UNIT_ALIASES = {"PZ": "NR", "PCS": "NR", "NR": "NR", "N.": "NR", "PEZZI": "NR"}
+
+
+def _clean_number(text: str) -> str:
+    return _DIGIT_SPACE.sub("", _DECORATION.sub("", text)).strip()
+
+
+def _single_separator_style(s: str) -> Style | None:
+    """The style a number with one separator shows by itself, if it is not ambiguous."""
+    sep = "," if "," in s else "."
+    head, tail = s.rsplit(sep, 1)
+    if s.count(sep) > 1:  # repeated: thousands
+        return "it" if sep == "." else "en"
+    if len(tail) != 3 or head.lstrip("-") in ("", "0"):  # 1-2 or 4+ decimals, or "0,500"
+        return "it" if sep == "," else "en"
+    return None
+
+
+def parse_number(text: str | None, style: Style | None = None) -> tuple[Decimal | None, Flag]:
+    """IT and EN numbers. With both separators the last is the decimal one. One separator before
+    exactly three digits ("1.234") is ambiguous unless `style` (the document's) settles it."""
+    if text is None or not text.strip():
+        return None, "missing"
+    s = _clean_number(text)
+    if not _NUMBER.fullmatch(s):
+        return None, "unparsed"
+    has_dot, has_comma = "." in s, "," in s
+    if has_dot and has_comma:
+        decimal_sep = "," if s.rfind(",") > s.rfind(".") else "."
+    elif has_dot or has_comma:
+        own = _single_separator_style(s)
+        resolved = own or style
+        if resolved is None:
+            return None, "ambiguous"
+        decimal_sep = "," if resolved == "it" else "."
+    else:
+        decimal_sep = "."
+    thousands = "." if decimal_sep == "," else ","
+    plain = s.replace(thousands, "")
+    if plain.count(decimal_sep) > 1:
+        return None, "unparsed"
+    try:
+        return Decimal(plain.replace(decimal_sep, ".")), "ok"
+    except InvalidOperation:
+        return None, "unparsed"
+
+
+def number_style(texts: Iterable[str | None]) -> Style | None:
+    """The document's number style from its unambiguous numbers; None when they disagree."""
+    seen: set[Style] = set()
+    for text in texts:
+        if not text:
+            continue
+        s = _clean_number(text)
+        if not _NUMBER.fullmatch(s):
+            continue
+        if "." in s and "," in s:
+            seen.add("it" if s.rfind(",") > s.rfind(".") else "en")
+        elif "." in s or "," in s:
+            own = _single_separator_style(s)
+            if own:
+                seen.add(own)
+    return seen.pop() if len(seen) == 1 else None
+
+
+def parse_date(text: str | None, email_date: date) -> tuple[date | None, Flag]:
+    """Exactly one date written in `text` (shared recogniser); none = unparsed, more = ambiguous."""
+    if text is None or not text.strip():
+        return None, "missing"
+    found = explicit_dates(text, email_date)
+    if len(found) == 1:
+        return next(iter(found)), "ok"
+    return None, "unparsed" if not found else "ambiguous"
+
+
+def parse_order_ref(text: str | None) -> tuple[str, str, date | None] | None:
+    """(number, series, date) as written: "473/C from 27.10.2025" -> ("473", "C", 2025-10-27).
+    The date is kept only when exactly one full date (with year) is written. Not checked against
+    the ERP here."""
+    if text is None:
+        return None
+    without_dates = NUMERIC.sub(" ", text)
+    match = _ORDER_REF.search(without_dates)
+    if not match:
+        return None
+    dates = {d for m in NUMERIC.finditer(text) for d in explicit_dates(m.group(0), date.min)}
+    when = next(iter(dates)) if len(dates) == 1 else None
+    return match.group(1), (match.group(2) or "").upper(), when
+
+
+def normalize_unit(text: str | None) -> str | None:
+    """Upper case and trimmed; piece aliases become NR; empty -> None."""
+    if text is None or not text.strip():
+        return None
+    unit = text.strip().upper()
+    return UNIT_ALIASES.get(unit, unit)

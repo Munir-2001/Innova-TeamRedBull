@@ -138,6 +138,7 @@ rules:
   - {glob: "steps/s10_planner_decides/*", home: step-10, role: "Step 10 file: page, walkthrough or pipeline code"}
   - {glob: "steps/shared/*", home: pipeline-shared, role: "Pipeline code used by several steps"}
   - {glob: "steps/pipeline/*", home: pipeline-shared, role: "The pure engine: calls the steps in order"}
+  - {glob: "steps/confirmations/*", home: pipeline-shared, role: "Order confirmations (not wired yet): read supplier confirmation PDFs, separate from the delays"}
   - {glob: "steps/README.md", home: docs-and-results, role: "The ten boxes: overview diagram and status table"}
   - {glob: "steps/__init__.py", home: pipeline-shared, role: "Marks steps/ as the pipeline package"}
   - {glob: "steps/ruff.toml", home: run-and-deploy, role: "Lint config of the pipeline (extends the agent's)"}
@@ -150,6 +151,7 @@ overrides:
   system/agent/scripts/step_docs.py: {home: run-and-deploy, role: "make step-docs: walkthrough tables, file index and system map from the code; --check fails on drift"}
   system/agent/scripts/trace.py: {home: run-and-deploy, role: "make trace: one test-fixture email through every hop -> docs/follow-one-email.md; EVENT=<key> prints to stdout only"}
   system/agent/scripts/try_pdf_extractor.py: {home: run-and-deploy, role: "Manual check of the Anthropic PDF reader on one PDF (needs ANTHROPIC_API_KEY; never run by tests or make)"}
+  system/agent/scripts/try_confirmation_reader.py: {home: run-and-deploy, role: "Manual check of the confirmation reader on one email's PDFs (needs ANTHROPIC_API_KEY; never run by tests or make)"}
   system/agent/tests/test_step_docs.py: {home: run-and-deploy, role: "step pages, file index and system map equal a fresh generation; one home per file; every module reachable"}
   system/agent/tests/test_trace_doc.py: {home: run-and-deploy, role: "follow-one-email equals a fresh trace; every function it names exists"}
   .github/workflows/docs-check.yml: {home: run-and-deploy, role: "GitHub Actions: the docs checks (step-docs, trace) and the real-data guard, no Docker"}
@@ -188,6 +190,11 @@ overrides:
   system/agent/src/innova_agent/llm/__init__.py: {home: shared-plumbing, role: "Package marker"}
   steps/shared/llm/provider.py: {home: step-02, role: "Provider interface, the fake provider for tests and the Ollama provider"}
   steps/shared/llm/anthropic.py: {home: shared-plumbing, role: "Order confirmations (not wired yet): PDF reader on the Anthropic API, off by default, and its fake"}
+  steps/confirmations/README.md: {home: docs-and-results, role: "Order confirmations: what the reader does, what it does not do yet, how to try it"}
+  steps/confirmations/schema.py: {role: "Order confirmations: the reading Haiku returns (values as text) and the forced tool's JSON schema"}
+  steps/confirmations/prompt.py: {role: "Order confirmations: prompt conf-v1 (system instructions and user text)"}
+  steps/confirmations/normalize.py: {role: "Order confirmations: numbers, dates, order references and units from text, with a flag"}
+  steps/confirmations/read.py: {role: "Order confirmations: choose the PDFs, call the extractor, validate and normalize the reading"}
   system/agent/src/innova_agent/llm/scripted.py: {role: "Providers that replay a script, for tests and evals without an LLM"}
   system/agent/src/innova_agent/labels/__init__.py: {home: shared-plumbing, role: "Package marker"}
   system/agent/src/innova_agent/labels/cli.py: {role: "The innova-agent label-score command"}
@@ -577,7 +584,7 @@ overrides:
   system/web/src/lib/workdays.ts: {home: shared-plumbing, role: "Italian working days, mirroring steps/shared/workdays.py"}
   system/web/src/lib/fixtures.ts: {home: shared-plumbing, role: "Invented data for the unit tests"}
   system/agent/tests/__init__.py: {role: "Package marker"}
-  system/agent/tests/conftest.py: {role: "Test setup: DB fixtures on the separate innova_test DB"}
+  system/agent/tests/conftest.py: {role: "Test setup: DB fixtures on the separate innova_test DB; no Anthropic key and no Anthropic call in any test"}
   system/agent/tests/tools_helpers.py: {role: "Test helper: shared fixture package for tool tests"}
   system/agent/tests/test_cli.py: {role: "Test: seed and create-user commands"}
   system/agent/tests/test_logging.py: {role: "Test: email scrubbing in logs"}
@@ -633,6 +640,10 @@ tests:
   system/agent/tests/test_nightly_clean.py: steps/s02_delay_event/clean.py
   system/agent/tests/test_llm_provider.py: steps/shared/llm/provider.py
   system/agent/tests/test_llm_anthropic.py: steps/shared/llm/anthropic.py
+  system/agent/tests/test_confirmations_normalize.py: steps/confirmations/normalize.py
+  system/agent/tests/test_confirmations_select.py: steps/confirmations/read.py
+  system/agent/tests/test_confirmations_read.py: steps/confirmations/read.py
+  system/agent/tests/test_anthropic_guard.py: system/agent/tests/conftest.py
   system/agent/tests/test_label_score.py: steps/s02_delay_event/labels/score.py
   system/agent/tests/test_tools_read.py: system/agent/src/innova_agent/tools/read_email.py
   # step-05
