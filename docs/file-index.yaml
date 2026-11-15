@@ -149,6 +149,7 @@ rules:
 overrides:
   system/agent/scripts/step_docs.py: {home: run-and-deploy, role: "make step-docs: walkthrough tables, file index and system map from the code; --check fails on drift"}
   system/agent/scripts/trace.py: {home: run-and-deploy, role: "make trace: one test-fixture email through every hop -> docs/follow-one-email.md; EVENT=<key> prints to stdout only"}
+  system/agent/scripts/try_pdf_extractor.py: {home: run-and-deploy, role: "Manual check of the Anthropic PDF reader on one PDF (needs ANTHROPIC_API_KEY; never run by tests or make)"}
   system/agent/tests/test_step_docs.py: {home: run-and-deploy, role: "step pages, file index and system map equal a fresh generation; one home per file; every module reachable"}
   system/agent/tests/test_trace_doc.py: {home: run-and-deploy, role: "follow-one-email equals a fresh trace; every function it names exists"}
   .github/workflows/docs-check.yml: {home: run-and-deploy, role: "GitHub Actions: the docs checks (step-docs, trace) and the real-data guard, no Docker"}
@@ -186,6 +187,7 @@ overrides:
   steps/s02_delay_event/clean.py: {role: "Cleans each extracted line: dates, quantities, PO references"}
   system/agent/src/innova_agent/llm/__init__.py: {home: shared-plumbing, role: "Package marker"}
   steps/shared/llm/provider.py: {home: step-02, role: "Provider interface, the fake provider for tests and the Ollama provider"}
+  steps/shared/llm/anthropic.py: {home: shared-plumbing, role: "Order confirmations (not wired yet): PDF reader on the Anthropic API, off by default, and its fake"}
   system/agent/src/innova_agent/llm/scripted.py: {role: "Providers that replay a script, for tests and evals without an LLM"}
   system/agent/src/innova_agent/labels/__init__.py: {home: shared-plumbing, role: "Package marker"}
   system/agent/src/innova_agent/labels/cli.py: {role: "The innova-agent label-score command"}
@@ -630,6 +632,7 @@ tests:
   system/agent/tests/test_nightly_extract.py: steps/s02_delay_event/extract.py
   system/agent/tests/test_nightly_clean.py: steps/s02_delay_event/clean.py
   system/agent/tests/test_llm_provider.py: steps/shared/llm/provider.py
+  system/agent/tests/test_llm_anthropic.py: steps/shared/llm/anthropic.py
   system/agent/tests/test_label_score.py: steps/s02_delay_event/labels/score.py
   system/agent/tests/test_tools_read.py: system/agent/src/innova_agent/tools/read_email.py
   # step-05
