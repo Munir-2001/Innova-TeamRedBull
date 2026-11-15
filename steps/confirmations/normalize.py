@@ -5,25 +5,46 @@ Every parser returns the value (or None) and a flag:
 - `missing`: no text;
 - `ambiguous`: readable more than one way (e.g. "1.234", or two dates);
 - `unparsed`: not a value of that kind.
+`read.py` adds two more: `from_number` (the model sent a JSON number, not text) and
+`missing_but_in_evidence` (no date, but the line's evidence shows one).
 """
 
 import re
 from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from steps.shared.dates import NUMERIC, explicit_dates
 
-Flag = Literal["ok", "missing", "ambiguous", "unparsed"]
+Flag = Literal["ok", "missing", "ambiguous", "unparsed", "from_number", "missing_but_in_evidence"]
 Style = Literal["it", "en"]
+DateKind = Literal["ship", "delivery", "unknown"]
 
 _NUMBER = re.compile(r"-?\d[\d.,]*")
 _DIGIT_SPACE = re.compile(r"(?<=\d)\s+(?=\d)")
 _DECORATION = re.compile(r"(?i)€|eur|usd|\$|%")
-_ORDER_REF = re.compile(r"(?<![\d/])(\d{2,10})(?:\s*/\s*([A-Za-z]{1,3}))?(?![\w/])")
+_YEAR = r"(20\d{2})"
+_REF_YEAR_FIRST = re.compile(rf"(?<![\d/]){_YEAR}\s*/\s*(\d{{2,10}})(?![\w/])")
+_REF_YEAR_LAST = re.compile(rf"(?<![\d/])(\d{{2,10}})\s*/\s*{_YEAR}(?![\w/])")
+_REF_SERIES = re.compile(r"(?<![\d/])(\d{2,10})(?:\s*/\s*([A-Za-z]{1,3}))?(?![\w/])")
+
+INNOVA_ITEM = re.compile(r"^(?:\d{4})?N\d{6}[A-Z](?:\d{3})?$")
 
 UNIT_ALIASES = {"PZ": "NR", "PCS": "NR", "NR": "NR", "N.": "NR", "PEZZI": "NR"}
+
+# date_label (lower case) -> kind; a label matching both kinds, or none, says nothing
+DATE_LABEL_WORDS: dict[DateKind, tuple[str, ...]] = {
+    "ship": ("evas", "sped", "dispatch", "ship", "versand", "partenza"),
+    "delivery": ("cons", "deliver", "arriv", "liefer", "resa"),
+}
+
+
+class OrderRefParts(NamedTuple):
+    number: str
+    series: str
+    order_date: date | None
+    year: int | None
 
 
 def _clean_number(text: str) -> str:
@@ -98,19 +119,23 @@ def parse_date(text: str | None, email_date: date) -> tuple[date | None, Flag]:
     return None, "unparsed" if not found else "ambiguous"
 
 
-def parse_order_ref(text: str | None) -> tuple[str, str, date | None] | None:
-    """(number, series, date) as written: "473/C from 27.10.2025" -> ("473", "C", 2025-10-27).
-    The date is kept only when exactly one full date (with year) is written. Not checked against
-    the ERP here."""
+def parse_order_ref(text: str | None) -> OrderRefParts | None:
+    """Number, series, date and year as written:
+    "473/C from 27.10.2025" -> 473, C, 2025-10-27; "O 2025/8036" or "8036/2025" -> 8036, year 2025.
+    Next to "/", four digits from 2000 to 2099 are the year, 1-3 letters the series. The date is
+    kept only when exactly one full date is written. Not checked against the ERP here."""
     if text is None:
         return None
     without_dates = NUMERIC.sub(" ", text)
-    match = _ORDER_REF.search(without_dates)
-    if not match:
-        return None
     dates = {d for m in NUMERIC.finditer(text) for d in explicit_dates(m.group(0), date.min)}
     when = next(iter(dates)) if len(dates) == 1 else None
-    return match.group(1), (match.group(2) or "").upper(), when
+    if match := _REF_YEAR_FIRST.search(without_dates):
+        return OrderRefParts(match.group(2), "", when, int(match.group(1)))
+    if match := _REF_YEAR_LAST.search(without_dates):
+        return OrderRefParts(match.group(1), "", when, int(match.group(2)))
+    if match := _REF_SERIES.search(without_dates):
+        return OrderRefParts(match.group(1), (match.group(2) or "").upper(), when, None)
+    return None
 
 
 def normalize_unit(text: str | None) -> str | None:
@@ -119,3 +144,17 @@ def normalize_unit(text: str | None) -> str | None:
         return None
     unit = text.strip().upper()
     return UNIT_ALIASES.get(unit, unit)
+
+
+def is_innova_item(text: str | None) -> bool:
+    """N + 6 digits + 1 letter, optional 3-digit suffix, optional 4 digits before the N."""
+    return bool(text) and bool(INNOVA_ITEM.match(str(text).strip().upper()))
+
+
+def date_kind_from_label(label: str | None) -> DateKind | None:
+    """The kind the label names, when it names exactly one; else None (the model's kind is used)."""
+    if not label:
+        return None
+    low = label.lower()
+    kinds = [k for k, words in DATE_LABEL_WORDS.items() if any(w in low for w in words)]
+    return kinds[0] if len(kinds) == 1 else None

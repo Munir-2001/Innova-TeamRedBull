@@ -13,8 +13,11 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from steps.confirmations.normalize import (
+    DateKind,
     Flag,
     Style,
+    date_kind_from_label,
+    is_innova_item,
     normalize_unit,
     number_style,
     parse_date,
@@ -25,17 +28,19 @@ from steps.confirmations.prompt import PROMPT_VERSION, SYSTEM, user_text
 from steps.confirmations.schema import (
     EVIDENCE_MAX,
     READING_SCHEMA,
-    DateKind,
     DocType,
     RawDocument,
     RawLine,
     RawReading,
 )
 from steps.s01_email_in.attachments import PdfText, relevance
+from steps.shared.dates import explicit_dates
 from steps.shared.llm.anthropic import PdfExtractionError, PdfJsonExtractor
 
 Status = Literal["ok", "invalid_json", "schema_error", "extractor_error", "no_pdf"]
+ItemFix = Literal["swapped", "no_innova_code"]
 MAX_PDFS = 3
+NUMBER_FIELDS = ("quantity_text", "unit_price_text", "discount_text", "line_amount_text")
 
 
 class NumberValue(BaseModel):
@@ -55,6 +60,7 @@ class OrderRef(BaseModel):
     number: str | None
     series: str | None
     order_date: date | None
+    year: int | None
     flag: Flag
 
 
@@ -62,6 +68,7 @@ class ConfirmationLine(BaseModel):
     order_ref: OrderRef | None
     innova_item: str | None
     supplier_item: str | None
+    item_fix: ItemFix | None  # swapped = the two codes came back in each other's place
     quantity: NumberValue
     unit_text: str | None
     unit: str | None
@@ -71,8 +78,10 @@ class ConfirmationLine(BaseModel):
     date: DateValue
     date_label: str | None
     date_kind: DateKind
+    date_kind_source: Literal["label", "model"]
     requested_date: DateValue
     evidence: str | None
+    coerced: dict[str, str]  # field -> from_number | out_of_enum (schema tolerance)
 
 
 class ConfirmationDocument(BaseModel):
@@ -84,6 +93,7 @@ class ConfirmationDocument(BaseModel):
     currency_text: str | None
     number_style: Style | None
     lines: list[ConfirmationLine]
+    coerced: dict[str, str]
 
 
 class ConfirmationReading(BaseModel):
@@ -92,6 +102,7 @@ class ConfirmationReading(BaseModel):
     model: str
     n_pdfs: int
     error_type: str | None = None  # the exception class only, never its message
+    error_fields: list[str] = []  # "path: error type" per schema error, never the values
     tokens: tuple[int, int] | None = None
     documents: list[ConfirmationDocument] = []
 
@@ -117,61 +128,110 @@ def select_pdfs(
 def _order_ref(text: str) -> OrderRef:
     parsed = parse_order_ref(text)
     if parsed is None:
-        return OrderRef(text=text, number=None, series=None, order_date=None, flag="unparsed")
-    number, series, when = parsed
-    return OrderRef(text=text, number=number, series=series, order_date=when, flag="ok")
+        return OrderRef(
+            text=text, number=None, series=None, order_date=None, year=None, flag="unparsed"
+        )
+    return OrderRef(
+        text=text,
+        number=parsed.number,
+        series=parsed.series,
+        order_date=parsed.order_date,
+        year=parsed.year,
+        flag="ok",
+    )
 
 
-def _number(text: str | None, style: Style | None) -> NumberValue:
-    value, flag = parse_number(text, style)
+def _number(text: str | None, style: Style | None, from_number: bool) -> NumberValue:
+    """A JSON number became `str(value)`: always "." decimal, flagged `from_number`."""
+    value, flag = parse_number(text, "en" if from_number else style)
+    if from_number and flag == "ok":
+        flag = "from_number"
     return NumberValue(text=text, value=value, flag=flag)
 
 
-def _date(text: str | None, email_date: date) -> DateValue:
+def _date(
+    text: str | None, email_date: date, from_number: bool = False, evidence: str | None = None
+) -> DateValue:
+    """`evidence` given: a missing date that the evidence shows is flagged, never filled."""
     value, flag = parse_date(text, email_date)
+    if from_number and flag == "ok":
+        flag = "from_number"
+    elif flag == "missing" and evidence and explicit_dates(evidence, email_date):
+        flag = "missing_but_in_evidence"
     return DateValue(text=text, value=value, flag=flag)
 
 
+def _items(
+    innova: str | None, supplier: str | None
+) -> tuple[str | None, str | None, ItemFix | None]:
+    innova = innova.strip() if innova and innova.strip() else None
+    supplier = supplier.strip() if supplier and supplier.strip() else None
+    if is_innova_item(innova):
+        return innova, supplier, None
+    if is_innova_item(supplier):
+        return supplier, innova, "swapped"
+    return innova, supplier, "no_innova_code"
+
+
 def _line(raw: RawLine, style: Style | None, email_date: date) -> ConfirmationLine:
+    innova, supplier, fix = _items(raw.innova_item, raw.supplier_item)
+    label_kind = date_kind_from_label(raw.date_label)
+    evidence = raw.evidence[:EVIDENCE_MAX] if raw.evidence else None
+    num = {f: raw.coerced.get(f) == "from_number" for f in NUMBER_FIELDS}
     return ConfirmationLine(
         order_ref=_order_ref(raw.innova_order_ref) if raw.innova_order_ref else None,
-        innova_item=raw.innova_item.strip() if raw.innova_item else None,
-        supplier_item=raw.supplier_item.strip() if raw.supplier_item else None,
-        quantity=_number(raw.quantity_text, style),
+        innova_item=innova,
+        supplier_item=supplier,
+        item_fix=fix,
+        quantity=_number(raw.quantity_text, style, num["quantity_text"]),
         unit_text=raw.unit_text,
         unit=normalize_unit(raw.unit_text),
-        unit_price=_number(raw.unit_price_text, style),
-        discount=_number(raw.discount_text, style),
-        line_amount=_number(raw.line_amount_text, style),
-        date=_date(raw.date_text, email_date),
+        unit_price=_number(raw.unit_price_text, style, num["unit_price_text"]),
+        discount=_number(raw.discount_text, style, num["discount_text"]),
+        line_amount=_number(raw.line_amount_text, style, num["line_amount_text"]),
+        date=_date(
+            raw.date_text, email_date, raw.coerced.get("date_text") == "from_number", evidence
+        ),
         date_label=raw.date_label,
-        date_kind=raw.date_kind,
-        requested_date=_date(raw.requested_date_text, email_date),
-        evidence=raw.evidence[:EVIDENCE_MAX] if raw.evidence else None,
+        date_kind=label_kind or raw.date_kind,
+        date_kind_source="label" if label_kind else "model",
+        requested_date=_date(
+            raw.requested_date_text,
+            email_date,
+            raw.coerced.get("requested_date_text") == "from_number",
+        ),
+        evidence=evidence,
+        coerced=raw.coerced,
     )
 
 
 def _document(raw: RawDocument, email_date: date) -> ConfirmationDocument:
-    style = number_style(
-        t
-        for line in raw.lines
-        for t in (
-            line.quantity_text,
-            line.unit_price_text,
-            line.discount_text,
-            line.line_amount_text,
-        )
+    style = number_style(  # JSON numbers say nothing about the document's style
+        getattr(line, f) for line in raw.lines for f in NUMBER_FIELDS if f not in line.coerced
     )
     return ConfirmationDocument(
         doc_type=raw.doc_type,
         supplier_doc_number=raw.supplier_doc_number,
-        doc_date=_date(raw.supplier_doc_date_text, email_date),
+        doc_date=_date(
+            raw.supplier_doc_date_text,
+            email_date,
+            raw.coerced.get("supplier_doc_date_text") == "from_number",
+        ),
         revision_text=raw.revision_text,
         order_refs=[_order_ref(r) for r in raw.innova_order_refs],
         currency_text=raw.currency_text,
         number_style=style,
         lines=[_line(line, style, email_date) for line in raw.lines],
+        coerced=raw.coerced,
     )
+
+
+def _error_fields(exc: ValidationError) -> list[str]:
+    """Where and what, never the input: "documents.0.lines.2.quantity_text: string_type"."""
+    return [
+        f"{'.'.join(str(p) for p in err['loc']) or '(root)'}: {err['type']}"
+        for err in exc.errors(include_input=False, include_url=False)
+    ]
 
 
 def read_confirmation(
@@ -201,8 +261,14 @@ def read_confirmation(
         return ConfirmationReading(status="invalid_json", tokens=tokens, model=model, n_pdfs=n_pdfs)
     try:
         reading = RawReading.model_validate(payload)
-    except ValidationError:
-        return ConfirmationReading(status="schema_error", tokens=tokens, model=model, n_pdfs=n_pdfs)
+    except ValidationError as exc:
+        return ConfirmationReading(
+            status="schema_error",
+            error_fields=_error_fields(exc),
+            tokens=tokens,
+            model=model,
+            n_pdfs=n_pdfs,
+        )
     documents = [_document(d, email_date) for d in reading.documents]
     return ConfirmationReading(
         status="ok", tokens=tokens, documents=documents, model=model, n_pdfs=n_pdfs

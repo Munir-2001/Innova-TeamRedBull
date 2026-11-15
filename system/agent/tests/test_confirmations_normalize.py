@@ -6,7 +6,10 @@ from decimal import Decimal
 import pytest
 
 from steps.confirmations.normalize import (
+    DateKind,
     Style,
+    date_kind_from_label,
+    is_innova_item,
     normalize_unit,
     number_style,
     parse_date,
@@ -87,18 +90,28 @@ def test_parse_date(text: str | None, value: date | None, flag: str) -> None:
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("8036", ("8036", "", None)),
-        ("473/C", ("473", "C", None)),
-        ("473/C from 27.10.2025", ("473", "C", date(2025, 10, 27))),
-        ("8477 del 14/11/2025", ("8477", "", date(2025, 11, 14))),
-        ("Vs. riferimento 8955 del 05/11/2025", ("8955", "", date(2025, 11, 5))),
-        ("ord 412/c", ("412", "C", None)),
+        # step 2 cases: unchanged (year None)
+        ("8036", ("8036", "", None, None)),
+        ("473/C", ("473", "C", None, None)),
+        ("473/C from 27.10.2025", ("473", "C", date(2025, 10, 27), None)),
+        ("8477 del 14/11/2025", ("8477", "", date(2025, 11, 14), None)),
+        ("Vs. riferimento 8955 del 05/11/2025", ("8955", "", date(2025, 11, 5), None)),
+        ("ord 412/c", ("412", "C", None, None)),
+        # a year next to "/": 4 digits from 2000 to 2099
+        ("2025/8036", ("8036", "", None, 2025)),
+        ("O 2025/8036", ("8036", "", None, 2025)),
+        ("8036/2025", ("8036", "", None, 2025)),
+        ("8036 / 2026", ("8036", "", None, 2026)),
+        ("O 2025/8036 del 14/11/2025", ("8036", "", date(2025, 11, 14), 2025)),
+        ("1999/8036", None),  # not a year we accept, not a letter series
         ("abc", None),
         ("", None),
         (None, None),
     ],
 )
-def test_parse_order_ref(text: str | None, expected: tuple[str, str, date | None] | None) -> None:
+def test_parse_order_ref(
+    text: str | None, expected: tuple[str, str, date | None, int | None] | None
+) -> None:
     assert parse_order_ref(text) == expected
 
 
@@ -118,3 +131,50 @@ def test_parse_order_ref(text: str | None, expected: tuple[str, str, date | None
 )
 def test_normalize_unit(text: str | None, unit: str | None) -> None:
     assert normalize_unit(text) == unit
+
+
+@pytest.mark.parametrize(
+    ("text", "innova"),
+    [
+        ("N999001A", True),
+        ("N999001A123", True),
+        (" n999001a123 ", True),  # trimmed and upper-cased before the check
+        ("1234N999001A", True),
+        ("1234N999001A123", True),
+        ("N999001", False),
+        ("N999001AB", False),
+        ("N999001A12", False),
+        ("4471230011XK02", False),
+        ("VT-0042", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_is_innova_item(text: str | None, innova: bool) -> None:
+    assert is_innova_item(text) is innova
+
+
+@pytest.mark.parametrize(
+    ("label", "kind"),
+    [
+        ("DataEvasPrev", "ship"),
+        ("Dt.Cons.", "delivery"),
+        ("Dt.Cons / Conf. Rich.", "delivery"),
+        ("Dispatch Date", "ship"),
+        ("Data consegna", "delivery"),
+        ("Data spedizione", "ship"),
+        ("Ship date", "ship"),
+        ("Delivery date", "delivery"),
+        ("Arrival", "delivery"),
+        ("Liefertermin", "delivery"),
+        ("Versanddatum", "ship"),
+        ("Data partenza", "ship"),
+        ("Resa", "delivery"),
+        ("Data spedizione / consegna", None),  # both kinds: the label says nothing
+        ("Data", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_date_kind_from_label(label: str | None, kind: DateKind | None) -> None:
+    assert date_kind_from_label(label) == kind
