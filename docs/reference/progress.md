@@ -259,3 +259,9 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - New `steps/shared/llm/anthropic.py`: `PdfJsonExtractor`, `FakePdfExtractor` (default), `AnthropicPdfExtractor` (httpx, model `claude-haiku-5-5`, forced schema tool, injectable HTTP client), `build_pdf_extractor`. Off by default; not called by the app yet. Tests: `test_llm_anthropic.py` (no network). Manual check: `system/agent/scripts/try_pdf_extractor.py`, needs `ANTHROPIC_API_KEY`, to run only after the data agreement with Innova.
 - No existing code changed except the docs tool's entry point list (decisions, 15 Nov). Synthetic engine run byte-identical before and after in all four modes (announced/risk x T2 off/median), impact-compare PARITY.
 
+## Order confirmations, step 2 of 6: reading and normalization (15 Nov 2026, branch `feat/confirmations`)
+- New package `steps/confirmations/`: `schema.py` (values as text, forced-tool schema, no personal fields), `prompt.py` (`conf-v1`), `normalize.py` (numbers IT/EN with the ambiguity rule, dates via `steps/shared/dates.py`, order references, units), `read.py` (`select_pdfs`, `read_confirmation` with status). Manual check: `system/agent/scripts/try_confirmation_reader.py` (not run: needs the key and the data agreement). Nothing stored, nothing wired into the app.
+- Tests: normalization, PDF selection, three synthetic layouts (Italian 2 pages, English, Italian "Vs. riferimento") and the error paths, all with the fake extractor; conftest guards (no key, no request to api.anthropic.com) with their own test.
+- Synthetic engine run byte-identical before and after in all four modes, impact-compare PARITY.
+- Next (step 3): store the readings, match order references and items with the ERP purchase orders.
+
