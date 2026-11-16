@@ -18,7 +18,8 @@
 An order matched by several rules keeps the strongest (R1 > R2 > R3). R2 and R3 keep an order
 only inside the window: its earliest `d_order` ≤ sent + `rule_window_before_days`, and its end ≥
 sent − `rule_window_after_days`. The end is the latest of its lines' ends:
-- `strict` (the app): `d_received` when it is on or before the send date, else `d_original`.
+- `strict` (the app): `d_received` when it is on or before the send date; a line still open at
+  the send date ends no earlier than the send date (`max(d_original, sent)`).
   Nothing after the email and no final value is read.
 - `silver`: `coalesce(d_received, d_due, d_original)`, as silver's script. `d_due` is the final
   current date and `d_received` may be after the email (hindsight); the replay uses this mode
@@ -42,7 +43,6 @@ from steps.shared.nightly.config import LinkingConfig
 Mode = Literal["strict", "silver"]
 
 # Silver reads only the head of subject + body; quoted history below it adds noise, not orders.
-TEXT_LIMIT = 8000
 
 _NUMBER_MARK = r"(?:n\.?|nr\.?|no\.?|num(?:ero)?\.?|#|°)?"
 _RE_NUMBER_DATE = re.compile(
@@ -129,7 +129,9 @@ def _line_end(po: PoLine, sent: date, mode: Mode) -> date | None:
         return po.d_received or po.d_due or po.d_original
     if po.d_received is not None and po.d_received <= sent:
         return po.d_received
-    return po.d_original
+    # Not received by the email date: the line is still open then, so it is alive at least until
+    # `sent`. Ending it on d_original would drop exactly the lines most overdue.
+    return max(po.d_original, sent) if po.d_original is not None else sent
 
 
 def _in_window(order: _Order, sent: date, cfg: LinkingConfig, mode: Mode) -> bool:
@@ -164,7 +166,7 @@ def rule_links(
     accounts are ignored, since it writes about other suppliers' orders."""
     if mode not in ("strict", "silver"):
         raise ValueError(f"unknown mode {mode!r}")
-    text = text[:TEXT_LIMIT]
+    text = text[: cfg.rule_text_chars]
     own = None if is_forwarder or not accounts else accounts
     found: dict[tuple[str, str, str], tuple[int, str, str]] = {}
 

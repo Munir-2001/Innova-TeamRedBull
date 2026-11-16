@@ -43,6 +43,8 @@ TWO_SERIES = (_po("4321"), _po("4321", s="B", supplier=S2))
 OLD = {"a": "2024", "ordered": date(2024, 6, 3), "original": date(2024, 7, 1)}
 PUSHED_OUT = (_po("4321", **OLD, due=date(2025, 2, 1)),)
 RECEIVED_LATER = (_po("4321", **OLD, received=date(2025, 2, 1)),)
+# received in July 2024, with a final d_due far ahead that strict must never read
+CLOSED_EARLY = (_po("4321", **OLD, received=date(2024, 7, 5), due=date(2025, 6, 1)),)
 MARCH = date(2025, 3, 10)
 
 CASES = (
@@ -140,9 +142,18 @@ CASES = (
         (),
     ),
     Case(
-        # strict ends the window on d_original (2024-07-01 < sent - 120 d)
-        "strict_ignores_final_due",
+        # still open at the email, 6 months past d_original: the most overdue lines must link;
+        # strict gets there from the send date, never from the final d_due
+        "open_overdue_line_in_window",
         PUSHED_OUT,
+        "order 4321",
+        date(2025, 1, 15),
+        (("2024", "", "4321", "order_word_number", "medium"),),
+    ),
+    Case(
+        # received long before the email: closed, outside the window (the after-side limit)
+        "closed_long_before_email_outside",
+        CLOSED_EARLY,
         "order 4321",
         date(2025, 1, 15),
         (),
@@ -156,11 +167,12 @@ CASES = (
         mode="silver",
     ),
     Case(
-        "strict_ignores_later_receipt",
+        # received after the email: strict does not know that yet, the line is open at `sent`
+        "strict_open_when_received_later",
         RECEIVED_LATER,
         "order 4321",
         date(2025, 1, 15),
-        (),
+        (("2024", "", "4321", "order_word_number", "medium"),),
     ),
     Case(
         "silver_reads_later_receipt",

@@ -775,3 +775,41 @@ No `innova-agent` command or `make` target changed.
   - Fact: v3 readings can carry `invoice_admin`, which Part A's `event_type` list does not have.
   - Choice: the delay-event builder drops lines whose type is not in Part A; `exclude_event_types` is checked against the LLM's v3 types.
   - Why: such a row would fail the package check, and an invoice is not a delivery promise.
+
+## 2026-11-16 — S2: sender key (`steps/s01_email_in/sender.py`)
+- **Key.** `key: domain` gives the lower-case domain. `key: pattern` gives the code the configured regex captures in the whole From header (the anonymised code sits in the display name), zero-padded to `account_suffix_len`. A miss falls back to the domain, and no address gives `""`.
+- **Long codes are kept whole.** `zfill` only pads; a longer code is never cut. Matching to an account's last digits is step 3's job.
+- **The address is never stored.** `MailMessage` gains `sender_key` and `in_reply_to` (the first id, in the same form as `thread_id`). The test checks that no field except body and subject holds the address; message ids carry `@` by the standard and are not the sender.
+- **One domain helper.** `mailbox._domain` calls `sender.sender_domain`.
+
+## 2026-11-16 — S3: rule links (`steps/s03_po_line/rules.py`)
+- **Ported from silver's `relink_emails.py`, logic only.** The regexes are written fresh, and no real code or tag is copied.
+  - `order_number_date`: number + order date within the tolerance; high.
+  - `po_yy_format`: `YY/N` that is not a date, years from the package's `a` values; high with a unique order of the sender's accounts, else medium if unique.
+  - `order_word_number`: order word + number, email year ±1; medium if unique, low if several.
+  - One link per order; the strongest rule wins.
+- **Not ported:**
+  - v1 `supplier_item_open` (no source, owner's decision);
+  - thread inheritance, which needs earlier emails and goes to S6;
+  - silver's typed intermediary list, replaced by `is_forwarder` from the learned sender map (S4).
+- **Window, strict mode.**
+  - Question: when does an order fall out of the window?
+  - Choice: a line received on or before the email ends on its receipt; a line still open at the email ends no earlier than the email (`max(d_original, sent)`).
+  - Why: ending an open line on `d_original` drops exactly the most overdue lines, which are the ones a delay email is about. The first version did that and was fixed in review. Strict never reads `d_due` (a final value) nor a receipt after the email. `silver` mode reproduces `coalesce(d_received, d_due, d_original)` for the replay only.
+- **Determinism.**
+  - The order date is the earliest `d_order` of its lines (silver takes the first row, which depends on row order).
+  - Ties are broken by `(a, s)`.
+  - Lines with a non-numeric number are not quotable, so they are left out of `by_order`.
+- **The text limit is config** (`rule_text_chars`, default 8000, silver's value).
+
+## 2026-11-16 — S4: sender → supplier map (`steps/s03_po_line/sender_map.py`)
+- **Evidence.** Only emails linked without using the supplier: the caller guarantees it (order number + date, unique order hits). Only evidence strictly before the asked date counts; the same day is excluded.
+- **Learned map.** It needs at least `min_links` emails, and returns every account whose share reaches `min_share`. Several accounts can come back (ties, emails linked to two accounts), and the caller ranks them equally. An email counts once per account it is linked to, so shares can add up to more than 1.
+- **Order of sources:**
+  1. config overrides (no date, always win);
+  2. the learned map;
+  3. with thin history (fewer than `min_links`) and `account_suffix_len` set, the cold-start prior: accounts whose last N digits equal the code.
+
+  Enough history with no dominant account gives nothing, not the prior.
+- **Forwarders.** Linked emails spread over at least `forwarder_min_accounts` accounts, with no account above `forwarder_max_top_share`; or an override. `accounts_for` and `is_forwarder` are independent, and the linker combines them; with the defaults a detected forwarder never gets learned accounts anyway (top share ≤ 0.5 < 0.6).
+- **Speed.** The evidence is kept sorted per sender and per account and queried with bisect: 50k synthetic emails took 0.03 s to add and 0.14 s to query.
