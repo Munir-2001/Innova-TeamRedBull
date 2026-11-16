@@ -274,8 +274,10 @@ def test_decision_writes_one_audit_row(
             "as_of",
             "event_id",
             "event_key",
+            "po_line",
         }
         assert row.details["as_of"] == ANCHOR
+        assert set(row.details["po_line"]) == {"a", "s", "n", "r"}
 
 
 def test_decision_refusals(clean_db: str, client: TestClient, anchor_run: DailyRun) -> None:
