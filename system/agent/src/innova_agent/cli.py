@@ -416,10 +416,12 @@ def build_parser() -> argparse.ArgumentParser:
     from innova_agent.evidence.cli import add_parser as add_evidence
     from innova_agent.labels.cli import add_parser as add_label_score
     from innova_agent.nightly.cli import add_parser as add_nightly
+    from innova_agent.nightly.link_replay import add_parser as add_link_replay
 
     add_label_score(sub)
     add_evidence(sub)
     add_nightly(sub)
+    add_link_replay(sub)
 
     return parser
 

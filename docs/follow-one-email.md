@@ -214,6 +214,7 @@ Code: [`events.py` → `events`](../system/agent/src/innova_agent/api/events.py)
   "partial_qty": 9.0,
   "partial_by": "2025-07-02",
   "link_by_hand": false,
+  "group": "late",
   "drafted": true,
   "new_arrival": "2025-07-09",
   "d_original": "2025-06-24",

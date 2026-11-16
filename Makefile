@@ -19,7 +19,7 @@ COMPOSE := docker compose
 
 .PHONY: help setup env need-env whereami dev down reload-data logs db-up db-shell data-shell migrate seed-synthetic contract-check create-admin \
         test test-agent test-web test-e2e lint import screenshots impact-run impact-compare eval-cases \
-        eval-assistant seed-real bench bench-web nightly step-docs step-docs-check trace
+        eval-assistant seed-real bench bench-web nightly step-docs step-docs-check trace link-replay
 
 help: ## Show targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -162,6 +162,10 @@ impact-run: ## Run the reference impact engine on DATA_DIR/contract into OUT (pa
 impact-compare: ## Compare two impact runs: make impact-compare OURS=<dir> REF=<dir or .duckdb>
 	@test -n "$(OURS)" -a -n "$(REF)" || (echo "usage: make impact-compare OURS=... REF=..." && exit 1)
 	cd $(AGENT) && uv run innova-agent impact-compare --ours "$(OURS)" --reference "$(REF)"
+
+link-replay: ## Saved v3 readings through the app's linking vs DATA_DIR's delay_events: make link-replay READINGS=… RUN_ID=… EMAILS=… CONFIG=… OUT=… [MODE=strict|silver]
+	@test -n "$(READINGS)" -a -n "$(RUN_ID)" -a -n "$(EMAILS)" -a -n "$(CONFIG)" -a -n "$(OUT)" || (echo "usage: make link-replay READINGS=... RUN_ID=... EMAILS=... CONFIG=... OUT=... [MODE=strict|silver] [DATA_DIR=...]" && exit 1)
+	cd $(AGENT) && uv run innova-agent link-replay --readings "$(abspath $(READINGS))" --run-id "$(RUN_ID)" --emails "$(abspath $(EMAILS))" --package "$(abspath $(DATA_DIR))" --config "$(abspath $(CONFIG))" --mode $(or $(MODE),strict) --out "$(abspath $(OUT))"
 
 step-docs: ## Regenerate the step walkthroughs, docs/file-index.md and docs/system-map.md
 	cd $(AGENT) && uv run python scripts/step_docs.py
