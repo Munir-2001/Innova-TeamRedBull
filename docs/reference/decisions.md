@@ -917,3 +917,11 @@ No `innova-agent` command or `make` target changed.
 
     Why: the learned sender map covers more emails than silver's tag map (8,722 email lookups mapped). Whether they are right is for the labelled set (#4/#21), not for agreement with silver.
 - **Switch status.** `delay_events.source` stays `export`. The owner sets the threshold per method from this table (decision of 16 Nov). The next evidence is to score the extra events and the 38 PO-line disagreements on the labelled set.
+
+## 2026-11-16 — S7 link-replay: fair comparison and an ERP-receipt truth proxy
+- **Fair comparison.** Silver's `delay_events` was built from part of the readings only, so "ours only" mixes real disagreements with emails silver never had. A new section repeats the comparison on our events restricted to the emails present in the reference file. The email set comes from that file; no selection names are coded. The full section stays. When `llm_v3_runs.selection_reason` exists, every app-only event is also counted per reason, on and off the reference emails.
+- **Truth proxy.** For each event (ours and reference), the PO line's `d_received` from the package's `po_lines` (via `PackageIndex`). Per match_level x confidence: events, received, received late (more than 0 calendar days after `d_original`), and |`d_received` − `new_date`| in Italian working days (`steps/shared/workdays.py`, no supplier closures) in buckets ≤3, 4–10, 11–30, >30.
+  - For the rows where ours and the reference sit on different PO lines, the report says which side's line was received closer to its own `new_date`: ours, reference, tie, or `no_receipt` when either side lacks a receipt.
+  - `d_received` is hindsight. It is read only by this report, never by the linking.
+  - It is a proxy: a line received on the announced date does not prove the email was about that line.
+- **Privacy.** Still counts and category labels only, plus late shares as percentages. Tested with ids, codes and date strings.
