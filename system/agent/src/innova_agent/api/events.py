@@ -57,6 +57,7 @@ from innova_agent.tools.context import (
     AuditDecisionLog,
     ToolContext,
     decision_entity_ids,
+    po_line_changed,
 )
 from innova_agent.tools.models import ArrivalMode, LogDecisionOutput
 from steps.shared.contract.reader import ContractError
@@ -283,6 +284,7 @@ def event_decision(
     payload = {
         "event_id": item.event_id,
         "event_key": item.event_key,
+        "po_line": item.event.po_line.model_dump(),
         "proposal": item.proposal.action,
         "planner_action": body.planner_action,
         "reason": body.reason,
@@ -321,6 +323,9 @@ def event_decisions(
     the key existed (16 Nov 2026; those rows are read, never rewritten). Filtered on the day as
     well: predicted keys are ranks of the day's risk list, so the same key is another PO line on
     another day; and replay never shows a later decision.
+    A row that stored another PO line than the item's current one (a re-link moved a line-level
+    key since) goes to `stale_items`, not `items`: it is not this item's decision. Rows without a
+    stored PO line (before 16 Nov 2026) stay in `items`.
     In demo mode (synthetic package, or DEMO_REAL_DATA=true), decisions before the latest demo
     reset naming the item are hidden
     (`innova_agent.demo`; the rows stay in the append-only log).
@@ -345,20 +350,24 @@ def event_decisions(
         ).all()
     except SQLAlchemyError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
+    current = item.event.po_line.key
+    stale = {row.id for row in rows if po_line_changed(row.details, current)}
     return DecisionsResponse(
         as_of=run.as_of,
         key=item.key,
         event_id=item.event_id,
         event_key=item.event_key,
-        items=tuple(
-            DecisionEntry(
-                id=row.id,
-                at=row.at,
-                actor=row.actor,
-                planner_action=str(row.details.get("planner_action", "")),
-                reason=str(row.details.get("reason", "")),
-                proposal=str(row.details.get("proposal", "")),
-            )
-            for row in rows
-        ),
+        items=tuple(_decision_entry(row) for row in rows if row.id not in stale),
+        stale_items=tuple(_decision_entry(row) for row in rows if row.id in stale),
+    )
+
+
+def _decision_entry(row: AuditLog) -> DecisionEntry:
+    return DecisionEntry(
+        id=row.id,
+        at=row.at,
+        actor=row.actor,
+        planner_action=str(row.details.get("planner_action", "")),
+        reason=str(row.details.get("reason", "")),
+        proposal=str(row.details.get("proposal", "")),
     )

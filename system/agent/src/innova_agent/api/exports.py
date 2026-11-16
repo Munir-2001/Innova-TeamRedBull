@@ -37,6 +37,7 @@ from innova_agent.tools.context import (
     DECISION_ENTITY,
     decision_entity_ids,
     is_legacy_entity_id,
+    po_line_changed,
 )
 from innova_agent.tools.models import ArrivalMode, Urgency
 from steps.shared.data.contract_data import ContractData
@@ -90,7 +91,8 @@ def latest_decisions(
 ) -> dict[str, str]:
     """Event key -> the planner action of the latest decision on the item that day (rows keyed
     by the stable key or, logged before it, by the bare event id; hidden by a demo reset on the
-    synthetic package, as in the event detail)."""
+    synthetic package, as in the event detail). A row logged on another PO line than the item's
+    current one (a re-link moved it) does not count: the item is not decided."""
     owner = {
         entity: item
         for item in items
@@ -100,6 +102,8 @@ def latest_decisions(
     hidden: dict[str, int] = {}
     for row in _decision_rows(session, run.as_of, list(owner)):
         item = owner[row.entity_id]
+        if po_line_changed(row.details, item.event.po_line.key):
+            continue
         if synthetic:
             if item.event_key not in hidden:
                 hidden[item.event_key] = latest_reset_id(

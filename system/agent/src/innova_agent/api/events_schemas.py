@@ -224,3 +224,8 @@ class DecisionsResponse(Out):
     event_id: int
     event_key: str
     items: tuple[DecisionEntry, ...] = Field(description="oldest first")
+    stale_items: tuple[DecisionEntry, ...] = Field(
+        default=(),
+        description="oldest first: decisions under this item's key logged while it sat on another "
+        "PO line (a re-link moved it since); not this item's decision",
+    )

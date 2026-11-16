@@ -397,6 +397,9 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
           </Panel>
           <Panel title={t("event.decisionLog")}>
             <DecisionLog entries={decisions.items} t={t} />
+            {decisions.stale_items?.length ? (
+              <p className="border-t px-5 py-2.5 text-sm text-muted-foreground">{t("event.staleDecisions", { count: decisions.stale_items.length })}</p>
+            ) : null}
           </Panel>
         </div>
       </div>

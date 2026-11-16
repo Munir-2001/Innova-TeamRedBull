@@ -288,19 +288,24 @@ Body `{ planner_action: "accept" | "edit" | "reject", reason: string /* ≤ 500 
 → `{ entry_id, logged_at, event_id, event_key, proposal }`. Calls the `log_decision` tool: one
 append-only `audit_log` row (`action = "decision_logged"`, `entity_id` = the item's `event_key`
 since 16 Nov, before that the bare event id; details `{proposal, planner_action, reason, as_of,
-event_id, event_key}`); the proposal recorded is the item's action.
+event_id, event_key, po_line: {a, s, n, r}}`, `po_line` = the item's PO line at decision time,
+since 16 Nov); the proposal recorded is the item's action.
 Sends nothing and writes nothing else. Unknown key → 404; invalid body → 422.
 
 ### `GET /ui/events/{key}/decisions?as_of&mode`
-`{ as_of, key, event_id, event_key, items: { id, at, actor, planner_action, reason, proposal }[] }`,
-oldest first (≤ 200): the `audit_log` rows with `entity_type = "delay_event"`, `action =
+`{ as_of, key, event_id, event_key, items: { id, at, actor, planner_action, reason, proposal }[],
+stale_items: <same shape>[] }`, each oldest first (≤ 200 together): the `audit_log` rows with `entity_type = "delay_event"`, `action =
 "decision_logged"`, `entity_id` = the item's `event_key` or (rows logged before 16 Nov) its bare
 event id, **and** `details.as_of` = `as_of`. The day
 is part of the filter because a predicted event id is a rank of that day's risk list (the same id
 is another PO line on another day), and replay never shows a later decision. On a synthetic
 package, decisions before the latest demo reset naming the item and day are hidden (see `POST
-/ui/demo/reset`). Read-only; unknown key → 404; database down → 503. Added for the event
-detail's decision log (#12).
+/ui/demo/reset`). A row whose `details.po_line` differs from the item's current PO line (codes
+`upper(trim())`) goes to `stale_items`, not `items`: a re-link moved the line-level key to another
+PO line after the decision, so it is not this item's decision (the UI may say "decided on another
+PO line"). Rows without `details.po_line` (logged before 16 Nov) stay in `items`. `stale_items`
+was added 16 Nov (additive; missing means empty). Read-only; unknown key → 404; database down →
+503. Added for the event detail's decision log (#12).
 
 ### `GET /ui/demo-cases` (demo mode: synthetic package, or DEMO_REAL_DATA=true)
 `{ anchor, window_start, window_end, cases: { role, label, label_text: { it, en }, key, event_id,
@@ -382,7 +387,8 @@ language taken from the UI cookie). `lang` = `it` (default) or `en`; other forma
   `all|announced|predicted`, repeatable `urgency`), same as_of and mode rules. Columns: rank,
   source, urgency, PO line, item, supplier account, delay or estimated arrival, customer lines
   late, worst margin, proposal, priority, planner decision (the latest `decision_logged` on the
-  item that day, hidden by a demo reset on the synthetic package as in the event detail). Predicted
+  item that day, hidden by a demo reset on the synthetic package as in the event detail; a row
+  logged on another PO line than the item's current one does not count). Predicted
   items and estimated arrivals carry "nostra stima" / "our estimate". File `oggi-<as_of>` /
   `today-<as_of>`.
 - **Decision log**: the `decision_logged` audit rows logged from `start` to `end` (Italian

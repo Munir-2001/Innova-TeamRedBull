@@ -305,6 +305,8 @@ export const DecisionsResponse = z.object({
   key: z.string(),
   event_id: z.number().int(),
   items: z.array(DecisionEntry),
+  /** decisions under this key logged on another PO line (a re-link moved it): not this item's (16 Nov 2026) */
+  stale_items: z.array(DecisionEntry).optional(),
 });
 
 // ---------------------------------------------------------------- assistant panel

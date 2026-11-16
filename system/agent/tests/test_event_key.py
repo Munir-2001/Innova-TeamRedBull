@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 
 from innova_agent import audit, db
 from innova_agent.api import events as events_api
-from innova_agent.api.exports import _parse_decision
+from innova_agent.api.exports import _parse_decision, latest_decisions
 from innova_agent.api.main import create_app
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
@@ -33,6 +33,7 @@ from innova_agent.tools.context import (
     DECISION_ENTITY,
     MemoryDecisionLog,
     ToolContext,
+    po_line_changed,
 )
 from innova_agent.tools.models import LogDecisionOutput
 from steps.s03_po_line.events import build_events
@@ -310,3 +311,178 @@ def test_the_decision_export_reads_old_and_keyed_rows(
     )  # fmt: skip
     parsed = _parse_decision(row)
     assert (None if parsed is None else (parsed.event_id, parsed.event_key)) == expected
+
+
+# ---------------------------------------------------------------- a re-link to another PO line
+@pytest.mark.parametrize(
+    ("details", "current", "changed"),
+    [
+        ({}, ("2025", "", "11", "1"), False),  # logged before 16 Nov: no PO line stored
+        ({"po_line": {"a": "2025", "s": "", "n": "11", "r": "1"}}, ("2025", "", "11", "1"), False),
+        # codes compared with upper(trim()); a missing `s` is ''
+        ({"po_line": {"a": " 2025", "s": None, "n": "ab1 ", "r": "1"}}, ("2025", "", "AB1", "1"),
+         False),
+        ({"po_line": {"a": "2025", "s": "", "n": "11", "r": "1"}}, ("2025", "", "11", "2"), True),
+        ({"po_line": {"a": "2025", "s": "", "n": "11", "r": "1"}}, ("2025", "", "12", "1"), True),
+        ({"po_line": "2025/11/1"}, ("2025", "", "12", "1"), False),  # not written by the app
+    ],
+)  # fmt: skip
+def test_po_line_changed(
+    details: dict[str, Any], current: tuple[str, str, str, str], changed: bool
+) -> None:
+    assert po_line_changed(details, current) is changed
+
+
+def test_log_decision_stores_the_po_line_of_the_event_row(package_dir: Path) -> None:
+    with ContractData(package_dir) as data:
+        event = data.events()[0]
+        log = MemoryDecisionLog()
+        payload = {
+            "event_id": int(event["event_id"]),
+            "proposal": "chase",
+            "planner_action": "accept",
+            "actor": "planner-test",
+            "as_of": ANCHOR,
+        }
+        registry.call(ToolContext(data=data, decisions=log), "log_decision", payload)
+        # a key that names another event than the id: the PO line is not taken from that row
+        other = {**payload, "event_key": "not-this-event|1"}
+        registry.call(ToolContext(data=data, decisions=log), "log_decision", other)
+    first, second = (e[2].details() for e in log.entries)
+    assert first["po_line"] == {f: event[f] for f in ("a", "s", "n", "r")}
+    assert "po_line" not in second
+
+
+def _moved_line_event(package_dir: Path) -> tuple[DailyRun, dict[str, Any], dict[str, Any]]:
+    """A line-level item of the day, its delay_events row, and another PO line of its item."""
+    run = _run(package_dir)
+    contract = package_dir / cs.CONTRACT_DIR
+    rows = pq.read_table(contract / cs.DELAY_EVENTS.file).to_pylist()
+    po_lines = pq.read_table(contract / cs.PO_LINES.file).to_pylist()
+    for item in run.items:
+        if item.source != "announced" or item.event.event_scope != "line":
+            continue
+        row = next(
+            r
+            for r in rows
+            if r["email_id"] == item.event.email_id and r["line_no"] == item.event.line_no
+        )
+        here = (row["a"], row["s"], row["n"], row["r"])
+        other = next(
+            (
+                p
+                for p in po_lines
+                if p["item"] == row["item"] and (p["a"], p["s"], p["n"], p["r"]) != here
+            ),
+            None,
+        )
+        if other is not None:
+            return run, row, other
+    raise AssertionError("the synthetic package has no line event with a second PO line")
+
+
+@pytest.fixture(scope="module")
+def relinked_dir(package_dir: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Night 1's package with one line-level event re-linked to another PO line of its item:
+    same email and line, so the same `event_key`."""
+    out = tmp_path_factory.mktemp("key-relinked")
+    shutil.copytree(package_dir, out, dirs_exist_ok=True)
+    _, moved, other = _moved_line_event(package_dir)
+    path = out / cs.CONTRACT_DIR / cs.DELAY_EVENTS.file
+    table = pq.read_table(path)
+    rows = [
+        {
+            **r,
+            **{f: other[f] for f in ("a", "s", "n", "r")},
+            "po_supplier": other["supplier"],
+            "po_qty": other["qty"],
+            "d_original": other["d_original"],
+        }
+        if r == moved
+        else r
+        for r in table.to_pylist()
+    ]
+    pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), path)
+    return out
+
+
+def _decisions_body(client: TestClient, key: str) -> dict[str, Any]:
+    response = client.get(f"/ui/events/{key}/decisions", headers=HEADERS, params={"as_of": ANCHOR})
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def _legacy_keyed_row(item: Any) -> int:
+    """A row under the item's key written without a PO line (as before 16 Nov 2026)."""
+    with db.session_scope() as session:
+        row = audit.record(
+            session,
+            actor="planner-test",
+            action=DECISION_ACTION,
+            entity_type=DECISION_ENTITY,
+            entity_id=item.event_key,
+            details={
+                "proposal": "chase",
+                "planner_action": "reject",
+                "reason": "",
+                "as_of": ANCHOR,
+                "event_id": item.event_id,
+                "event_key": item.event_key,
+            },
+        )
+        return int(row.id)
+
+
+def test_a_decision_does_not_follow_its_line_onto_another_po_line(
+    clean_db: str, package_dir: Path, relinked_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_1, moved, _ = _moved_line_event(package_dir)
+    item_1 = next(
+        i
+        for i in run_1.items
+        if (i.event.email_id, i.event.line_no) == (moved["email_id"], moved["line_no"])
+    )
+    client_1 = _client(package_dir, monkeypatch)
+    response = client_1.post(
+        f"/ui/events/{item_1.key}/decision",
+        headers=HEADERS,
+        params={"as_of": ANCHOR},
+        json={"planner_action": "accept", "reason": "on PO X", "actor": "planner-test"},
+    )
+    assert response.status_code == 200, response.text
+    entry = int(response.json()["entry_id"])
+    with db.session_scope() as session:
+        row = session.get(AuditLog, entry)
+        assert row is not None
+        assert row.details["po_line"] == item_1.event.po_line.model_dump()
+
+    # same PO line: the decision is the item's
+    same = _decisions_body(client_1, item_1.key)
+    assert [d["id"] for d in same["items"]] == [entry]
+    assert same["stale_items"] == []
+    with db.session_scope() as session:
+        assert latest_decisions(session, run_1, list(run_1.items), False)[item_1.event_key] == (
+            "accept"
+        )
+
+    # re-linked to PO Y under the same key: stale, not the item's decision, not decided in Today
+    run_2 = _run(relinked_dir)
+    item_2 = next(i for i in run_2.items if i.event_key == item_1.event_key)
+    assert item_2.event.po_line != item_1.event.po_line
+    client_2 = _client(relinked_dir, monkeypatch)
+    moved_body = _decisions_body(client_2, item_2.key)
+    assert moved_body["items"] == []
+    assert [d["id"] for d in moved_body["stale_items"]] == [entry]
+    with db.session_scope() as session:
+        assert item_2.event_key not in latest_decisions(session, run_2, list(run_2.items), False)
+
+    # an older row without a PO line keeps today's behaviour: it is the item's decision
+    legacy_id = _legacy_keyed_row(item_2)
+    moved_body = _decisions_body(client_2, item_2.key)
+    assert [d["id"] for d in moved_body["items"]] == [legacy_id]
+    assert [d["id"] for d in moved_body["stale_items"]] == [entry]
+    with db.session_scope() as session:
+        assert latest_decisions(session, run_2, list(run_2.items), False)[item_2.event_key] == (
+            "reject"
+        )

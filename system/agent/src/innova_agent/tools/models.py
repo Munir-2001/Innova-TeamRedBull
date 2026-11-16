@@ -330,6 +330,11 @@ class LogDecisionInput(Strict):
     event_key: str | None = Field(
         default=None, description="the event's stable key; looked up from event_id when absent"
     )
+    po_line: PoLineRef | None = Field(
+        default=None,
+        description="the event's current PO line, stored with the decision; looked up from the "
+        "event row when absent",
+    )
     proposal: Proposal
     planner_action: PlannerAction
     reason: str = ""
