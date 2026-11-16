@@ -262,7 +262,7 @@ def run_extract(
 ) -> ExtractResult:
     """Read every new email of the mailbox; resumable (done message-ids are skipped)."""
     system = cfg.system_prompt_file.read_text("utf-8") if cfg.system_prompt_file else SYSTEM
-    messages = _unique(iter_messages(cfg.mailbox))
+    messages = _unique(iter_messages(cfg.mailbox, sender=cfg.sender))
     threads: dict[str, list[MailMessage]] = {}
     for msg in messages:
         threads.setdefault(msg.thread_id, []).append(msg)

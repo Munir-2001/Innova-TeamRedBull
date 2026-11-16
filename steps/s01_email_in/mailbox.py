@@ -22,7 +22,8 @@ from email.message import EmailMessage
 from email.utils import getaddresses, parsedate_to_datetime
 from pathlib import Path
 
-from steps.shared.nightly.config import MailboxConfig
+from steps.s01_email_in.sender import sender_key
+from steps.shared.nightly.config import MailboxConfig, SenderConfig
 
 BODY_LIMIT = 20000
 _TAG = re.compile(r"<[^>]+>")
@@ -43,6 +44,8 @@ class MailMessage:
     sender_domain: str  # lower case, '' if unknown; the address itself is never kept
     subject: str
     body: str
+    sender_key: str = ""  # domain or anonymised code (sender.py), never the address
+    in_reply_to: str = ""  # parent message id, for thread links
 
     @property
     def sent_date(self) -> date | None:
@@ -73,7 +76,7 @@ def _domain(sender: str | None) -> str:
     return address.rsplit("@", 1)[-1].lower() if "@" in address else ""
 
 
-def parse_message(raw: bytes) -> MailMessage:
+def parse_message(raw: bytes, *, sender: SenderConfig | None = None) -> MailMessage:
     msg = message_from_bytes(raw, policy=policy.default)
     assert isinstance(msg, EmailMessage)  # noqa: S101 - policy.default always builds one
     message_id = str(msg["message-id"] or "").strip()
@@ -98,6 +101,8 @@ def parse_message(raw: bytes) -> MailMessage:
         sender_domain=_domain(str(msg["from"] or "")),
         subject=str(msg["subject"] or ""),
         body=_text_of(msg),
+        sender_key=sender_key(str(msg["from"] or ""), sender or SenderConfig()),
+        in_reply_to=_first_id(str(msg["in-reply-to"] or "")),
     )
 
 
@@ -123,7 +128,9 @@ def iter_maildir(path: Path) -> Iterator[bytes]:
         yield box.get_bytes(key)
 
 
-def iter_messages(cfg: MailboxConfig) -> Iterator[MailMessage]:
+def iter_messages(
+    cfg: MailboxConfig, *, sender: SenderConfig | None = None
+) -> Iterator[MailMessage]:
     """Every message of the configured mailbox, in mailbox order (read-only)."""
     path = Path(cfg.path) if cfg.path else None
     if cfg.kind == "mbox":
@@ -139,4 +146,4 @@ def iter_messages(cfg: MailboxConfig) -> Iterator[MailMessage]:
         # grants access; both must yield raw RFC 822 bytes like the file sources.
         raise MailboxError(f"mailbox kind {cfg.kind} is not implemented yet (TODO)")
     for raw in raws:
-        yield parse_message(raw)
+        yield parse_message(raw, sender=sender)
