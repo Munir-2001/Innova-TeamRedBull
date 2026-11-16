@@ -1,8 +1,11 @@
-# App (steps 1, 2, 8): runs export -> extract -> score -> analytics in order and switches
-#   `current` only if all pass.
+# App (steps 1, 2, 3, 8): runs export -> extract -> events -> score -> analytics in order and
+#   switches `current` only if all pass.
 # Input -> output: nightly config -> a new contract package.
 # Called by: innova_agent/nightly/cli.py (make nightly).
-"""The nightly runner: export → extract → score → analytics, then an atomic switch of `current`.
+"""The nightly runner: export → extract → events → score → analytics, then an atomic switch of
+`current`. The `events` step runs only with `delay_events.source: store`: it rebuilds the
+package's `delay_events` from the stored readings (`s03_po_line/package_events.py`). With
+`source: export` (the default) the package is exactly the export's.
 
 Layout under `output_root`:
 
@@ -40,6 +43,7 @@ from steps.s01_email_in.mailbox import MailboxError
 from steps.s01_email_in.package import copy_package, replace_table
 from steps.s01_email_in.sqlguard import UnsafeSqlError
 from steps.s02_delay_event.extract import build_extractor, run_extract
+from steps.s03_po_line.package_events import EventInputs, EventsError, write_delay_events
 from steps.s08_supplier_score.score import ScoreError, run_score
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import ContractError, check_package
@@ -59,6 +63,7 @@ SAFE_ERRORS = (
     ScoreError,
     MailboxError,
     MachineLockError,
+    EventsError,
 )
 
 
@@ -161,8 +166,12 @@ def run_nightly(
     as_of: date,
     *,
     extractor: JsonExtractor | None = None,
+    events_reader: EventInputs | None = None,
 ) -> RunOutcome:
-    """Run `steps` in order; stop at the first failure and keep the previous package."""
+    """Run `steps` in order; stop at the first failure and keep the previous package.
+
+    `events_reader` feeds the `events` step (`delay_events.source: store`). Without one that
+    step fails the night: the store-backed reader comes with plan S8."""
     _require_sections(cfg, steps)
     run_id = f"{as_of.isoformat()}_{datetime.now(UTC):%H%M%S}_{uuid.uuid4().hex[:6]}"
     outcome = RunOutcome(run_id=run_id, ok=False)
@@ -206,6 +215,12 @@ def run_nightly(
                     ).counts
                 ),
             )
+        if cfg.delay_events.source == "store" and package is not None:
+            events_package = package
+            step(
+                "events",
+                lambda: write_delay_events(events_package, events_reader, cfg.extract, as_of),
+            )
         if "score" in steps and cfg.score is not None and package is not None:
             score_cfg, target = cfg.score, package
             step("score", lambda: _score(score_cfg, target, as_of))
@@ -236,7 +251,8 @@ def _prepare(
     cfg: NightlyConfig, steps: tuple[str, ...], package: Path, previous: Path | None, as_of: date
 ) -> dict[str, Any]:
     if "export" in steps and cfg.export is not None:
-        result = run_export(cfg.export, package, as_of)
+        from_store = cfg.delay_events.source == "store"
+        result = run_export(cfg.export, package, as_of, events_from_store=from_store)
         carried = _carry_risk_scores(previous, package)
         return {**result.counts, "orphan_warnings": len(result.warnings), "risk_carried": carried}
     if previous is None:
