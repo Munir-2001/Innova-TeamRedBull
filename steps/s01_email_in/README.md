@@ -110,7 +110,7 @@ Copy `system/config/nightly.example.yaml` to a private path and fill the placeho
 
 - The run journal (`<output_root>/logs/nightly.jsonl`) has one `ok` line per step and a final `run ok`. A failed step keeps yesterday's package.
 - Expected numbers on real data: see the [numbers register](../../docs/evidence/numbers-register-2026-11-03.md) (coming from silver).
-- On synthetic data:
+- On generated test fixtures:
 
 ```bash
 cd system/agent && uv run pytest tests/test_nightly_export.py tests/test_nightly_runner.py

@@ -148,7 +148,7 @@ On this laptop the extract step runs only with the fake provider. A real model r
 
 - The run journal shows the `extract` counts: messages, read, failed, skipped. Errors are stored with a reason code, never with the email text.
 - Expected numbers on real data: see the [numbers register](../../docs/evidence/numbers-register-2026-11-03.md) (coming from silver).
-- On synthetic data, with the fake provider:
+- On generated test fixtures, with the fake provider:
 
 ```bash
 cd system/agent && uv run pytest tests/test_nightly_extract.py tests/test_nightly_clean.py

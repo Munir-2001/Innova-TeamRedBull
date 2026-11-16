@@ -88,12 +88,12 @@ No SQL in this step's code: it works on rows already loaded by the shared code.
 make eval-cases
 ```
 
-This runs the daily pipeline on the synthetic package and writes the 20 fixed cases (action, counts, tool order) to `system/evals/delay_cases.jsonl`.
+This runs the daily pipeline on the test fixtures and writes the 20 fixed cases (action, counts, tool order) to `system/evals/delay_cases.jsonl`.
 
 ## Tests
 
 - Expected proposal counts: see the [numbers register](../../docs/evidence/numbers-register-2026-11-03.md) (coming from silver).
-- On synthetic data:
+- On generated test fixtures:
 
 ```bash
 cd system/agent && uv run pytest tests/test_reference_impact.py tests/test_tools_impact.py tests/test_supplier_drafts.py tests/test_pipeline.py tests/test_pipeline_cases.py
