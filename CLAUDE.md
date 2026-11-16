@@ -28,25 +28,27 @@ The pipeline code is in `steps/` (one importable package per box of the process 
 | `docs/reference/decisions.md` | Decisions log |
 | `docs/reference/progress.md` | Progress and demo notes |
 
-## Two machines
+## Machines and data (updated 16 Nov 2026: live data)
 
-| | Silver Mac | Black laptop (this repo) |
+The NDA with Innova is signed (16 Nov 2026) and Innova has given permission to work on the live data, including with cloud LLMs. The work moves from synthetic data to **live data**.
+
+| | Data machine (silver Mac, later Innova's server) | Team laptops covered by the NDA |
 |---|---|---|
-| Data | real Innova data, read-only originals | **synthetic data only** |
-| Work | email extraction (local LLM), delay_events, supply_demand_links, BOM / Cyberplan exports, risk model, backtest on real history | the app: synthetic generator, importer, impact engine, UI |
-| Shares | schemas and value ranges, never rows | code |
-| `.env` | `MACHINE=silver` (`make env PROFILE=silver DATA_DIR=…`) | `MACHINE=laptop` (default when unset): the lock refuses any data not marked synthetic (`innova_agent/machine.py`) |
+| Data | live Innova data in **local files** under `DATA_DIR`: the contract package (parquet), the analytics / extraction / LLM DuckDB files, the mailbox file | a local copy of the live package when needed, under `DATA_DIR`; synthetic data for development without data |
+| Work | nightly: export, LLM extraction, linking, delay events, scoring; the backtest | the app: engine, API, UI, agents |
+| `.env` | `MACHINE=silver`, `DATA_DIR=<local folder>` | `MACHINE=silver` with `DATA_DIR` when using the live package; `MACHINE=laptop` (default) refuses data not marked synthetic (`innova_agent/machine.py`) |
 
-- The silver Mac shares only schemas and value ranges (`docs/silver/`). Ask Munir for a new silver export when the contract must change.
-- Real data never enters this repo, its tests, fixtures, logs or commits.
-- The engine code written here is run on real history **on the silver Mac**, which exports its real data in the contract format there. **Real data never comes to this laptop.**
-- The silver Mac runs long Ollama jobs. Never plan tests that need the LLM on both machines at once; this laptop runs no LLM.
+- **The software always reads the data from the local DB files** set up under `DATA_DIR` (parquet + DuckDB). Nothing is fetched from a shared drive or a remote database at run time, and code never hard-codes a data path.
+- **Real files never go into git**: not this repo, not its tests, fixtures, logs, docs or commits, and not any other repo (prototypes included). Tests keep using generated fixtures. Docs hold aggregates only (counts, percentages).
+- Share the live package only between people covered by the NDA, outside git.
+- The data machine runs long Ollama jobs. Never plan tests that need the local LLM on two machines at once.
 
 ## Hard rules
 
 **Data and privacy**
-- Runs fully on-prem / on a laptop: no cloud services, no external APIs, no telemetry.
-- Real data lives outside the repo (env `DATA_DIR`). The repo contains only synthetic fixtures. Never commit `.duckdb`, `.parquet`, `.mbox` or `.csv` files from Innova.
+- Live data is read only from the local DB files under `DATA_DIR`, opened read-only. Never commit `.duckdb`, `.parquet`, `.mbox`, `.pdf`, `.eml` or `.csv` files from Innova, and never copy real rows into the repo.
+- **Cloud LLMs are allowed** for the LLM steps (extraction, analysis, drafting) under the signed NDA: Anthropic Claude (Haiku) and Google Gemini. Only through the provider interface, only when the consent setting holds the NDA reference, with the API key in `.env` only (never committed, never logged). No other cloud services, no telemetry.
+- What is sent to a cloud LLM is the minimum the step needs; logs keep counts and hashes, never prompt or reply text.
 - Supplier, customer and people's names are personal or commercial data: show them in the app, never put them in logs, test snapshots or commit messages.
 
 **Dates**
@@ -221,12 +223,12 @@ When the user says "overnight" or is away:
 **Forbidden:**
 - writing anything under `$DATA_DIR`, which is READ-ONLY
 - deleting or moving files outside this repo
-- network calls other than package registries and Docker images
+- network calls other than package registries, Docker images and the configured LLM API
 - sending any email (SMTP/Gmail/Graph stay unimplemented or disabled)
 - running the LLM
 
 **No Ollama** unless the user explicitly says the GPU is free. Build everything LLM-dependent behind the provider interface, test it with the fake provider, and mark real-LLM checks "to run in the morning".
 
-**Personal data:** never print, log, snapshot or commit real email bodies, subjects, senders, or supplier, customer or people's names.
+**Personal data (live data included):** never print, log, snapshot or commit real email bodies, subjects, senders, or supplier, customer or people's names.
 
 **Reporting:** keep `docs/reference/progress.md` updated. At the end, write `docs/overnight-report.md (move the previous one to archive/docs/)`: per task, done or not, test results, decisions and assumptions, problems, and what to check in the morning. Short and plain.

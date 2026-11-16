@@ -719,3 +719,11 @@ No `innova-agent` command or `make` target changed.
 
 ## 2026-11-11 — Rebase of the cleanup and workdays/value work on PR #41
 - Question: #41 adds the `analytics` step to the nightly runner (`steps/shared/nightly/runner.py`), which the cleanup moved to `innova_agent/nightly/runner.py`. Choice: the moved runner keeps the step as #41 wrote it (export -> extract -> score -> analytics, then the switch); `steps/shared/nightly/analytics.py` stays where #41 put it, next to the nightly config, since steps 1, 2 and 8 and the runner read from there. #41's `data_shell.py` now imports `sqlguard` from its new home, `steps/s01_email_in/sqlguard.py`. Why: keep #41's behaviour unchanged and only follow the moves.
+
+## 2026-11-16 — Live data and cloud LLMs (NDA signed)
+- **Decision (owner, 16 Nov).** The NDA with Innova is signed and Innova has given permission to work on the live data, cloud LLMs included. The plan moves from synthetic data to live data: the demo and the nightly run on Innova's data.
+- **Where the data lives.** In local files on the machines covered by the NDA, under `DATA_DIR`: the contract package (parquet), the DuckDB files (analytics, extraction store, LLM readings) and the mailbox file. The software reads only these local files, read-only; no run-time fetch from a shared drive or remote database, no hard-coded data paths.
+- **Git stays clean.** Real files never go into any repo (this one, its tests, fixtures, docs, logs and commits, and the prototypes). Tests keep generated fixtures; docs keep aggregates only.
+- **Cloud LLMs.** Anthropic Claude (Haiku) and Google Gemini may be used for extraction, analysis and drafting, through the provider interface only, behind a guard that requires the consent setting (the NDA reference). The key stays in `.env`; logs keep counts and hashes only.
+- **Unchanged.** Deterministic code still decides links, impact, proposals and priority; no email is sent without a planner's approval; the audit log is append-only; MRP dates are never changed.
+- Why: the project's deadline needs the app working on Innova's own data, and the NDA now covers it. CLAUDE.md (Machines and data, Hard rules) was updated to match.
