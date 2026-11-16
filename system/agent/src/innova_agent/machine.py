@@ -1,8 +1,9 @@
 """The machine profile (`MACHINE=laptop|silver`) and the real-data lock.
 
-The same repo runs on synthetic data on the black laptop and on real data on the silver Mac;
-only the git-ignored `.env` chooses. On `MACHINE=laptop` (the default when unset, the safe side)
-every opening point refuses a data package or analytics store that is not marked synthetic:
+The app runs on Innova's live data under `DATA_DIR` (`MACHINE=silver`); the tests run on the
+generated test fixtures (`MACHINE=laptop`). Only the git-ignored `.env` chooses. On
+`MACHINE=laptop` (the default when unset, the safe side) every opening point refuses a data
+package or analytics store that is not marked synthetic:
 
 - the contract package: `contract/MANIFEST.json` must say `"synthetic": true`
   (`contract.reader.check_package`, hence `open_contract`, `ContractData`, `open_data`);
