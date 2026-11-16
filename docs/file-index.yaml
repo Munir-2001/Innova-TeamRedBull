@@ -170,6 +170,7 @@ overrides:
   system/agent/tests/test_nightly_analytics.py: {home: step-01, role: "Test: a nightly run leaves contract + analytics store in current; every API endpoint answers on it; as_of and the lock hold"}
   system/agent/tests/test_nightly_export.py: {home: step-01, role: "Test: the export step from read-only views"}
   system/agent/tests/test_nightly_runner.py: {home: step-01, role: "Test: step order, stop on failure, atomic current switch"}
+  system/agent/tests/test_nightly_events.py: {home: step-03, role: "Test: the nightly events step writes delay_events (source store)"}
 
   # === step-02 · read the email (LLM) ==========================================================
   steps/s02_delay_event/extract.py: {role: "The LLM reads each new email and stores delay events, insert-only"}
@@ -195,6 +196,7 @@ overrides:
   # === step-03 · link to the PO line ===========================================================
   steps/s03_po_line/link.py: {role: "Finds the PO lines an extracted email line may be about"}
   steps/s03_po_line/events.py: {role: "The engine's events table: each delay event on its PO line"}
+  steps/s03_po_line/package_events.py: {role: "Writes the app's own delay_events into the night's package"}
   steps/s04_new_date/arrival.py: {role: "Arrival of the delayed line: ship days, partial split, p80 re-slip in risk mode"}
   system/agent/src/innova_agent/tools/find_po_line.py: {home: step-03, role: "Tool: candidate PO lines for an email or an order number"}
 
@@ -608,6 +610,7 @@ tests:
   # step-01
   system/agent/tests/test_nightly_export.py: steps/s01_email_in/export.py
   system/agent/tests/test_nightly_runner.py: system/agent/src/innova_agent/nightly/runner.py
+  system/agent/tests/test_nightly_events.py: steps/s03_po_line/package_events.py
   system/agent/tests/test_nightly_analytics.py: steps/shared/nightly/analytics.py
   # step-02
   system/agent/tests/test_nightly_extract.py: steps/s02_delay_event/extract.py
