@@ -925,3 +925,16 @@ No `innova-agent` command or `make` target changed.
   - `d_received` is hindsight. It is read only by this report, never by the linking.
   - It is a proxy: a line received on the announced date does not prove the email was about that line.
 - **Privacy.** Still counts and category labels only, plus late shares as percentages. Tested with ids, codes and date strings.
+
+## 2026-11-16 — S9 core: the nightly `events` step (`steps/s03_po_line/package_events.py`)
+- **When it runs.** Only with `delay_events.source: store`, after `extract` and before `score` (score checks the package), on every night that builds a package. With `export` the runner adds no step and the package is the export's, byte for byte (tested).
+- **Reader interface.** The builder's inputs come through `EventInputs.emails(as_of)` → `EmailInput` (metadata + reading). `InMemoryEventInputs` serves the tests. The store-backed reader is S8 (blocked by PR #46); it must also return a reading's lines in stored `line_no` order, since the builder numbers them 1..n.
+- **No reader → the night fails.**
+  - Question: write an empty `delay_events` until the reader exists?
+  - Choice: no. `source: store` without a reader fails at `events`, the new folder is deleted and `current` stays.
+  - Why: an empty table would look like "no delays today" to every planner.
+- **Cut at `as_of`: sent on or before**, as extract's `after_as_of` filter, so the emails extract reads tonight are linked tonight. A reader that returns later mail is cut and counted (`emails_after_as_of`).
+- **Export.** With `store`, `delay_events` needs no view and is not read even when configured (silver's rows never mix with ours). The export then skips its own contract check; the `events` step checks the whole package after writing.
+- **Machine lock** is checked on the package before any table or reading is read.
+- **Log:** nine counts, never ids, codes, dates or text. The builder's per-category counts stay out of the nightly log.
+- **Not done here:** the manifest does not record which source wrote `delay_events`; `event_key` will be added to the contract after its PR merges.

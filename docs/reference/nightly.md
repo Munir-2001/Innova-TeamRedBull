@@ -32,11 +32,12 @@ Everything the jobs write lives under `output_root`:
 **Order of work**
 1. The night's package is built in a new folder: by `export`, or, when only `score` runs, as a copy of `current`.
 2. `extract` reads the mail and writes to the store. It links against the new package, or against `current` when there is no new package.
-3. `score` appends to the new package.
-4. `analytics` writes the app's analytics store next to the package (§1a).
-5. The package is checked with the contract reader (`check_package`), and the store must open (`DataStore`).
-6. `current` is replaced by `os.replace` of a fresh symlink. This is atomic on POSIX.
-7. Packages beyond `keep_packages` are pruned, never the current one.
+3. `events`, only with `delay_events.source: store` and a new package: rebuilds the package's `delay_events` from the stored readings (§3a). With `source: export` (the default) there is no `events` step and the package is the export's, byte for byte.
+4. `score` appends to the new package.
+5. `analytics` writes the app's analytics store next to the package (§1a).
+6. The package is checked with the contract reader (`check_package`), and the store must open (`DataStore`).
+7. `current` is replaced by `os.replace` of a fresh symlink. This is atomic on POSIX.
+8. Packages beyond `keep_packages` are pruned, never the current one.
 
 **After the switch**, `make reload-data` recreates the agent API container: Docker resolves the `current` symlink when a container is created, so a restart alone keeps yesterday's package.
 
@@ -70,6 +71,8 @@ Email ids are the contract's numeric ids; a non-numeric id gets 10^12 + its rank
 - one query per contract table: `view: schema.name` (`SELECT * FROM` it) or `sql:` (one SELECT/WITH statement)
 
 **Writes:** `packages/<run_id>/contract/*.parquet` and `MANIFEST.json`, with `export_date = as_of`, `synthetic` from the config, and `source: nightly-export`. Then it runs the contract check.
+
+With `delay_events.source: store`, `delay_events` needs no view and is not read even when one is configured. The contract check then runs in the `events` step, once the table is written (§3a).
 
 **Read-only, enforced twice:**
 
@@ -132,6 +135,25 @@ Email ids are the contract's numeric ids; a non-numeric id gets 10^12 + its rank
 - sent before `since`
 - `limit` per run
 
+## 3a. `events`: `delay_events` from the app's own linking (`delay_events.source: store`)
+
+Code: `steps/s03_po_line/package_events.py` (plan S9). The step runs only with `source: store`, after `extract` and before `score`, whenever the night builds a package.
+
+**Reads:**
+- the emails sent on or before `as_of` (the same cut as extract's "sent after `as_of`"), read or not: unread mail still feeds the thread memory. They come through a small reader, `EventInputs`; a reader that returns later mail is cut at `as_of` (`emails_after_as_of`).
+- `po_lines` and `item_master` of the new package
+- `extract.linking`, `extract.sender` and `extract.own_domains` of the config
+
+**Writes:** `contract/delay_events.parquet` of the new package, rebuilt whole by `build_delay_events` (strict mode), with exactly the Part A columns, and its manifest row count (`replace_table`). Then the whole package is checked against the contract.
+
+**Fails the night (and `current` stays) when:**
+- there is no reader. **The store-backed reader does not exist yet** (plan S8: the store must first keep sender key, thread, In-Reply-To and send time). Until then `source: store` always fails at `events`; it never writes an empty table.
+- the `extract` section is missing (no linking or sender config);
+- the package is real on `MACHINE=laptop` (checked before anything is read);
+- a row does not fit the contract.
+
+**Log:** counts only: `emails`, `emails_after_as_of`, `emails_read`, `lines`, `usable_lines`, `order_level_events`, `excluded`, `delay_events`, `contract_warnings`.
+
 ## 4. `score`: weekly risk scores
 
 **Reads:** the model card and the package's `po_lines`. **Writes:** rows in the package's `risk_scores`.
@@ -187,6 +209,7 @@ See `system/config/nightly.example.yaml`.
 - Relative paths are resolved against the config file.
 - Each requested step needs its section.
 - `--steps` takes any subset; the steps always run in the order export, extract, score.
+- `delay_events.source` (`export` default, `store`) adds the `events` step (§3a); it is not a `--steps` name.
 
 ## 6. How silver tests it on real data
 
@@ -214,7 +237,8 @@ On the silver Mac:
 
 **Export**
 - Silver's `make_data_contract.py` only describes the tables (formats and counts). The nightly export writes the package itself, and the view-to-contract mapping is config that silver or IT writes.
-- `delay_events` must come from a view of silver's `build_delay_events` output. The extraction store does not feed the package yet.
+- With `delay_events.source: export` (the default), `delay_events` comes from a view of silver's `build_delay_events` output.
+- With `source: store`, the `events` step writes it from the app's own linking (§3a). The code path exists, but the store-backed reader is S8, so the switch stays on `export`.
 
 **Extract**
 - **Prompt:** the three example PO numbers in the system prompt are invented ("25/00123", "456 del 23/01/2025", "PO 1234"). Use `system_prompt_file` for silver's exact text.
