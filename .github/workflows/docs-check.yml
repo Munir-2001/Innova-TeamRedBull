@@ -1,5 +1,5 @@
 # The docs checks only: step pages, file index, system map, follow-one-email.
-# No Docker, no database, no data: they read the repo and run the synthetic generator.
+# No Docker, no database, no data: they read the repo and run the test fixture generator.
 name: docs-check
 
 on:

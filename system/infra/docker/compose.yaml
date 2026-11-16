@@ -4,7 +4,7 @@
 name: innova-followup
 
 x-agent-env: &agent-env
-  # laptop (default) = synthetic data only; silver = the silver Mac (real data). See README.
+  # silver = the live package under DATA_DIR; laptop (default) = the generated test fixtures only. See README.
   MACHINE: ${MACHINE:-laptop}
   DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-innova}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-innova}
   DATA_DIR: /data
