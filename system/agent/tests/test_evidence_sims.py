@@ -23,10 +23,9 @@ from innova_agent.evidence.value import (
 )
 from innova_agent.evidence.whatif import Simulation, rate_labels, simulate, simulate_all
 from innova_agent.evidence.workload import rules, scoring_mondays, selected_per_week
-from innova_agent.tools._common import open_qty
-from steps.s09_proposal.options import PipelineOptions
+from innova_agent.pipeline.options import PipelineOptions
 from steps.shared.contract.reader import open_contract
-from steps.shared.data.base import norm_key
+from steps.shared.data.base import norm_key, open_qty
 from steps.shared.data.contract_data import ContractData
 from tests.tools_helpers import make_package
 

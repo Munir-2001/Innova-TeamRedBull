@@ -5,7 +5,7 @@ from datetime import date
 
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import ArrivalMode, ArrivalPart, EventRecord, PoLineRef
-from steps.s05_stock_and_other_supply.impact import Arrival, Reslip, reslip
+from steps.s04_new_date.arrival import Arrival, Reslip, reslip
 from steps.shared.data.base import Row, norm
 from steps.shared.engine import schema as rs
 from steps.shared.engine.schema import EngineConfig
@@ -21,17 +21,6 @@ EVENT_RECORD_FIELDS = tuple(
 def po_ref(row: Row) -> PoLineRef:
     """The (a, s, n, r) of an event or `po_lines` row as a `PoLineRef`."""
     return PoLineRef(a=str(row["a"]), s=str(row["s"] or ""), n=str(row["n"]), r=str(row["r"]))
-
-
-def order_code(ref: PoLineRef) -> str:
-    """Display code of a PO line: `O` + year + 8-digit number + ` /` + line."""
-    n = f"{int(ref.n):08d}" if ref.n.isdigit() else ref.n
-    return f"O{ref.a}{n} /{ref.r}"
-
-
-def open_qty(row: Row) -> float:
-    """Ordered quantity minus the receipts known at the row's as_of (already blanked)."""
-    return float(row["qty"]) - float(row.get("qty_received") or 0.0)
 
 
 def same_email(row: Row, email_id: str) -> bool:

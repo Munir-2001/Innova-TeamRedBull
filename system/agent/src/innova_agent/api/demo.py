@@ -24,14 +24,14 @@ from innova_agent.api.events_schemas import Out
 from innova_agent.api.localize import Localized, demo_label_text
 from innova_agent.config import Settings, get_settings
 from innova_agent.models import AuditLog
+from innova_agent.pipeline.models import DailyRun, Source
+from innova_agent.pipeline.options import PipelineOptions
 from innova_agent.roles import Capability
 from innova_agent.scoping import Scope, scoped_run
 from innova_agent.tools.context import DECISION_ACTION, DECISION_ENTITY
 from innova_agent.tools.models import Proposal, Urgency
-from innova_agent.workdays import today_in_rome
-from steps.s09_proposal.models import DailyRun, Source
-from steps.s09_proposal.options import PipelineOptions
 from steps.shared.data.contract_data import ContractData
+from steps.shared.workdays import today_in_rome
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["demo"], dependencies=[Depends(require_internal_token)])

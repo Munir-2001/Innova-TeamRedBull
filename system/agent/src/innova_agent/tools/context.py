@@ -12,9 +12,9 @@ from typing import Any, Protocol
 from sqlalchemy.orm import Session
 
 from innova_agent import audit
-from innova_agent.llm.provider import FakeProvider, LLMProvider
 from steps.shared.data.base import ChainData
 from steps.shared.engine.schema import EngineConfig
+from steps.shared.llm.provider import FakeProvider, LLMProvider
 
 DECISION_ACTION = "decision_logged"
 DECISION_ENTITY = "delay_event"

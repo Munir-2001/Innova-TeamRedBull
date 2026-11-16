@@ -1,0 +1,234 @@
+"""LLM provider interface. The LLM only extracts fields, rephrases drafts and, in the assistant
+loop, picks read-only tools and words their answer; it never decides.
+
+Three protocols: `LLMProvider` (status, rephrase), `ChatProvider` (`chat` with tools, for the
+assistant loop) and `JsonExtractor` (`extract_json`: one reading constrained by a JSON schema, for
+the nightly email extraction). `FakeProvider` and `OllamaProvider` implement all three;
+`innova_agent/llm/scripted.py` holds the scripted providers of the tests and evals.
+"""
+
+import json
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+import httpx
+
+
+class ProviderSettings(Protocol):
+    """The settings `build_provider` reads (the app's `Settings` carries them)."""
+
+    @property
+    def llm_provider(self) -> str: ...
+    @property
+    def ollama_url(self) -> str: ...
+    @property
+    def llm_model(self) -> str: ...
+    @property
+    def llm_timeout_s(self) -> float: ...
+
+
+@dataclass(frozen=True)
+class ProviderStatus:
+    reachable: bool
+    model: str
+    model_available: bool
+    detail: str = ""
+
+
+Message = dict[str, Any]
+"""One chat message in the Ollama / OpenAI shape: `role`, `content`, and `tool_calls` (assistant)
+or `tool_name` (tool)."""
+
+
+@dataclass(frozen=True)
+class ToolRequest:
+    """One tool call asked by the model. `arguments` is None when the model sent arguments that are
+    not a JSON object (the loop treats that as invalid arguments)."""
+
+    name: str
+    arguments: dict[str, Any] | None
+
+
+@dataclass(frozen=True)
+class ChatReply:
+    """The model's turn: tool calls to run, or (no tool calls) the final text."""
+
+    content: str = ""
+    tool_calls: tuple[ToolRequest, ...] = ()
+
+
+class ChatProvider(Protocol):
+    model: str
+
+    def chat(
+        self, messages: list[Message], tools: list[dict[str, Any]], timeout_s: float
+    ) -> ChatReply:
+        """One model turn on `messages` with `tools` (function format), within `timeout_s`."""
+        ...
+
+
+class JsonExtractor(Protocol):
+    model: str
+
+    def extract_json(self, system: str, user: str, schema: dict[str, Any], timeout_s: float) -> str:
+        """The model's raw JSON text for `user` under `system`, constrained to `schema`."""
+        ...
+
+
+# What `FakeProvider.extract_json` answers: a valid v3 reading with no facts (nothing invented).
+FAKE_READING: dict[str, Any] = {
+    "event_type": "other",
+    "sender_role": "unknown",
+    "affects_delivery": False,
+    "reason_category": "none",
+    "reason_summary": "fake provider: no reading",
+    "order_numbers": [],
+    "supplier_refs": [],
+    "lines": [],
+    "proposed_date": None,
+    "confidence": "low",
+}
+
+
+class LLMProvider(Protocol):
+    model: str
+
+    def status(self) -> ProviderStatus: ...
+
+    def rephrase(self, text: str, language: str) -> str:
+        """Reword a draft politely; facts (codes, numbers, dates) must stay as they are."""
+        ...
+
+
+class FakeProvider:
+    """Deterministic stand-in used in tests and whenever the GPU is not free (no network)."""
+
+    model = "fake"
+
+    def status(self) -> ProviderStatus:
+        return ProviderStatus(True, self.model, True, "fake provider (no LLM calls)")
+
+    def rephrase(self, text: str, language: str) -> str:
+        greeting = (
+            ("Buongiorno,", "Buongiorno a tutti,")
+            if language == "it"
+            else ("Hello,", "Good morning,")
+        )
+        return text.replace(*greeting, 1)
+
+    def chat(
+        self, messages: list[Message], tools: list[dict[str, Any]], timeout_s: float
+    ) -> ChatReply:
+        """Safe default: no tool call and no text, so the assistant loop falls back to the rules."""
+        return ChatReply()
+
+    def extract_json(self, system: str, user: str, schema: dict[str, Any], timeout_s: float) -> str:
+        """Safe default: a valid reading with no facts, so no delay event is ever invented."""
+        return json.dumps(FAKE_READING)
+
+
+class OllamaProvider:
+    """Local Ollama server. Generation methods arrive with Phase 3."""
+
+    def __init__(self, base_url: str, model: str, timeout_s: float) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.timeout_s = timeout_s
+
+    def status(self) -> ProviderStatus:
+        try:
+            response = httpx.get(f"{self.base_url}/api/tags", timeout=self.timeout_s)
+            response.raise_for_status()
+            names = {m.get("name", "") for m in response.json().get("models", [])}
+        except (httpx.HTTPError, ValueError, AttributeError, TypeError) as exc:
+            return ProviderStatus(False, self.model, False, type(exc).__name__)
+        available = self.model in names
+        detail = "" if available else f"run `ollama pull {self.model}`"
+        return ProviderStatus(True, self.model, available, detail)
+
+    def rephrase(self, text: str, language: str) -> str:
+        """One /api/generate call. The caller checks facts and falls back to the template."""
+        target = "Italian" if language == "it" else "English"
+        prompt = (
+            f"Rewrite this purchasing email in polite, concise {target}. Keep every order "
+            "number, item code, quantity and date exactly as written. Do not add facts, "
+            f"promises or numbers. Reply with the email text only.\n\n{text}"
+        )
+        response = httpx.post(
+            f"{self.base_url}/api/generate",
+            json={"model": self.model, "prompt": prompt, "stream": False},
+            timeout=self.timeout_s,
+        )
+        response.raise_for_status()
+        return str(response.json().get("response", "")).strip()
+
+    def chat(
+        self, messages: list[Message], tools: list[dict[str, Any]], timeout_s: float
+    ) -> ChatReply:
+        """One /api/chat call (stream off). Errors (HTTP, timeout, bad JSON) propagate: the
+        assistant loop turns them into a fallback to the rules."""
+        response = httpx.post(
+            f"{self.base_url}/api/chat",
+            json={
+                "model": self.model,
+                "messages": messages,
+                "tools": tools,
+                "stream": False,
+                "options": {"temperature": 0},
+            },
+            timeout=timeout_s,
+        )
+        response.raise_for_status()
+        message = response.json().get("message") or {}
+        calls = tuple(_tool_request(c) for c in message.get("tool_calls") or ())
+        return ChatReply(content=str(message.get("content") or "").strip(), tool_calls=calls)
+
+    def extract_json(self, system: str, user: str, schema: dict[str, Any], timeout_s: float) -> str:
+        """One /api/chat call with `format` = the schema, as silver's llm_v3.py `ask()`:
+        temperature 0, num_ctx 6144, keep_alive 1h. Errors propagate; the caller records them."""
+        response = httpx.post(
+            f"{self.base_url}/api/chat",
+            json={
+                "model": self.model,
+                "stream": False,
+                "format": schema,
+                "keep_alive": "1h",
+                "options": {"temperature": 0, "num_ctx": 6144},
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+            },
+            timeout=timeout_s,
+        )
+        response.raise_for_status()
+        message = response.json().get("message") or {}
+        return str(message.get("content") or "")
+
+
+def _tool_request(raw: Any) -> ToolRequest:
+    """Ollama sends `arguments` as an object; OpenAI-style servers as a JSON string."""
+    function = raw.get("function", {}) if isinstance(raw, dict) else {}
+    name = str(function.get("name", ""))
+    args = function.get("arguments", {})
+    if isinstance(args, str):
+        try:
+            args = json.loads(args) if args.strip() else {}
+        except ValueError:
+            return ToolRequest(name, None)
+    return ToolRequest(name, args if isinstance(args, dict) else None)
+
+
+def tool_schema(name: str, description: str, parameters: dict[str, Any]) -> dict[str, Any]:
+    """One tool in the Ollama / OpenAI function format."""
+    return {
+        "type": "function",
+        "function": {"name": name, "description": description, "parameters": parameters},
+    }
+
+
+def build_provider(settings: ProviderSettings) -> LLMProvider:
+    """`LLM_PROVIDER=ollama` uses the local server; anything else uses the fake provider."""
+    if settings.llm_provider == "ollama":
+        return OllamaProvider(settings.ollama_url, settings.llm_model, settings.llm_timeout_s)
+    return FakeProvider()

@@ -115,7 +115,7 @@ def step_impact(data_dir: Path, mode: str) -> Result:
 
 
 def step_daily(data_dir: Path, day: date) -> Result:
-    from steps.s09_proposal.run import run_daily_triage
+    from innova_agent.pipeline.run import run_daily_triage
     from steps.shared.data.contract_data import ContractData
 
     data, open_s = _timed(lambda: ContractData(data_dir))

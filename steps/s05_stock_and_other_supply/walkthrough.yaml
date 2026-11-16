@@ -17,7 +17,7 @@ entries:
 - order: 1
   description: 'Other supply: the item''s other open PO lines at as_of, at their original date, for their
     open quantity.'
-  path: steps/s06_production_orders/links.py
+  path: steps/s05_stock_and_other_supply/supply.py
   symbol: other_supply
   test: system/agent/tests/test_reference_links.py::test_other_supply_two_pos_for_one_item
   silver: analysis/silver_pipeline/build_impact_v0.py
@@ -51,14 +51,14 @@ entries:
 - order: 7
   description: 'One event: other supply plus the delayed arrivals, against the event''s demands, with
     and without the delay.'
-  path: steps/s05_stock_and_other_supply/impact.py
+  path: steps/pipeline/impact_event.py
   symbol: impact_event
   test: system/agent/tests/test_reference_impact.py::test_two_pos_for_one_item_other_supply_on_time_means_accept
   silver: analysis/silver_pipeline/build_impact_v0.py
 - order: 8
   description: Level-1 demands sorted by need date get supply in arrival order; delay_days = extra days
     short vs the baseline.
-  path: steps/s05_stock_and_other_supply/impact.py
+  path: steps/s05_stock_and_other_supply/shortage.py
   symbol: _level1
   test: system/agent/tests/test_reference_impact.py::test_common_part_only_the_extra_shortage_is_blamed
   silver: analysis/silver_pipeline/build_impact_v0.py

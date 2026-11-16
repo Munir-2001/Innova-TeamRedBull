@@ -76,7 +76,7 @@ From [docs/status/silver-latest.md](docs/status/silver-latest.md) (numbers from 
 
 ## Run it (synthetic data)
 
-Needs Docker Desktop, [uv](https://docs.astral.sh/uv/) and pnpm.
+Needs Docker Desktop, [uv](https://docs.astral.sh/uv/) and pnpm. **Step by step, the databases and live data: [docs/setup.md](docs/setup.md).**
 
 ```bash
 make setup           # .env, Python and Node dependencies, Playwright browser

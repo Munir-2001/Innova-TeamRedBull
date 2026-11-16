@@ -65,7 +65,7 @@ entries:
   test: system/agent/tests/test_tools_read.py::test_supplier_history_matches_a_hand_computation
 - order: 9
   description: The p80 used for the re-slip, with the same interpolation as DuckDB's quantile_cont.
-  path: steps/s05_stock_and_other_supply/impact.py
+  path: steps/s04_new_date/arrival.py
   symbol: quantile_cont
   test: system/agent/tests/test_reference_impact.py::test_quantile_cont_matches_duckdb_linear_interpolation
   silver: analysis/silver_pipeline/build_impact_v0.py

@@ -17,6 +17,8 @@
 - **Keep it small:** one topic, ideally under a day of work. Two unrelated changes means two branches.
 - **Delete the branch after merge.** GitHub offers the button on the PR.
 
+First time here? [docs/setup.md](docs/setup.md) gets you from a fresh clone to a running app and green tests.
+
 ## The flow
 
 ```bash

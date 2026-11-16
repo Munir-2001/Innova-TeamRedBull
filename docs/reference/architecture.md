@@ -54,16 +54,16 @@ flowchart LR
 
 | # | Step | Code | Tests | Run it |
 |---|---|---|---|---|
-| 1 | **Export** read-only views into the contract package | `steps/shared/nightly/export.py`, `sqlguard.py`, `package.py` | `test_nightly_export.py` | `make nightly` |
+| 1 | **Export** read-only views into the contract package | `steps/s01_email_in/export.py`, `sqlguard.py`, `package.py` | `test_nightly_export.py` | `make nightly` |
 | 2 | **Extract** delay events from new emails (LLM, behind the provider interface) | `steps/s02_delay_event/extract.py`, `llm_v3.py`, `link.py`, `store.py`, `mailbox.py`; `agent/llm/provider.py` | `test_nightly_extract.py` | `make nightly` |
 | 3 | **Score** open PO lines weekly (xgboost + calibrator → `risk_scores`) | `steps/s08_supplier_score/score.py`, `features.py` | `test_nightly_score.py` | `make nightly` |
 | 4 | **Check** the package against the contract | `steps/shared/contract/schema.py`, `reader.py` | `test_contract_reader.py`, `test_contract_chain.py` | `make contract-check` |
 | 5 | **Read** as of a day (nothing known later) | `steps/shared/data/base.py` (protocol), `contract_data.py`, `lookup.py` | `test_data_contract.py`, `test_perf_equality.py` | — |
-| 6 | **Links:** demands of each event (production orders, BOM, customer lines) | `steps/s06_production_orders/links.py` | `test_reference_links.py`, `test_reference_prodlt.py`, `test_reference_open_qty.py` | `make impact-run` |
-| 7 | **Impact:** allocate supply, extra delay vs baseline, customer slack, proposal, priority | `steps/s05_stock_and_other_supply/allocate.py`, `impact.py`, `invariants.py`, `run.py` | `test_reference_impact.py`, `test_reference_run.py` | `make impact-run` |
-| 7b | **Margin (post-parity, #7):** customer margin minus T2 (production end → shipment) of the produced item's family; `MARGIN_T2=median\|p80\|off`, `off` = the reference slack | `steps/s07_customer_orders/margin.py` (called from `impact.py`) | `test_reference_margin.py` | `make impact-run` (`--margin-t2`) |
+| 6 | **Links:** demands of each event (production orders, BOM, customer lines) | `steps/pipeline/build_links.py` (calls `s06_production_orders/demand.py`, `bom.py`, `s07_customer_orders/customer_links.py`) | `test_reference_links.py`, `test_reference_prodlt.py`, `test_reference_open_qty.py` | `make impact-run` |
+| 7 | **Impact:** allocate supply, extra delay vs baseline, customer slack, proposal, priority | `steps/pipeline/impact_event.py` (calls `s04_new_date/arrival.py`, `s05_stock_and_other_supply/shortage.py`, `allocate.py`, `s06_production_orders/production.py`, `s07_customer_orders/margin.py`, `s09_proposal/proposal.py`), `shared/engine/invariants.py`, `run.py` | `test_reference_impact.py`, `test_reference_run.py` | `make impact-run` |
+| 7b | **Margin (post-parity, #7):** customer margin minus T2 (production end → shipment) of the produced item's family; `MARGIN_T2=median\|p80\|off`, `off` = the reference slack | `steps/s07_customer_orders/margin.py` (called from `pipeline/impact_event.py`) | `test_reference_margin.py` | `make impact-run` (`--margin-t2`) |
 | 8 | **Parity:** compare with silver's reference output (with `--margin-t2 off`) | `steps/shared/engine/compare.py` | `test_reference_compare.py` | `make impact-compare` (`docs/reference/parity-kit.md`) |
-| 9 | **Daily run:** the day's emails + predicted-late lines, ranked | `steps/s09_proposal/run.py`, `triage.py`, `predicted.py`, `pseudo_data.py`, `chain.py` | `test_pipeline*.py` | `make eval-cases` |
+| 9 | **Daily run:** the day's emails + predicted-late lines, ranked | `innova_agent/pipeline/run.py`, `triage.py`, `chain.py`; `steps/s08_supplier_score/predicted.py`, `steps/shared/data/pseudo_data.py` | `test_pipeline*.py` | `make eval-cases` |
 | 10 | **Tools:** typed wrappers the UI and the assistant call | `agent/tools/registry.py` + one file per tool | `test_tools*.py` | — |
 | 11 | **API** for the screens | `agent/api/events.py`, `drafts.py`, `assistant.py`, `exports.py`, `demo.py`, `access.py` | `test_api_*.py` | `make dev` |
 | 12 | **Screens** | `web/app/(app)/page.tsx` (Today), `web/app/(app)/events/[key]/page.tsx` (event detail), `web/components/events/*` | `system/web/tests/unit/*`, `system/web/e2e/*` | `make dev`, `make test` |
@@ -108,6 +108,6 @@ The same code runs in both places. Silver runs the commands from the docs (`docs
 ## Where to start reading
 
 1. `docs/reference/architecture.md` (this page): the map.
-2. `steps/s05_stock_and_other_supply/impact.py`: the core rule, how a delay becomes late customer lines and a proposal.
-3. `steps/s09_proposal/run.py`: one day of work.
+2. `steps/pipeline/impact_event.py`: the core rule, how a delay becomes late customer lines and a proposal (one call per step).
+3. `system/agent/src/innova_agent/pipeline/run.py`: one day of work.
 4. `web/app/(app)/page.tsx`: what the planner sees.

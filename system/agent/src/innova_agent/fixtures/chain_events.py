@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, cast
 from innova_agent.fixtures.catalog import INTERMEDIARY_ACCOUNT
 from innova_agent.fixtures.chain_tables import RISK_PREDICTED_P, is_open_on
 from innova_agent.fixtures.chain_world import PoKey, PoLine, World, working_day_on_or_before
-from innova_agent.workdays import add_working_days
+from steps.shared.workdays import add_working_days
 
 if TYPE_CHECKING:
     from innova_agent.fixtures.chain_world import _Builder

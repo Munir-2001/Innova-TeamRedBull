@@ -54,7 +54,7 @@ build-backend = "hatchling.build"
 # Two top-level packages: the app (`innova_agent`, in src/) and the pipeline (`steps`, one folder
 # per box of the process diagram, at the repo root). The project is always installed editable
 # (`uv sync`, also in the Docker image, which keeps the repo layout), so the editable .pth puts
-# `src` and the repo root on the path: `import steps.s05_stock_and_other_supply.impact` works
+# `src` and the repo root on the path: `import steps.s04_new_date.arrival` works
 # everywhere without copying the pipeline into site-packages.
 packages = ["src/innova_agent"]
 dev-mode-dirs = ["src", "../.."]

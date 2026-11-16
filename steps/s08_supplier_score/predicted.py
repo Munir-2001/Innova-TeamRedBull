@@ -1,7 +1,7 @@
 # Step 8 · Supplier score: turns the week's top risk scores into pseudo delay events that enter at
 #   step 3 without an email ("our estimate").
 # Input -> output: risk_scores + open po_lines -> predicted pseudo-events.
-# Called by: s09_proposal/run.py.
+# Called by: innova_agent/pipeline/run.py, the assistant context, the evidence workload.
 """Predicted-late PO lines (docs/reference/agent-plan.md §4): the week's `risk_scores` list ->
 pseudo-events.
 
@@ -21,15 +21,45 @@ arrival, never an ERP date (nothing is written anywhere).
 import math
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Protocol
 
-from innova_agent.tools._common import open_qty
-from steps.s09_proposal.models import PREDICTED_EVENT_ID_BASE, PredictedLine
-from steps.s09_proposal.options import PipelineOptions
-from steps.shared.data.base import ChainData, Row, norm_key
+from pydantic import BaseModel, ConfigDict, Field
+
+from steps.shared.data.base import ChainData, Row, norm_key, open_qty
 
 PREDICTED_EVENT_TYPE = "predicted_late"
 MIN_SLIP_DAYS = 1
 """A predicted line is late by at least one day, even when the model gives no slip."""
+
+PREDICTED_EVENT_ID_BASE = 1_000_000
+"""Predicted items get event ids from here, so they never collide with the engine's ids."""
+
+
+class RiskOptions(Protocol):
+    """The knobs of the selection (the daily run's `PipelineOptions` carries them)."""
+
+    @property
+    def risk_scored_by(self) -> str: ...
+    @property
+    def risk_selection(self) -> str: ...
+    @property
+    def risk_top_k(self) -> int: ...
+    @property
+    def risk_p_min(self) -> float: ...
+
+
+class PredictedLine(BaseModel):
+    """A risk_scores row selected for the day (top-k or p >= p_min), before the chain."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    as_of: date = Field(description="the scoring date (a Monday)")
+    p_late: float
+    expected_slip_days: float | None
+    top_reasons: tuple[str, ...]
+    scored_by: str
+    model_version: str
+    rank: int = Field(description="1 = highest p_late of the selected set")
 
 
 @dataclass(frozen=True)
@@ -49,7 +79,7 @@ def _announced_keys(data: ChainData, as_of: date) -> set[tuple[str, str, str, st
     return {_key(e) for e in data.events() if e["as_of"] <= as_of and e.get("n") is not None}
 
 
-def _choose(rows: list[Row], options: PipelineOptions) -> list[Row]:
+def _choose(rows: list[Row], options: RiskOptions) -> list[Row]:
     if options.risk_selection == "top_k":
         return rows[: options.risk_top_k]
     return [r for r in rows if float(r["p_late"]) >= options.risk_p_min]
@@ -96,6 +126,8 @@ def pseudo_event(score: Row, line: Row, as_of: date, rank: int) -> Row:
         "qty_later": None,
         "date_later": None,
         "split_status": "none",
+        "po_line_value": line.get("line_value"),
+        "po_line_qty": line.get("qty"),
     }
 
 
@@ -118,7 +150,7 @@ class Selection:
     lines: tuple[Selected, ...]
 
 
-def select_predicted(data: ChainData, as_of: date, options: PipelineOptions) -> Selection:
+def select_predicted(data: ChainData, as_of: date, options: RiskOptions) -> Selection:
     """The day's predicted-late lines (see the module doc), ranked."""
     scores = data.risk_scores(as_of, options.risk_scored_by)
     announced = _announced_keys(data, as_of)

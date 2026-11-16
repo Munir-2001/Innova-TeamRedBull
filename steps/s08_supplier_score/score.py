@@ -1,7 +1,7 @@
 # Step 8 · Supplier score: weekly risk scores of the open PO lines, appended to the package (kept
 #   up to date in parallel).
 # Input -> output: features + model files -> risk_scores table.
-# Called by: shared/nightly/runner.py (make nightly STEPS=score).
+# Called by: innova_agent/nightly/runner.py (make nightly STEPS=score).
 """Step 3, `score`: weekly risk scores of the open PO lines, appended to the package.
 
 Loads silver's saved model through a model card (JSON, paths relative to the card):
@@ -36,11 +36,11 @@ import pyarrow.parquet as pq
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from innova_agent.machine import ensure_package_allowed
+from steps.s01_email_in.package import read_manifest, replace_table
 from steps.s08_supplier_score.features import CATEGORICAL, FEATURES, FeatureRows, build_features
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import check_package
 from steps.shared.nightly.config import ScoreConfig
-from steps.shared.nightly.package import read_manifest, replace_table
 
 if TYPE_CHECKING:
     import numpy.typing as npt

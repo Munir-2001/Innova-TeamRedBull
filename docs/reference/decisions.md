@@ -625,6 +625,101 @@ Question: which v1 code (the follow-up tracker of phases 1–4, 26–27 Oct) can
 | `innova_agent.reference.compare` | `steps.shared.engine.compare` |
 | `innova_agent.reference.schema` | `steps.shared.engine.schema` |
 
+## 2026-11-05 — Setup guide (docs/setup.md)
+
+- **One guide, verified.** `docs/setup.md` replaces nothing (the Docker README and the deploy doc stay) but is the single entry point; every command in it was run on a fresh clone with synthetic data only, live-data steps on synthetic stand-ins (a copy marked real, a DuckDB and a Postgres stand-in ERP with a SELECT-only login, a synthetic mbox, a tiny model card).
+- **`make db-shell` is read-only by default** (`PGOPTIONS=-c default_transaction_read_only=on`); writing needs an explicit `docker compose exec postgres psql`. **`make data-shell`** opens DATA_DIR in an in-memory DuckDB (store attached READ_ONLY, one view per contract parquet, `allowed_directories` = DATA_DIR then `enable_external_access=false` and `lock_configuration`), and every statement goes through the nightly's `sqlguard.check_select`. Without the guard a `COPY … TO` into DATA_DIR was still possible. The machine lock runs before anything opens. Chosen over requiring the duckdb CLI, which teammates do not have.
+- **Seeding never writes next to a contract package.** `make dev` seeded whenever `innova_analytics.duckdb` was missing; with `DATA_DIR=<output_root>/current` (only `contract/`) on silver, the synthetic store was written into the real folder before `write_contract` refused (reproduced on a stand-in). The writer guard now refuses a folder whose `contract/MANIFEST.json` is not synthetic, and `make dev` seeds only a folder holding neither store nor package.
+- **Nightly output and the app.** The nightly wrote only `contract/`; `/ui/meta`, `/lines`, `/customer-deliveries` and `/search` read the analytics store and answered 503 without it (every web page 500). See "Nightly builds the app's analytics store" below.
+- **`make test` without `.env` stops at once** (`need-env` before `test` and `db-up`), instead of running lint and then failing in compose.
+- **`make eval-cases` path.** After the move to `system/`, it wrote a git-ignored `system/system/evals/delay_cases.jsonl`; fixed to the tracked `system/evals/delay_cases.jsonl` (same content).
+
+## 2026-11-05 — Nightly builds the app's analytics store
+
+**Question.** With `DATA_DIR = <output_root>/current` (contract only) every web page failed: the read model (`readmodel/store.py`: top bar, Orders at risk, Customer deliveries, search, line and email detail) reads `innova_analytics.duckdb` + `emails/` + `model/`, which silver exported by hand and the nightly never wrote.
+
+**Choice: (a), a nightly step `analytics` that derives the store from the night's package** (`steps/shared/nightly/analytics.py`), after export / extract / score and before the check and the atomic switch, so `current` always holds both. Rejected: (b) the API building a cache from the package (a second writer, a cache dir to manage, a cold first request, and the read model would differ between the API and `make import`); rewriting the read model onto the contract (large, touches every v1 screen and its tests).
+
+**How.** Deterministic SQL over the package only:
+- `po_lines`, `production_orders`, `production_components`: the contract tables (same columns as silver's store).
+- `prod_customer_chain`: as-built link `prod_to_customer` → `customer_lines`; `prod_due` = `d_original` (stable date); the end-state lateness columns are null (never read in replay anyway). Cyberplan pegging is not used here: the store was as-built in v1 too; the engine (Today) keeps its own link priority.
+- Emails: one per `delay_events` email (first line), sent at noon of `sent_date`, direction from `sender_role`; the email ↔ PO line links are the delay-event lines with their `match_confidence`. **No subject, sender or body** in the derived store (the event detail still shows `email_bodies` behind `SHOW_EMAIL_TEXT`). Non-numeric email ids get 10^12 + rank.
+- Predictions: the `tuned_train_only` `risk_scores` with `scored_on` = their Monday. `DataStore` now joins the latest score with `scored_on <= as_of` (silver's file has no `scored_on` and keeps its behaviour), so a later week's score never reaches an earlier replay.
+- `MANIFEST.json` at the package root carries the package's `synthetic` and `export_date`: the machine lock refuses a store derived from a real package on a laptop, and `/ui/meta` ends at the night.
+- The runner opens the store (`DataStore`) before switching `current`; a failure keeps yesterday's package.
+- No supplier names or item descriptions (no contract table holds them): the screens show account and item codes.
+
+**Reload.** Docker resolves the `current` symlink when the API container is created; a restart keeps the old package (tested). `make reload-data` (`docker compose up -d --force-recreate --no-deps --wait agent-api`) after each night; the guide's wrapper runs it.
+
+## 2026-11-06 — Pipeline cleanup: each step folder holds its own code (CLEANUP_PLAN, branch `cleanup`)
+- **Question.** After PR e, `s05/impact.py` and `s06/links.py` held most of steps 3–9, step 4 had no code, part of step 9 lived in the app's tools, and 15 files in `steps/` imported the app. CLEANUP_PLAN (5–6 Nov) lists the moves.
+- **Choice.** Moves only, in three commits (groups A, A12+C1, B). Function bodies are unchanged (checked with an AST comparison against `main`); engine output on the synthetic package is identical in all four modes and the eval cases regenerate identical. The old modules are deleted, not left as re-exports: every importer in the repo uses the new path.
+- **Dependency rule.** `system/` imports `steps/`; `steps/` does not import the app, except the real-data lock and one setting (below). Where moved code read the app's pydantic models (urgency, draft templates, predicted options, `build_provider`), it now reads them through small read-only `Protocol`s that the models already satisfy: same bodies, no new types in the app.
+- **Deviations from the plan, and why.**
+  - `_level1` (step 5) no longer sets `new_completion`; `impact_event` applies step 6's `set_new_completions` right after it, to the same rows. Otherwise step 5 would import step 6. The values are the same (each row's completion depends only on its own `d_plan_end` and `delay_days`).
+  - `demand_order` / `DEMAND_ORDER` stay in step 5 (`shortage.py`), not step 6: they are the allocation order, tagged step 5, and `_level1` uses them.
+  - `_po_head` goes to `s06/demand.py`, not `s03/events.py`: it is the production-order header, tagged step 6; `build_events` does not use it.
+  - `_climb` goes to `s07/customer_links.py` as the plan says, though it keeps its step-6 tag: it reads the pegging and as-built links to decide whether to climb.
+  - The plan's `system/agent/pipeline/` is `system/agent/src/innova_agent/pipeline/` (the app's package); likewise C1 → `innova_agent/evals/` and C2 → `innova_agent/nightly/`, so they stay installed, linted, typed and covered. `system/evals/` keeps the `.jsonl` data.
+  - `PredictedLine` and `PREDICTED_EVENT_ID_BASE` move from the daily-run models into `s08/predicted.py`, and `open_qty` into `shared/data/base.py`, so step 8 does not import the app.
+  - `order_code` and `fmt_num` move to `steps/shared/display.py`: the step-9 draft needs them and the app keeps using them.
+  - The nightly `config.py` stays in `steps/shared/nightly/`: steps 1, 2 and 8 import their config models from it. Only the runner and the CLI move to the app.
+  - The label CLI (`innova_agent/labels/cli.py`) stays in the app (it uses the machine lock); the scorer moves to `s02_delay_event/labels/`.
+  - `draft_numbers_unknown` stays in the tool: it is the assistant's numbers check (`assistant.validate`).
+- **Not done (open).**
+  - B3 (`slip_for`, `arrival_parts`): they adapt the engine's types to the tools' context and models, so they are interface code and stay in `tools/_common.py`.
+  - The machine lock (`machine.py`) and `contract_data`'s `get_settings().margin_t2`: moving them needs a design choice about where `MACHINE` is read (a second reader of `.env` would be a second source of truth for the real-data lock). Left as the only reverse imports: `shared/contract/reader.py`, `shared/data/contract_data.py`, `s01/export.py`, `s08/score.py`.
+  - C3–C5 (synthetic generator, evidence, devtools to new top-level folders): they would need packaging and Docker changes, not just moves. C6 waits for silver's scripts.
+  - The small cleanups (functions used only by tests, the second quantile copy, archiving the old follow-up engine) are not done.
+- **Module map** (for code outside the repo, e.g. silver's parity kit):
+
+| Old | New |
+|---|---|
+| `steps.s05_stock_and_other_supply.impact` (`Reslip`, `reslip`, `quantile_cont`, `arrival_shift`, `event_qty`, `delayed_arrivals`, `Arrival`, `History`) | `steps.s04_new_date.arrival` |
+| `steps.s05_stock_and_other_supply.impact.impact_event` | `steps.pipeline.impact_event` |
+| `steps.s05_stock_and_other_supply.impact` (`DEMAND_ORDER`, `demand_order`) | `steps.s05_stock_and_other_supply.shortage` |
+| `steps.s05_stock_and_other_supply.impact` (reasons, `NO_HIT_URGENCY_DAYS`) | `steps.s09_proposal.proposal` |
+| `steps.s06_production_orders.links.build_events` | `steps.s03_po_line.events` |
+| `steps.s06_production_orders.links.build_links` | `steps.pipeline.build_links` |
+| `steps.s06_production_orders.links` (`other_supply`, `OTHER_SUPPLY_COLUMNS`) | `steps.s05_stock_and_other_supply.supply` |
+| `steps.s06_production_orders.links` (`link_checks`, `event_summary`) | `steps.shared.engine.checks` |
+| `steps.s06_production_orders.links._prod_lead_time` | `steps.s06_production_orders.demand` |
+| `steps.s09_proposal.{run,chain,calls,models,options}`, `steps.s03_po_line.triage` | `innova_agent.pipeline.*` |
+| `steps.s09_proposal.{cases,case_runner,case_copies}` | `innova_agent.evals.*` |
+| `steps.s08_supplier_score.pseudo_data` | `steps.shared.data.pseudo_data` |
+| `steps.shared.nightly.{export,package,sqlguard}` | `steps.s01_email_in.*` |
+| `steps.shared.nightly.{runner,cli}` | `innova_agent.nightly.*` |
+| `innova_agent.llm.provider` | `steps.shared.llm.provider` |
+| `innova_agent.labels.{read,metrics,score,report}` | `steps.s02_delay_event.labels.*` |
+| `innova_agent.tools.propose_action.POOR_SUPPLIER_LATE_SHARE` | `steps.s09_proposal.urgency` |
+| `innova_agent.tools._common.{order_code,open_qty}`, `innova_agent.assistant.text.fmt_num` | `steps.shared.display` (`order_code`, `fmt_num`), `steps.shared.data.base` (`open_qty`) |
+
+No `innova-agent` command or `make` target changed.
+
+## 2026-11-09 — Working days in the engine (post-parity, branch `feat/workdays-value`, part 1)
+- **Calendar module in `steps/`.** `innova_agent/workdays.py` moved unchanged to `steps/shared/workdays.py` (the engine must not import the app); every importer now uses `steps.shared.workdays`.
+- **Setting `WORKDAYS` (`off` | `on`, default `off`).** With `on`, the ship days of a `date_kind = ship` date are added as Italian working days (`add_working_days`) to each announced date (both parts of a split); the risk re-slip stays in calendar days (it is measured in calendar days). `off` = the reference exactly. `EngineConfig.workdays` (default `off`), set by the app from `WORKDAYS` (`contract_data`), and `impact-run --workdays`.
+- **New columns, always filled, appended at the end** (after the T2 columns, so no existing column moves): `impact_links.delay_working_days` (planned completion -> new completion; BOM demand: need date -> need date + delay_days), `impact_links.slack_working_days` (from due − margin to the due date; null when the margin is null), `impact_events.max_delay_working_days` (largest link value). They count with `working_days_between` and do not depend on `WORKDAYS`.
+- **Sign rule.** A span that is not 0 in calendar days counts at least 1 working day with the same sign. Question: a 1-day calendar delay or lateness that falls on a holiday or weekend counts 0 working days; should it read as "not late"? Choice: no, it stays ±1. Why: `hit`, `customer_lines_hit` and the proposal count lateness in calendar days; a working-day column must never contradict them.
+- **Nothing reads the new columns:** proposal, urgency, priority and the counts still use the calendar values.
+- **Check.** Synthetic run in all four modes (announced/risk × T2 off/median, `WORKDAYS=off`): every pre-existing column of `impact_links`, `impact_events`, `events` and `supply_demand_links` equal to the snapshot taken before the change; impact-compare PARITY. The synthetic package has a single ship-date event (on a Tuesday), so `WORKDAYS=on` gives the same arrivals there; the holiday cases are covered by `tests/test_working_days_engine.py`.
+
+## 2026-11-09 — Value of the delay (post-parity, branch `feat/workdays-value`, part 2)
+- **Input.** No new contract column: the engine reads `po_lines.line_value`, `po_lines.qty` and `customer_lines.line_value` (Part A). They travel on the engine's own tables, appended at the end: `events.po_line_value`, `events.po_line_qty`, `links.customer_line_value`, then `impact_links.customer_line_value`. The reference columns are unchanged.
+- **`value_customers_late`** = sum of `line_value` over the DISTINCT customer lines `(a, n, r)` (the key `customer_lines_hit` already counts) with a negative margin on a hit link. Several links to the same line (two production orders, two levels) count it once.
+- **`value_po_delayed`** = PO `line_value` × delayed qty (`qty_used`, else `po_qty`, as the engine's `event_qty`) / ordered qty (`po_lines.qty`).
+- **Null, never 0.** Question: a late customer line without a `line_value`? Choice: `value_customers_late` is null (unknown) for the whole event, never a partial sum or 0. Why: a number that silently leaves out a line understates the exposure. No late line at all = 0 (nothing is exposed). `value_po_delayed` is null when the value or the ordered qty is missing or 0.
+- **Currency.** About 2 % of the orders are in a foreign currency. The value is taken as exported, with no conversion: the contract carries no currency or rate. Revisit when silver exports the currency.
+- **Nothing decides on it:** proposal, urgency and priority formulas unchanged. The value is shown, not ranked.
+- **UI.** One line in the event detail summary, "Valore esposto al ritardo" / "Value exposed to the delay" (not "cost": it is the value of the customer lines at risk, not a loss), euro with two decimals and the UI language's separators (Italian 1.234,50 €); null = "—". `value_po_delayed` and the working-day fields are in the API (impact tool output, `GET /ui/events/{key}`) but not shown.
+- **Check.** Synthetic run in the four modes: every pre-existing column of `impact_links`, `impact_events`, `events` and `supply_demand_links` equal to the snapshot taken before part 1; impact-compare PARITY. An independent recount of `value_customers_late` matches on every synthetic event.
+
+## 2026-11-09 — Credit lines left out of the value at risk (branch `feat/workdays-value`)
+- Question: Part A's `customer_lines.line_value` goes down to negative values (credit / return lines). Should a late credit line lower `value_customers_late`? Choice (Jacopo, after review): no. Only late customer lines with a **positive** `line_value` count; lines with `line_value` ≤ 0 are left out, never subtracted. Why: a credit or return line is not value at risk, and subtracting it would hide the exposure of the real orders. A late line with no value still makes the total null. `value_po_delayed` is unchanged (taken as exported).
+
+## 2026-11-11 — Rebase of the cleanup and workdays/value work on PR #41
+- Question: #41 adds the `analytics` step to the nightly runner (`steps/shared/nightly/runner.py`), which the cleanup moved to `innova_agent/nightly/runner.py`. Choice: the moved runner keeps the step as #41 wrote it (export -> extract -> score -> analytics, then the switch); `steps/shared/nightly/analytics.py` stays where #41 put it, next to the nightly config, since steps 1, 2 and 8 and the runner read from there. #41's `data_shell.py` now imports `sqlguard` from its new home, `steps/s01_email_in/sqlguard.py`. Why: keep #41's behaviour unchanged and only follow the moves.
+
 ## 2026-11-11 — Real data on this laptop
 - **Decision (Munir, 11 Nov 2026).** This laptop now develops and runs on real Innova data. The data lives **only** in `~/InnovaData/`, outside the repo, read-only. Synthetic data stays only as small test fixtures for the tests and CI; GitHub Actions never sees real data. Supersedes "Two machines" (26 Oct: "this laptop builds the app on synthetic data only").
 - **Why.** The engine, the nightly and the screens must be checked on the real package where they will run, without a round trip through the silver Mac for every check.
