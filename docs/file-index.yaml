@@ -225,6 +225,7 @@ overrides:
   steps/shared/engine/run.py: {role: "Runs the engine over a package; writes impact_events, impact_links, report.md"}
   steps/shared/engine/compare.py: {role: "Compares our run with silver's reference, aggregates only"}
   steps/shared/engine/schema.py: {role: "Shared engine config and column lists"}
+  steps/shared/engine/keys.py: {role: "The stable event key (email + line, + PO line for order events); the audit log's key"}
   system/agent/src/innova_agent/tools/impact.py: {home: step-06, role: "Tool: the engine's answer for one event"}
   system/agent/src/innova_agent/api/ui.py: {home: step-06, role: "Read API behind Orders at risk and Customer deliveries (v1 origin)"}
   system/agent/src/innova_agent/readmodel/__init__.py: {home: shared-plumbing, role: "Package marker"}
@@ -389,6 +390,7 @@ overrides:
   system/agent/tests/test_api_events.py: {home: step-10, role: "Test: Today and event endpoints"}
   system/agent/tests/test_api_email_text.py: {home: step-10, role: "Test: optional email text, off by default, never in logs or exports"}
   system/agent/tests/test_api_demo.py: {home: step-10, role: "Test: demo cases and reset endpoints"}
+  system/agent/tests/test_event_key.py: {home: step-10, role: "Test: stable event key; a decision survives a renumbered night; old id-keyed rows still read"}
   system/agent/tests/test_demo_real_data.py: {home: step-10, role: "Test: demo on a copy marked real"}
   system/agent/tests/test_exports.py: {home: step-10, role: "Test: CSV and PDF exports"}
   system/agent/tests/test_localize.py: {home: step-10, role: "Test: IT / EN display text"}
@@ -663,6 +665,7 @@ tests:
   system/agent/tests/test_api_events.py: system/agent/src/innova_agent/api/events.py
   system/agent/tests/test_api_email_text.py: system/agent/src/innova_agent/api/events.py
   system/agent/tests/test_api_demo.py: system/agent/src/innova_agent/api/demo.py
+  system/agent/tests/test_event_key.py: steps/shared/engine/keys.py
   system/agent/tests/test_demo_real_data.py: system/agent/src/innova_agent/demo.py
   system/agent/tests/test_exports.py: system/agent/src/innova_agent/exports/tables.py
   system/agent/tests/test_localize.py: system/agent/src/innova_agent/api/localize.py

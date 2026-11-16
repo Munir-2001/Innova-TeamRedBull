@@ -94,7 +94,7 @@ The owner's requirement: the app runs the whole chain nightly on Innova's data, 
 
 | # | Piece | Files | Status |
 |---|---|---|---|
-| 1 | Stable event key: email + line (+ PO line for order events); audit log keyed by it | `steps/shared/engine/schema.py`, `engine/run.py`, `pipeline/models.py`, `api/events.py`, `exports/tables.py`, `evidence/replay.py`, `demo.py` | **Can start now** |
+| 1 | Stable event key: email + line (+ PO line for order events); audit log keyed by it | `steps/shared/engine/schema.py`, `engine/run.py`, `pipeline/models.py`, `api/events.py`, `exports/tables.py`, `evidence/replay.py`, `demo.py` | **Done** (16 Nov; `steps/shared/engine/keys.py`, decisions.md) |
 | 2 | S9 core: turn builder output into the contract table and write it into the night's package; runner `events` step; export must not demand a `delay_events` view when `source: store` | new `steps/s03_po_line/package_events.py`, `nightly/runner.py`, `steps/s01_email_in/export.py` | **Can start now** (reads the store through a small interface; the real reader comes with S8) |
 | 3 | Ground-truth proxy in the replay: score events against ERP receipts; compare only on emails silver had | `nightly/link_replay.py` | **Can start now** |
 | 4 | S8: the store keeps email metadata (sender key, thread, reply-to, send time); extract calls the new linker inputs | `steps/s02_delay_event/store.py`, `extract.py` | **Blocked by #46** |

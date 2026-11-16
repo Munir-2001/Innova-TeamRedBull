@@ -938,3 +938,18 @@ No `innova-agent` command or `make` target changed.
 - **Machine lock** is checked on the package before any table or reading is read.
 - **Log:** nine counts, never ids, codes, dates or text. The builder's per-category counts stay out of the nightly log.
 - **Not done here:** the manifest does not record which source wrote `delay_events`; `event_key` will be added to the contract after its PR merges.
+
+## 2026-11-16 — Stable event key (`steps/shared/engine/keys.py`)
+- **Question.** `event_id` is a row number over (sent date, email, line, PO line). One new event for an older email shifts every later id, and the audit log stored decisions under that id, so a nightly re-link could move a decision onto another event.
+- **Choice (owner's rule).** `event_key` = `<email_id>|<line_no>` for a line-level event; `<email_id>|<line_no>|<a>|<s>|<n>|<r>` for an order-level one (codes `upper(trim())`). One pure function builds it, from the engine's `events` table up to the API.
+  - `event_id` stays for display and parity. Part A is unchanged, so `impact-compare` still joins on `event_id`.
+  - Predicted items get `risk:<Monday>|<rank>`, a rank like their id. Their decisions were already read per day.
+- **Audit log.**
+  - A new decision row has `entity_id = event_key`, and its details add `event_id` and `event_key`.
+  - Reading matches the key **or** the bare id, so rows logged before today are still found. Nothing is rewritten or deleted, and no migration was needed.
+  - The fallback has a known limit: an old row keyed by a bare id can still show on whatever event holds that id tonight. That is today's behaviour, and it only affects rows logged before the key existed.
+- **Demo reset markers** now carry `keyed_by: "event_key"` and name cases by key. A marker without `keyed_by` (written before today) still matches by `event_id`.
+- **Exports.** The decision log keeps its display column (`announced-<id>` of the night the decision was logged). It now lists rows of both kinds, where before it dropped any row that was not a bare id. The scope filter matches by key or by old id.
+- **Uniqueness.** The key assumes one line-level event per (email, line). The builder guarantees this; silver's export is not checked. `report.md` counts "events sharing an event_key" (synthetic: 0). The count is reported, not raised, so a night with such rows still publishes. Owner to check the count on the first silver run.
+- **Not done.** The route key (`announced-<event_id>`) is unchanged. A bookmarked URL can still point to another event after a re-link. No rule yet for an event that changes or disappears after a decision (note §6).
+- **Check.** Synthetic `impact-run` before (base `c81158b`) and after: PARITY, 65 events, 0 differences.
