@@ -2,8 +2,8 @@
 #   emails in send order so every link uses only what was known at the email date.
 # Input -> output: emails (+ their v3 readings) + package index + linking / sender config ->
 #   delay_events rows, cleaned lines, order-level events, candidates, counts.
-# Called by: the link replay (plan-app-email-pipeline.md S7) and the nightly events step (S9);
-#   not wired yet.
+# Called by: the link replay (plan-app-email-pipeline.md S7) and the nightly events step
+#   (s03_po_line/package_events.py, S9).
 """The delay-event builder (plan S6): one pure, deterministic, chronological function.
 
 Port of silver's `build_delay_events.py` (line cleaning, item fix, candidates, step 3 order-level
