@@ -55,6 +55,7 @@ CHECK_NAMES = [
     "prod orders / customer lines needing the item BEFORE the new date, per event p50/p90/max",
     "confidence",
     "events with tied need dates among level-1/bom demands",
+    "events sharing an event_key",
 ]
 
 

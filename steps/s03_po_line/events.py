@@ -4,11 +4,13 @@
 # Called by: steps/pipeline (via shared/engine/run.py), shared/data/contract_data.py.
 """The reference `events` table, ported from silver's `build_supply_demand_links.py`
 (docs/silver/2026-10-30/pipeline), plus the split fields `build_impact_v0.py` joins back in, and
-(post-parity) the PO line's `line_value` and `qty` for the value of the delay."""
+(post-parity) the PO line's `line_value` and `qty` for the value of the delay, and the stable
+`event_key` (`shared.engine.keys`) next to the row-number `event_id`."""
 
 import duckdb
 import pyarrow as pa
 
+from steps.shared.engine.keys import event_key_of
 from steps.shared.engine.schema import EVENT_COLUMNS
 from steps.shared.engine.sql import _same, _shape
 
@@ -32,4 +34,6 @@ def build_events(con: duckdb.DuckDBPyConnection) -> pa.Table:
           ON x.email_id = d.email_id AND x.line_no = d.line_no
          AND {_same("x", "d", ("a", "s", "n", "r"))}
         ORDER BY event_id"""  # noqa: S608
-    return _shape(con.sql(sql).to_arrow_table(), EVENT_COLUMNS)
+    table = con.sql(sql).to_arrow_table()
+    keys = pa.array([event_key_of(row) for row in table.to_pylist()], pa.string())
+    return _shape(table.append_column("event_key", keys), EVENT_COLUMNS)
