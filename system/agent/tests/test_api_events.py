@@ -161,7 +161,9 @@ def test_planner_group_on_cards_counts_and_filter(client: TestClient, anchor_run
     for card, item in zip(body["items"], anchor_run.items, strict=True):
         event = item.event
         assert card["group"] == item.group
-        assert item.group == planner_group(event.event_type, event.new_date, event.d_original)
+        # the default run is announced: its arrival is the one the group compares
+        arrives = max(part.on for part in item.arrival.arrivals)
+        assert item.group == planner_group(event.event_type, arrives, event.d_original)
     counts = {g: sum(c["group"] == g for c in body["items"]) for g in PLANNER_GROUPS}
     assert body["summary"]["by_group"] == counts
     assert counts["late"] > 0 and counts["confirmed"] > 0  # the synthetic day has both
