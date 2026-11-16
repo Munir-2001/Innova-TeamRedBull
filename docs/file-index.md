@@ -20,7 +20,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 96 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 65 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 35 |
-| [Docs and results](#docs-and-results) | 82 |
+| [Docs and results](#docs-and-results) | 83 |
 
 ## Step 01 · Email in
 
@@ -517,6 +517,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`docs/reference/nightly.md`](../docs/reference/nightly.md) | Living doc | — | — |
 | [`docs/reference/parity-kit.md`](../docs/reference/parity-kit.md) | Living doc | — | — |
 | [`docs/reference/perf.md`](../docs/reference/perf.md) | Living doc | — | — |
+| [`docs/reference/plan-to-29-nov.md`](../docs/reference/plan-to-29-nov.md) | Living doc | — | — |
 | [`docs/reference/post-parity/open-qty.md`](../docs/reference/post-parity/open-qty.md) | Living doc | — | — |
 | [`docs/reference/post-parity/prodlt-hindsight.md`](../docs/reference/post-parity/prodlt-hindsight.md) | Living doc | — | — |
 | [`docs/reference/post-parity/time-terms.md`](../docs/reference/post-parity/time-terms.md) | Living doc | — | — |
