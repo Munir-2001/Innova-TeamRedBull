@@ -40,6 +40,8 @@ class PoLine:
     d_order: date | None
     d_original: date | None
     d_received: date | None
+    # final value: read only by the rule links' `silver` mode, to reproduce silver's window
+    d_due: date | None = None
 
 
 @dataclass(frozen=True)
@@ -57,12 +59,17 @@ class Candidate:
 
 
 class PackageIndex:
-    """`po_lines` by item plus the item catalogue, read once from the package."""
+    """`po_lines` by item and by order (`(a, n)`, all series), plus the item catalogue, read
+    once from the package. A line whose `n` is not a number cannot be quoted, so it is in no
+    order."""
 
     def __init__(self, po_lines: Iterable[PoLine], catalogue: dict[str, tuple[str, str]]) -> None:
         self.by_item: dict[str, list[PoLine]] = {}
+        self.by_order: dict[tuple[str, int], list[PoLine]] = {}
         for line in po_lines:
             self.by_item.setdefault(line.item, []).append(line)
+            if line.n.strip().isdigit():
+                self.by_order.setdefault((line.a.strip(), int(line.n)), []).append(line)
         self.catalogue = catalogue  # item → (main supplier, second supplier)
 
     @classmethod
@@ -75,7 +82,7 @@ class PackageIndex:
         with duckdb.connect() as con:
             rows = con.execute(
                 "SELECT a, s, n, r, upper(trim(supplier)), upper(trim(item)), qty, d_order, "
-                "d_original, d_received FROM read_parquet(?)",
+                "d_original, d_received, d_due FROM read_parquet(?)",
                 [str(root / cs.PO_LINES.file)],
             ).fetchall()
             items = con.execute(

@@ -84,16 +84,30 @@ class LinkingConfig(_Strict):
     values, so the app's linking is comparable with `link_emails.py` / `relink_emails.py`."""
 
     candidate_window_days: int = Field(
-        default=30, ge=0, description="item-level candidates: PO lines within this many days"
+        default=30,
+        ge=0,
+        description="item-level candidates: PO lines ordered at most this many days after the "
+        "email's send date (d_order <= sent + N)",
     )
     rule_window_before_days: int = Field(
-        default=7, ge=0, description="rule links: window before the PO's dates"
+        default=7,
+        ge=0,
+        description="rule links (YY/N, order word + number): the order's earliest d_order is at "
+        "most this many days after the email's send date (d_order <= sent + N)",
     )
     rule_window_after_days: int = Field(
-        default=120, ge=0, description="rule links: window after the PO's dates"
+        default=120,
+        ge=0,
+        description="rule links (YY/N, order word + number): the order's window end is at most "
+        "this many days before the email's send date (end >= sent - N). End = the latest line "
+        "end; strict: d_received when <= sent, else d_original; silver: coalesce(d_received, "
+        "d_due, d_original)",
     )
     order_date_tolerance_days: int = Field(
-        default=3, ge=0, description="a quoted order date may differ this much"
+        default=3,
+        ge=0,
+        description="rule order number + date: the quoted order date is within this many days "
+        "of the order's earliest d_order",
     )
     max_orders_per_email_for_order_event: int = Field(
         default=3, ge=1, description="an email quoting more orders gives no order-level event"
@@ -104,7 +118,8 @@ class LinkingConfig(_Strict):
     already_received_lookback_days: int = Field(
         default=60,
         ge=0,
-        description="received this recently before the email → none:already_received",
+        description="d_received within this many days before the email's send date "
+        "→ none:already_received",
     )
     qty_over_tolerance: float = Field(
         default=0.05, ge=0, description="quantity may exceed the PO line by this share"

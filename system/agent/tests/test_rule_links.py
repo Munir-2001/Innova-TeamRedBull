@@ -1,0 +1,213 @@
+"""Rule links: PO numbers quoted in the email text (plan S3). Synthetic codes only."""
+
+from dataclasses import dataclass
+from datetime import date
+
+import pytest
+
+from steps.s03_po_line.link import PackageIndex, PoLine
+from steps.s03_po_line.rules import Mode, RuleLink, rule_links
+from steps.shared.nightly.config import LinkingConfig
+
+S1, S2 = "90000001", "90000002"
+CFG = LinkingConfig()
+
+
+def _po(
+    n: str,
+    *,
+    a: str = "2025",
+    s: str = "",
+    supplier: str = S1,
+    ordered: date | None = date(2025, 3, 3),
+    original: date | None = date(2025, 4, 1),
+    received: date | None = None,
+    due: date | None = None,
+) -> PoLine:
+    return PoLine(a, s, n, "1", supplier, "C100107A", 10.0, ordered, original, received, due)
+
+
+@dataclass(frozen=True)
+class Case:
+    name: str
+    lines: tuple[PoLine, ...]
+    text: str
+    sent: date
+    expected: tuple[tuple[str, str, str, str, str], ...]
+    accounts: frozenset[str] | None = None
+    is_forwarder: bool = False
+    mode: Mode = "strict"
+
+
+TWO_SERIES = (_po("4321"), _po("4321", s="B", supplier=S2))
+OLD = {"a": "2024", "ordered": date(2024, 6, 3), "original": date(2024, 7, 1)}
+PUSHED_OUT = (_po("4321", **OLD, due=date(2025, 2, 1)),)
+RECEIVED_LATER = (_po("4321", **OLD, received=date(2025, 2, 1)),)
+MARCH = date(2025, 3, 10)
+
+CASES = (
+    Case(
+        "number_and_date_hit",
+        (_po("4321"),),
+        "Conferma ordine n. 4321 del 04/03/2025",
+        MARCH,
+        (("2025", "", "4321", "order_number_date", "high"),),
+    ),
+    Case(
+        # 7 days off the order date: R1 refuses it, the order word + number still finds it
+        "date_outside_tolerance",
+        (_po("4321"),),
+        "order 4321 dated 10/03/2025",
+        MARCH,
+        (("2025", "", "4321", "order_word_number", "medium"),),
+    ),
+    Case(
+        # a 2-digit number is too short for the order word rule: nothing links
+        "date_outside_tolerance_no_other_rule",
+        (_po("12"),),
+        "order 12 of 10/03/2025",
+        MARCH,
+        (),
+    ),
+    Case(
+        "yy_n_is_a_date_ignored",
+        (_po("12"),),
+        "consegna prevista il 25/12/2025",
+        MARCH,
+        (),
+    ),
+    Case(
+        "yy_n_unique_by_sender_accounts",
+        TWO_SERIES,
+        "rif. 25/4321",
+        MARCH,
+        (("2025", "", "4321", "po_yy_format", "high"),),
+        accounts=frozenset({S1}),
+    ),
+    Case("yy_n_ambiguous_without_accounts", TWO_SERIES, "rif. 25/4321", MARCH, ()),
+    Case(
+        "yy_n_unique_without_accounts",
+        (_po("4321"),),
+        "rif. 25/4321",
+        MARCH,
+        (("2025", "", "4321", "po_yy_format", "medium"),),
+    ),
+    Case(
+        # the forwarder's accounts are ignored: two orders 4321 → no link
+        "forwarder_needs_unique_po",
+        TWO_SERIES,
+        "order 4321",
+        MARCH,
+        (),
+        accounts=frozenset({S1}),
+        is_forwarder=True,
+    ),
+    Case(
+        "forwarder_unique_po_low",
+        (_po("4321"),),
+        "order 4321",
+        MARCH,
+        (("2025", "", "4321", "order_word_number", "low"),),
+        accounts=frozenset({S2}),
+        is_forwarder=True,
+    ),
+    Case(
+        # same supplier, years sent and sent-1: the one ordered closest to the email, low
+        "word_number_ambiguous_low",
+        (
+            _po("4321"),
+            _po("4321", a="2024", ordered=date(2024, 11, 4), original=date(2025, 2, 1)),
+        ),
+        "PO 4321",
+        MARCH,
+        (("2025", "", "4321", "order_word_number", "low"),),
+        accounts=frozenset({S1}),
+    ),
+    Case(
+        "word_number_other_supplier_no_link",
+        (_po("4321", supplier=S2),),
+        "order 4321",
+        MARCH,
+        (),
+        accounts=frozenset({S1}),
+    ),
+    Case(
+        # ordered 11 days after the email (window: 7)
+        "po_outside_window",
+        (_po("4321"),),
+        "order 4321",
+        date(2025, 2, 20),
+        (),
+    ),
+    Case(
+        # strict ends the window on d_original (2024-07-01 < sent - 120 d)
+        "strict_ignores_final_due",
+        PUSHED_OUT,
+        "order 4321",
+        date(2025, 1, 15),
+        (),
+    ),
+    Case(
+        "silver_reads_final_due",
+        PUSHED_OUT,
+        "order 4321",
+        date(2025, 1, 15),
+        (("2024", "", "4321", "order_word_number", "medium"),),
+        mode="silver",
+    ),
+    Case(
+        "strict_ignores_later_receipt",
+        RECEIVED_LATER,
+        "order 4321",
+        date(2025, 1, 15),
+        (),
+    ),
+    Case(
+        "silver_reads_later_receipt",
+        RECEIVED_LATER,
+        "order 4321",
+        date(2025, 1, 15),
+        (("2024", "", "4321", "order_word_number", "medium"),),
+        mode="silver",
+    ),
+    Case(
+        # a year outside any fixed range still reads, since the years come from the package
+        "years_from_package",
+        (_po("4321", a="2019", ordered=date(2019, 3, 1), original=date(2019, 4, 1)),),
+        "rif. 19/4321",
+        date(2019, 3, 10),
+        (("2019", "", "4321", "po_yy_format", "medium"),),
+    ),
+    Case(
+        "year_not_in_package_ignored",
+        (_po("4321"),),
+        "rif. 24/4321",
+        MARCH,
+        (),
+    ),
+)
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c.name for c in CASES])
+def test_rule_links(case: Case) -> None:
+    index = PackageIndex(case.lines, {})
+    got = rule_links(
+        case.text, case.sent, case.accounts, case.is_forwarder, index, CFG, mode=case.mode
+    )
+    assert got == [RuleLink(*e) for e in case.expected]
+
+
+def test_window_follows_config() -> None:
+    index = PackageIndex((_po("4321"),), {})
+    wide = LinkingConfig(rule_window_before_days=15)
+    sent = date(2025, 2, 20)
+    assert rule_links("order 4321", sent, None, False, index, CFG) == []
+    assert rule_links("order 4321", sent, None, False, index, wide) == [
+        RuleLink("2025", "", "4321", "order_word_number", "medium")
+    ]
+
+
+def test_by_order_groups_series_and_skips_non_numbers() -> None:
+    index = PackageIndex((*TWO_SERIES, _po("X1")), {})
+    assert set(index.by_order) == {("2025", 4321)}
+    assert len(index.by_order[("2025", 4321)]) == 2
