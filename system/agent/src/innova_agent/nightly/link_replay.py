@@ -13,7 +13,12 @@ through `build_delay_events`, then compares the events with the package's `delay
 - line events match on `(email_id, line_no)`, order-level events on `(email_id, a, s, n, r)`;
 - per reference `match_level`: matched, same PO line, same line with another PO line, missing;
   ours-only per our `match_level`; confidence x scope on both sides; agreement on `new_date`,
-  `qty_used` and the slip for the matched rows; the builder's counts; planner groups.
+  `qty_used` and the slip for the matched rows; the builder's counts; planner groups;
+- the same comparison restricted to the emails the reference has (silver built its table from
+  part of the readings only), and our app-only events per the readings' `selection_reason`;
+- a truth proxy from ERP receipts (`d_received` of the PO line): received, received late vs
+  `d_original`, and the working-day gap to `new_date`. This is hindsight, used only in this
+  report; the linking never reads it.
 
 The report and the summary hold counts and category values only: never an email id, an order or
 item code, an account, a date list, a name or any text. The package lock applies (refused on
@@ -44,6 +49,7 @@ from steps.s03_po_line.groups import PLANNER_GROUPS, planner_group
 from steps.s03_po_line.link import PackageIndex
 from steps.shared.contract import schema as cs
 from steps.shared.nightly.config import LinkingConfig, NightlyConfigError, SenderConfig, load_config
+from steps.shared.workdays import working_days_between
 
 REPORT_FILE, SUMMARY_FILE = "report.md", "summary.json"
 MODES: tuple[Mode, ...] = ("strict", "silver")
@@ -65,6 +71,15 @@ _REF_COLUMNS = (
     "slip_days_vs_original",
 )
 _AGREEMENT = ("new_date", "qty_used", "slip_days_vs_original")
+# |d_received - new_date| in working days: upper bound of each bucket (the last is open)
+GAP_BUCKETS: tuple[tuple[str, int | None], ...] = (
+    ("<=3", 3),
+    ("4-10", 10),
+    ("11-30", 30),
+    (">30", None),
+)
+CLOSER = ("ours", "reference", "tie", "no_receipt")
+NO_READING, NO_REASON = "(no reading)", "(none)"
 NOT_FULL_ARRIVAL = (
     "Groups compare the line's `new_date` with `d_original`; this is not the full announced "
     "arrival (ship days, the last part of a split), so a ship date on the promise day counts "
@@ -129,6 +144,8 @@ class Readings:
     by_email: dict[str, V3Reading]
     line_nos: dict[str, list[int]]  # the stored line numbers, in the order given to the builder
     counts: Counter[str]
+    # `llm_v3_runs.selection_reason` per email; None when the column does not exist
+    selection: dict[str, str] | None = None
 
 
 def _iso(value: Any) -> str | None:
@@ -215,8 +232,12 @@ def load_readings(path: Path, run_id: str) -> Readings:
         by_email_lines.setdefault(key[0], []).append(row)
     by_email: dict[str, V3Reading] = {}
     line_nos: dict[str, list[int]] = {}
+    has_reason = bool(runs) and "selection_reason" in runs[0]
+    selection: dict[str, str] | None = {} if has_reason else None
     for run in runs:
         email_id = str(run["email_id"]).strip()
+        if selection is not None:
+            selection[email_id] = _txt(run["selection_reason"]) or NO_REASON
         rows = by_email_lines.get(email_id, [])
         try:
             reading = V3Reading.model_validate(
@@ -240,7 +261,7 @@ def load_readings(path: Path, run_id: str) -> Readings:
         line_nos[email_id] = [int(r["line_no"]) for r in rows]
         counts["readings"] += 1
         counts["reading_lines"] += len(rows)
-    return Readings(by_email, line_nos, counts)
+    return Readings(by_email, line_nos, counts, selection)
 
 
 # ---- emails --------------------------------------------------------------------------------------
@@ -386,9 +407,13 @@ def _grid(rows: Iterable[Row]) -> dict[str, dict[str, int]]:
     return {k: dict(sorted(v.items())) for k, v in sorted(grid.items())}
 
 
+def _ours_only(ours: list[Row], reference: list[Row]) -> list[Row]:
+    ref_keys = {_key(r) for r in reference}
+    return [r for r in ours if _key(r) not in ref_keys]
+
+
 def compare(ours: list[Row], reference: list[Row]) -> dict[str, Any]:
     by_key = {_key(r): r for r in ours}
-    ref_keys = {_key(r) for r in reference}
     # (email, PO line) of our events, any scope: a missing reference row found on the other scope
     ours_po = {(_txt(r["email_id"]), _po(r)) for r in ours}
     levels: dict[str, Counter[str]] = {}
@@ -414,7 +439,7 @@ def compare(ours: list[Row], reference: list[Row]) -> dict[str, Any]:
         "missing_in_ours",
         "other_scope_same_po_line",
     )
-    ours_only = Counter(_level(r) for r in ours if _key(r) not in ref_keys)
+    ours_only = Counter(_level(r) for r in _ours_only(ours, reference))
     return {
         "by_reference_level": {
             level: {f: int(tally[f]) for f in fields} for level, tally in sorted(levels.items())
@@ -422,6 +447,122 @@ def compare(ours: list[Row], reference: list[Row]) -> dict[str, Any]:
         "ours_only_by_level": dict(sorted(ours_only.items())),
         "confidence_scope": {"reference": _grid(reference), "ours": _grid(ours)},
         "agreement": {k: int(agreement[k]) for k in ("joined", *_AGREEMENT)},
+    }
+
+
+def compare_on_reference_emails(
+    ours: list[Row], reference: list[Row], selection: dict[str, str] | None
+) -> dict[str, Any]:
+    """The fair comparison: our events restricted to the emails the reference holds (silver
+    built it from part of the readings). The email set comes from the reference file itself.
+    Per reference level the counts equal the full comparison's by construction; the ours-only
+    and confidence numbers are the ones that change. With `selection`, every app-only event is
+    also counted per its reading's `selection_reason`, on and off the reference emails."""
+    ref_emails = {_txt(r["email_id"]) for r in reference}
+    restricted = [r for r in ours if _txt(r["email_id"]) in ref_emails]
+    result: dict[str, Any] = {
+        "reference_emails": len(ref_emails),
+        "our_events_on_reference_emails": len(restricted),
+        "our_events_on_other_emails": len(ours) - len(restricted),
+        **compare(restricted, reference),
+    }
+    if selection is not None:
+        table: dict[str, dict[str, int]] = {}
+        for row in _ours_only(ours, reference):
+            email = _txt(row["email_id"])
+            cell = table.setdefault(
+                selection.get(email, NO_READING), {"reference_emails": 0, "other_emails": 0}
+            )
+            cell["reference_emails" if email in ref_emails else "other_emails"] += 1
+        result["ours_only_by_selection_reason"] = dict(sorted(table.items()))
+    return result
+
+
+# ---- truth proxy from ERP receipts (hindsight: this report only, never the linking) -------------
+PoKey = tuple[str, str, str, str]
+Receipts = dict[PoKey, tuple[date | None, date | None]]  # PO line -> (d_received, d_original)
+
+
+def _as_date(value: Any) -> date | None:
+    if isinstance(value, datetime):
+        return value.date()
+    return value if isinstance(value, date) else None
+
+
+def receipts_by_po(index: PackageIndex) -> Receipts:
+    return {
+        (_txt(po.a), _txt(po.s), _txt(po.n), _txt(po.r)): (po.d_received, po.d_original)
+        for lines in index.by_item.values()
+        for po in lines
+    }
+
+
+def _gap(row: Row, receipts: Receipts) -> int | None:
+    """|d_received - new_date| in working days; None without a receipt or a new date."""
+    received = receipts.get(_po(row), (None, None))[0]
+    new_date = _as_date(row["new_date"])
+    if received is None or new_date is None:
+        return None
+    return abs(working_days_between(new_date, received))
+
+
+def _bucket(gap: int) -> str:
+    return next(label for label, top in GAP_BUCKETS if top is None or gap <= top)
+
+
+def _receipt_stats(rows: Iterable[Row], receipts: Receipts) -> dict[str, dict[str, Any]]:
+    """match_level -> match_confidence -> events, received, received late (> 0 calendar days
+    after `d_original`), its share, and the gap buckets (`no_new_date`: received, no date)."""
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        conf = _txt(row["match_confidence"]) or "(none)"
+        stats = out.setdefault(_level(row), {}).setdefault(
+            conf,
+            {
+                "events": 0,
+                "received": 0,
+                "received_late": 0,
+                "late_share": None,
+                "gap_workdays": {label: 0 for label, _ in GAP_BUCKETS} | {"no_new_date": 0},
+            },
+        )
+        stats["events"] += 1
+        received, original = receipts.get(_po(row), (None, None))
+        if received is None:
+            continue
+        stats["received"] += 1
+        stats["received_late"] += original is not None and received > original
+        gap = _gap(row, receipts)
+        stats["gap_workdays"]["no_new_date" if gap is None else _bucket(gap)] += 1
+    for by_conf in out.values():
+        for stats in by_conf.values():
+            if stats["received"]:
+                stats["late_share"] = round(stats["received_late"] / stats["received"], 3)
+    return {lvl: dict(sorted(v.items())) for lvl, v in sorted(out.items())}
+
+
+def _closer(mine: Row, ref: Row, receipts: Receipts) -> str:
+    """Which side's PO line was received closer to its announced `new_date` (each side's own;
+    on the joined rows they almost always agree). `no_receipt` when either side has no gap."""
+    ours_gap, ref_gap = _gap(mine, receipts), _gap(ref, receipts)
+    if ours_gap is None or ref_gap is None:
+        return "no_receipt"
+    if ours_gap == ref_gap:
+        return "tie"
+    return "ours" if ours_gap < ref_gap else "reference"
+
+
+def receipt_proxy(ours: list[Row], reference: list[Row], receipts: Receipts) -> dict[str, Any]:
+    by_key = {_key(r): r for r in ours}
+    closer: Counter[str] = Counter()
+    for ref in reference:
+        mine = by_key.get(_key(ref))
+        if mine is not None and _po(mine) != _po(ref):
+            closer[_closer(mine, ref, receipts)] += 1
+    return {
+        "ours": _receipt_stats(ours, receipts),
+        "reference": _receipt_stats(reference, receipts),
+        "other_po_line_closer": {k: int(closer[k]) for k in CLOSER},
     }
 
 
@@ -495,6 +636,8 @@ def run_replay(
             "events_line_no_renumbered": renumbered,
         },
         **compare(ours, reference),
+        "on_reference_emails": compare_on_reference_emails(ours, reference, readings.selection),
+        "receipt_proxy": receipt_proxy(ours, reference, receipts_by_po(index)),
         "excluded": {
             "solicitation": int(result.counts["excluded_solicitation"]),
             "unknown_type": int(result.counts["excluded_unknown_type"]),
@@ -524,6 +667,118 @@ def _grid_table(grid: dict[str, dict[str, int]]) -> list[str]:
     )
 
 
+def _level_table(by_level: dict[str, dict[str, int]]) -> list[str]:
+    return _table(
+        [
+            "match_level",
+            "reference",
+            "ours (same key)",
+            "same PO line",
+            "another PO line",
+            "missing in ours",
+            "of which: ours on the other scope, same PO line",
+        ],
+        ([lvl, *v.values()] for lvl, v in by_level.items()),
+    )
+
+
+def _fair_section(fair: dict[str, Any]) -> list[str]:
+    out = [
+        "## Fair comparison: only the emails the reference has",
+        "",
+        "The reference was built from part of the readings; emails read later cannot be in it. "
+        "Here our events are kept only on the emails that appear in the reference file.",
+        "",
+        *_table(
+            ["what", "count"],
+            (
+                (k, fair[k])
+                for k in (
+                    "reference_emails",
+                    "our_events_on_reference_emails",
+                    "our_events_on_other_emails",
+                )
+            ),
+        ),
+        "Per reference match_level (equal to the full table by construction):",
+        "",
+        *_level_table(fair["by_reference_level"]),
+        "Ours only, per our match_level, on those emails:",
+        "",
+        *_table(["match_level", "events"], fair["ours_only_by_level"].items()),
+        "Ours, match_confidence x event_scope, on those emails:",
+        "",
+        *_grid_table(fair["confidence_scope"]["ours"]),
+    ]
+    by_reason = fair.get("ours_only_by_selection_reason")
+    if by_reason is not None:
+        out += [
+            "All app-only events per the reading's `selection_reason`:",
+            "",
+            *_table(
+                ["selection_reason", "on reference emails", "on other emails"],
+                ([k, v["reference_emails"], v["other_emails"]] for k, v in by_reason.items()),
+            ),
+        ]
+    return out
+
+
+def _share(stats: dict[str, Any]) -> str:
+    share = stats["late_share"]
+    return "-" if share is None else f"{100 * share:.1f}%"
+
+
+def _receipt_table(by_level: dict[str, dict[str, dict[str, Any]]]) -> list[str]:
+    buckets = [label for label, _ in GAP_BUCKETS]
+    return _table(
+        [
+            "match_level",
+            "confidence",
+            "events",
+            "received",
+            "received late",
+            "late share",
+            *(f"gap {b}" for b in buckets),
+            "received, no new_date",
+        ],
+        (
+            [
+                lvl,
+                conf,
+                s["events"],
+                s["received"],
+                s["received_late"],
+                _share(s),
+                *(s["gap_workdays"][b] for b in buckets),
+                s["gap_workdays"]["no_new_date"],
+            ]
+            for lvl, by_conf in by_level.items()
+            for conf, s in by_conf.items()
+        ),
+    )
+
+
+def _receipt_section(proxy: dict[str, Any]) -> list[str]:
+    return [
+        "## Truth proxy from ERP receipts (hindsight, this report only)",
+        "",
+        "Per event, the PO line's receipt date from the ERP. `received late`: received more "
+        "than 0 calendar days after `d_original`. `gap`: |receipt - new_date| in Italian working "
+        "days. The linking never reads receipts; they are used here only.",
+        "",
+        "Ours:",
+        "",
+        *_receipt_table(proxy["ours"]),
+        "Reference:",
+        "",
+        *_receipt_table(proxy["reference"]),
+        "Same key, different PO line: whose PO line was received closer to its `new_date` "
+        "(`no_receipt`: one side or both not received):",
+        "",
+        *_table(["closer", "rows"], proxy["other_po_line_closer"].items()),
+    ]
+
+
 def render(summary: dict[str, Any]) -> str:
     t, a = summary["totals"], summary["agreement"]
     lines = [
@@ -545,18 +800,7 @@ def render(summary: dict[str, Any]) -> str:
         "Reference `rule_link` rows include silver's v1 `supplier_item_open` links, which the "
         "app does not reproduce (decision 16 Nov).",
         "",
-        *_table(
-            [
-                "match_level",
-                "reference",
-                "ours (same key)",
-                "same PO line",
-                "another PO line",
-                "missing in ours",
-                "of which: ours on the other scope, same PO line",
-            ],
-            ([lvl, *v.values()] for lvl, v in summary["by_reference_level"].items()),
-        ),
+        *_level_table(summary["by_reference_level"]),
         "## Ours only, per our match_level",
         "",
         *_table(["match_level", "events"], summary["ours_only_by_level"].items()),
@@ -574,6 +818,8 @@ def render(summary: dict[str, Any]) -> str:
             ["column", "equal", "of"],
             ((c, a[c], a["joined"]) for c in ("new_date", "qty_used", "slip_days_vs_original")),
         ),
+        *_fair_section(summary["on_reference_emails"]),
+        *_receipt_section(summary["receipt_proxy"]),
         "## Excluded event types",
         "",
         *_table(["what", "count"], summary["excluded"].items()),
@@ -636,5 +882,10 @@ def _run(args: argparse.Namespace) -> int:
     print(", ".join(f"{k} {v}" for k, v in t.items()))
     matched = sum(v["same_po_line"] for v in summary["by_reference_level"].values())
     print(f"same PO line {matched} of {t['reference_events']} reference events")
+    fair = summary["on_reference_emails"]
+    print(
+        f"ours only on reference emails {sum(fair['ours_only_by_level'].values())}, "
+        f"our events on other emails {fair['our_events_on_other_emails']}"
+    )
     print(f"wrote {out_dir / REPORT_FILE}")
     return 0

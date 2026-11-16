@@ -20,7 +20,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 96 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 72 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 35 |
-| [Docs and results](#docs-and-results) | 83 |
+| [Docs and results](#docs-and-results) | 84 |
 
 ## Step 01 · Email in
 
@@ -392,7 +392,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
-| [`steps/shared/workdays.py`](../steps/shared/workdays.py) | Working days on the Italian calendar, supplier closures, today in Rome | [`test_today_in_rome.py`](../system/agent/tests/test_today_in_rome.py), [`test_workdays.py`](../system/agent/tests/test_workdays.py) | `api/demo.py`, `api/ui.py`, `engine/guards.py` (+11) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`steps/shared/workdays.py`](../steps/shared/workdays.py) | Working days on the Italian calendar, supplier closures, today in Rome | [`test_today_in_rome.py`](../system/agent/tests/test_today_in_rome.py), [`test_workdays.py`](../system/agent/tests/test_workdays.py) | `api/demo.py`, `api/ui.py`, `engine/guards.py` (+12) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/alembic.ini`](../system/agent/alembic.ini) | Postgres migrations (Alembic) | — | — |
 | [`system/agent/alembic/env.py`](../system/agent/alembic/env.py) | Postgres migrations (Alembic) | — | — |
 | [`system/agent/alembic/script.py.mako`](../system/agent/alembic/script.py.mako) | Postgres migrations (Alembic) | — | — |
@@ -513,6 +513,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | How we work: branch, PR, make test must pass | — | — |
 | [`README.md`](../README.md) | What the app does and how to run it on synthetic data | — | — |
 | [`docs/README.md`](../docs/README.md) | Living doc | — | — |
+| [`docs/email-pipeline-note.md`](../docs/email-pipeline-note.md) | Living doc | — | — |
 | [`docs/file-index.md`](../docs/file-index.md) | Living doc | — | — |
 | [`docs/file-index.yaml`](../docs/file-index.yaml) | source of docs/file-index.md: homes, glob rules, overrides, test mapping | — | — |
 | [`docs/follow-one-email.md`](../docs/follow-one-email.md) | Living doc | — | — |
