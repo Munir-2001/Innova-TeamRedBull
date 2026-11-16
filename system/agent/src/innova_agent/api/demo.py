@@ -1,9 +1,10 @@
-"""Demo mode API (#12): the curated demo cases and the demo reset, synthetic package only.
+"""Demo mode API (#12): the curated demo cases and the demo reset, on the live package.
 
 `GET /ui/demo-cases` derives the cases from the day runs (`innova_agent.demo`), cached per
 opened package. `POST /ui/demo/reset` appends one marker row to the audit log (never a delete);
-the decision log then hides the demo cases' earlier decisions. Both refuse a real package (409)
-unless `DEMO_REAL_DATA=true` (env only; the silver Mac). Logs: counts and event keys only.
+the decision log then hides the demo cases' earlier decisions. Both refuse the live package
+(409) unless `DEMO_REAL_DATA=true` (env only); the test fixtures always allow them.
+Logs: counts and event keys only.
 """
 
 import logging
