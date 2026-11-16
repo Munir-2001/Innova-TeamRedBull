@@ -18,6 +18,7 @@ from steps.s03_po_line.delay_events import (
 )
 from steps.s03_po_line.link import PackageIndex, PoLine
 from steps.shared.contract import schema as cs
+from steps.shared.engine.keys import event_key_of
 from steps.shared.nightly.config import LinkingConfig, SenderConfig
 
 S1, S2, S3 = "90000001", "90000002", "90000003"
@@ -411,6 +412,38 @@ def test_chronology_independent_of_input_order() -> None:
         assert result.order_events == reference.order_events
         assert result.candidates == reference.candidates
         assert result.counts == reference.counts
+
+
+# ---- stored line numbers (the event key survives export -> store) --------------------------------
+def _three_lines(line_nos: tuple[int, ...] | None) -> EmailInput:
+    reading = _reading(
+        _line(order_number="500", item_code=ITEM_X),
+        _line(order_number="500", item_code=ITEM_Y),
+        _line(order_number="500", item_code=SHARED),
+    )
+    email = _email("e1", 10, reading)
+    return EmailInput(**{**email.__dict__, "line_nos": line_nos})
+
+
+def test_stored_line_numbers_give_the_export_keys() -> None:
+    result = _build([_three_lines((1, 3, 4))], MAPPED)
+    keys = [event_key_of(row) for row in result.events]
+    assert keys == ["e1|1", "e1|3", "e1|4"]
+    assert [r["line_no"] for r in result.lines] == [1, 3, 4]
+    # silver's export carries the stored line_no: the same keys
+    export = [{"email_id": "e1", "line_no": n, "event_scope": "line"} for n in (1, 3, 4)]
+    assert keys == [event_key_of(row) for row in export]
+
+
+def test_without_stored_numbers_lines_are_numbered_by_position() -> None:
+    result = _build([_three_lines(None)], MAPPED)
+    assert [event_key_of(row) for row in result.events] == ["e1|1", "e1|2", "e1|3"]
+
+
+@pytest.mark.parametrize("line_nos", [(1, 3), (1, 3, 3)], ids=["too_few", "repeated"])
+def test_stored_line_numbers_must_fit_the_reading(line_nos: tuple[int, ...]) -> None:
+    with pytest.raises(ValueError, match="line_nos"):
+        _build([_three_lines(line_nos)], MAPPED)
 
 
 def test_duplicate_email_ids_are_refused() -> None:
