@@ -192,6 +192,7 @@ Code: [`events.py` → `events`](../system/agent/src/innova_agent/api/events.py)
   "key": "announced-22",
   "source": "announced",
   "event_id": 22,
+  "event_key": "90001|1",
   "as_of": "2025-06-16",
   "po_line": {
     "a": "2025",
