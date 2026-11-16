@@ -66,7 +66,7 @@ def working_days(start: date, end: date, export_date: date, step_days: int = 1) 
 
 def _review_unit(item: DayItem) -> str:
     if item.source == "announced":
-        return f"announced-{item.event_id}"
+        return f"announced-{item.event_key}"
     scored = item.predicted.as_of.isoformat() if item.predicted else ""
     a, s, n, r = norm_key(item.event.po_line.key)
     return f"predicted-{a}|{s}|{n}|{r}|{scored}"

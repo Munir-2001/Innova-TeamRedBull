@@ -62,7 +62,10 @@ class DayItem(Strict):
 
     key: str = Field(description="`announced-<event_id>` or `predicted-<event_id>`")
     source: Source
-    event_id: int
+    event_id: int = Field(description="the night's row number: display and parity only")
+    event_key: str = Field(
+        description="stable across nights (`steps.shared.engine.keys`); decisions are keyed by it"
+    )
     as_of: date
     event: EventRecord = Field(description="the engine's event row (a pseudo-event when predicted)")
     predicted: PredictedLine | None = None

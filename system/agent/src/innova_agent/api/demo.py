@@ -28,7 +28,7 @@ from innova_agent.pipeline.models import DailyRun, Source
 from innova_agent.pipeline.options import PipelineOptions
 from innova_agent.roles import Capability
 from innova_agent.scoping import Scope, scoped_run
-from innova_agent.tools.context import DECISION_ACTION, DECISION_ENTITY
+from innova_agent.tools.context import DECISION_ACTION, DECISION_ENTITY, decision_entity_ids
 from innova_agent.tools.models import Proposal, Urgency
 from steps.shared.data.contract_data import ContractData
 from steps.shared.workdays import today_in_rome
@@ -49,6 +49,7 @@ class DemoCaseOut(Out):
     label_text: Localized = Field(description="`label` in it/en (presentation only)")
     key: str
     event_id: int
+    event_key: str
     as_of: date
     source: Source
     urgency: Urgency
@@ -144,6 +145,7 @@ def _out(case: demo.DemoCase) -> DemoCaseOut:
         label_text=demo_label_text(case.role, item.impact.summary.customer_lines_hit),
         key=item.key,
         event_id=item.event_id,
+        event_key=item.event_key,
         as_of=item.as_of,
         source=item.source,
         urgency=item.urgency,
@@ -174,9 +176,9 @@ def _shown_decisions(session: SessionDep, case: demo.DemoCase) -> int:
         select(func.count(AuditLog.id)).where(
             AuditLog.entity_type == DECISION_ENTITY,
             AuditLog.action == DECISION_ACTION,
-            AuditLog.entity_id == str(item.event_id),
+            AuditLog.entity_id.in_(decision_entity_ids(item.event_key, item.event_id)),
             AuditLog.details["as_of"].astext == item.as_of.isoformat(),
-            AuditLog.id > demo.latest_reset_id(session, item.event_id, item.as_of),
+            AuditLog.id > demo.latest_reset_id(session, item.event_key, item.event_id, item.as_of),
         )
     )
     return int(count or 0)

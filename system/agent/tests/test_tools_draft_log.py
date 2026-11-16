@@ -266,6 +266,7 @@ def test_log_decision_writes_one_audit_row(clean_db: str, ctx: ToolContext) -> N
             "planner_action": "accept",
             "reason": "partial agreed",
             "as_of": "2025-06-16",
+            "event_id": event_id,  # no such event: no key, the row keeps the bare id
         }
         assert rows[0].at == out.logged_at
 
