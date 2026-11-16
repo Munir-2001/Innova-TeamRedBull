@@ -68,15 +68,16 @@ Not done: stable event key, S8, S9, S11 (docs). 43 files changed, about 4,300 li
 ## 6. Drawbacks and risks
 
 - **No ground-truth score yet.** Agreement with silver is not correctness. The truth is the hand-labelled set (#4/#21, in progress) and, as a proxy, ERP receipts. Until then we cannot say if the 364 extra events or the 38 PO-line differences are right.
-- **The replay compares against an incomplete set.** Silver's 816 do not include wave 2. "364 app-only" overstates the disagreement; the comparable number is 47.
+- **The replay compares against an incomplete set.** Silver's 816 do not include wave 2. "364 app-only" overstates the disagreement. The fair comparison (only emails silver used) leaves **12** app-only events; 35 more are on emails silver read but used for no event; 317 are wave 2.
+- **Receipt check (proxy, hindsight only in the report).** Share of linked lines received within 3 working days of the announced date is about the same for the app and silver per link method (e.g. rule link 63% vs 66%, one-of-several 60% vs 56%, order-level 55–57% vs 53–58%). On the 38 events on another PO line, silver's line was closer 13 times, ours 3 (10 ties, 12 without a receipt): silver is more often right there, mostly rule links. Next fix to look at.
 - **62 events lost.** 30 `order_level_rule`, 22 `rule_link` (partly a silver rule that no script on disk produces; the owner accepted that), 10 others.
 - **Order-level fan-out.** 335 medium events. If the supplier meant one line, the other lines are noise in Today.
 - **Cold start.** The learned sender map is empty on day one. The 4-digit suffix prior and config overrides cover it, but early nights link worse than the replay shows.
-- **Event ids are not stable.** `event_id` is a row number over (sent date, email, line, PO line). Decisions in the audit log are stored under that number (`api/events.py`). Linking is recomputed every night, so one new event for an old email shifts every later id and detaches planner decisions.
+- **Event ids (fixed 16 Nov).** Decisions are now stored under a stable `event_key` (email + line, + PO line for order events). Old rows keyed by the number are still read. Still open: the page URL uses the number, and there is no rule for an event that moves after a planner decided on it.
 - **Events can change after a decision.** Even with a stable key, a re-link can move an event to another PO line or drop it. There is no rule yet for an event a planner already acted on.
 - **PDF pilot pending.** The next LLM run must be the 200-email pilot with PDFs (needs #46). No new readings until then, so all numbers here come from readings without attachments.
 - **Merge conflicts with #46 already exist.** This branch already edits `mailbox.py`, `extract.py`, `config.py` and `nightly.example.yaml`, which #46 also edits. The second to merge must rebase.
-- **The switch does nothing today.** Setting `source: store` is accepted by the config and silently ignored by the runner. Nobody should set it yet.
+- **The switch is not usable yet.** `source: store` now runs the `events` step, but fails the night (yesterday's package stays) until the S8 store reader exists. Nobody should set it yet.
 
 ## 7. Moving to live data
 
@@ -95,8 +96,8 @@ The owner's requirement: the app runs the whole chain nightly on Innova's data, 
 | # | Piece | Files | Status |
 |---|---|---|---|
 | 1 | Stable event key: email + line (+ PO line for order events); audit log keyed by it | `steps/shared/engine/schema.py`, `engine/run.py`, `pipeline/models.py`, `api/events.py`, `exports/tables.py`, `evidence/replay.py`, `demo.py` | **Done** (16 Nov; `steps/shared/engine/keys.py`, decisions.md) |
-| 2 | S9 core: turn builder output into the contract table and write it into the night's package; runner `events` step; export must not demand a `delay_events` view when `source: store` | new `steps/s03_po_line/package_events.py`, `nightly/runner.py`, `steps/s01_email_in/export.py` | **Can start now** (reads the store through a small interface; the real reader comes with S8) |
-| 3 | Ground-truth proxy in the replay: score events against ERP receipts; compare only on emails silver had | `nightly/link_replay.py` | **Can start now** |
+| 2 | S9 core: turn builder output into the contract table and write it into the night's package; runner `events` step; export must not demand a `delay_events` view when `source: store` | new `steps/s03_po_line/package_events.py`, `nightly/runner.py`, `steps/s01_email_in/export.py` | **Done** (16 Nov): `source: store` fails the night safely until the S8 reader exists |
+| 3 | Ground-truth proxy in the replay: score events against ERP receipts; compare only on emails silver had | `nightly/link_replay.py` | **Done** (16 Nov, results in §6) |
 | 4 | S8: the store keeps email metadata (sender key, thread, reply-to, send time); extract calls the new linker inputs | `steps/s02_delay_event/store.py`, `extract.py` | **Blocked by #46** |
 | 5 | Live mailbox. Only `mbox` and `maildir` work; IMAP and Microsoft Graph raise "not implemented" | `steps/s01_email_in/mailbox.py` (hook), new reader module | Hook **blocked by #46**; needs IT's choice and read-only access |
 | 6 | ERP → package refresh without hands. The export code exists, but the mapping from Innova's tables to the contract columns lives only in silver's script and the hand-made package. It must become a private `nightly.yaml` (one view or SELECT per table) on the data machine | private config outside the repo | Can start now on the data machine; truly live needs IT's read-only views |
