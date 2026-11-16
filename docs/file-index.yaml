@@ -161,6 +161,7 @@ overrides:
   steps/s01_email_in/package.py: {role: "Writes, copies and updates a contract package (parquet + MANIFEST.json)"}
   steps/shared/nightly/analytics.py: {role: "Builds the app's analytics store from the night's package, before current is switched"}
   steps/s01_email_in/mailbox.py: {role: "Reads new emails from an .mbox file or a maildir, read-only"}
+  steps/s01_email_in/sender.py: {role: "Keys a sender by email domain or anonymised code, never the address"}
   steps/s02_delay_event/store.py: {role: "The extraction store: a DuckDB file keyed by message-id, insert-only"}
   system/agent/src/innova_agent/pipeline/triage.py: {home: step-03, role: "Flow 1: the day's emails to their delay events and PO links"}
   system/agent/tests/nightly_helpers.py: {home: step-01, role: "Test helper: fake ERP source, synthetic mbox, tiny risk model"}
