@@ -100,8 +100,12 @@ class LinkingConfig(_Strict):
         ge=0,
         description="rule links (YY/N, order word + number): the order's window end is at most "
         "this many days before the email's send date (end >= sent - N). End = the latest line "
-        "end; strict: d_received when <= sent, else d_original; silver: coalesce(d_received, "
+        "end; strict: d_received when <= sent, else max(d_original, sent) (still open); "
+        "silver: coalesce(d_received, "
         "d_due, d_original)",
+    )
+    rule_text_chars: int = Field(
+        default=8000, ge=1, description="rule links read the first N characters of subject + body"
     )
     order_date_tolerance_days: int = Field(
         default=3,
