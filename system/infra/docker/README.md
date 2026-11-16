@@ -1,6 +1,6 @@
 # Running Innova Supplier Follow-up with Docker
 
-This folder holds the Docker setup for the whole app:
+The full setup guide (quick start, databases, live data, troubleshooting) is [`docs/setup.md`](../../../docs/setup.md). This folder holds the Docker setup for the whole app:
 
 | File | What it is |
 |---|---|

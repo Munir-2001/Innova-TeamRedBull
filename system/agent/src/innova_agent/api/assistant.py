@@ -23,10 +23,10 @@ from innova_agent.assistant.context import item_data
 from innova_agent.assistant.llm_loop import LoopLimits, run_llm
 from innova_agent.assistant.models import AssistantAnswer, AssistantRequest
 from innova_agent.config import Settings, get_settings
-from innova_agent.llm.provider import ChatProvider, OllamaProvider
+from innova_agent.pipeline.options import PipelineOptions
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import ArrivalMode
-from steps.s09_proposal.options import PipelineOptions
+from steps.shared.llm.provider import ChatProvider, OllamaProvider
 
 
 def get_assistant_provider(

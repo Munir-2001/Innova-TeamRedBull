@@ -1,6 +1,6 @@
 # Shared (steps 1, 2, 8): reads and validates the nightly YAML.
 # Input -> output: YAML -> NightlyConfig.
-# Called by: shared/nightly/runner.py.
+# Called by: innova_agent/nightly (runner, cli), s01 export and mailbox, s02 extract, s08 score.
 """The nightly YAML config (`system/config/nightly.example.yaml`), validated with pydantic.
 
 Relative paths are resolved against the config file's folder. Unknown keys are refused so a

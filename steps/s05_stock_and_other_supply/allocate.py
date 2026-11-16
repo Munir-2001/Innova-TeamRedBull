@@ -1,7 +1,7 @@
 # Step 5 · Stock and other supply: gives supply to demands in need-date order; a demand is covered
 #   when cumulative supply reaches cumulative demand.
 # Input -> output: demands (need date, qty) + arrivals (date, qty) -> cover date per demand.
-# Called by: s05_stock_and_other_supply/impact.py (_level1).
+# Called by: s05_stock_and_other_supply/shortage.py (_level1).
 """Supply-to-demand allocation, ported as is from `build_impact_v0.py::allocate`.
 
 Earliest need served first; a demand is covered on the date cumulative supply reaches cumulative

@@ -9,8 +9,8 @@ import statistics
 from datetime import date, timedelta
 
 from innova_agent.fixtures.chain_world import Demand, PoKey, PoLine, World, code
-from innova_agent.workdays import add_working_days, is_working_day
 from steps.shared.contract import schema as cs
+from steps.shared.workdays import add_working_days, is_working_day
 
 Row = dict[str, object]
 SHIP_AFTER_COMPLETION_WD = 2

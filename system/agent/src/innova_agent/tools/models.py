@@ -13,13 +13,14 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from steps.s09_proposal.urgency import Urgency as Urgency  # the step's type, re-exported
+
 ArrivalMode = Literal["announced", "with_slip"]
 """`announced` = the supplier's date (+ ship days when it is a ship date); `with_slip` = the
 same plus the supplier's p80 re-slip known at as_of (the engine's `risk` arrival mode)."""
 
 Proposal = Literal["accept", "ask_partial", "chase_and_reconfirm_customers", "chase"]
 """Must equal `reference.schema.PROPOSALS` (a test keeps them the same)."""
-Urgency = Literal["High", "Medium", "Low"]
 Language = Literal["it", "en"]
 PlannerAction = Literal["accept", "edit", "reject"]
 DemandSource = Literal["as_built", "bom"]
@@ -229,6 +230,15 @@ class ImpactLink(Strict):
     t2_source: T2Source = Field(
         default="none", description="median / p80 of the family's T2, or none (T2 = 0)"
     )
+    delay_working_days: int = Field(
+        default=0, description="delay_days in Italian working days (planned -> new completion)"
+    )
+    slack_working_days: int | None = Field(
+        default=None, description="customer margin in Italian working days; < 0 = late"
+    )
+    customer_line_value: float | None = Field(
+        default=None, description="the linked customer line's value as exported (EUR, no FX)"
+    )
 
 
 class ImpactSummary(Strict):
@@ -249,6 +259,17 @@ class ImpactSummary(Strict):
     partial_qty: float | None
     partial_by: date | None
     priority: float
+    max_delay_working_days: int = Field(
+        default=0, description="the largest link delay in Italian working days"
+    )
+    value_customers_late: float | None = Field(
+        default=None,
+        description="sum of the positive line values of the distinct customer lines that ship "
+        "late (credit lines left out); null = a late line has no value",
+    )
+    value_po_delayed: float | None = Field(
+        default=None, description="PO line value x delayed qty / ordered qty; null = unknown"
+    )
 
 
 class ImpactOutput(ToolOutput):

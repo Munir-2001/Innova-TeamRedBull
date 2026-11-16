@@ -13,8 +13,8 @@ from datetime import date
 from innova_agent.evidence.report import Stat
 from innova_agent.evidence.stats import mean, quantile, share, wilson
 from innova_agent.evidence.truth import Truth
+from innova_agent.pipeline.options import PipelineOptions
 from steps.s08_supplier_score.predicted import select_predicted
-from steps.s09_proposal.options import PipelineOptions
 from steps.shared.data.base import ChainData, PoLineKey, norm_key
 
 TOP_KS = (20, 50, 100)

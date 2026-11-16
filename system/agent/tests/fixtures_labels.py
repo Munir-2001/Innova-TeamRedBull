@@ -11,7 +11,7 @@ from pathlib import Path
 
 from openpyxl import Workbook
 
-from innova_agent.labels.read import HUMAN_COLUMNS, READ_ONLY_COLUMNS
+from steps.s02_delay_event.labels.read import HUMAN_COLUMNS, READ_ONLY_COLUMNS
 
 EXCEL_EPOCH = date(1899, 12, 30)
 

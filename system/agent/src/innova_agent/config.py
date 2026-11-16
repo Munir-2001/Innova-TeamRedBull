@@ -95,6 +95,11 @@ class Settings(BaseSettings):
         description="Customer margin minus T2 (production end -> shipment) of the produced "
         "item's family (time_terms): 'median', 'p80', or 'off' (= the reference slack, parity).",
     )
+    workdays: Literal["off", "on"] = Field(
+        default="off",
+        description="'on': the ship days of a ship date are Italian working days; 'off' (default) "
+        "= calendar days, as the reference (parity).",
+    )
     show_email_text: bool = Field(
         default=False,
         description="Show the email text (optional email_bodies table) in the event detail; "

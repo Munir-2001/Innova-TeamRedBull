@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
 from innova_agent.fixtures.catalog import INTERMEDIARY_ACCOUNT, SupplierProfile, build_suppliers
-from innova_agent.workdays import add_working_days, is_working_day
+from steps.shared.workdays import add_working_days, is_working_day
 
 PoKey = tuple[str, str, str, str]
 OPEN_ENDED = date(2999, 12, 31)

@@ -34,11 +34,11 @@ from innova_agent.assistant.models import AssistantAnswer, ToolCall
 from innova_agent.assistant.router import Language, classify, language
 from innova_agent.assistant.validate import check
 from innova_agent.config import Settings
-from innova_agent.llm.provider import ChatProvider, ChatReply, Message, ToolRequest, tool_schema
+from innova_agent.pipeline.models import DayItem
 from innova_agent.tools import registry
 from innova_agent.tools.context import ToolContext
 from innova_agent.tools.models import ImpactInput, ImpactOutput, ToolErrorOutput
-from steps.s09_proposal.models import DayItem
+from steps.shared.llm.provider import ChatProvider, ChatReply, Message, ToolRequest, tool_schema
 
 READ_ONLY_TOOLS: tuple[str, ...] = (
     "read_email",

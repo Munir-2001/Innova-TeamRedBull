@@ -21,6 +21,7 @@ x-agent-env: &agent-env
   DEMO_REAL_DATA: ${DEMO_REAL_DATA:-false}
   DEMO_ANCHOR_DAY: ${DEMO_ANCHOR_DAY:-}
   MARGIN_T2: ${MARGIN_T2:-median}
+  WORKDAYS: ${WORKDAYS:-off}
   SHOW_EMAIL_TEXT: ${SHOW_EMAIL_TEXT:-false}
 
 # The API connects as innova_app (SELECT/INSERT only on audit_log); migrate as owner.

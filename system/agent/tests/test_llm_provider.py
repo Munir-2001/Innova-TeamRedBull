@@ -1,8 +1,8 @@
 import httpx
 import pytest
 
-from innova_agent.llm import provider as provider_module
-from innova_agent.llm.provider import OllamaProvider
+from steps.shared.llm import provider as provider_module
+from steps.shared.llm.provider import OllamaProvider
 
 
 class _Resp:
@@ -71,6 +71,6 @@ def test_ollama_rephrase_posts_one_generate_call(monkeypatch: pytest.MonkeyPatch
 
 def test_build_provider_defaults_to_fake() -> None:
     from innova_agent.config import Settings
-    from innova_agent.llm.provider import FakeProvider, build_provider
+    from steps.shared.llm.provider import FakeProvider, build_provider
 
     assert isinstance(build_provider(Settings()), FakeProvider)

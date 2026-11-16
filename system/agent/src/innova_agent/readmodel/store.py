@@ -140,16 +140,20 @@ class DataStore:
                     "model/predictions_test.parquet has no (a, s, n, r) key: "
                     "re-export it with the full PO-line key (order_code is display-only)"
                 )
-            # One score per PO line, joined on the full key; order_code is not unique.
+            # Joined on the full key; order_code is not unique. `scored_on` (the nightly's
+            # derived file: one row per weekly score) keeps later scores out of an as_of view;
+            # silver's file has one order-time score per line and no such column.
+            scored_on = "scored_on::DATE" if "scored_on" in columns else "NULL::DATE"
             con.execute(
                 "CREATE VIEW predictions AS SELECT a::VARCHAR AS a, s::VARCHAR AS s, "
-                "n::VARCHAR AS n, r::VARCHAR AS r, p_late_order_time AS score "
-                f"FROM {source}"
+                "n::VARCHAR AS n, r::VARCHAR AS r, p_late_order_time AS score, "
+                f"{scored_on} AS scored_on FROM {source}"
             )
         else:
             con.execute(
                 "CREATE VIEW predictions AS SELECT NULL::VARCHAR AS a, NULL::VARCHAR AS s, "
-                "NULL::VARCHAR AS n, NULL::VARCHAR AS r, NULL::DOUBLE AS score WHERE false"
+                "NULL::VARCHAR AS n, NULL::VARCHAR AS r, NULL::DOUBLE AS score, "
+                "NULL::DATE AS scored_on WHERE false"
             )
 
     def _materialise(self) -> None:
@@ -213,6 +217,9 @@ class DataStore:
         rows = self._con.execute(f"SELECT {key}, {value} FROM {self._parquet(rel)}").fetchall()
         return {str(k): str(v) for k, v in rows if v is not None}
 
+    def close(self) -> None:
+        self._con.close()
+
     # -- queries --------------------------------------------------------------------------
     def query(self, sql: str, params: dict[str, Any] | None = None) -> list[tuple[Any, ...]]:
         with self._lock:
@@ -260,7 +267,8 @@ class DataStore:
                    sel.d_received, p.score, coalesce(ds.prod, 0), coalesce(ds.cust, 0), ds.cust_due,
                    sh.late_rate, coalesce(sh.n_received, 0)
             FROM sel
-            LEFT JOIN predictions p ON p.a = sel.a AND p.s = sel.s AND p.n = sel.n AND p.r = sel.r
+            LEFT JOIN ({_PREDICTION_SQL}) p
+                 ON p.a = sel.a AND p.s = sel.s AND p.n = sel.n AND p.r = sel.r
             LEFT JOIN ds ON ds.key = sel.key
             LEFT JOIN sh ON sh.supplier = sel.supplier
             ORDER BY sel.d_original, sel.key
@@ -407,6 +415,12 @@ class DataStore:
         )
         return [r[0] for r in rows]
 
+
+# The latest score per PO line known at $as_of (scored_on null = an order-time score).
+_PREDICTION_SQL = """
+    SELECT a, s, n, r, score FROM predictions
+    WHERE scored_on IS NULL OR scored_on <= $as_of
+    QUALIFY row_number() OVER (PARTITION BY a, s, n, r ORDER BY scored_on DESC NULLS LAST) = 1"""
 
 # Supply → demand links for the lines in CTE `sel`, as of $as_of (generic source/confidence).
 _LINKS_SQL = f"""
