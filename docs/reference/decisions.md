@@ -880,3 +880,40 @@ No `innova-agent` command or `make` target changed.
 - **One linking config.** `candidates()` reads the index's config and the fan-out reads the builder's, so the builder now refuses a mismatch (added in review).
 - **`silver` mode** changes only the rule-link window. Silver's other hindsight (thread links to later emails, the code map and tag map from all data) is not reproduced in either mode.
 - **Check.** Engine impact-run before and after on the synthetic package: PARITY (65 events, 0 differences). Deliberately broken versions fail the tests: thread `<=`, no learning, unsorted input.
+
+## 2026-11-16 — S7: link-replay, and its first run on live data
+- **Command.** `innova-agent link-replay` (`make link-replay`) feeds saved v3 readings and the mailbox export through `build_delay_events` and compares with the package's `delay_events`. There is no LLM. The report is aggregates only, never ids, codes, dates or text (tested). Choices:
+  - only error-free readings of the run; the latest wins if an email was read twice;
+  - every email builds an `EmailInput`, read or not, for the thread memory;
+  - `In-Reply-To` is resolved to an email id;
+  - a threadless email gets its own thread;
+  - the machine lock applies to the package;
+  - `--out` inside the package is refused;
+  - a minimal yaml may hold only `extract.own_domains / linking / sender`.
+- **The silver config lives outside git** (`Innova_Work/link_replay_2026-11-16/nightly.yaml`): Innova's own domains, `key: pattern` with the anonymised `FORNITORE_` code, `account_suffix_len: 4`.
+- **First live run** (16 Nov, code `ba55b2e`, readings `v3c_2026-10-28`; 35,825 emails, 4,728 read, 5,630 lines; about 84 s per mode):
+  - **Silver's 816 events:** 754 found under the same key, **716 on the same PO line (88 %)**, 38 on another PO line, 62 missing.
+    - The largest missing groups are `order_level_rule` (30) and `rule_link` (22).
+    - The `rule_link` count includes silver's v1 links, which are not reproducible.
+    - 28 solicitations are excluded by design.
+  - **On the joined rows:** `new_date` equal 754/754, `qty_used` 731/754, slip 718/754.
+  - **Per method, same PO line:**
+    - `llm_order` 33/33
+    - `llm_order+rule_link` 139/142
+    - `order_level_llm` 60/61
+    - `supplier_item_qty` 39/40
+    - `supplier_item_unique` 11/11
+    - `supplier_item_multi` 35/37
+    - `rule_link` 233/286
+    - `order_level_rule` 132/162
+    - `thread_link` 16/21
+    - `item_main_supplier_unique` 17/22
+  - **Strict vs silver mode:** the same per-method table (1,118 vs 1,113 events). Refusing silver's hindsight costs nothing measurable.
+  - **Our extra events: 364**, mostly medium:
+    - `supplier_item_multi` 80;
+    - order-level 143;
+    - `supplier_item_qty` 38;
+    - `supplier_item_unique` 32.
+
+    Why: the learned sender map covers more emails than silver's tag map (8,722 email lookups mapped). Whether they are right is for the labelled set (#4/#21), not for agreement with silver.
+- **Switch status.** `delay_events.source` stays `export`. The owner sets the threshold per method from this table (decision of 16 Nov). The next evidence is to score the extra events and the 38 PO-line disagreements on the labelled set.
