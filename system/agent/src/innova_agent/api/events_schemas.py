@@ -36,6 +36,7 @@ class EventCard(Out):
     key: str
     source: Source
     event_id: int
+    event_key: str = Field(description="stable across nights; the audit log's key")
     as_of: date
     po_line: PoLineRef
     order_code: str = Field(description="display only")
@@ -86,6 +87,7 @@ class EventCard(Out):
             key=item.key,
             source=item.source,
             event_id=item.event_id,
+            event_key=item.event_key,
             as_of=item.as_of,
             po_line=item.event.po_line,
             order_code=order_code(item.event.po_line),
@@ -160,6 +162,7 @@ class LinksResponse(Out):
     mode: ArrivalMode
     key: str
     event_id: int
+    event_key: str
     items: tuple[ImpactLink, ...]
     total: int = 0  # links of the event before paging (`offset` / `limit`)
 
@@ -174,6 +177,7 @@ class DecisionResponse(Out):
     entry_id: int
     logged_at: datetime
     event_id: int
+    event_key: str
     proposal: Proposal
 
 
@@ -218,4 +222,5 @@ class DecisionsResponse(Out):
     as_of: date
     key: str
     event_id: int
+    event_key: str
     items: tuple[DecisionEntry, ...] = Field(description="oldest first")

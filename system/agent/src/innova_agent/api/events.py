@@ -56,6 +56,7 @@ from innova_agent.tools.context import (
     DECISION_ENTITY,
     AuditDecisionLog,
     ToolContext,
+    decision_entity_ids,
 )
 from innova_agent.tools.models import ArrivalMode, LogDecisionOutput
 from steps.shared.contract.reader import ContractError
@@ -262,6 +263,7 @@ def event_links(
         mode=mode,
         key=item.key,
         event_id=item.event_id,
+        event_key=item.event_key,
         items=links[offset:end],
         total=len(links),
     )
@@ -280,6 +282,7 @@ def event_decision(
     ctx = ToolContext(data=data, decisions=AuditDecisionLog(session))
     payload = {
         "event_id": item.event_id,
+        "event_key": item.event_key,
         "proposal": item.proposal.action,
         "planner_action": body.planner_action,
         "reason": body.reason,
@@ -296,6 +299,7 @@ def event_decision(
         entry_id=logged.entry_id,
         logged_at=logged.logged_at,
         event_id=logged.event_id,
+        event_key=item.event_key,
         proposal=item.proposal.action,
     )
 
@@ -313,8 +317,10 @@ def event_decisions(
 ) -> DecisionsResponse:
     """The decisions logged on this item of this day, oldest first (audit log, read-only).
 
-    Filtered on the day as well as the event id: predicted ids are ranks of the day's risk list,
-    so the same id is another PO line on another day; and replay never shows a later decision.
+    Matched on the item's stable `event_key`, and on its bare event id for rows logged before
+    the key existed (16 Nov 2026; those rows are read, never rewritten). Filtered on the day as
+    well: predicted keys are ranks of the day's risk list, so the same key is another PO line on
+    another day; and replay never shows a later decision.
     In demo mode (synthetic package, or DEMO_REAL_DATA=true), decisions before the latest demo
     reset naming the item are hidden
     (`innova_agent.demo`; the rows stay in the append-only log).
@@ -322,13 +328,15 @@ def event_decisions(
     item = item_of(run, key)
     try:
         demo_mode = data.synthetic or settings.demo_real_data
-        after = latest_reset_id(session, item.event_id, run.as_of) if demo_mode else 0
+        after = (
+            latest_reset_id(session, item.event_key, item.event_id, run.as_of) if demo_mode else 0
+        )
         rows = session.scalars(
             select(AuditLog)
             .where(
                 AuditLog.entity_type == DECISION_ENTITY,
                 AuditLog.action == DECISION_ACTION,
-                AuditLog.entity_id == str(item.event_id),
+                AuditLog.entity_id.in_(decision_entity_ids(item.event_key, item.event_id)),
                 AuditLog.details["as_of"].astext == run.as_of.isoformat(),
                 AuditLog.id > after,
             )
@@ -341,6 +349,7 @@ def event_decisions(
         as_of=run.as_of,
         key=item.key,
         event_id=item.event_id,
+        event_key=item.event_key,
         items=tuple(
             DecisionEntry(
                 id=row.id,

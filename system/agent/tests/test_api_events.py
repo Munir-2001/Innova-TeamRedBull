@@ -232,13 +232,13 @@ def test_a_day_before_the_email_has_none_of_its_events(
 
 
 # ---------------------------------------------------------------- decision
-def _decisions(event_id: int) -> int:
+def _decisions(event_key: str) -> int:
     with db.session_scope() as session:
         return (
             session.scalar(
                 select(func.count())
                 .select_from(AuditLog)
-                .where(AuditLog.action == DECISION_ACTION, AuditLog.entity_id == str(event_id))
+                .where(AuditLog.action == DECISION_ACTION, AuditLog.entity_id == event_key)
             )
             or 0
         )
@@ -248,7 +248,7 @@ def test_decision_writes_one_audit_row(
     clean_db: str, client: TestClient, anchor_run: DailyRun
 ) -> None:
     item = next(i for i in anchor_run.items if i.source == "announced")
-    before = _decisions(item.event_id)
+    before = _decisions(item.event_key)
     response = client.post(
         f"/ui/events/{item.key}/decision",
         headers=HEADERS,
@@ -258,15 +258,23 @@ def test_decision_writes_one_audit_row(
     assert response.status_code == 200, response.text
     out = response.json()
     assert out["event_id"] == item.event_id and out["proposal"] == item.proposal.action
-    assert _decisions(item.event_id) == before + 1
+    assert out["event_key"] == item.event_key
+    assert _decisions(item.event_key) == before + 1
     with db.session_scope() as session:
         row = session.scalars(
             select(AuditLog)
-            .where(AuditLog.action == DECISION_ACTION, AuditLog.entity_id == str(item.event_id))
+            .where(AuditLog.action == DECISION_ACTION, AuditLog.entity_id == item.event_key)
             .order_by(AuditLog.id.desc())
         ).first()
         assert row is not None and row.id == out["entry_id"]
-        assert set(row.details) == {"proposal", "planner_action", "reason", "as_of"}
+        assert set(row.details) == {
+            "proposal",
+            "planner_action",
+            "reason",
+            "as_of",
+            "event_id",
+            "event_key",
+        }
         assert row.details["as_of"] == ANCHOR
 
 

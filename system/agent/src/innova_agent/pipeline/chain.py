@@ -117,6 +117,7 @@ def run_chain(ctx: ToolContext, req: ChainRequest) -> DayItem:
         key=f"{req.source}-{req.event_id}",
         source=req.source,
         event_id=req.event_id,
+        event_key=record.event_key,
         as_of=event["as_of"],
         event=record,
         predicted=req.predicted,

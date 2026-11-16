@@ -240,11 +240,13 @@ def test_a_decision_of_night_1_is_found_on_night_2(
     clean_db: str, package_dir: Path, night_2_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run_1, run_2 = _run(package_dir), _run(night_2_dir)
-    item_1 = next(i for i in run_1.items if i.source == "announced")
+    by_id_2 = {i.event_id: i for i in run_2.items if i.source == "announced"}
+    # an item of the day whose night-1 id names another event of the same day on night 2
+    item_1 = next(i for i in run_1.items if i.source == "announced" and i.event_id in by_id_2)
+    taken = by_id_2[item_1.event_id]
+    assert taken.event_key != item_1.event_key
     item_2 = next(i for i in run_2.items if i.event_key == item_1.event_key)
     assert item_2.event_id == item_1.event_id + 1  # renumbered
-    taken = next(i for i in run_2.items if i.event_id == item_1.event_id)  # its old id
-    assert taken.event_key != item_1.event_key
 
     client = _client(package_dir, monkeypatch)
     response = client.post(
@@ -278,7 +280,12 @@ def test_an_old_row_keyed_by_the_bare_event_id_is_still_read(
             action=DECISION_ACTION,
             entity_type=DECISION_ENTITY,
             entity_id=str(item.event_id),
-            details={"proposal": "chase", "planner_action": "reject", "reason": "", "as_of": ANCHOR},
+            details={
+                "proposal": "chase",
+                "planner_action": "reject",
+                "reason": "",
+                "as_of": ANCHOR,
+            },
         )
         legacy_id = legacy.id
     client = _client(package_dir, monkeypatch)

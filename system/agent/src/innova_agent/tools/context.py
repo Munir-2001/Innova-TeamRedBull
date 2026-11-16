@@ -41,14 +41,36 @@ class DecisionEntry:
     reason: str
     actor: str
     as_of: date
+    event_key: str | None = None  # None only for an event the data cannot name (bare id kept)
+
+    @property
+    def entity_id(self) -> str:
+        """The audit row's entity id: the stable event key (16 Nov 2026), else the bare id."""
+        return self.event_key or str(self.event_id)
 
     def details(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "proposal": self.proposal,
             "planner_action": self.planner_action,
             "reason": self.reason,
             "as_of": self.as_of.isoformat(),
+            # the night's row number, for display; it may name another event on a later night
+            "event_id": self.event_id,
         }
+        if self.event_key is not None:
+            out["event_key"] = self.event_key
+        return out
+
+
+def decision_entity_ids(event_key: str, event_id: int) -> tuple[str, str]:
+    """The audit entity ids that name one item's decisions: its stable key, and the bare event
+    id under which decisions were logged before 16 Nov 2026 (kept readable, never rewritten)."""
+    return (event_key, str(event_id))
+
+
+def is_legacy_entity_id(entity_id: str) -> bool:
+    """A decision row logged before the stable key: entity id = the bare event id."""
+    return entity_id.isdigit()
 
 
 class DecisionLog(Protocol):
@@ -82,7 +104,7 @@ class AuditDecisionLog:
             actor=entry.actor,
             action=DECISION_ACTION,
             entity_type=DECISION_ENTITY,
-            entity_id=str(entry.event_id),
+            entity_id=entry.entity_id,
             details=entry.details(),
         )
         return row.id, row.at

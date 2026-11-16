@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
-from innova_agent import db, demo
+from innova_agent import audit, db, demo
 from innova_agent.api import demo as demo_api
 from innova_agent.api import events as events_api
 from innova_agent.api.main import create_app
@@ -295,9 +295,11 @@ def test_reset_hides_the_demo_decisions_and_keeps_every_audit_row(
         marker = session.get(AuditLog, out["entry_id"])
         assert marker is not None
         assert (marker.entity_type, marker.action) == (demo.DEMO_ENTITY, demo.DEMO_RESET_ACTION)
+        assert marker.details["keyed_by"] == "event_key"
         assert marker.details["cases"][0] == {
             "key": first,
             "event_id": cases[0]["event_id"],
+            "event_key": cases[0]["event_key"],
             "as_of": as_of,
         }
 
@@ -306,6 +308,27 @@ def test_reset_hides_the_demo_decisions_and_keeps_every_audit_row(
     assert _shown(client, first, as_of) == [again]
     assert _reset(client)["hidden"] == 1
     assert _shown(client, first, as_of) == []
+
+
+def test_a_marker_from_before_the_event_key_still_hides_by_event_id(
+    clean_db: str, client: TestClient
+) -> None:
+    """Markers written before 16 Nov 2026 have no `keyed_by` and name cases by event id."""
+    case = _get(client, "/ui/demo-cases")["cases"][0]
+    as_of = ANCHOR.isoformat()
+    entry = _decide(client, case["key"], as_of)
+    assert entry in _shown(client, case["key"], as_of)
+    named = {"key": case["key"], "event_id": case["event_id"], "as_of": as_of}
+    with db.session_scope() as session:
+        audit.record(
+            session,
+            actor="planner-test",
+            action=demo.DEMO_RESET_ACTION,
+            entity_type=demo.DEMO_ENTITY,
+            entity_id=demo.DEMO_RESET_ENTITY_ID,
+            details={"anchor": as_of, "cases": [named]},
+        )
+    assert entry not in _shown(client, case["key"], as_of)
 
 
 def test_reset_hides_only_the_named_day(clean_db: str, client: TestClient) -> None:

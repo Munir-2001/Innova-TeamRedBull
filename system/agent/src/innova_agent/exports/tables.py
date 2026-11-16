@@ -40,7 +40,9 @@ class Table:
 
 @dataclass(frozen=True)
 class Decision:
-    """One `decision_logged` audit row (entity id = the item's event id)."""
+    """One `decision_logged` audit row. Entity id = the item's stable `event_key` (since 16 Nov
+    2026; `event_id` from the row's details, the id of that night), or the bare event id on
+    older rows (`event_key` None)."""
 
     event_id: int
     as_of: str
@@ -49,6 +51,11 @@ class Decision:
     reason: str
     actor: str
     at: datetime
+    event_key: str | None = None
+
+    @property
+    def entity_id(self) -> str:
+        return self.event_key or str(self.event_id)
 
 
 TODAY_COLUMNS = (
@@ -96,13 +103,13 @@ def _margin(item: DayItem, lang: Lang) -> str:
 
 def today_table(
     items: Sequence[DayItem],
-    decisions: dict[int, str],
+    decisions: dict[str, str],
     lang: Lang,
     as_of: date,
     mode: str,
     source: str,
 ) -> Table:
-    """`items` in the run's ranking (already filtered); `decisions`: event id -> planner action."""
+    """`items` in the run's ranking (already filtered); `decisions`: event key -> planner action."""
     rows = tuple(
         (
             str(rank),
@@ -116,7 +123,7 @@ def today_table(
             _margin(item, lang),
             value(item.proposal.action, lang),
             number(item.proposal.priority, lang, digits=2, fixed=True),
-            planner_action(decisions[item.event_id], lang) if item.event_id in decisions else "",
+            planner_action(decisions[item.event_key], lang) if item.event_key in decisions else "",
         )
         for rank, item in enumerate(items, start=1)
     )

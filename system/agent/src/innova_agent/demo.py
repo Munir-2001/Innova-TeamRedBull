@@ -7,9 +7,11 @@ delay emails (ties: the earliest). The days are scanned in that order (at most
 earlier role took. A role with no match is left out.
 
 **Demo reset** never deletes or changes an audit row (the app's DB role may only SELECT/INSERT
-on `audit_log`). It appends one marker row naming the demo cases (`event_id` + `as_of`); the
-decision log hides decisions on an item logged before the latest marker that names it, and only
-in demo mode (a synthetic package, or a real one with DEMO_REAL_DATA=true).
+on `audit_log`). It appends one marker row naming the demo cases (`event_key` + `as_of`; also
+`event_id` for display); the decision log hides decisions on an item logged before the latest
+marker that names it, and only in demo mode (a synthetic package, or a real one with
+DEMO_REAL_DATA=true). Markers written before the stable key (16 Nov 2026, no `keyed_by`) name
+the item by its bare `event_id` and are still read that way.
 
 **Real data (DEMO_REAL_DATA=true, the silver Mac).** The same rules on a real package; the anchor
 may be set with DEMO_ANCHOR_DAY. Case labels and logs carry counts and event keys only, never a
@@ -22,7 +24,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, not_, or_, select
 from sqlalchemy.orm import Session
 
 from innova_agent import audit
@@ -38,6 +40,8 @@ MAX_SCAN_DAYS = 10
 DEMO_ENTITY = "demo"
 DEMO_RESET_ACTION = "demo_reset"
 DEMO_RESET_ENTITY_ID = "synthetic"
+KEYED_BY = "event_key"
+"""`details.keyed_by` of a marker that names its cases by the stable event key."""
 
 Role = Literal["announced", "predicted", "high_customer_impact", "accept"]
 ROLE_ORDER: tuple[Role, ...] = ("announced", "predicted", "high_customer_impact", "accept")
@@ -179,7 +183,12 @@ def plan(
 # ---- reset marker ----------------------------------------------------------------------------
 def marker_cases(cases: Iterable[DemoCase]) -> list[dict[str, Any]]:
     return [
-        {"key": c.item.key, "event_id": c.item.event_id, "as_of": c.item.as_of.isoformat()}
+        {
+            "key": c.item.key,
+            "event_id": c.item.event_id,
+            "event_key": c.item.event_key,
+            "as_of": c.item.as_of.isoformat(),
+        }
         for c in cases
     ]
 
@@ -192,18 +201,30 @@ def record_reset(session: Session, actor: str, demo: DemoPlan) -> AuditLog:
         action=DEMO_RESET_ACTION,
         entity_type=DEMO_ENTITY,
         entity_id=DEMO_RESET_ENTITY_ID,
-        details={"anchor": demo.anchor.isoformat(), "cases": marker_cases(demo.cases)},
+        details={
+            "anchor": demo.anchor.isoformat(),
+            "keyed_by": KEYED_BY,
+            "cases": marker_cases(demo.cases),
+        },
     )
 
 
-def latest_reset_id(session: Session, event_id: int, as_of: date) -> int:
-    """Id of the latest reset marker naming this item of this day; 0 when none."""
-    named = [{"event_id": event_id, "as_of": as_of.isoformat()}]
+def latest_reset_id(session: Session, event_key: str, event_id: int, as_of: date) -> int:
+    """Id of the latest reset marker naming this item of this day; 0 when none. A keyed marker
+    names it by `event_key`; an older one by its bare `event_id` (the id of that night)."""
+    day = as_of.isoformat()
+    cases = AuditLog.details["cases"]
     found = session.scalar(
         select(func.max(AuditLog.id)).where(
             AuditLog.entity_type == DEMO_ENTITY,
             AuditLog.action == DEMO_RESET_ACTION,
-            AuditLog.details["cases"].contains(named),
+            or_(
+                cases.contains([{"event_key": event_key, "as_of": day}]),
+                and_(
+                    not_(AuditLog.details.has_key("keyed_by")),
+                    cases.contains([{"event_id": event_id, "as_of": day}]),
+                ),
+            ),
         )
     )
     return int(found or 0)

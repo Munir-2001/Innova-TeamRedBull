@@ -174,6 +174,7 @@ type RunSummary = {
 type EventCard = {
   key: string;                        // "announced-<event_id>" | "predicted-<event_id>"
   source: Source; event_id: number; as_of: string;
+  event_key: string;                  // 16 Nov: stable across nights (below)
   po_line: PoLineRef; order_code: string /* display only */; item: string | null;
   supplier: string;                   // supplier account
   urgency: Urgency; action: Proposal; reason: string; priority: number;
@@ -215,6 +216,13 @@ type ImpactLink = {
 };
 ```
 
+**Event key** (`event_key`, 16 Nov 2026, `steps/shared/engine/keys.py`): `event_id` is a row
+number of the night's run and moves when linking is recomputed; `event_key` does not. Line-level
+event: `<email_id>|<line_no>`; order-level event: `<email_id>|<line_no>|<a>|<s>|<n>|<r>` (codes
+`upper(trim())`). Predicted items: `risk:<scoring Monday>|<rank>` (a rank, as their id). The
+route `key` stays `announced-<event_id>` / `predicted-<event_id>`; decisions are stored and read
+by `event_key`. Additive: no field was removed or renamed.
+
 **One-line reason** (`reason_line`, `api/localize.py`): built from the worst link (the most
 negative customer margin among the hit links, ties by the earliest need date; else, no customer
 late, the earliest hit need date), e.g. IT "Serve all'ordine di produzione H202500020364 /1 il
@@ -246,7 +254,7 @@ Predicted items follow the same rule; their `new_date` is at least one day after
 so they are always `late`.
 
 ### `GET /ui/events/{key}?as_of&mode`
-The full `DayItem` of the run (`pipeline/models.py`): `key, source, event_id, as_of, event,
+The full `DayItem` of the run (`pipeline/models.py`): `key, source, event_id, event_key, as_of, event,
 predicted, link_confidence, link_by_hand, arrival, supply, impact, supplier, proposal, draft,
 tools_called` (tool names in call order), unchanged, plus `text` (3 Nov, #12): `{ reason:
 Localized, reason_line: Localized | null, trace: Localized[], top_reasons: Localized[] | null }`
@@ -262,7 +270,7 @@ screen shows `value_customers_late` as one line, "Valore esposto al ritardo" / "
 to the delay" (euro, two decimals, the UI language's separators; null = "—").
 
 ### `GET /ui/events/{key}/links?as_of&mode[&offset&limit]`
-`{ as_of, mode, key, event_id, items: ImpactLink[], total }` — the impact tree of the detail
+`{ as_of, mode, key, event_id, event_key, items: ImpactLink[], total }` — the impact tree of the detail
 screen, in engine order. Optional paging (2 Nov, docs/reference/perf.md): `offset` (≥ 0, default 0) and
 `limit` (1–5000, default: all); `total` = the event's links before paging. Without the two
 parameters the answer is unchanged (every link), so the web needs no change.
@@ -277,15 +285,17 @@ the drafts.
 
 ### `POST /ui/events/{key}/decision?as_of&mode`
 Body `{ planner_action: "accept" | "edit" | "reject", reason: string /* ≤ 500 */, actor: string }`
-→ `{ entry_id, logged_at, event_id, proposal }`. Calls the `log_decision` tool: one append-only
-`audit_log` row (`action = "decision_logged"`, `entity_id` = event id, details
-`{proposal, planner_action, reason, as_of}`); the proposal recorded is the item's action.
+→ `{ entry_id, logged_at, event_id, event_key, proposal }`. Calls the `log_decision` tool: one
+append-only `audit_log` row (`action = "decision_logged"`, `entity_id` = the item's `event_key`
+since 16 Nov, before that the bare event id; details `{proposal, planner_action, reason, as_of,
+event_id, event_key}`); the proposal recorded is the item's action.
 Sends nothing and writes nothing else. Unknown key → 404; invalid body → 422.
 
 ### `GET /ui/events/{key}/decisions?as_of&mode`
-`{ as_of, key, event_id, items: { id, at, actor, planner_action, reason, proposal }[] }`, oldest
-first (≤ 200): the `audit_log` rows with `entity_type = "delay_event"`, `action =
-"decision_logged"`, `entity_id` = the item's event id **and** `details.as_of` = `as_of`. The day
+`{ as_of, key, event_id, event_key, items: { id, at, actor, planner_action, reason, proposal }[] }`,
+oldest first (≤ 200): the `audit_log` rows with `entity_type = "delay_event"`, `action =
+"decision_logged"`, `entity_id` = the item's `event_key` or (rows logged before 16 Nov) its bare
+event id, **and** `details.as_of` = `as_of`. The day
 is part of the filter because a predicted event id is a rank of that day's risk list (the same id
 is another PO line on another day), and replay never shows a later decision. On a synthetic
 package, decisions before the latest demo reset naming the item and day are hidden (see `POST
@@ -294,7 +304,7 @@ detail's decision log (#12).
 
 ### `GET /ui/demo-cases` (demo mode: synthetic package, or DEMO_REAL_DATA=true)
 `{ anchor, window_start, window_end, cases: { role, label, label_text: { it, en }, key, event_id,
-as_of, source, urgency, action, customer_lines_hit }[] }` (`label_text` added 3 Nov: `label` in
+event_key, as_of, source, urgency, action, customer_lines_hit }[] }` (`label_text` added 3 Nov: `label` in
 both languages, plural fixed). The replay window is 2025, cut at the package's `export_date`
 and today; `anchor` (the demo's default replay day) is the window's busiest day of announced
 delay emails (ties: earliest). Cases are **derived, not hard-coded** (`innova_agent/demo.py`):
@@ -311,8 +321,9 @@ With planner scoping on, the cases come from the caller's visible items.
 ### `POST /ui/demo/reset` (demo mode: synthetic package, or DEMO_REAL_DATA=true)
 Body `{ actor: string /* 1..100 */ }` → `{ entry_id, logged_at, anchor, keys: string[], hidden }`.
 Appends **one** `audit_log` row (`entity_type = "demo"`, `action = "demo_reset"`, `entity_id =
-"synthetic"`, details `{anchor, cases: {key, event_id, as_of}[]}`); nothing is deleted or
-updated. From then on, `GET /ui/events/{key}/decisions` hides, **on a synthetic package only**,
+"synthetic"`, details `{anchor, keyed_by: "event_key", cases: {key, event_id, event_key,
+as_of}[]}`; markers written before 16 Nov have no `keyed_by` and name the item by `event_id`);
+nothing is deleted or updated. From then on, `GET /ui/events/{key}/decisions` hides, **on a synthetic package only**,
 the decisions on an item of a day logged before the latest marker naming that item and day.
 `hidden` = how many decisions this reset hid. The UI then returns to `anchor`. Real package →
 409 (nothing written); database down → 503.
@@ -376,8 +387,11 @@ language taken from the UI cookie). `lang` = `it` (default) or `en`; other forma
   `today-<as_of>`.
 - **Decision log**: the `decision_logged` audit rows logged from `start` to `end` (Italian
   calendar days, both included; `start > end` or more than 366 days → 422), oldest first, at most
-  10,000. Columns: event key (predicted ones marked our estimate), as_of, proposal, planner
-  action, reason, actor, time (Europe/Rome). File `registro-decisioni-<start>-<end>` /
+  10,000. Columns: event key (`announced-<event_id>` with the id of the night the decision was
+  logged; predicted ones marked our estimate), as_of, proposal, planner action, reason, actor,
+  time (Europe/Rome). Rows keyed by `event_key` (since 16 Nov) and by the bare event id (before)
+  are both listed; with planner scoping, a row is kept when its key (or old id) is in that day's
+  visible items. File `registro-decisioni-<start>-<end>` /
   `decision-log-<start>-<end>`.
 
 CSV: UTF-8 with BOM, one header row, `;` separator in Italian (decimal comma) and `,` in English.
