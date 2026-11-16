@@ -757,3 +757,21 @@ No `innova-agent` command or `make` target changed.
 - **Switch criterion (owner, 16 Nov).** Everything is built with `delay_events.source: export` (silver's table). The threshold for `store` is set per link method after the first replay on live data.
 - **Stable event key (owner, 16 Nov).** Question: `event_id` is a row number, so a nightly re-link can shift ids and detach planner decisions in the audit log. Choice: a stable key, email + line (+ PO line for order-level events), before the switch. Why: a decision must stay attached to the same event across nights.
 - **Validation without an LLM run.** `innova-agent link-replay` feeds silver's saved v3 readings (`email_llm_v3.duckdb`, run `v3c_2026-10-28`) through the app's linking and compares with the package's `delay_events` per link method, as an aggregates-only report. LLM re-runs are started by the owner.
+
+## 2026-11-16 — S1: typed linking config (`steps/shared/nightly/config.py`)
+- **New sections, all optional with defaults:**
+  - `extract.linking`: windows, tolerances, order-event limits, `exclude_event_types`;
+  - `extract.sender`: key `domain` | `pattern`, the optional anonymised-suffix prior, learned-map and forwarder thresholds, overrides;
+  - top-level `delay_events.source` (`export` | `store`, default `export`).
+
+  Existing config files stay valid. Defaults equal silver's measured values.
+- **Dead settings are refused.** With `key: domain`, a `pattern` or `account_suffix_len` is an error, as is a pattern without exactly one capture group. Why: a typo or leftover must never silently disable a setting.
+- **Contract mapping without extending Part A** (owner's choice, refined):
+  - `selection_reason` is written null: the nightly reads every email, so there is no selection.
+  - `sender_role` is set by code from the sender (own domain → `internal`, detected forwarder → `forwarder`, else `supplier`); the LLM's own guess stays in the extraction store.
+
+  The contract check ignores nulls in enum columns (`contract/reader.py`), so no new values are needed.
+- **Event types outside Part A are never written.**
+  - Fact: v3 readings can carry `invoice_admin`, which Part A's `event_type` list does not have.
+  - Choice: the delay-event builder drops lines whose type is not in Part A; `exclude_event_types` is checked against the LLM's v3 types.
+  - Why: such a row would fail the package check, and an invoice is not a delivery promise.
