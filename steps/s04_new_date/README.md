@@ -97,7 +97,7 @@ This runs the whole engine on the package in `DATA_DIR` (announced mode) and wri
 ## Tests
 
 - Parity with silver's reference in both modes: see the [numbers register](../../docs/evidence/numbers-register-2026-11-03.md) (coming from silver).
-- On synthetic data:
+- On generated test fixtures:
 
 ```bash
 cd system/agent && uv run pytest tests/test_reference_impact.py tests/test_tools_impact.py
