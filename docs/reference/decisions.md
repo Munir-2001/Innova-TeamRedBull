@@ -832,3 +832,24 @@ No `innova-agent` command or `make` target changed.
 
   The group is set where each `DayItem` is built (`chain.py`), since it is per event; triage works per email.
 - **Out of scope:** the Today exports do not take `group` yet; the optional `open_questions` contract table is not built.
+
+## 2026-11-16 — S5: linker completion (`steps/s03_po_line/link.py`)
+- **Silver's six levels, same names and confidence:**
+  1. `llm_order+rule_link`
+  2. `llm_order`
+  3. `rule_link` / `thread_link` / `supplier_item_qty`
+  4. `supplier_item_unique|multi`
+  5. `item_main_supplier_*`
+  6. `item_any_supplier_*`
+
+  A PO entered after the email gets +10 unless its order number matches. Ties break as silver: quantity hit, main supplier, gap to the old date, `d_original`, then `a, n, r`. High: levels 1–3 and `supplier_item_unique` (medium when the PO is after the email). Medium: `supplier_item_multi`, `item_*_unique`. Low otherwise.
+- **The sender's supplier ranks, never filters:** a candidate from another supplier stays in the list, lower.
+- **Supplier-code item map** (`SupplierCodeMap`).
+  - Key: (supplier account, the supplier's own code) → our item, learned only from readings sent strictly before the email.
+  - An answer is given only when the pair maps to exactly one item. Disagreeing evidence gives no fix; silver takes an arbitrary `min()`.
+  - It is keyed by account, not silver's 4-digit tag. A mapped item must be in the catalogue.
+- **`open_total`.** The quantity equals the open total of the supplier account's lines for the item, counting lines ordered by the email and not received before it. Silver uses the tag, and a receipt after the email.
+- **`none:already_received`.** Any line of the item received in the `already_received_lookback_days` before the email, when none is open, as silver's `BETWEEN`.
+- **Constants that stay in code:** the float-equality epsilon (0.01), the thousands-separator fix (×100 / ÷1000) and the 7-character minimum for catalogue fixes. They detect format errors and are not business tolerances; the windows and quantity tolerance are config.
+- **Compatible by default.** All new inputs (`sender_accounts`, `rule_keys`, `thread_keys`, `sent`) are optional, so existing callers give the old answers. `extract.py` is wired in S8.
+- **Check.** Engine impact-run on the synthetic package before and after: PARITY, 0 differences.
