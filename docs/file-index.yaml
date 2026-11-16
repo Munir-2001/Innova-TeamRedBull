@@ -155,6 +155,8 @@ overrides:
   # === step-01 · emails in =====================================================================
   system/agent/src/innova_agent/nightly/runner.py: {role: "Runs export, extract, score and analytics in order; switches current only if all pass"}
   system/agent/src/innova_agent/nightly/cli.py: {role: "The innova-agent nightly command; prints step counts, never values"}
+  system/agent/src/innova_agent/nightly/link_replay.py: {home: step-03, role: "innova-agent link-replay: saved v3 readings through the app's linking vs the package's delay_events; aggregates-only report"}
+  system/agent/tests/test_link_replay.py: {home: step-03, role: "Test: link-replay on synthetic readings, emails and package; known numbers, no ids in the report, laptop lock, both modes"}
   steps/shared/nightly/config.py: {role: "Reads and validates the nightly YAML"}
   steps/s01_email_in/export.py: {role: "Builds the contract package from read-only ERP and Cyberplan views"}
   steps/s01_email_in/sqlguard.py: {role: "Lets only a single SELECT / WITH reach the source database"}
@@ -602,6 +604,7 @@ overrides:
 tests:
   system/agent/tests/test_step_docs.py: system/agent/scripts/step_docs.py
   system/agent/tests/test_trace_doc.py: system/agent/scripts/trace.py
+  system/agent/tests/test_link_replay.py: system/agent/src/innova_agent/nightly/link_replay.py
   # step-01
   system/agent/tests/test_nightly_export.py: steps/s01_email_in/export.py
   system/agent/tests/test_nightly_runner.py: system/agent/src/innova_agent/nightly/runner.py
