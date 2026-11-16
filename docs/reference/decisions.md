@@ -719,3 +719,41 @@ No `innova-agent` command or `make` target changed.
 
 ## 2026-11-11 — Rebase of the cleanup and workdays/value work on PR #41
 - Question: #41 adds the `analytics` step to the nightly runner (`steps/shared/nightly/runner.py`), which the cleanup moved to `innova_agent/nightly/runner.py`. Choice: the moved runner keeps the step as #41 wrote it (export -> extract -> score -> analytics, then the switch); `steps/shared/nightly/analytics.py` stays where #41 put it, next to the nightly config, since steps 1, 2 and 8 and the runner read from there. #41's `data_shell.py` now imports `sqlguard` from its new home, `steps/s01_email_in/sqlguard.py`. Why: keep #41's behaviour unchanged and only follow the moves.
+
+## 2026-11-16 — The app's email pipeline replaces silver's scripts (plan: `plan-app-email-pipeline.md`)
+- **Goal.** Email → LLM reading → PO-line link → delay event runs as code in the nightly, on live data. No hand-run research scripts, no hard-coded lists. Silver's scripts (`link_emails.py`, `relink_emails.py`, `build_delay_events.py`) are the reference to port and to compare against, then retire.
+- **Link every extracted line, not only "delays".**
+  - Question: link only the lines the LLM labels as delays?
+  - Choice: no. Every line with a date is linked; whether it is late is decided by dates after linking.
+  - Why: on the real package, 111 of 206 order confirmations and 113 of 216 shipping notices carry a date later than the original promise. They are real delays that the supplier does not call one. Lateness needs the PO line's `d_original`, which only the link gives.
+- **Solicitations are never delay events.** Question: a `solicitation` line ("someone asks for a date") with a date? Choice: excluded from `delay_events` (config `exclude_event_types`, default `[solicitation]`). Why: it is a question, not a promise; its date is the date asked for. On the real package this removes 23 of 816 events.
+- **Planner groups come from code, not from the LLM.**
+  - Question: replace the 7 LLM event types with 3 labels ("delay / confirmation / other")?
+  - Choice: no. Keep the 7 types for extraction, labelling and debugging, and derive 3 groups for planners:
+    - **Late**: new date later than the original promise → action cards;
+    - **Confirmed**: on time or earlier → info list;
+    - **Open question**: solicitation → waiting.
+  - Why: the document type and the lateness are different questions (a confirmation can be late). The labelled set (#4/#21) uses the 7 types.
+- **Sender's supplier ranks the PO candidates.**
+  - The mailbox reader keeps a sender key: the email domain, or, for the anonymised export, the code captured by a configured pattern. The address is never stored.
+  - "Sender → supplier account" is learned from history: emails linked without using the supplier (order number + date, unique order hits), only before the email's date.
+  - Forwarders and intermediaries are detected from data: a sender whose order-linked emails spread over many supplier accounts. Config overrides exist for both maps.
+  - The sender's supplier ranks the item's open PO lines first; it never filters them.
+  - Why: 12 % of the items (22 % of the real events) are bought from 2+ suppliers. Silver's scripts already use the sender (tag = last 4 digits of the account on 621 of 815 events). Silver's forwarder list is typed into the SQL; a list in code breaks on new data.
+- **No hard-coded values.** Windows, tolerances, thresholds, the sender pattern, own domains and overrides are typed config (`extract.linking`, `extract.sender`), with defaults equal to silver's measured values. The PO year range comes from the package, not from a literal.
+- **Strict replay, not silver's hindsight.** Silver's scripts read four things not known at the email date:
+  - the tag → account map from all `po_lines`;
+  - the supplier-code map from all readings;
+  - thread links to later emails;
+  - the PO window end from `d_due` (a final value).
+
+  The app uses only data known by the email date (replay rule). A `silver` mode exists in the replay only to measure the difference.
+- **Linking is recomputed every night** from the stored readings (the store stays insert-only for readings). Why: the learned maps improve as history grows, and a reading never has to be re-run through the LLM to benefit.
+- **Contract values (owner, 16 Nov).** The app maps to Part A's values and does not extend the contract:
+  - a `sender_role` outside the 3 allowed becomes `unknown`;
+  - `selection_reason` = `nightly_all`;
+  - the original value stays in the extraction store.
+- **Silver's v1 `supplier_item_open` links (owner, 16 Nov).** No script on disk produces them. They are accepted as not reproduced, and the replay reports them separately.
+- **Switch criterion (owner, 16 Nov).** Everything is built with `delay_events.source: export` (silver's table). The threshold for `store` is set per link method after the first replay on live data.
+- **Stable event key (owner, 16 Nov).** Question: `event_id` is a row number, so a nightly re-link can shift ids and detach planner decisions in the audit log. Choice: a stable key, email + line (+ PO line for order-level events), before the switch. Why: a decision must stay attached to the same event across nights.
+- **Validation without an LLM run.** `innova-agent link-replay` feeds silver's saved v3 readings (`email_llm_v3.duckdb`, run `v3c_2026-10-28`) through the app's linking and compares with the package's `delay_events` per link method, as an aggregates-only report. LLM re-runs are started by the owner.
