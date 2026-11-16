@@ -1,8 +1,8 @@
 # UI read API contract (Phase 0.5)
 
 The web app reads everything through these agent endpoints. Screens depend only on these
-shapes, never on raw DATA_DIR columns, so swapping synthetic for real data (Phase 1) does not
-change any screen. All endpoints are internal (header `X-Internal-Token`), read-only, and
+shapes, never on raw DATA_DIR columns, so the live package and the generated test fixtures show
+the same screens. All endpoints are internal (header `X-Internal-Token`), read-only, and
 **as_of-aware**: every response is computed as if today were `as_of`, using only facts known by
 then (`sent_at <= as_of`, `d_received <= as_of`, …). Default `as_of` = today.
 
@@ -222,7 +222,7 @@ distinta)"). The arrival is the last announced part; dates dd/mm/yyyy; the margi
 out when the link has no customer slack.
 
 ### `GET /ui/events-meta`
-`{ export_date, synthetic: boolean, demo_available: boolean /* synthetic, or DEMO_REAL_DATA */,
+`{ export_date, synthetic: boolean /* true only on the test fixtures */, demo_available: boolean /* DEMO_REAL_DATA, or the test fixtures */,
 show_email_text: boolean /* SHOW_EMAIL_TEXT and an email_bodies table */,
 tables: string[], risk: { scored_by, selection } }` — the
 as_of picker is bounded by `export_date` and today.
@@ -273,12 +273,12 @@ Sends nothing and writes nothing else. Unknown key → 404; invalid body → 422
 first (≤ 200): the `audit_log` rows with `entity_type = "delay_event"`, `action =
 "decision_logged"`, `entity_id` = the item's event id **and** `details.as_of` = `as_of`. The day
 is part of the filter because a predicted event id is a rank of that day's risk list (the same id
-is another PO line on another day), and replay never shows a later decision. On a synthetic
-package, decisions before the latest demo reset naming the item and day are hidden (see `POST
+is another PO line on another day), and replay never shows a later decision. In demo mode
+(`DEMO_REAL_DATA=true`, or the test fixtures), decisions before the latest demo reset naming the item and day are hidden (see `POST
 /ui/demo/reset`). Read-only; unknown key → 404; database down → 503. Added for the event
 detail's decision log (#12).
 
-### `GET /ui/demo-cases` (demo mode: synthetic package, or DEMO_REAL_DATA=true)
+### `GET /ui/demo-cases` (demo mode: DEMO_REAL_DATA=true, or the test fixtures)
 `{ anchor, window_start, window_end, cases: { role, label, label_text: { it, en }, key, event_id,
 as_of, source, urgency, action, customer_lines_hit }[] }` (`label_text` added 3 Nov: `label` in
 both languages, plural fixed). The replay window is 2025, cut at the package's `export_date`
@@ -294,14 +294,14 @@ Role[]` (roles with no case on the scanned days; the panel says so), `real_data:
 `DEMO_ANCHOR_DAY` (env, optional) sets `anchor` and is scanned first (outside the window → 409).
 With planner scoping on, the cases come from the caller's visible items.
 
-### `POST /ui/demo/reset` (demo mode: synthetic package, or DEMO_REAL_DATA=true)
+### `POST /ui/demo/reset` (demo mode: DEMO_REAL_DATA=true, or the test fixtures)
 Body `{ actor: string /* 1..100 */ }` → `{ entry_id, logged_at, anchor, keys: string[], hidden }`.
 Appends **one** `audit_log` row (`entity_type = "demo"`, `action = "demo_reset"`, `entity_id =
 "synthetic"`, details `{anchor, cases: {key, event_id, as_of}[]}`); nothing is deleted or
-updated. From then on, `GET /ui/events/{key}/decisions` hides, **on a synthetic package only**,
+updated. From then on, `GET /ui/events/{key}/decisions` hides, **in demo mode only**,
 the decisions on an item of a day logged before the latest marker naming that item and day.
-`hidden` = how many decisions this reset hid. The UI then returns to `anchor`. Real package →
-409 (nothing written); database down → 503.
+`hidden` = how many decisions this reset hid. The UI then returns to `anchor`. Live package without
+`DEMO_REAL_DATA` → 409 (nothing written); database down → 503.
 
 ### `GET /ui/events/{key}/draft?as_of&mode&lang`
 The supplier draft of the item in `lang` (`it` default, or `en`; anything else 422), added 3 Nov
@@ -357,7 +357,7 @@ language taken from the UI cookie). `lang` = `it` (default) or `en`; other forma
   `all|announced|predicted`, repeatable `urgency`), same as_of and mode rules. Columns: rank,
   source, urgency, PO line, item, supplier account, delay or estimated arrival, customer lines
   late, worst margin, proposal, priority, planner decision (the latest `decision_logged` on the
-  item that day, hidden by a demo reset on the synthetic package as in the event detail). Predicted
+  item that day, hidden by a demo reset in demo mode as in the event detail). Predicted
   items and estimated arrivals carry "nostra stima" / "our estimate". File `oggi-<as_of>` /
   `today-<as_of>`.
 - **Decision log**: the `decision_logged` audit rows logged from `start` to `end` (Italian
