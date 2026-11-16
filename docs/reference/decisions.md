@@ -953,3 +953,15 @@ No `innova-agent` command or `make` target changed.
 - **Uniqueness.** The key assumes one line-level event per (email, line). The builder guarantees this; silver's export is not checked. `report.md` counts "events sharing an event_key" (synthetic: 0). The count is reported, not raised, so a night with such rows still publishes. Owner to check the count on the first silver run.
 - **Not done.** The route key (`announced-<event_id>`) is unchanged. A bookmarked URL can still point to another event after a re-link. No rule yet for an event that changes or disappears after a decision (note §6).
 - **Check.** Synthetic `impact-run` before (base `c81158b`) and after: PARITY, 65 events, 0 differences.
+
+## 2026-11-16 — Event key review: stored line numbers, decisions on a moved PO line
+- **A. Line numbers.** The builder numbered a reading's lines 1..n by position; the export carries silver's stored `line_no`. A stored [1, 3, 4] gave other keys under `source: store` than under `export`.
+  - Choice: `EmailInput.line_nos` (optional) carries the stored numbers; the builder uses them, else position. A count or repeat mismatch is refused (a wrong number would put a key on the wrong line).
+  - The link replay passes them, so its renumbering step and the `events_line_no_renumbered` count are gone. The S8 store reader must pass them too (TODO in `package_events.py`).
+- **B. A decision must not follow its line onto another PO line.** A line-level key (`email|line_no`) survives a re-link to another PO line, and the decision row named no PO line.
+  - Choice: `log_decision` also stores the event's PO line in the audit details (`po_line: {a, s, n, r}`). Existing rows are not touched.
+  - Reading: a keyed row whose stored PO line differs from the item's current one (codes `upper(trim())`) is not the item's decision. `GET .../decisions` returns it in a new `stale_items` list (additive; the detail page says "decided on another PO line"); the Today export does not count it as decided; the demo count skips it.
+  - Rows without a stored PO line (before today) behave as before.
+- **Accepted, not fixed: old bare-id rows.** Decisions logged before 16 Nov under a bare numeric id can still attach to whichever event holds that id tonight. Accepted because such rows exist only in demo / dev databases. Revisit before go-live: count real rows; if any, a rekey migration.
+- **Check.** Synthetic `impact-run` vs main: PARITY.
+
