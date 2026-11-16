@@ -19,10 +19,10 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from email import message_from_bytes, policy
 from email.message import EmailMessage
-from email.utils import getaddresses, parsedate_to_datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-from steps.s01_email_in.sender import sender_key
+from steps.s01_email_in.sender import sender_domain, sender_key
 from steps.shared.nightly.config import MailboxConfig, SenderConfig
 
 BODY_LIMIT = 20000
@@ -71,9 +71,7 @@ def _first_id(header: str | None) -> str:
 
 
 def _domain(sender: str | None) -> str:
-    addresses = getaddresses([sender or ""])
-    address = addresses[0][1] if addresses else ""
-    return address.rsplit("@", 1)[-1].lower() if "@" in address else ""
+    return sender_domain(sender)
 
 
 def parse_message(raw: bytes, *, sender: SenderConfig | None = None) -> MailMessage:
