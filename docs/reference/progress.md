@@ -1,6 +1,8 @@
 # Progress
 
-One short demo note per phase (what works, how to see it, known gaps). Synthetic data only — no supplier or people names.
+One short demo note per phase (what works, how to see it, known gaps). Aggregates only — no rows, supplier or people names.
+
+**16 Nov 2026:** from here on the work runs on Innova's live data (NDA signed), read from local files under `DATA_DIR`. Older entries mention synthetic data as it was then.
 
 ## Phase 0 — skeleton (2026-10-26) ✅
 
