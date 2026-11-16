@@ -1,6 +1,7 @@
 """`innova-agent link-replay` (plan S7): silver-shaped readings, emails parquet and package, all
 synthetic, give exact known report numbers; the report and the summary carry no id, code or
-account; a laptop refuses a package marked real; strict and silver modes both run."""
+account; a laptop refuses a package marked real; strict and silver modes both run; the fair
+comparison keeps only the reference's emails; known receipts give known proxy buckets."""
 
 import json
 from datetime import UTC, date, datetime
@@ -14,8 +15,14 @@ import pyarrow.parquet as pq
 import pytest
 
 from innova_agent.cli import main
-from innova_agent.nightly.link_replay import REPORT_FILE, SUMMARY_FILE, load_replay_config
+from innova_agent.nightly.link_replay import (
+    REPORT_FILE,
+    SUMMARY_FILE,
+    load_replay_config,
+    receipt_proxy,
+)
 from steps.shared.contract import schema as cs
+from steps.shared.workdays import add_working_days
 
 RUN = "v3_synthetic_run"
 S1, S2 = "90000001", "90000002"
@@ -32,6 +39,7 @@ E_LATE, E_QUOTE, E_THREAD, E_SOLICIT, E_ORDER, E_INVOICE, E_ITEM, E_ERROR = (
     9731009,
 )
 FROM = "Fornitore <ordini@fornitore-7310.example>"
+LATER_WAVE = "synthetic_later_wave"
 DATES = "consegna prevista il 20/06/2025, riga due il 05/06/2025"
 # every id, code and account of the fixture: none may reach the report or the summary
 SECRETS = (
@@ -51,7 +59,11 @@ SECRETS = (
 
 
 # ---- fixture files ------------------------------------------------------------------------------
-def _po_lines() -> pa.Table:
+Received = dict[tuple[str, str], date]  # (n, r) -> d_received
+
+
+def _po_lines(received: Received | None = None) -> pa.Table:
+    got = received or {}
     rows = [
         ("48213", "1", S1, X),
         ("48213", "2", S1, Y),
@@ -69,7 +81,7 @@ def _po_lines() -> pa.Table:
             "qty": [10.0] * len(rows),
             "d_order": [ORDERED] * len(rows),
             "d_original": [ORIGINAL] * len(rows),
-            "d_received": pa.array([None] * len(rows), pa.date32()),
+            "d_received": pa.array([got.get((r[0], r[1])) for r in rows], pa.date32()),
             "d_due": [ORIGINAL] * len(rows),
         }
     )
@@ -112,10 +124,10 @@ def _reference() -> pa.Table:
     )
 
 
-def write_package(root: Path, *, synthetic: bool = True) -> Path:
+def write_package(root: Path, *, synthetic: bool = True, received: Received | None = None) -> Path:
     contract = root / cs.CONTRACT_DIR
     contract.mkdir(parents=True)
-    pq.write_table(_po_lines(), contract / cs.PO_LINES.file)
+    pq.write_table(_po_lines(received), contract / cs.PO_LINES.file)
     pq.write_table(
         pa.table({"ar_codart": [X, Y, Z, W], "ar_forn": [S1, S1, S1, S2], "ar_forn2": [""] * 4}),
         contract / cs.ITEM_MASTER.file,
@@ -178,9 +190,15 @@ _LINE_COLUMNS = (
 )
 
 
-def _run_row(run: str, email: int, event_type: str, error: str | None = None) -> tuple[Any, ...]:
+def _run_row(
+    run: str,
+    email: int,
+    event_type: str,
+    error: str | None = None,
+    selection: str = "change_of_plan",
+) -> tuple[Any, ...]:
     return (
-        run, email, "change_of_plan", "synthetic-model", "v3", event_type, "supplier", True,
+        run, email, selection, "synthetic-model", "v3", event_type, "supplier", True,
         "production_capacity", "synthetic", '["48213"]', "[]", None, "high", 1, 0, "{}", error,
         1.0, datetime(2026, 10, 28, 1, 0), False,
     )  # fmt: skip
@@ -203,7 +221,8 @@ def write_readings(path: Path) -> Path:
         _run_row(RUN, E_SOLICIT, "solicitation"),
         _run_row(RUN, E_ORDER, "new_delivery_date"),
         _run_row(RUN, E_INVOICE, "invoice_admin"),
-        _run_row(RUN, E_ITEM, "order_confirmation"),
+        # read in a later wave: the reference has no row for this email
+        _run_row(RUN, E_ITEM, "order_confirmation", selection=LATER_WAVE),
         _run_row(RUN, E_ERROR, "new_delivery_date", error="timeout"),  # not read
         _run_row("other_run", E_QUOTE, "new_delivery_date"),  # another run: ignored
     ]
@@ -370,3 +389,175 @@ def test_minimal_config_refuses_unknown_keys(tmp_path: Path) -> None:
     config.write_text("extract:\n  own_domain: [x.example]\n", encoding="utf-8")
     with pytest.raises(RuntimeError, match="own_domain"):
         load_replay_config(config)
+
+
+# ---- fair comparison: only the reference's emails ----------------------------------------------
+def test_fair_comparison_drops_emails_outside_reference(
+    inputs: dict[str, Path], tmp_path: Path
+) -> None:
+    out = tmp_path / "out"
+    assert _replay(inputs, out) == 0
+    s = _summary(out)
+    fair = s["on_reference_emails"]
+    # E_LATE, E_THREAD, E_ORDER, E_QUOTE; E_ITEM (read later) is not in the reference
+    assert fair["reference_emails"] == 4
+    assert fair["our_events_on_reference_emails"] == 4
+    assert fair["our_events_on_other_emails"] == 1
+    # the full comparison counts E_ITEM's event as ours-only; the fair one does not
+    assert s["ours_only_by_level"] == {"supplier_item_qty": 1}
+    assert fair["ours_only_by_level"] == {}
+    assert fair["by_reference_level"] == s["by_reference_level"]
+    assert fair["confidence_scope"]["ours"] == {"high": {"line": 3}, "medium": {"order": 1}}
+    assert fair["agreement"] == s["agreement"]
+    # the breakdown takes the reasons from the readings, whatever they are named
+    assert fair["ours_only_by_selection_reason"] == {
+        LATER_WAVE: {"reference_emails": 0, "other_emails": 1}
+    }
+    report = (out / REPORT_FILE).read_text("utf-8")
+    assert "## Fair comparison" in report and LATER_WAVE in report
+
+
+def test_fair_comparison_without_selection_reason(inputs: dict[str, Path], tmp_path: Path) -> None:
+    with duckdb.connect(str(inputs["readings"])) as con:
+        con.execute("ALTER TABLE llm_v3_runs DROP COLUMN selection_reason")
+    out = tmp_path / "out"
+    assert _replay(inputs, out) == 0
+    fair = _summary(out)["on_reference_emails"]
+    assert "ours_only_by_selection_reason" not in fair
+    assert fair["ours_only_by_level"] == {}
+    assert "selection_reason" not in (out / REPORT_FILE).read_text("utf-8")
+
+
+# ---- truth proxy from ERP receipts -------------------------------------------------------------
+# 48213/1 one working day after June 20, late; 48213/2 on the promise, on time; 48214/1 ten
+# working days after June 20, late; 48299/1 not received.
+RECEIVED: Received = {
+    ("48213", "1"): date(2025, 6, 23),
+    ("48213", "2"): ORIGINAL,
+    ("48214", "1"): date(2025, 7, 4),
+}
+_BUCKET = {"le3": "<=3", "b4_10": "4-10", "b11_30": "11-30", "gt30": ">30"}
+
+
+def _stats(
+    events: int, received: int, late: int, share: float | None, **gaps: int
+) -> dict[str, Any]:
+    buckets = {"<=3": 0, "4-10": 0, "11-30": 0, ">30": 0, "no_new_date": 0}
+    buckets.update({_BUCKET[k]: v for k, v in gaps.items()})
+    return {
+        "events": events,
+        "received": received,
+        "received_late": late,
+        "late_share": share,
+        "gap_workdays": buckets,
+    }
+
+
+def test_receipt_proxy_numbers(inputs: dict[str, Path], tmp_path: Path) -> None:
+    package = write_package(tmp_path / "received", received=RECEIVED)
+    out = tmp_path / "out"
+    assert _replay({**inputs, "package": package}, out) == 0
+    s = _summary(out)
+    # receipts after the emails change nothing in the linking
+    assert s["totals"]["our_events"] == 5
+    assert s["ours_only_by_level"] == {"supplier_item_qty": 1}
+    proxy = s["receipt_proxy"]
+    assert proxy["ours"] == {
+        "llm_order": {"high": _stats(2, 2, 1, 0.5, le3=2)},
+        "order_level_rule": {"medium": _stats(1, 0, 0, None)},
+        "supplier_item_qty": {"high": _stats(1, 1, 0, 0.0, le3=1)},
+        "thread_link": {"high": _stats(1, 1, 1, 1.0, b4_10=1)},
+    }
+    assert proxy["reference"] == {
+        # line 2 says June 5 on 48213/1, received June 23: 12 working days
+        "llm_order": {"high": _stats(2, 2, 2, 1.0, le3=1, b11_30=1)},
+        "order_level_rule": {"medium": _stats(1, 0, 0, None)},
+        "rule_link": {"high": _stats(1, 1, 1, 1.0, b4_10=1)},
+        "thread_link": {"high": _stats(1, 1, 1, 1.0, b4_10=1)},
+    }
+    # E_LATE line 2: ours (48213/2, received on June 5) beats the reference's 48213/1
+    assert proxy["other_po_line_closer"] == {"ours": 1, "reference": 0, "tie": 0, "no_receipt": 0}
+    report = (out / REPORT_FILE).read_text("utf-8")
+    assert "## Truth proxy from ERP receipts" in report and "50.0%" in report
+
+
+def test_receipt_report_has_no_ids_or_dates(inputs: dict[str, Path], tmp_path: Path) -> None:
+    package = write_package(tmp_path / "received", received=RECEIVED)
+    out = tmp_path / "out"
+    assert _replay({**inputs, "package": package}, out) == 0
+    secrets = (*SECRETS, "2025-0", "/06/2025", "/07/2025")
+    for name in (REPORT_FILE, SUMMARY_FILE):
+        text = (out / name).read_text("utf-8")
+        assert [s for s in secrets if s in text] == [], name
+
+
+ANNOUNCED = date(2025, 9, 15)  # a Monday; -30 crosses 15 Aug, which both sides skip alike
+
+
+def _event(n: str, new_date: date | None) -> dict[str, Any]:
+    return {
+        "email_id": "1",
+        "line_no": 1,
+        "event_scope": "line",
+        "match_level": "llm_order",
+        "match_confidence": "high",
+        "a": "2025",
+        "s": "",
+        "n": n,
+        "r": "1",
+        "new_date": new_date,
+    }
+
+
+def _receipt(gap: int | None) -> tuple[date | None, date | None]:
+    """Received `gap` working days after ANNOUNCED (None: not received); promised ANNOUNCED."""
+    return (None if gap is None else add_working_days(ANNOUNCED, gap), ANNOUNCED)
+
+
+@pytest.mark.parametrize(
+    ("ours_gap", "ref_gap", "expected"),
+    [
+        (0, 5, "ours"),
+        (-2, 1, "reference"),  # the gap is absolute: early counts as far as late
+        (4, -4, "tie"),
+        (None, 3, "no_receipt"),
+        (3, None, "no_receipt"),
+        (None, None, "no_receipt"),
+    ],
+)
+def test_other_po_line_closer(ours_gap: int | None, ref_gap: int | None, expected: str) -> None:
+    receipts = {
+        ("2025", "", "1", "1"): _receipt(ours_gap),
+        ("2025", "", "2", "1"): _receipt(ref_gap),
+    }
+    proxy = receipt_proxy([_event("1", ANNOUNCED)], [_event("2", ANNOUNCED)], receipts)
+    assert proxy["other_po_line_closer"] == {
+        k: int(k == expected) for k in ("ours", "reference", "tie", "no_receipt")
+    }
+
+
+@pytest.mark.parametrize(
+    ("gap", "bucket", "late"),
+    [
+        (0, "<=3", 0),
+        (3, "<=3", 1),
+        (-3, "<=3", 0),
+        (4, "4-10", 1),
+        (10, "4-10", 1),
+        (11, "11-30", 1),
+        (-30, "11-30", 0),
+        (31, ">30", 1),
+    ],
+)
+def test_receipt_gap_buckets(gap: int, bucket: str, late: int) -> None:
+    receipts = {("2025", "", "1", "1"): _receipt(gap)}
+    stats = receipt_proxy([_event("1", ANNOUNCED)], [], receipts)["ours"]["llm_order"]["high"]
+    assert stats["received"] == 1 and stats["received_late"] == late
+    assert stats["gap_workdays"][bucket] == 1
+    assert sum(stats["gap_workdays"].values()) == 1
+
+
+def test_receipt_without_new_date() -> None:
+    receipts = {("2025", "", "1", "1"): _receipt(0)}
+    stats = receipt_proxy([_event("1", None)], [], receipts)["ours"]["llm_order"]["high"]
+    assert stats["received"] == 1 and stats["gap_workdays"]["no_new_date"] == 1
