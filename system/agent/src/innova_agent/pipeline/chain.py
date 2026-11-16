@@ -27,6 +27,7 @@ from innova_agent.tools.models import (
     StockAndSupplyOutput,
     SupplierHistoryOutput,
 )
+from steps.s03_po_line.groups import planner_group
 from steps.s08_supplier_score.predicted import PredictedLine
 
 DRAFT_TOOL = "draft_supplier_email"
@@ -107,6 +108,7 @@ def run_chain(ctx: ToolContext, req: ChainRequest) -> DayItem:
         predicted=req.predicted,
         link_confidence=req.link_confidence,
         link_by_hand=req.link_confidence != "high",
+        group=planner_group(record.event_type, record.new_date, record.d_original),
         arrival=arrival,
         supply=supply,
         impact=impact,

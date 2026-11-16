@@ -21,7 +21,14 @@ from typing import Any
 import pyarrow as pa
 
 from innova_agent.pipeline.chain import ChainRequest, run_chain
-from innova_agent.pipeline.models import DailyRun, DayItem, RunSummary, TriageItem, rank_key
+from innova_agent.pipeline.models import (
+    DailyRun,
+    DayItem,
+    RunSummary,
+    TriageItem,
+    group_counts,
+    rank_key,
+)
 from innova_agent.pipeline.options import PipelineOptions
 from innova_agent.pipeline.triage import run_triage
 from innova_agent.tools.context import DecisionLog, MemoryDecisionLog, ToolContext, ToolTrace
@@ -84,6 +91,7 @@ def _summary(
         link_by_hand=sum(i.link_by_hand for i in items),
         by_urgency=dict(sorted(Counter(i.urgency for i in items).items())),
         by_proposal=dict(sorted(Counter(i.proposal.action for i in items).items())),
+        by_group=group_counts(items),
         risk_scoring_date=selection.scoring_date,
         risk_selection=options.risk_selection_text,
     )

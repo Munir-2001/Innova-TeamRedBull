@@ -33,6 +33,7 @@ from innova_agent.api.events_schemas import (
     EventDetail,
     EventsMeta,
     EventsResponse,
+    GroupFilter,
     LinksResponse,
     RiskMeta,
     ScopeInfo,
@@ -194,9 +195,14 @@ def events(
     scope: ScopeDep,
     mode: ArrivalMode = "announced",
     source: SourceFilter = "all",
+    group: GroupFilter = "all",
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 200,
 ) -> EventsResponse:
-    kept = [i for i in run.items if source == "all" or i.source == source]
+    kept = [
+        i
+        for i in run.items
+        if (source == "all" or i.source == source) and (group == "all" or i.group == group)
+    ]
     return EventsResponse(
         as_of=run.as_of,
         mode=mode,
