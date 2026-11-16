@@ -53,6 +53,35 @@ extract:
   # since: 2026-11-01     # ignore older emails
   run_id: nightly_v3
   # system_prompt_file: <path/to/silver_llm_v3_system.txt>   # silver's exact prompt text
+  # Email line -> PO line linking. Defaults are silver's measured values; omit to keep them.
+  linking:
+    candidate_window_days: 30
+    rule_window_before_days: 7
+    rule_window_after_days: 120
+    order_date_tolerance_days: 3
+    max_orders_per_email_for_order_event: 3   # more orders quoted: no order-level event
+    max_open_lines_order_event: 3             # more open lines on the order: no order-level event
+    already_received_lookback_days: 60
+    qty_over_tolerance: 0.05                  # share above the PO qty still accepted
+    exclude_event_types: [solicitation]       # v3 event types never turned into delay events
+  # Sender key and the sender -> supplier account map (learned from history, before each email).
+  sender:
+    key: domain             # domain | pattern (the address itself is never stored)
+    # Anonymised mailbox export (documented format, not a real value):
+    # key: pattern
+    # pattern: 'FORNITORE_(\d{3,5})'   # exactly one capture group
+    # account_suffix_len: 4            # code = last N digits of an account; cold-start prior only
+    min_links: 2            # linked emails before a sender is mapped
+    min_share: 0.6          # top account's share of those emails
+    forwarder_min_accounts: 3     # a forwarder spreads over at least this many accounts
+    forwarder_max_top_share: 0.5  # ... with no account above this share
+    forwarder_overrides: []       # sender keys always treated as forwarders
+    supplier_overrides: {}        # {<sender_key>: [<supplier_account>, ...]}
+
+# Where the package's delay_events come from: export (silver's table, the tables entry above)
+# or store (the app's own linking, from the extraction store; switch only after link-replay).
+delay_events:
+  source: export
 
 score:
   model_card: <path/to/risk_v2/card.json>   # see docs/reference/nightly.md, "Model card"
