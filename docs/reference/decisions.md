@@ -813,3 +813,22 @@ No `innova-agent` command or `make` target changed.
   Enough history with no dominant account gives nothing, not the prior.
 - **Forwarders.** Linked emails spread over at least `forwarder_min_accounts` accounts, with no account above `forwarder_max_top_share`; or an override. `accounts_for` and `is_forwarder` are independent, and the linker combines them; with the defaults a detected forwarder never gets learned accounts anyway (top share ≤ 0.5 < 0.6).
 - **Speed.** The evidence is kept sorted per sender and per account and queried with bisect: 50k synthetic emails took 0.03 s to add and 0.14 s to query.
+
+## 2026-11-16 — S10: planner groups in the Today API (`steps/s03_po_line/groups.py`)
+- **Rule.**
+  - `solicitation` → `open_question`, even with a date (type trimmed, any case);
+  - no announced date → `open_question` (nothing promised yet);
+  - no `d_original` → `late` (lateness cannot be ruled out, so the event never drops off the action cards);
+  - announced arrival later than `d_original` → `late`, else `confirmed`.
+- **Which date: the announced arrival, not the raw `new_date`.**
+  - Question: compare the email's `new_date` with the promise?
+  - Choice: compare the arrival step 4 computes in `announced` mode: ship days added for a ship date, the last part of a split, no risk re-slip.
+  - Why: a ship date on the promise day arrives 3 days late. The first version compared `new_date` and would have filed it as "confirmed"; this was caught in review. Without the re-slip, the group does not change with the arrival mode the planner picks. `pipeline/chain.py` computes it with `delayed_arrivals`.
+- **Predicted events** go through the same rule and are always `late` by construction; `source=predicted` still tells them apart.
+- **API.**
+  - `DayItem.group` and `EventCard.group`;
+  - `summary.by_group` (always all three keys), counted over the whole visible day before the `source` / `group` / `limit` filters, so tab counts stay put;
+  - `GET /ui/events?group=all|late|confirmed|open_question`, default `all` (unchanged behaviour).
+
+  The group is set where each `DayItem` is built (`chain.py`), since it is per event; triage works per email.
+- **Out of scope:** the Today exports do not take `group` yet; the optional `open_questions` contract table is not built.

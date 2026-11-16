@@ -12,8 +12,10 @@ The LLM's event types stay for extraction and labelling; planners see three grou
 
 The type and the lateness are different questions: a confirmation can be late, so the group is
 decided by dates, except for a solicitation, whose date is the date asked for, not a promise.
-The dates are the ones the engine uses (`steps/s03_po_line/events.py`): the event's `new_date`
-and the PO line's `d_original`, never the line's current due date.
+The dates are the engine's: the announced arrival (step 4 `delayed_arrivals` in `announced`
+mode: ship days added, the last part of a split, no re-slip), passed in by the caller as
+`new_date`, and the PO line's `d_original`; never the line's current due date. A ship date on
+the promise day therefore counts as late (the goods arrive after it).
 
 A missing date never hides an event from the action cards when there is something to act on:
 - no `new_date`: nothing was promised, so the event waits for an answer -> `open_question`;
