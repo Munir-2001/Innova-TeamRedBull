@@ -449,3 +449,16 @@ def test_backtest_columns_come_from_the_po_line() -> None:
     assert event["d_received"] == date(2025, 6, 25)
     assert event["actual_minus_new_date"] == 5
     assert event["qty_above_po"] is True
+
+
+def test_index_and_builder_config_must_match() -> None:
+    """One LinkingConfig: candidates() reads the index's, the order fan-out the builder's."""
+    index = PackageIndex([], {}, cfg=LinkingConfig(candidate_window_days=10))
+    with pytest.raises(ValueError, match="same LinkingConfig"):
+        build_delay_events([], index, LinkingConfig(), SenderConfig(), own_domains=frozenset())
+
+
+def test_v3_quality_reason_maps_to_part_a() -> None:
+    from steps.s03_po_line.delay_events import _REASON_TO_PART_A
+
+    assert _REASON_TO_PART_A["quality"] in cs.REASONS

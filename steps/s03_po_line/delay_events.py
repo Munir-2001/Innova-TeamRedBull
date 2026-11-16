@@ -60,6 +60,8 @@ USABLE_CONFIDENCE = frozenset({"high", "medium"})
 # Silver's step 3 priorities: the LLM's order number at the sender's supplier beats a rule link.
 ORDER_LEVEL_LLM, ORDER_LEVEL_RULE = "order_level_llm", "order_level_rule"
 _REASON_FALLBACK = "other"
+# v3 reason names that Part A spells differently (same meaning), before the fallback.
+_REASON_TO_PART_A = {"quality": "quality_rework"}
 
 
 @dataclass(frozen=True)
@@ -363,8 +365,9 @@ class _Builder:
 
     def _email_fields(self, email: EmailInput, who: _Sender, reading: V3Reading) -> Row:
         reason = reading.reason_category
+        reason = _REASON_TO_PART_A.get(reason, reason) if reason is not None else reason
         if reason not in cs.REASONS:
-            # a v3 reason Part A does not list (e.g. `quality`): the contract's catch-all
+            # a v3 reason Part A does not list and that has no rename: the catch-all
             self.result.counts[f"reason_mapped:{reason}"] += 1
             reason = _REASON_FALLBACK
         return {
@@ -495,4 +498,7 @@ def build_delay_events(
     (the learned maps improve as history grows; the readings stay insert-only)."""
     if mode not in ("strict", "silver"):
         raise ValueError(f"unknown mode {mode!r}")
+    if index.cfg != linking:
+        # candidates() reads index.cfg and the order fan-out reads `linking`: one config only
+        raise ValueError("build the PackageIndex with the same LinkingConfig as the builder")
     return _Builder(index, linking, sender_cfg, own_domains, mode).run(emails)

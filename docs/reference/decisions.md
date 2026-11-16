@@ -853,3 +853,30 @@ No `innova-agent` command or `make` target changed.
 - **Constants that stay in code:** the float-equality epsilon (0.01), the thousands-separator fix (×100 / ÷1000) and the 7-character minimum for catalogue fixes. They detect format errors and are not business tolerances; the windows and quantity tolerance are config.
 - **Compatible by default.** All new inputs (`sender_accounts`, `rule_keys`, `thread_keys`, `sent`) are optional, so existing callers give the old answers. `extract.py` is wired in S8.
 - **Check.** Engine impact-run on the synthetic package before and after: PARITY, 0 differences.
+
+## 2026-11-16 — S6: the delay-event builder (`steps/s03_po_line/delay_events.py`)
+- **One pure, chronological function** for the nightly and the replay, `build_delay_events`. Emails are walked by `(sent_at, email_id)`, and the result does not depend on input order (tested over shuffles). A repeated `email_id` is refused.
+- **Per email:**
+  1. the sender (forwarder flag, accounts);
+  2. rule links;
+  3. thread keys from strictly earlier emails of the thread or the parent's thread;
+  4. per line, clean → item fix → candidates → quantity scope;
+  5. order-level events;
+  6. only then the learners take this email's evidence (sender map, supplier-code map, thread memory).
+- **What teaches the sender map:**
+  - supplier-independent links only: `order_number_date` rule links, and LLM order numbers that match exactly one order;
+  - own-domain mail teaches nothing (it would make Innova look like a forwarder), but its links still feed thread memory;
+  - a forwarder's evidence is kept, so it stays detected.
+- **Thread memory** holds rule links plus inherited orders (silver's R5), not item-level picks. Inheritance applies only to an email with no rule links of its own. It is filtered to the sender's accounts when known.
+- **Order-level events:**
+  - only for lines with no item candidate at all, as silver;
+  - `order_level_llm` needs the sender's accounts, so a forwarder or unknown sender can only get `order_level_rule`;
+  - a medium order event is kept only when no line event of the email sits on the same PO line.
+- **Contract fit:**
+  - `selection_reason` null; `sender_role` from the sender;
+  - `supplier_tag` = the anonymised code (pattern key, digits only), else null, so a domain is never written to the package;
+  - solicitations and types outside Part A are dropped (counted);
+  - v3 `quality` → Part A `quality_rework` (renamed in review; the first version sent it to `other`); any other unknown reason → `other`, counted.
+- **One linking config.** `candidates()` reads the index's config and the fan-out reads the builder's, so the builder now refuses a mismatch (added in review).
+- **`silver` mode** changes only the rule-link window. Silver's other hindsight (thread links to later emails, the code map and tag map from all data) is not reproduced in either mode.
+- **Check.** Engine impact-run before and after on the synthetic package: PARITY (65 events, 0 differences). Deliberately broken versions fail the tests: thread `<=`, no learning, unsorted input.
