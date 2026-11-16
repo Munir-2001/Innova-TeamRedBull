@@ -30,13 +30,13 @@ The pipeline code is in `steps/` (one importable package per box of the process 
 
 ## Machines and data (updated 16 Nov 2026: live data)
 
-The NDA with Innova is signed (16 Nov 2026) and Innova has given permission to work on the live data, including with cloud LLMs. The work moves from synthetic data to **live data**.
+The NDA with Innova is signed (16 Nov 2026) and Innova has given permission to work on the live data, including with cloud LLMs. The work runs on **live data**.
 
 | | Data machine (silver Mac, later Innova's server) | Team laptops covered by the NDA |
 |---|---|---|
-| Data | live Innova data in **local files** under `DATA_DIR`: the contract package (parquet), the analytics / extraction / LLM DuckDB files, the mailbox file | a local copy of the live package when needed, under `DATA_DIR`; synthetic data for development without data |
+| Data | live Innova data in **local files** under `DATA_DIR`: the contract package (parquet), the analytics / extraction / LLM DuckDB files, the mailbox file | a local copy of the live package when needed, under `DATA_DIR`; generated test fixtures for the tests |
 | Work | nightly: export, LLM extraction, linking, delay events, scoring; the backtest | the app: engine, API, UI, agents |
-| `.env` | `MACHINE=silver`, `DATA_DIR=<local folder>` | `MACHINE=silver` with `DATA_DIR` when using the live package; `MACHINE=laptop` (default) refuses data not marked synthetic (`innova_agent/machine.py`) |
+| `.env` | `MACHINE=silver`, `DATA_DIR=<local folder>` | `MACHINE=silver` with `DATA_DIR` when using the live package; `MACHINE=laptop` (default) opens only the generated test fixtures (`innova_agent/machine.py`) |
 
 - **The software always reads the data from the local DB files** set up under `DATA_DIR` (parquet + DuckDB). Nothing is fetched from a shared drive or a remote database at run time, and code never hard-codes a data path.
 - **Real files never go into git**: not this repo, not its tests, fixtures, logs, docs or commits, and not any other repo (prototypes included). Tests keep using generated fixtures. Docs hold aggregates only (counts, percentages).
@@ -71,7 +71,7 @@ The NDA with Innova is signed (16 Nov 2026) and Innova has given permission to w
 
 ## The chain (impact engine, `steps/`: one package per box of the process diagram)
 
-**Port the reference engine first (Phase 0).** The reference is `build_supply_demand_links.py` and `build_impact_v0.py` (see `docs/reference/handoff-2026-10-30.md` §3). Reproduce it exactly, with table-driven tests on synthetic data, before any agent or UI work. Improvements (stock, T terms) come after parity, each as a separate step with its own tests.
+**Port the reference engine first (Phase 0).** The reference is `build_supply_demand_links.py` and `build_impact_v0.py` (see `docs/reference/handoff-2026-10-30.md` §3). Reproduce it exactly, with table-driven tests on generated test fixtures, before any agent or UI work. Improvements (stock, T terms) come after parity, each as a separate step with its own tests.
 
 **Stable dates only.** These export dates are FINAL values that move with the order: component need dates, production launch dates, customer confirmed/due dates, and the PO current date `d_due`. The engine never reads them. Instead it uses:
 - **production order planned completion** = `d_original` (the Cyberplan due date at creation)
@@ -79,7 +79,7 @@ The NDA with Innova is signed (16 Nov 2026) and Innova has given permission to w
 - **customer due** = `d_original`, else requested
 - **PO line**: original promise `d_original`
 
-The synthetic data carries both planned and final dates, so a test catches a mistake.
+The generated test fixtures carry both planned and final dates, so a test catches a mistake.
 
 **Reference engine (per event, as of the email date, stock = 0 / unknown):**
 1. **Supply** for the item: other open PO lines at their original date, plus the delayed line at its new date.
@@ -193,7 +193,7 @@ Rule: if an element does not show an engine output or lead to a planner decision
   - Postgres 16 = operational DB (users, planner assignments, the append-only audit log of decisions)
   - DuckDB/Parquet in `DATA_DIR` = read-only input
 - **Docker:** `system/infra/docker/compose.yaml`; the root `docker-compose.yml` includes it.
-- **Makefile:** `dev`, `test`, `seed-synthetic`, `import`, `impact-run`, `nightly` (`make help` lists all).
+- **Makefile:** `dev`, `test`, `seed-synthetic` (generates the test fixtures), `import`, `impact-run`, `nightly` (`make help` lists all).
 - **Tests:** pytest (agent), Vitest + Playwright (web). `make test` must pass before any task is done.
 
 ## Conventions

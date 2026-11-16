@@ -36,7 +36,7 @@ gh pr create --base main                    # say what and why; link the issue (
 
 ## Rules that never bend
 
-- **Synthetic data only.** No real Innova data, names, emails or item codes in code, tests, fixtures, logs or commit messages. The only exception is the aggregates pack in `results/`, kept by team decision (3 Nov).
+- **Live data stays out of git.** The app reads Innova's live data only from local files under `DATA_DIR`. No real Innova data, names, emails or item codes in code, tests, fixtures, logs or commit messages; tests use generated test fixtures. The only exception is the aggregates pack in `results/`, kept by team decision (3 Nov).
 - **The tool only advises.** Never write to the ERP or Cyberplan; never send email without a human click.
 - **Decisions are deterministic code with tests.** The LLM only extracts and drafts, behind the provider interface; tests use the fake provider.
 - **Every engine function takes `as_of`** and reads nothing known after it.
