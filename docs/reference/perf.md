@@ -7,7 +7,7 @@ computed. Each fix has an output-equality test.
 
 ## Method
 
-**Package.** `make seed-real` writes a real-scale **synthetic** contract package to
+**Package.** `make seed-real` writes a real-scale contract package of **generated test fixtures** to
 `system/agent/var/synthetic-real/` (git-ignored) in about 3 s:
 `innova-agent seed-synthetic --scale real [--scale-factor F]` (`fixtures/chain_scale.py`,
 `chain_scale_sql.py`). It is built in DuckDB SQL with seeded hashes (no Python loop over rows).

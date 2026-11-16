@@ -1,6 +1,6 @@
-# Presentation kit (synthetic only)
+# Presentation kit
 
-Assets for the team's slides and the demo. **Everything here is synthetic.** Real numbers come only from the numbers register (#14), as silver exports them.
+Assets for the team's slides and the demo. **The screenshots here come from the generated test fixtures, not the live data.** Real numbers come only from the numbers register (#14), as silver exports them.
 
 ## The one question
 
@@ -19,11 +19,11 @@ How to tell it, in one minute:
    - Nothing known after the email date is used.
 3. **Risk model as a second input.** Every Monday the model lists the open PO lines likely to be late. These lines go through the same chain, marked *predicted* and *our estimate*, so a delay can show up before the supplier writes.
 4. **The planner decides.** Today ranks the items. The planner opens one, checks the impact tree and the draft, then accepts, edits or rejects. Every decision goes to an append-only log.
-5. **Silver vs the app.** Silver holds the real data and runs the engine on real history (parity on 816 events). This laptop holds code and synthetic data only. The two share schemas and aggregates, never rows.
+5. **Live data, kept out of git.** The app runs on Innova's live data, read from local files under `DATA_DIR` (parity with silver's engine on 816 real events). Real files never go into git: tests use generated test fixtures.
 
 ## Screenshots
 
-All three come from the e2e stack on synthetic data, anchor day 16 Jun 2025. Each comes in light and dark, in Italian (the app's default) in [`../screenshots/presentation-it/`](../../screenshots/presentation-it/) and in English in [`../screenshots/presentation/`](../../screenshots/presentation/), same file names.
+All three come from the e2e stack on the generated test fixtures, anchor day 16 Jun 2025. Each comes in light and dark, in Italian (the app's default) in [`../screenshots/presentation-it/`](../../screenshots/presentation-it/) and in English in [`../screenshots/presentation/`](../../screenshots/presentation/), same file names.
 
 | Screen | File | What it shows |
 |---|---|---|
@@ -53,5 +53,5 @@ Accept one case, then press **Reset demo**. This hides the demo cases' decisions
   - It runs on-prem; see `docs/reference/deploy/innova-onprem.md`.
   - The LLM only reads emails and drafts text. Every number it states is checked against the engine's tools; if one fails, the rule-based answer is shown instead.
 - **Do not:**
-  - quote counts or rates from these screenshots as results, because they are synthetic
+  - quote counts or rates from these screenshots as results, because they come from test fixtures
   - show real supplier, customer or people's names, even on the silver Mac's screen
