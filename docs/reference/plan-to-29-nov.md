@@ -84,6 +84,9 @@ New issues to open on Tue 17:
 | Fri 20 | Planner session with the prototype screens: agree the layout items | Iadi, Munir, planners |
 | all week | Labelling; model comparison; report outline | labelling team; Fatima; Ines + Laura |
 
+**Merge checklist**
+- [ ] After #46 merges: update the docs to the live pipeline with PDF attachments (step 01/02 pages, nightly.md, setup.md, follow-one-email.md)
+
 ### Week 2: Mon 23 – Sun 29 Nov
 | Day | What | Who |
 |---|---|---|
