@@ -18,10 +18,13 @@ from innova_agent.cli import main
 from innova_agent.nightly.link_replay import (
     REPORT_FILE,
     SUMMARY_FILE,
+    load_emails,
+    load_readings,
     load_replay_config,
     receipt_proxy,
 )
 from steps.shared.contract import schema as cs
+from steps.shared.nightly.config import SenderConfig
 from steps.shared.workdays import add_working_days
 
 RUN = "v3_synthetic_run"
@@ -348,6 +351,33 @@ def test_report_numbers(inputs: dict[str, Path], tmp_path: Path) -> None:
     assert s["planner_groups"] == {"late": 3, "confirmed": 2, "open_question": 0}
     report = (out / REPORT_FILE).read_text("utf-8")
     assert "# Link replay" in report and "not the full announced arrival" in report
+
+
+def test_stored_line_numbers_reach_the_builder(tmp_path: Path) -> None:
+    """A reading stored as lines [1, 3] keeps those numbers, so its event keys match the export."""
+    path = tmp_path / "gaps.duckdb"
+    june20 = date(2025, 6, 20)
+    with duckdb.connect(str(path)) as con:
+        con.execute(f"CREATE TABLE llm_v3_runs ({_RUN_COLUMNS})")
+        con.execute(f"CREATE TABLE llm_v3_lines ({_LINE_COLUMNS})")
+        con.execute(
+            f"INSERT INTO llm_v3_runs VALUES ({', '.join('?' * 21)})",
+            _run_row(RUN, E_LATE, "new_delivery_date"),
+        )
+        con.executemany(
+            f"INSERT INTO llm_v3_lines VALUES ({', '.join('?' * 15)})",
+            [_line_row(RUN, E_LATE, n, "48213", X, june20) for n in (3, 1)],
+        )
+    readings = load_readings(path, RUN)
+    emails, _ = load_emails(
+        write_emails(tmp_path / "emails.parquet"),
+        SenderConfig(),
+        readings.by_email,
+        readings.line_nos,
+    )
+    by_id = {e.email_id: e.line_nos for e in emails}
+    assert by_id[str(E_LATE)] == (1, 3)
+    assert by_id[str(E_QUOTE)] is None  # not read: no line numbers
 
 
 def test_report_has_no_ids(inputs: dict[str, Path], tmp_path: Path) -> None:

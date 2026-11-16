@@ -68,7 +68,11 @@ _REASON_TO_PART_A = {"quality": "quality_rework"}
 class EmailInput:
     """One email as the builder needs it. Independent of `MailMessage`, so the replay can build
     it from silver's saved readings and the nightly from its store. `reading` is None for mail
-    that is not read (own domain, not read yet): it still counts for thread links."""
+    that is not read (own domain, not read yet): it still counts for thread links.
+
+    `line_nos` are the stored line numbers of the reading's lines, in the same order (a store can
+    hold [1, 3, 4]). They make the event key the same whether `delay_events` comes from the
+    export or from the store; without them the lines are numbered 1..n by position."""
 
     email_id: str
     sent_at: datetime
@@ -79,6 +83,7 @@ class EmailInput:
     subject: str
     body: str
     reading: V3Reading | None = None
+    line_nos: tuple[int, ...] | None = None
 
 
 @dataclass
@@ -174,6 +179,17 @@ def _po_fields(po: PoLine | None) -> Row:
     }
 
 
+def _line_numbers(email: EmailInput, reading: V3Reading) -> tuple[int, ...]:
+    """The stored line numbers when given, else 1..n by position."""
+    if email.line_nos is None:
+        return tuple(range(1, len(reading.lines) + 1))
+    numbers = tuple(int(n) for n in email.line_nos)
+    if len(numbers) != len(reading.lines) or len(set(numbers)) != len(numbers):
+        # a mismatch would put an event key on the wrong line
+        raise ValueError("line_nos must give one distinct number per reading line")
+    return numbers
+
+
 def _days(later: date | None, earlier: date | None) -> int | None:
     return (later - earlier).days if later and earlier else None
 
@@ -257,7 +273,9 @@ class _Builder:
         if email.reading is not None:
             counts["emails_read"] += 1
             text = (email.subject or "") + "\n" + cut(email.body)
-            for line_no, model_line in enumerate(email.reading.lines, 1):
+            for line_no, model_line in zip(
+                _line_numbers(email, email.reading), email.reading.lines, strict=True
+            ):
                 cleaned, _ = clean_line(line_no, model_line, sent, text)
                 row = self._line(email, who, cleaned, rule_keys, thread_keys)
                 lines.append(row)

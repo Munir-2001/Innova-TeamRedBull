@@ -16,8 +16,9 @@ the thread memory). `InMemoryEventInputs` serves tests.
 
 TODO(S8): the store-backed reader. It needs the email metadata the extraction store does not keep
 yet (sender key, sender domain, thread, In-Reply-To, send time), which comes with S8 after PR #46.
-It must also give the reading's lines in their stored `line_no` order: the builder numbers lines
-1..n in the order given (see `link_replay._renumber`). Until it exists, `source: store` fails the
+It must also pass the stored line numbers (`EmailInput.line_nos`, in the order of the reading's
+lines): without them the builder numbers lines 1..n by position, and a stored [1, 3, 4] would give
+other event keys than the export (decisions 16 Nov). Until it exists, `source: store` fails the
 night loudly instead of writing an empty table.
 
 Counts only: the step returns and logs numbers, never ids, codes, dates or text.

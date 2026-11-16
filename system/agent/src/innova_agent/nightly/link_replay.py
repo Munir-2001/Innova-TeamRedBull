@@ -288,11 +288,23 @@ def _sent_at(value: Any) -> datetime | None:
     return found if found.tzinfo is not None else found.replace(tzinfo=UTC)
 
 
+def _stored_line_nos(
+    line_nos: dict[str, list[int]] | None, email_id: str, readings: dict[str, V3Reading]
+) -> tuple[int, ...] | None:
+    if line_nos is None or email_id not in readings:
+        return None
+    return tuple(line_nos.get(email_id, ()))
+
+
 def load_emails(
-    path: Path, sender_cfg: SenderConfig, readings: dict[str, V3Reading]
+    path: Path,
+    sender_cfg: SenderConfig,
+    readings: dict[str, V3Reading],
+    line_nos: dict[str, list[int]] | None = None,
 ) -> tuple[list[EmailInput], Counter[str]]:
     """An `EmailInput` for every email with a send date; `in_reply_to` becomes the `email_id`
-    of the email with that message id ('' when unknown)."""
+    of the email with that message id ('' when unknown). `line_nos` are the stored line numbers
+    per reading, so the builder keeps them in the event key."""
     if not Path(path).is_file():
         raise ReplayError(f"no emails file at {path}")
     counts: Counter[str] = Counter()
@@ -340,6 +352,7 @@ def load_emails(
                 subject=str(row["subject"] or ""),
                 body=str(row["body"] or ""),
                 reading=readings.get(email_id),
+                line_nos=_stored_line_nos(line_nos, email_id, readings),
             )
         )
     known = {e.email_id for e in emails}
@@ -582,19 +595,6 @@ def _commit() -> str:
     return done.stdout.strip() or "unknown"
 
 
-def _renumber(events: list[Row], line_nos: dict[str, list[int]]) -> int:
-    """The builder numbers lines 1..n in the order given; put back the stored `line_no` so
-    line keys compare with the reference. Returns the number of rows changed."""
-    changed = 0
-    for row in events:
-        stored = line_nos.get(row["email_id"], [])
-        position = int(row["line_no"])
-        if 1 <= position <= len(stored) and stored[position - 1] != position:
-            row["line_no"] = stored[position - 1]
-            changed += 1
-    return changed
-
-
 def run_replay(
     *,
     readings_path: Path,
@@ -611,14 +611,15 @@ def run_replay(
         raise ReplayError(f"unknown mode {mode!r}")
     cfg = load_replay_config(config_path)
     readings = load_readings(readings_path, run_id)
-    emails, email_counts = load_emails(emails_path, cfg.sender, readings.by_email)
+    emails, email_counts = load_emails(
+        emails_path, cfg.sender, readings.by_email, readings.line_nos
+    )
     index = PackageIndex.load(Path(package), cfg.linking)
     reference = load_reference(package)
     result = build_delay_events(
         emails, index, cfg.linking, cfg.sender, own_domains=cfg.own_domains, mode=mode
     )
     ours = [dict(row) for row in result.events]
-    renumbered = _renumber(ours, readings.line_nos)
     groups = Counter(planner_group(r["event_type"], r["new_date"], r["d_original"]) for r in ours)
     summary: dict[str, Any] = {
         "mode": mode,
@@ -631,10 +632,7 @@ def run_replay(
             "our_events": len(ours),
             "reference_events": len(reference),
         },
-        "inputs": {
-            **dict(sorted((readings.counts + email_counts).items())),
-            "events_line_no_renumbered": renumbered,
-        },
+        "inputs": dict(sorted((readings.counts + email_counts).items())),
         **compare(ours, reference),
         "on_reference_emails": compare_on_reference_emails(ours, reference, readings.selection),
         "receipt_proxy": receipt_proxy(ours, reference, receipts_by_po(index)),
