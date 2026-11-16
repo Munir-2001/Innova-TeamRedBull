@@ -168,6 +168,7 @@ def test_a_role_without_a_match_is_reported_missing() -> None:
             link_by_hand=0,
             by_urgency={},
             by_proposal={},
+            by_group={"late": 0, "confirmed": 0, "open_question": 0},
             risk_scoring_date=None,
             risk_selection="top_k=50",
         )

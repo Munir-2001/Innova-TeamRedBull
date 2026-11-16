@@ -158,6 +158,7 @@ Rules:
 
 ```ts
 type Source = "announced" | "predicted";
+type PlannerGroup = "late" | "confirmed" | "open_question";  // 16 Nov, plan S10
 type Urgency = "High" | "Medium" | "Low";
 type Proposal = "accept" | "ask_partial" | "chase_and_reconfirm_customers" | "chase";
 type PoLineRef = { a: string; s: string; n: string; r: string };
@@ -165,6 +166,7 @@ type PoLineRef = { a: string; s: string; n: string; r: string };
 type RunSummary = {
   as_of: string; announced: number; predicted: number; link_by_hand: number;
   by_urgency: Record<Urgency, number>; by_proposal: Record<Proposal, number>;
+  by_group: Record<PlannerGroup, number>;  // every group, 0 included
   risk_scoring_date: string | null;   // the Monday the predicted list came from
   risk_selection: string;             // "top_k=50" | "p_min=0.6"
 };
@@ -179,6 +181,7 @@ type EventCard = {
   customer_lines_hit: number; customers_hit: number; prod_orders_hit: number;
   short_qty: number; partial_qty: number | null; partial_by: string | null;
   link_by_hand: boolean;              // email → PO link needs a planner check
+  group: PlannerGroup;                // 16 Nov: Late / Confirmed / Open question (below)
   drafted: boolean;
   new_arrival: string | null;         // last arrival date of the delayed line
   d_original: string | null; delay_days: number | null;
@@ -227,9 +230,20 @@ show_email_text: boolean /* SHOW_EMAIL_TEXT and an email_bodies table */,
 tables: string[], risk: { scored_by, selection } }` — the
 as_of picker is bounded by `export_date` and today.
 
-### `GET /ui/events?as_of&source=all|announced|predicted&mode=announced|with_slip&limit=200`
+### `GET /ui/events?as_of&source=all|announced|predicted&group=all|late|confirmed|open_question&mode=announced|with_slip&limit=200`
 `{ as_of, mode, summary: RunSummary, items: EventCard[] }`, in the run's ranking (`limit` ≤ 1000;
-`summary` counts the whole day, before `source`/`limit`).
+`summary` counts the whole day, before `source`/`group`/`limit`; `summary.by_group` gives the
+three group tabs their counts). `group` defaults to `all` (no filter).
+
+**Planner group** (16 Nov, plan S10; `steps/s03_po_line/groups.py`): derived by code from the
+event, never by the LLM; the 7 event types stay for extraction and labelling. Dates are the
+engine's: the event's `new_date` and the PO line's `d_original`.
+- `open_question`: a `solicitation` (even with a date), or no `new_date`;
+- `late`: `new_date` > `d_original`, or no `d_original` (never hidden from the action cards);
+- `confirmed`: on time or earlier.
+
+Predicted items follow the same rule; their `new_date` is at least one day after `d_original`,
+so they are always `late`.
 
 ### `GET /ui/events/{key}?as_of&mode`
 The full `DayItem` of the run (`pipeline/models.py`): `key, source, event_id, as_of, event,

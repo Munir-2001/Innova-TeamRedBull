@@ -21,6 +21,7 @@ from innova_agent.models import AuditLog
 from innova_agent.pipeline.models import DailyRun
 from innova_agent.pipeline.run import run_daily_triage
 from innova_agent.tools.context import DECISION_ACTION
+from steps.s03_po_line.groups import PLANNER_GROUPS, planner_group
 from steps.shared.data.contract_data import ContractData
 from tests.conftest import TEST_TOKEN
 
@@ -153,6 +154,28 @@ def test_with_slip_never_arrives_earlier(client: TestClient) -> None:
     for key, card in announced.items():
         assert slipped[key]["new_arrival"] >= card["new_arrival"], key
     assert any(slipped[k]["delay_days"] != c["delay_days"] for k, c in announced.items())
+
+
+def test_planner_group_on_cards_counts_and_filter(client: TestClient, anchor_run: DailyRun) -> None:
+    body = get(client, "/ui/events")
+    for card, item in zip(body["items"], anchor_run.items, strict=True):
+        event = item.event
+        assert card["group"] == item.group
+        assert item.group == planner_group(event.event_type, event.new_date, event.d_original)
+    counts = {g: sum(c["group"] == g for c in body["items"]) for g in PLANNER_GROUPS}
+    assert body["summary"]["by_group"] == counts
+    assert counts["late"] > 0 and counts["confirmed"] > 0  # the synthetic day has both
+    late = get(client, "/ui/events", group="late")
+    assert [c["key"] for c in late["items"]] == [
+        i.key for i in anchor_run.items if i.group == "late"
+    ]
+    assert late["summary"]["by_group"] == counts  # counted before the filter
+    both = get(client, "/ui/events", group="confirmed", source="announced")["items"]
+    assert [c["key"] for c in both] == [
+        i.key for i in anchor_run.items if i.group == "confirmed" and i.source == "announced"
+    ]
+    bad = client.get("/ui/events", headers=HEADERS, params={"as_of": ANCHOR, "group": "x"})
+    assert bad.status_code == 422
 
 
 # ---------------------------------------------------------------- detail and links

@@ -20,10 +20,12 @@ from innova_agent.tools.models import (
     Proposal,
     Urgency,
 )
+from steps.s03_po_line.groups import PlannerGroup
 from steps.s09_proposal.urgency import POOR_SUPPLIER_LATE_SHARE
 from steps.shared.display import order_code
 
 SourceFilter = Literal["all", "announced", "predicted"]
+GroupFilter = Literal["all", "late", "confirmed", "open_question"]
 
 
 class Out(BaseModel):
@@ -51,6 +53,7 @@ class EventCard(Out):
     partial_qty: float | None
     partial_by: date | None
     link_by_hand: bool
+    group: PlannerGroup = Field(description="late / confirmed / open_question")
     drafted: bool
     new_arrival: date | None = Field(description="the last arrival date of the delayed line")
     d_original: date | None
@@ -100,6 +103,7 @@ class EventCard(Out):
             partial_qty=proposal.partial_qty,
             partial_by=proposal.partial_by,
             link_by_hand=item.link_by_hand,
+            group=item.group,
             drafted=item.draft is not None and item.draft.drafted,
             new_arrival=max((p.on for p in arrival.arrivals), default=None),
             d_original=arrival.d_original,
@@ -141,7 +145,10 @@ class ScopeInfo(Out):
 class EventsResponse(Out):
     as_of: date
     mode: ArrivalMode
-    summary: RunSummary = Field(description="counts of the items the caller may see")
+    summary: RunSummary = Field(
+        description="counts of the items the caller may see, before the source, group and "
+        "limit filters (`by_group`: items per planner group)"
+    )
     items: tuple[EventCard, ...]
     scope: ScopeInfo | None = Field(
         default=None, description="null: every supplier; else the caller's assignment"
