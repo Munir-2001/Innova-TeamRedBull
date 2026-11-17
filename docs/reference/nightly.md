@@ -7,6 +7,8 @@ innova-agent nightly --config nightly.yaml [--steps export,extract,score] [--as-
 make nightly CONFIG=path/to/nightly.yaml [STEPS=export,score] [AS_OF=2026-11-02]
 ```
 
+Without `--as-of` the day is today in Rome. One run at a time: a run holds `<output_root>/.lock`; a second one is refused (exit 2) and writes nothing.
+
 Code: `system/agent/src/innova_agent/nightly/` (runner, CLI), `steps/shared/nightly/` (config, analytics), `steps/s01_email_in` (export, package, sqlguard, mailbox), `steps/s02_delay_event`, `steps/s03_po_line/link.py`, `steps/s08_supplier_score`. Example config: `system/config/nightly.example.yaml` (placeholders only).
 
 **Install the scoring dependencies**: `uv sync --extra risk` (xgboost, scikit-learn, joblib). `make nightly` already passes `--extra risk`. On macOS, xgboost also needs the OpenMP runtime: `brew install libomp`.

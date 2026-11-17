@@ -17,7 +17,7 @@ def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
         "--config", required=True, help="nightly YAML (system/config/nightly.example.yaml)"
     )
     p.add_argument("--steps", help="comma-separated subset of export,extract,score (default all)")
-    p.add_argument("--as-of", help="run date YYYY-MM-DD (default today)")
+    p.add_argument("--as-of", help="run date YYYY-MM-DD (default today in Rome)")
     p.set_defaults(func=_run)
 
 
@@ -25,13 +25,17 @@ def _run(args: argparse.Namespace) -> int:
     from innova_agent.machine import MachineLockError
     from innova_agent.nightly.runner import NightlyError, run_nightly
     from steps.shared.nightly.config import NightlyConfigError, load_config, parse_steps
+    from steps.shared.stores.lock import RunLockedError
+    from steps.shared.workdays import today_in_rome
 
     try:
         cfg = load_config(Path(args.config))
         steps = parse_steps(args.steps)
-        as_of = date.fromisoformat(args.as_of) if args.as_of else date.today()
+        # Rome, not the host's zone: the API and the web use Rome, and a UTC host before
+        # midnight would skip the day's mail as `after_as_of`
+        as_of = date.fromisoformat(args.as_of) if args.as_of else today_in_rome()
         outcome = run_nightly(cfg, steps, as_of)
-    except (NightlyConfigError, NightlyError, MachineLockError, ValueError) as exc:
+    except (NightlyConfigError, NightlyError, MachineLockError, RunLockedError, ValueError) as exc:
         print(f"nightly refused: {exc}", file=sys.stderr)
         return 2
     for step, counts in outcome.steps.items():

@@ -57,6 +57,7 @@ from steps.shared.contract.reader import ContractError, check_package
 from steps.shared.llm.provider import JsonExtractor
 from steps.shared.nightly.analytics import build_store
 from steps.shared.nightly.config import NightlyConfig, NightlyConfigError, ScoreConfig
+from steps.shared.stores.lock import LOCK_FILE, RunLockedError, exclusive
 
 log = logging.getLogger("innova_agent.nightly")
 
@@ -72,6 +73,7 @@ SAFE_ERRORS = (
     MachineLockError,
     EventsError,
     ExtractError,
+    RunLockedError,
 )
 
 
@@ -205,9 +207,22 @@ def run_nightly(
 ) -> RunOutcome:
     """Run `steps` in order; stop at the first failure and keep the previous package.
 
-    `events_reader` feeds the `events` step (`delay_events.source: store`). Without one that
-    step fails the night: the store-backed reader comes with plan S8."""
+    One run at a time: the run holds `<output_root>/.lock` (`steps/shared/stores/lock.py`) from
+    before its first write to its end; a second run is refused (`RunLockedError`) and writes
+    nothing. `events_reader` feeds the `events` step (`delay_events.source: store`). Without one
+    that step fails the night: the store-backed reader comes with plan S8."""
     _require_sections(cfg, steps)
+    with exclusive(cfg.output_root / LOCK_FILE):
+        return _run_locked(cfg, steps, as_of, extractor, events_reader)
+
+
+def _run_locked(
+    cfg: NightlyConfig,
+    steps: tuple[str, ...],
+    as_of: date,
+    extractor: JsonExtractor | None,
+    events_reader: EventInputs | None,
+) -> RunOutcome:
     run_id = f"{as_of.isoformat()}_{datetime.now(UTC):%H%M%S}_{uuid.uuid4().hex[:6]}"
     outcome = RunOutcome(run_id=run_id, ok=False)
     journal = StepLog(cfg.log_path, run_id, as_of)
