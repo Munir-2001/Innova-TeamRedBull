@@ -34,7 +34,7 @@ endif
 
 .PHONY: help setup env need-env whereami dev down reload-data logs db-up db-shell data-shell migrate seed-synthetic contract-check create-admin \
         test test-agent test-web test-e2e lint import screenshots impact-run impact-compare eval-cases \
-        eval-assistant seed-real bench bench-web nightly step-docs step-docs-check trace check hooks \
+        eval-assistant seed-real bench bench-web nightly step-docs step-docs-check trace check hooks check-ollama-tokens \
         guard link-replay
 
 help: ## Show targets
@@ -193,6 +193,9 @@ step-docs-check: ## Fail when a step page, the file index or the system map drif
 
 trace: ## docs/follow-one-email.md from the synthetic case; EVENT=<key> prints a package event to stdout only
 	cd $(AGENT) && uv run python scripts/trace.py $(if $(EVENT),--event "$(EVENT)" --data-dir "$(DATA_DIR)")
+
+check-ollama-tokens: ## Once, GPU free: are Ollama's token counts (ctx_full) reliable? Invented text only [MODEL=… NUM_CTX=6144|16384]
+	cd $(AGENT) && uv run python scripts/check_ollama_tokens.py --model "$(or $(MODEL),qwen2.5:14b)" --num-ctx $(or $(NUM_CTX),6144)
 
 eval-cases: ## Write the 20 pipeline eval cases of the synthetic package in DATA_DIR to system/evals/delay_cases.jsonl
 	cd $(AGENT) && uv run innova-agent eval-cases --data-dir "$(DATA_DIR)" --out ../evals/delay_cases.jsonl
