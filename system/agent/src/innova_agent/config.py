@@ -12,10 +12,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    machine: Literal["laptop", "silver"] = Field(
+    machine: Literal["laptop", "silver", "local"] = Field(
         default="laptop",
-        description="'laptop' (synthetic data only: anything not marked synthetic is refused) or "
-        "'silver' (the silver Mac: real and synthetic data). Unset = laptop, the safe side.",
+        description="'laptop' (synthetic data only: anything not marked synthetic is refused), "
+        "'local' (this laptop on real data: real data only under REAL_DATA_ROOT, never inside "
+        "the repo) or 'silver' (the silver Mac: real and synthetic data). Unset = laptop.",
+    )
+    real_data_root: Path = Field(
+        default=Path("~/InnovaData"),
+        description="MACHINE=local: the only folder real data may be opened from (outside the "
+        "repo). The Docker stack sets it to its read-only mount, /data.",
     )
     database_url: str = Field(
         default="postgresql+psycopg://innova:innova@localhost:5432/innova",

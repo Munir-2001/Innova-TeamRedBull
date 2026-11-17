@@ -1,0 +1,7 @@
+#!/bin/sh
+# Real-data guard on the staged files (installed by `make hooks`; CLAUDE.md "Machines").
+# Blocks data files, /Users/ paths, account numbers, order codes, non-example email addresses
+# and FORNITORE_/CLIENTE_ tokens. It prints the file and line only, never the value.
+# A false positive on an invented code: add it to system/agent/scripts/synthetic_codes.txt.
+root=$(git rev-parse --show-toplevel) || exit 1
+exec python3 "$root/system/agent/scripts/check_no_real_data.py" --staged

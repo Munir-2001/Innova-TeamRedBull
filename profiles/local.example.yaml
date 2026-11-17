@@ -1,0 +1,31 @@
+# Machine profile: this laptop on REAL Innova data (decided 11 Nov 2026, CLAUDE.md "Machines").
+#
+#   cp profiles/local.example.yaml profiles/local.yaml   # git-ignored; edit the paths if needed
+#   make check        # whereami + contract-check on the real package (counts and formats only)
+#   make dev          # the stack on the real package (read-only mount)
+#   make nightly      # the nightly jobs with NIGHTLY_CONFIG
+#
+# When profiles/local.yaml exists, PROFILE defaults to local and only `make dev`, `make check`,
+# `make whereami`, `make contract-check` and `make nightly` read it. Tests, lint, seeds and
+# impact runs never do: they stay MACHINE=laptop on synthetic data.
+#
+# Flat `KEY: value` lines only (system/agent/scripts/profile_env.py); `~` is expanded; no spaces.
+# Real data lives ONLY under REAL_DATA_ROOT, outside the repo. Never copy it into the repo.
+
+# local = may open real data, but only under REAL_DATA_ROOT and never inside the repo.
+MACHINE: local
+REAL_DATA_ROOT: ~/InnovaData
+
+# The read-only data folder the app opens (contract package in DATA_DIR/contract; the analytics
+# store, if any, is DATA_DIR/innova_analytics.duckdb next to its MANIFEST.json).
+DATA_DIR: ~/InnovaData/contract_real_v3c
+
+# No LLM unless the GPU is free and Munir says so.
+LLM_PROVIDER: fake
+
+# The private nightly config (copy of system/config/nightly.example.yaml, kept under
+# REAL_DATA_ROOT). Inside it, with absolute paths:
+#   output_root:          /Users/<you>/InnovaData/nightly        (packages, current, logs)
+#   extract.mailbox.path: /Users/<you>/InnovaData/emails/<mailbox>.mbox
+#   score.model_card:     /Users/<you>/InnovaData/model/<card>.json
+NIGHTLY_CONFIG: ~/InnovaData/config/nightly.yaml

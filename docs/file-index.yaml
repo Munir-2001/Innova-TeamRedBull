@@ -97,6 +97,8 @@ rules:
   - {glob: ".env.example", home: run-and-deploy, role: "Template of the environment settings (make env)"}
   - {glob: ".gitignore", home: run-and-deploy, role: "Keeps real data, .env and build output out of git"}
   - {glob: ".github/*", home: run-and-deploy, role: "GitHub workflow"}
+  - {glob: ".githooks/*", home: run-and-deploy, role: "Git hook (make hooks): the real-data guard before every commit"}
+  - {glob: "profiles/*", home: run-and-deploy, role: "Machine profile example (placeholders); the real profile is git-ignored"}
   - {glob: "system/infra/*", home: run-and-deploy, role: "Docker stack and Postgres setup"}
   - {glob: "system/silver/*", home: run-and-deploy, role: "Script that runs on the silver Mac (aggregates only)"}
   - {glob: "system/agent/scripts/*", home: run-and-deploy, role: "Developer script"}
@@ -149,8 +151,13 @@ overrides:
   system/agent/scripts/trace.py: {home: run-and-deploy, role: "make trace: one synthetic email through every hop -> docs/follow-one-email.md; EVENT=<key> prints to stdout only"}
   system/agent/tests/test_step_docs.py: {home: run-and-deploy, role: "step pages, file index and system map equal a fresh generation; one home per file; every module reachable"}
   system/agent/tests/test_trace_doc.py: {home: run-and-deploy, role: "follow-one-email equals a fresh trace; every function it names exists"}
-  .github/workflows/docs-check.yml: {home: run-and-deploy, role: "GitHub Actions: the docs checks only (step-docs, trace), no Docker"}
+  .github/workflows/docs-check.yml: {home: run-and-deploy, role: "GitHub Actions: the docs checks (step-docs, trace) and the real-data guard, no Docker"}
   docs/setup.md: {home: docs-and-results, role: "Setup guide: laptop quick start, databases, live data on silver, troubleshooting"}
+  system/agent/scripts/check_no_real_data.py: {home: run-and-deploy, role: "Real-data guard (pre-commit + CI): data files, /Users/ paths, accounts, order codes, emails, sender tokens; never prints a value"}
+  system/agent/scripts/synthetic_codes.txt: {home: run-and-deploy, role: "Registry of the invented codes the repo may carry (read by the real-data guard)"}
+  system/agent/scripts/profile_env.py: {home: run-and-deploy, role: "Reads profiles/<name>.yaml for the Makefile (flat KEY: value, allowed keys only)"}
+  system/agent/tests/test_real_data_guard.py: {home: run-and-deploy, role: "each guard pattern blocked, each placeholder allowed; the repo passes"}
+  system/agent/tests/test_profile_env.py: {home: run-and-deploy, role: "profile reader: allowed keys, unsafe values refused, the example is local on ~/InnovaData"}
   docs/file-index.yaml: {home: docs-and-results, role: "source of docs/file-index.md: homes, glob rules, overrides, test mapping"}
   # === step-01 · emails in =====================================================================
   system/agent/src/innova_agent/nightly/runner.py: {role: "Runs export, extract, score and analytics in order; switches current only if all pass"}
@@ -565,7 +572,7 @@ overrides:
   system/agent/tests/tools_helpers.py: {role: "Test helper: shared synthetic package for tool tests"}
   system/agent/tests/test_cli.py: {role: "Test: seed and create-user commands"}
   system/agent/tests/test_logging.py: {role: "Test: email scrubbing in logs"}
-  system/agent/tests/test_machine_lock.py: {role: "Test: laptop / silver x synthetic / real at every opening point, whereami"}
+  system/agent/tests/test_machine_lock.py: {role: "Test: laptop / local / silver x synthetic / real at every opening point; local root, repo and symlink cases; whereami"}
   system/agent/tests/test_data_shell.py: {role: "Test: data-shell opens read-only, refuses writes and outside files, machine lock first"}
   system/agent/tests/test_workdays.py: {role: "Test: Italian calendar and closures"}
   system/agent/tests/test_today_in_rome.py: {role: "Test: today is the Italian date"}
@@ -603,6 +610,8 @@ overrides:
 tests:
   system/agent/tests/test_step_docs.py: system/agent/scripts/step_docs.py
   system/agent/tests/test_trace_doc.py: system/agent/scripts/trace.py
+  system/agent/tests/test_real_data_guard.py: system/agent/scripts/check_no_real_data.py
+  system/agent/tests/test_profile_env.py: system/agent/scripts/profile_env.py
   # step-01
   system/agent/tests/test_nightly_export.py: steps/s01_email_in/export.py
   system/agent/tests/test_nightly_runner.py: system/agent/src/innova_agent/nightly/runner.py
