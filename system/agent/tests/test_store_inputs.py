@@ -67,8 +67,10 @@ def extract(tmp_path: Path) -> ExtractConfig:
         "extract": {
             "mailbox": {"kind": "mbox", "path": write_mbox(tmp_path / "in.mbox", []).name},
             "own_domains": [OWN_DOMAIN],
+            "readings": "v2",
         },
-        "delay_events": {"source": "store"},
+        "stores": {"root": "stores"},
+        "delay_events": {"source": "store", "reading_key": asdict(KEY)},
     }
     path = tmp_path / "nightly.yaml"
     path.write_text(yaml.safe_dump(raw), encoding="utf-8")
