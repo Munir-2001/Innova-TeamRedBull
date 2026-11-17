@@ -404,6 +404,43 @@ def test_sender_learned_only_from_earlier_days() -> None:
 
 
 @pytest.mark.parametrize(
+    ("sender", "cfg", "expected", "ignored", "not_learned"),
+    [
+        # audit 2 finding 2: two S1 emails from a shared domain map the whole domain to S1, and
+        # another supplier's later email from it lands high on S1's PO
+        (
+            "mail.example",
+            SenderConfig(),
+            [("500", "supplier_item_unique", "high")],
+            0,
+            0,
+        ),
+        ("mail.example", SenderConfig(shared_domains=("mail.example",)), [], 3, 2),
+        # no From address: still pooled as before (the empty-key change is the owner's call)
+        ("", SenderConfig(), [("500", "supplier_item_unique", "high")], 0, 0),
+    ],
+    ids=["shared_domain_not_listed", "shared_domain_listed", "empty_key_unchanged"],
+)
+def test_shared_or_empty_sender_key_is_never_learned(
+    sender: str,
+    cfg: SenderConfig,
+    expected: list[tuple[str, str, str]],
+    ignored: int,
+    not_learned: int,
+) -> None:
+    emails = [_teacher("t1", 1, sender), _teacher("t2", 2, sender)]
+    emails.append(_email("late", 10, _reading(_line(item_code=SHARED)), sender=sender))
+    result = _build(emails, cfg)
+    got = [(e["n"], e["match_level"], e["match_confidence"]) for e in result.events]
+    assert got == expected
+    assert result.counts["mapped_senders"] == (1 if expected else 0)
+    assert result.counts["sender_key_ignored"] == ignored
+    assert result.counts["sender_evidence_not_learned"] == not_learned
+    if not expected:
+        assert result.lines[0]["match_level"] == "item_main_supplier_multi"
+
+
+@pytest.mark.parametrize(
     ("teacher", "expected_item", "expected_fix"),
     [
         ("supplier-0001.example", ITEM_X, "supplier_code_map"),  # a supplier teaches its code

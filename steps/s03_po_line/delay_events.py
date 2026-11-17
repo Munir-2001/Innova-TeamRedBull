@@ -218,6 +218,9 @@ class _Builder:
 
     def _sender(self, email: EmailInput, sent: date) -> _Sender:
         own = email.sender_domain.lower() in self.own_domains
+        if not own and self.history.ignores(email.sender_key):
+            # a shared domain: an unknown sender, never a mapped one
+            self.result.counts["sender_key_ignored"] += 1
         forwarder = not own and self.history.is_forwarder(email.sender_key, sent)
         accounts = (
             frozenset() if own or forwarder else self.history.accounts_for(email.sender_key, sent)
@@ -509,7 +512,10 @@ class _Builder:
             hits = _llm_orders(self.index, line["order_n"], line["order_years"])
             if len(hits) == 1:
                 independent |= hits
-        self.history.add(email.sender_key, sent, _suppliers(self.index, sorted(independent)))
+        accounts = _suppliers(self.index, sorted(independent))
+        if accounts and self.history.ignores(email.sender_key):
+            self.result.counts["sender_evidence_not_learned"] += 1
+        self.history.add(email.sender_key, sent, accounts)
         for line in lines:
             if line["item_raw"] in self.index.catalogue:
                 for account in sorted(who.accounts):

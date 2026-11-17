@@ -56,13 +56,13 @@ The diagram box: **PO line**: link to the open purchase line.
 | File | Role | Key functions |
 |---|---|---|
 | [`confirmation_check.py`](../../steps/s03_po_line/confirmation_check.py) | Checks a supplier's order confirmation against the PO: quantity, net price, date vs d_original (not wired yet) | [`ConfirmationConfig`](../../steps/s03_po_line/confirmation_check.py#L60-L67), [`ConfirmationLine`](../../steps/s03_po_line/confirmation_check.py#L70-L85), [`EmailUpdate`](../../steps/s03_po_line/confirmation_check.py#L88-L96), [`PoConfirmLine`](../../steps/s03_po_line/confirmation_check.py#L99-L109), [`Check`](../../steps/s03_po_line/confirmation_check.py#L112-L121), [`Mismatch`](../../steps/s03_po_line/confirmation_check.py#L124-L139) |
-| [`delay_events.py`](../../steps/s03_po_line/delay_events.py) | Step 3 file: page, walkthrough or pipeline code | [`EmailInput`](../../steps/s03_po_line/delay_events.py#L68-L91), [`DelayEventsResult`](../../steps/s03_po_line/delay_events.py#L94-L100), [`build_delay_events`](../../steps/s03_po_line/delay_events.py#L519-L537) |
+| [`delay_events.py`](../../steps/s03_po_line/delay_events.py) | Step 3 file: page, walkthrough or pipeline code | [`EmailInput`](../../steps/s03_po_line/delay_events.py#L68-L91), [`DelayEventsResult`](../../steps/s03_po_line/delay_events.py#L94-L100), [`build_delay_events`](../../steps/s03_po_line/delay_events.py#L525-L543) |
 | [`events.py`](../../steps/s03_po_line/events.py) | The engine's events table: each delay event on its PO line | [`build_events`](../../steps/s03_po_line/events.py#L19-L39) |
 | [`groups.py`](../../steps/s03_po_line/groups.py) | Step 3 file: page, walkthrough or pipeline code | [`planner_group`](../../steps/s03_po_line/groups.py#L41-L51) |
 | [`link.py`](../../steps/s03_po_line/link.py) | Finds the PO lines an extracted email line may be about | [`PackageIndex.load`](../../steps/s03_po_line/link.py#L162-L176), [`candidates`](../../steps/s03_po_line/link.py#L296-L364), [`qty_scope`](../../steps/s03_po_line/link.py#L367-L390) |
 | [`package_events.py`](../../steps/s03_po_line/package_events.py) | Writes the app's own delay_events into the night's package | [`EventsError`](../../steps/s03_po_line/package_events.py#L43-L44), [`EventInputs`](../../steps/s03_po_line/package_events.py#L47-L52), [`InMemoryEventInputs`](../../steps/s03_po_line/package_events.py#L55-L62), [`events_table`](../../steps/s03_po_line/package_events.py#L65-L73), [`write_delay_events`](../../steps/s03_po_line/package_events.py#L76-L112) |
 | [`rules.py`](../../steps/s03_po_line/rules.py) | Step 3 file: page, walkthrough or pipeline code | [`RuleLink`](../../steps/s03_po_line/rules.py#L78-L84), [`rule_links`](../../steps/s03_po_line/rules.py#L152-L220) |
-| [`sender_map.py`](../../steps/s03_po_line/sender_map.py) | Step 3 file: page, walkthrough or pipeline code | [`SenderHistory`](../../steps/s03_po_line/sender_map.py#L26-L117) |
+| [`sender_map.py`](../../steps/s03_po_line/sender_map.py) | Step 3 file: page, walkthrough or pipeline code | [`SenderHistory`](../../steps/s03_po_line/sender_map.py#L26-L130) |
 <!-- scripts:end -->
 
 ## SQL used

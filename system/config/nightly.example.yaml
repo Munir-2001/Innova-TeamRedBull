@@ -82,6 +82,8 @@ extract:
     forwarder_max_top_share: 0.5  # ... with no account above this share
     forwarder_overrides: []       # sender keys always treated as forwarders
     supplier_overrides: {}        # {<sender_key>: [<supplier_account>, ...]}
+    # Domains several suppliers write from: never learned or answered (as a missing From).
+    shared_domains: []            # e.g. [mail-provider.example, group-common.example]
 
 # Where the package's delay_events come from: export (silver's table, the tables entry above)
 # or store (the app's own linking, from the extraction store; switch only after link-replay).
