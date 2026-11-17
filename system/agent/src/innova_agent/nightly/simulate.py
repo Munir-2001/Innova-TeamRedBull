@@ -20,8 +20,9 @@ Per calendar day D:
 - `source: export`: `run_daily_triage(D)` on the copy; its `delay_events` are the export's.
 - `source: store`: first `write_delay_events` rebuilds the copy's `delay_events` from an
   `EventInputs` reader as of D (every email sent on or before D), then the daily run.
-  TODO(S8): the store-backed reader does not exist yet; `run_simulation` takes any `EventInputs`
-  (tests pass `InMemoryEventInputs`) and the CLI refuses `--source store` until it does.
+  `run_simulation` takes any `EventInputs` (tests pass `InMemoryEventInputs`); the CLI builds
+  `StoreEventInputs` from `--mail-store`, `--readings-store` and `--reading-key` (plan S8). The
+  stores are only read; the reading key is part of the simulation's identity, their content not.
 
 Rules: the source package is opened read-only (copied once) and no `current` is touched; a root
 inside the source package, inside DATA_DIR or inside the repo is refused (and a root holding the
@@ -50,11 +51,15 @@ from innova_agent.nightly.link_replay import _commit
 from innova_agent.pipeline.models import DailyRun, DayItem
 from innova_agent.pipeline.options import PipelineOptions
 from innova_agent.pipeline.run import run_daily_triage
+from steps.s01_email_in.mail_store import MailStore
 from steps.s01_email_in.package import copy_package
+from steps.s02_delay_event.readings_store import ReadingKey, ReadingsStore
 from steps.s03_po_line.package_events import EventInputs, write_delay_events
+from steps.s03_po_line.store_inputs import StoreEventInputs
 from steps.shared.contract import schema as cs
 from steps.shared.data.contract_data import ContractData
 from steps.shared.nightly.config import ExtractConfig, NightlyConfigError, load_config
+from steps.shared.stores.core import MigrationError
 
 Source = Literal["export", "store"]
 SOURCES: tuple[Source, ...] = ("export", "store")
@@ -83,6 +88,7 @@ class SimConfig:
     source: Source = "export"
     options: PipelineOptions = field(default_factory=PipelineOptions)
     extract: ExtractConfig | None = None  # store: the linking and sender settings
+    reading_key: str | None = None  # store: provider/model/prompt of the readings used
 
 
 @dataclass(frozen=True)
@@ -131,6 +137,8 @@ def config_record(cfg: SimConfig) -> dict[str, Any]:
         record["linking"] = cfg.extract.linking.model_dump(mode="json")
         record["sender"] = cfg.extract.sender.model_dump(mode="json")
         record["own_domains"] = sorted(cfg.extract.own_domains)
+    if cfg.source == "store" and cfg.reading_key is not None:
+        record["reading_key"] = cfg.reading_key
     return record
 
 
@@ -255,7 +263,7 @@ def run_simulation(
     cfg: SimConfig, *, events_reader: EventInputs | None = None, resume: bool = False
 ) -> SimOutcome:
     """Simulate every calendar day of [start, end]. The caller passes the `EventInputs` reader for
-    `source: store` (the store-backed one comes with plan S8)."""
+    `source: store` (`store_inputs.StoreEventInputs`, plan S8)."""
     if cfg.end < cfg.start:
         raise SimError("simulate refused: --to is before --from")
     if cfg.source not in SOURCES:
@@ -263,7 +271,7 @@ def run_simulation(
     if cfg.source == "store" and (events_reader is None or cfg.extract is None):
         raise SimError(
             "source store needs an events reader and the extract section (linking, sender); "
-            "the store-backed reader comes with plan S8"
+            "the CLI builds the store-backed reader (plan S8)"
         )
     ensure_package_allowed(cfg.package)  # MachineLockError before any table is read
     check_root(cfg.root, cfg.package)
@@ -418,6 +426,11 @@ def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
     p.add_argument("--source", choices=SOURCES, default="export")
     p.add_argument("--config", help="nightly YAML (its extract section; needed for --source store)")
     p.add_argument("--resume", action="store_true", help="continue an existing simulation")
+    p.add_argument("--mail-store", help="mail.duckdb (read-only; needed for --source store)")
+    p.add_argument("--readings-store", help="readings.duckdb (needed for --source store)")
+    p.add_argument(
+        "--reading-key", help="PROVIDER/MODEL/PROMPT of the readings (needed for --source store)"
+    )
     p.set_defaults(func=_run)
 
     c = sub.add_parser("sim-compare", help="compare two simulations (aggregates only)")
@@ -438,6 +451,15 @@ def _run(args: argparse.Namespace) -> int:
     except NightlyConfigError as exc:
         print(f"simulate failed: {exc}", file=sys.stderr)
         return 1
+    key = _reading_key(args.reading_key) if args.reading_key else None
+    stores = (args.mail_store, args.readings_store)
+    if args.source == "store" and (key is None or not all(stores)):
+        print(
+            "simulate failed: --source store needs --mail-store, --readings-store and "
+            "--reading-key PROVIDER/MODEL/PROMPT (plan S8)",
+            file=sys.stderr,
+        )
+        return 1
     cfg = SimConfig(
         package=Path(args.package).expanduser(),
         root=Path(args.root).expanduser(),
@@ -446,18 +468,39 @@ def _run(args: argparse.Namespace) -> int:
         source=args.source,
         options=PipelineOptions.from_settings(get_settings()),
         extract=extract,
+        reading_key=args.reading_key if args.source == "store" else None,
     )
+    mail: MailStore | None = None
+    readings: ReadingsStore | None = None
     try:
-        # TODO(S8): pass the store-backed EventInputs here once it exists
-        outcome = run_simulation(cfg, events_reader=None, resume=args.resume)
-    except SimError as exc:
+        reader: EventInputs | None = None
+        if args.source == "store" and key is not None:
+            readings_path = Path(args.readings_store).expanduser()
+            if not readings_path.is_file():
+                raise SimError(f"simulate refused: no readings store at {readings_path}")
+            mail = MailStore.read_only(Path(args.mail_store).expanduser())
+            readings = ReadingsStore(readings_path)
+            reader = StoreEventInputs(mail, readings, key)
+        outcome = run_simulation(cfg, events_reader=reader, resume=args.resume)
+    except (SimError, FileNotFoundError, MigrationError) as exc:
         print(exc, file=sys.stderr)
         return 1
+    finally:
+        for store in (mail, readings):
+            if store is not None:
+                store.close()
     print(
         f"sim {outcome.sim_id}: {outcome.days_run} days run, {outcome.days_skipped} skipped; "
         f"wrote {outcome.folder}"
     )
     return 0
+
+
+def _reading_key(text: str) -> ReadingKey | None:
+    parts = text.split("/")
+    if len(parts) != 3 or not all(p.strip() for p in parts):
+        return None
+    return ReadingKey(*(p.strip() for p in parts))
 
 
 def _compare(args: argparse.Namespace) -> int:
