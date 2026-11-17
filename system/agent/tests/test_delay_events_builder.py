@@ -3,12 +3,13 @@ earlier emails, the sender's role and supplier learned in send order, and the co
 the rows. Invented codes only (example sender domains, 9000000x accounts)."""
 
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 
 import pyarrow as pa
 import pytest
 
+from steps.s01_email_in.attachments import PdfText, own_pdf_text
 from steps.s02_delay_event.llm_v3 import V3Line, V3Reading
 from steps.s03_po_line.delay_events import (
     EVENT_COLUMNS,
@@ -238,6 +239,33 @@ def test_order_event_needs_a_confirmed_date() -> None:
     reading = _reading(_line(order_number="500", item_code=None))
     result = _build([_email("e1", 10, reading, body="nessuna data")], MAPPED)
     assert result.order_events == []
+
+
+# ---- dates confirmed in the email's own PDF ------------------------------------------------------
+@pytest.mark.parametrize(
+    ("body", "pdfs", "line_status", "event_status"),
+    [
+        (DATE_TEXT, (), "explicit", "explicit"),
+        ("vedi allegato", (PdfText("conf.pdf", 1, "ok", DATE_TEXT),), "explicit_pdf", "explicit"),
+        (
+            "vedi allegato",
+            (PdfText("fwd.pdf", 1, "ok", DATE_TEXT, origin="forwarded"),),
+            "not_in_text",
+            None,
+        ),
+    ],
+    ids=["in_body", "only_in_own_pdf", "only_in_forwarded_pdf"],
+)
+def test_pdf_dates_confirm_only_from_own_pdfs(
+    body: str, pdfs: tuple[PdfText, ...], line_status: str, event_status: str | None
+) -> None:
+    reading = _reading(_line(order_number="500", item_code=ITEM_X))
+    email = replace(_email("e1", 10, reading, body=body), pdf_text=own_pdf_text(pdfs))
+    result = _build([email], MAPPED)
+    # the line rows keep the detail; Part A's rows say `explicit`, which it lists
+    assert [r["date_status"] for r in result.lines] == [line_status]
+    assert [e["date_status"] for e in result.events] == ([event_status] if event_status else [])
+    assert all(e["date_status"] in cs.DELAY_EVENTS.enums["date_status"] for e in result.events)
 
 
 # ---- excluded event types ------------------------------------------------------------------------

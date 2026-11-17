@@ -30,7 +30,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from steps.s01_email_in.attachments import PdfText, relevance
+from steps.s01_email_in.attachments import PdfText, own_pdf_text, relevance
 from steps.s01_email_in.mailbox import MailMessage, iter_messages
 from steps.s02_delay_event.clean import CleanLine, clean_date, clean_line
 from steps.s02_delay_event.llm_v3 import (
@@ -276,7 +276,7 @@ def _read(job: _Job, msg: MailMessage, run: Row) -> tuple[Row, list[Row], list[R
     # dates and quantities are confirmed against the email itself (body, then its own PDFs),
     # never against context (thread, forwarded PDFs): an old date cannot pass as a new promise
     text = (msg.subject or "") + "\n" + cut(msg.body)
-    pdf_text = "\n".join(p.text for p in msg.attachments if p.origin == "own")
+    pdf_text = own_pdf_text(msg.attachments)
     proposed, nulled = clean_date(reading.proposed_date, sent)
     base = {"run_id": run["run_id"], "message_id": msg.message_id, "sent_date": sent}
     lines: list[Row] = []

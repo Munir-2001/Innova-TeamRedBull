@@ -573,6 +573,15 @@ older email shifts every later id. The planner decisions in the audit log are ke
 The key relies on one line-level event per (email_id, line_no); `report.md` counts "events sharing an
 event_key" (expected 0; counted, not raised).
 
+## B13. `delay_events.date_status` from the app's own linking (app side, 17 Nov 2026)
+
+With `delay_events.source: store` the app writes `delay_events` itself. Its step 2 confirms a new
+date against the email body (`explicit`) or, when the date is only there, the email's **own** PDF
+attachments (`explicit_pdf`); a forwarded PDF is context and never confirms a date. Part A lists
+no `explicit_pdf`, so the app writes it as `explicit` in `delay_events` (the date is written in the
+email the supplier sent). The builder's line rows and the extraction store keep `explicit_pdf`, so
+the PDF share can still be measured. Part A's values are unchanged.
+
 ## B9. email_bodies (app side, 3 Nov 2026, #12)
 The contract carries no email text (privacy rule). For the on-prem or demo run only, silver **may** export the text of the emails behind the delay events. File `contract/email_bodies.parquet`, optional, key `(email_id)`, read-only.
 
