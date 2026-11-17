@@ -275,3 +275,4 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - T13 (#49) `innova-agent readings-import` (`make readings-import`), tested on stand-ins; the real import is for the owner.
 - Stores wired into the nightly, all off by default: `stores.root` (run catalog, mail + readings stores), `originals_registry` verified first, `extract.readings: v2`, `source: store` through the CLI's lazy store reader; a default night is unchanged byte for byte.
 - T15 (#51, #54) Simulation mode in the app: clock as audit row, stepper + Time pass, amber band, /simulation page; off unless SIM_ROOT and SIM_ID are set.
+- T20: docs for the live pipeline with PDF attachments after #46 (step 01/02 pages, nightly.md, setup.md, email-pipeline-note.md), `CONTRIBUTING.md`: PRs against `dev`, GitHub as the single source of truth (#17); `docs/overnight-report.md`.
