@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
@@ -16,6 +17,8 @@ from steps.s01_email_in import export as export_module
 from steps.s01_email_in import sqlguard
 from steps.s01_email_in.export import (
     ExportError,
+    data_through,
+    export_date_for,
     open_source,
     read_only_statements,
     run_export,
@@ -62,7 +65,9 @@ def test_export_equals_the_original_package(original: Path, source: Path, tmp_pa
         assert a == b, spec.name
     manifest = read_manifest(tmp_path)
     assert manifest["synthetic"] is True and manifest["export_date"] == "2025-12-31"
-    assert manifest["source"] == "nightly-export"
+    assert manifest["source"] == "nightly-export" and manifest["run_date"] == "2025-12-31"
+    assert manifest["data_through"] == result.data_through.isoformat()  # type: ignore[union-attr]
+    assert (EXPORT_DAY - result.data_through).days <= 7  # type: ignore[operator]
 
 
 def test_optional_tables_may_be_left_out(source: Path, tmp_path: Path) -> None:
@@ -313,3 +318,52 @@ def test_a_manifest_that_is_not_an_object_is_refused(tmp_path: Path) -> None:
 
 def test_guard_module_lists_write_keywords() -> None:
     assert {"insert", "update", "delete", "attach", "copy", "into"} <= sqlguard.FORBIDDEN
+
+
+def _dates(**columns: list[date | None]) -> pa.Table:
+    return pa.table({k: pa.array(v, type=pa.date32()) for k, v in columns.items()})
+
+
+def _tables(po: list[date | None], shipped: list[date | None]) -> dict[str, pa.Table]:
+    none = [None] * len(po)
+    return {
+        "po_lines": _dates(d_order=po, d_first_receipt=none, d_received=none),
+        "customer_lines": _dates(
+            d_order=[None] * len(shipped), d_first_shipment=shipped, d_shipped=shipped
+        ),
+    }
+
+
+RUN = date(2026, 11, 17)
+
+
+@pytest.mark.parametrize(
+    ("po", "shipped", "through", "export_date"),
+    [
+        # the source stopped at the end of 2025: run in Nov 2026, the data's last day
+        ([date(2025, 12, 31), date(2025, 6, 1)], [date(2025, 12, 30)], date(2025, 12, 31),
+         date(2025, 12, 31)),
+        # a fresh source (a weekend gap): as_of
+        ([date(2026, 11, 14)], [None], date(2026, 11, 14), RUN),
+        ([date(2026, 11, 10)], [], date(2026, 11, 10), RUN),  # exactly 7 days behind: fresh
+        ([date(2026, 11, 9)], [], date(2026, 11, 9), date(2026, 11, 9)),  # 8 days: stale
+        # future (planned) dates are ignored
+        ([date(2027, 1, 1), date(2025, 12, 31)], [date(2026, 12, 1)], date(2025, 12, 31),
+         date(2025, 12, 31)),
+        ([None], [None], None, RUN),  # no business date at all: as_of
+    ],
+)  # fmt: skip
+def test_export_date_follows_the_data(
+    po: list[date | None],
+    shipped: list[date | None],
+    through: date | None,
+    export_date: date,
+) -> None:
+    found = data_through(_tables(po, shipped), RUN)
+    assert found == through
+    assert export_date_for(RUN, found, 7) == export_date
+
+
+def test_the_freshness_window_is_configurable() -> None:
+    assert export_date_for(RUN, date(2026, 11, 16), 0) == date(2026, 11, 16)
+    assert export_date_for(RUN, RUN, 0) == RUN

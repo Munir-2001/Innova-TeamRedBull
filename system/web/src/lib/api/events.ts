@@ -108,6 +108,10 @@ export type EventsResponse = z.infer<typeof EventsResponse>;
 export const EventsMeta = z.object({
   demo_available: z.boolean().default(false),
   export_date: isoDate,
+  /** the export's latest business date (nightly packages since 17 Nov 2026) */
+  data_through: isoDate.nullable().optional(),
+  /** the last day the package holds in full; Today's default day does not use it (yet) */
+  last_complete_day: isoDate.optional(),
   synthetic: z.boolean(),
   tables: z.array(z.string()),
   risk: z.object({ scored_by: z.string(), selection: z.string() }),

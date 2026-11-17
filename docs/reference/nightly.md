@@ -72,7 +72,7 @@ Email ids are the contract's numeric ids; a non-numeric id gets 10^12 + its rank
 - the source database named by `export.source.url` (a SQLAlchemy URL; the password comes from the environment variable named in `password_env`)
 - one query per contract table: `view: schema.name` (`SELECT * FROM` it) or `sql:` (one SELECT/WITH statement)
 
-**Writes:** `packages/<run_id>/contract/*.parquet` and `MANIFEST.json`, with `export_date = as_of`, `synthetic` from the config, and `source: nightly-export`. Then it runs the contract check.
+**Writes:** `packages/<run_id>/contract/*.parquet` and `MANIFEST.json`, with `run_date = as_of`, `data_through` (the latest order / receipt / completion / shipment date not after as_of) and `export_date` = `data_through` when that is more than `export.fresh_within_days` (default 7) behind as_of, else as_of (data-contract B14); `synthetic` from the config, and `source: nightly-export`. Then it runs the contract check.
 
 With `delay_events.source: store`, `delay_events` needs no view and is not read even when one is configured. The contract check then runs in the `events` step, once the table is written (§3a).
 

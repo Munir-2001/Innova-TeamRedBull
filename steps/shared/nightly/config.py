@@ -59,6 +59,12 @@ class ExportConfig(_Strict):
     source: SourceConfig
     tables: dict[str, TableQuery]
     synthetic: bool = Field(default=False, description="manifest flag; false for the real export")
+    fresh_within_days: int = Field(
+        default=7,
+        ge=0,
+        description="the data ends at most this many days before as_of: export_date = as_of; "
+        "further behind: export_date = the data's last day (data_through)",
+    )
 
     @field_validator("tables")
     @classmethod

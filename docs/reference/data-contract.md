@@ -596,3 +596,9 @@ The contract carries no email text (privacy rule). For the on-prem or demo run o
 - **Test fixtures.** One short fake Italian text per email of the delay events (order number, item, new date; no names). Not generated at real scale.
 
 **Real data never comes to this laptop.** Silver runs the app's engine on its own contract-format export.
+
+## B14. `export_date` follows the data; `run_date` and `data_through` (app side, 17 Nov 2026)
+- The nightly export writes two more manifest fields: `run_date` (its as_of) and `data_through` (the latest `po_lines.d_order / d_first_receipt / d_received`, `production_orders.d_order / d_first_receipt / d_completed`, `customer_lines.d_order / d_first_shipment / d_shipped` not after `run_date`; null when none).
+- `export_date` = `data_through` when the data ends more than `export.fresh_within_days` (default 7) before `run_date`, else `run_date`. An ERP copy that stopped (e.g. at 31 Dec 2025) then stamps its real end, and the app refuses later days with its "data ends" notice instead of showing empty days.
+- Both fields are optional for the reader: older manifests and silver's exports still open. When present they must be ISO dates (`data_through` may be null) and `data_through` is never after `export_date`.
+

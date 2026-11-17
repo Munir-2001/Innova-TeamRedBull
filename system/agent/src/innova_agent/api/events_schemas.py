@@ -201,6 +201,12 @@ class EmailText(Out):
 
 class EventsMeta(Out):
     export_date: date
+    data_through: date | None = Field(
+        default=None, description="latest order/receipt/completion/shipment date of the export"
+    )
+    last_complete_day: date = Field(
+        description="the last day the package holds in full (Today's default day is unchanged)"
+    )
     synthetic: bool
     show_email_text: bool = Field(
         default=False, description="SHOW_EMAIL_TEXT and an email_bodies table in the package"

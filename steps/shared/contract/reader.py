@@ -66,9 +66,22 @@ def _manifest(root: Path, problems: list[str]) -> dict[str, Any]:
     if not isinstance(manifest.get("synthetic"), bool):
         problems.append("manifest: synthetic must be true or false")
     try:
-        date.fromisoformat(str(manifest.get("export_date")))
+        export_date = date.fromisoformat(str(manifest.get("export_date")))
     except ValueError:
         problems.append("manifest: export_date must be an ISO date")
+        export_date = None
+    # optional since 17 Nov 2026 (the nightly writes them; older manifests have neither)
+    for field in ("run_date", "data_through"):
+        value = manifest.get(field)
+        if value is None:
+            continue
+        try:
+            day = date.fromisoformat(str(value))
+        except ValueError:
+            problems.append(f"manifest: {field} must be an ISO date or null")
+            continue
+        if field == "data_through" and export_date is not None and day > export_date:
+            problems.append("manifest: data_through is after export_date")
     if not isinstance(manifest.get("row_counts"), dict):
         problems.append("manifest: row_counts missing")
     return manifest

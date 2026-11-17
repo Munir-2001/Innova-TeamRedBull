@@ -12,6 +12,7 @@ import {
   demandSourceLabel,
   decisionError,
   decisionFailure,
+  lastCompleteDay,
   eventHref,
   counterActive,
   filterByUrgency,
@@ -459,3 +460,13 @@ describe("schemas", () => {
     expect(EventsResponse.parse({ ...base, summary: { ...summary, by_group: byGroup } }).summary.by_group).toEqual(byGroup);
   });
 });
+
+describe("lastCompleteDay", () => {
+  it("offers the last complete day only on an empty day after it", () => {
+    expect(lastCompleteDay(0, "2026-11-17", "2026-11-16")).toBe("2026-11-16");
+    expect(lastCompleteDay(3, "2026-11-17", "2026-11-16")).toBeNull();
+    expect(lastCompleteDay(0, "2026-11-16", "2026-11-16")).toBeNull();
+    expect(lastCompleteDay(0, "2026-11-17", undefined)).toBeNull();
+  });
+});
+

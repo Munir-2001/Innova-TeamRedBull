@@ -116,6 +116,8 @@ def test_no_contract_package_is_503(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 def test_meta(client: TestClient) -> None:
     meta = get(client, "/ui/events-meta", as_of=None)
     assert meta["export_date"] == ChainConfig().export_date.isoformat()
+    # the fixtures carry no run_date: the last complete day is the export date
+    assert meta["data_through"] is None and meta["last_complete_day"] == meta["export_date"]
     assert meta["synthetic"] is True and "delay_events" in meta["tables"]
     assert meta["risk"] == {"scored_by": "tuned_train_only", "selection": "top_k=50"}
 
