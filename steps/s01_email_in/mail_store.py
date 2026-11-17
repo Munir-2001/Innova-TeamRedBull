@@ -1,8 +1,8 @@
 # Step 1 · Email in: the mail store: every message we received, once, without addresses.
 # Input -> output: parsed messages (MailMessage) of a run -> mail.duckdb tables messages,
 #   message_ids, message_text, attachment_text; reads for the store-backed events reader.
-# Called by: s03_po_line/store_inputs.py, innova_agent/originals_cli.py (`stores info`); the
-#   nightly ingest later (not wired yet).
+# Called by: s03_po_line/store_inputs.py, innova_agent/originals_cli.py (`stores info`),
+#   innova_agent/nightly/readings_import.py; the nightly ingest later (not wired yet).
 """The mail store (audit 5 §3 `mail`, plan S8), insert-only, versioned by numbered migrations.
 
 - `messages`: one row per email: `email_id` (our key, the one in the event key), the normalised
