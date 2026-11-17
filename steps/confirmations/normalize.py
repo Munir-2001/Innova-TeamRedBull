@@ -189,6 +189,18 @@ def ref_label_kind(label: str | None) -> RefLabelKind | None:
     return "customer" if customer else "supplier"
 
 
+_CURRENCY = re.compile(r"(?:[^\W\d_]|[€$£]){1,5}")
+
+
+def clean_currency(text: str | None) -> str | None:
+    """The currency as written ("EUR", "€", "CHF") when it is at most 5 letters or €, $, £;
+    anything else (a comment, a sentence) -> None."""
+    if text is None:
+        return None
+    s = text.strip()
+    return s if _CURRENCY.fullmatch(s) else None
+
+
 def normalize_unit(text: str | None) -> str | None:
     """Upper case and trimmed; piece aliases become NR; empty -> None."""
     if text is None or not text.strip():

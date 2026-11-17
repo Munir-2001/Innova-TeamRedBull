@@ -2,7 +2,7 @@
 
 from datetime import date
 
-PROMPT_VERSION = "conf-v3"
+PROMPT_VERSION = "conf-v4"
 
 SYSTEM = """\
 You read documents that suppliers send to Innova, an Italian manufacturer, about Innova's \
@@ -30,6 +30,8 @@ requested_date_text.
 numbers (offer, document, customer code). Innova's purchase-order number is the one labelled as \
 the customer's order or reference (e.g. 'Vs. riferimento', 'Vs. ordine', 'Your order'); do not \
 choose, report them all. The label goes in `label` exactly as written, null if there is none.
+- Report only reference NUMBERS (they contain digits). Never report names of people, emails or \
+phone numbers, even when they are labelled as a reference.
 - Report every value that is visible on the line; use null only when it is really absent or \
 cannot be read. Never guess.
 """
