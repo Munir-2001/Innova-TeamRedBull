@@ -266,3 +266,4 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - T17–T18 (#52) Cloud consent guard, `HaikuProvider` (stub-tested, no call made), `agents/` base + factory + Analysis agent.
 - T04: decisions and draft uses carry the item's `event_key`; a stale page gets 409 and logs nothing (API, web, `ui-api-contract.md`). Playwright not run (no browser on this machine).
 - T06 (#59): month-first dates English only and not before a unit word; terms pages kept when any line has order data; `num_ctx` 6,144 (v3) / 16,384 (v3pdf) unless set; old-store migration test. Real replay identical (1,136 events, 716 on silver's PO line).
+- T07: a night with `extract` on the fake provider is refused on data not marked synthetic; the extract step asks `status()` first and fails (storing nothing for those emails, `current` kept) after 3 provider errors in a row or when every email fails.

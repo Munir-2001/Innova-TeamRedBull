@@ -36,13 +36,20 @@ from typing import Any
 
 import pyarrow.parquet as pq
 
-from innova_agent.machine import MachineLockError, ensure_allowed, ensure_package_allowed
+from innova_agent.machine import (
+    CONTRACT_MANIFEST,
+    MachineLockError,
+    current_machine,
+    ensure_allowed,
+    ensure_package_allowed,
+    read_synthetic_flag,
+)
 from innova_agent.readmodel.store import DataStore
 from steps.s01_email_in.export import ExportError, run_export
 from steps.s01_email_in.mailbox import MailboxError
 from steps.s01_email_in.package import copy_package, replace_table
 from steps.s01_email_in.sqlguard import UnsafeSqlError
-from steps.s02_delay_event.extract import build_extractor, run_extract
+from steps.s02_delay_event.extract import ExtractError, build_extractor, run_extract
 from steps.s03_po_line.package_events import EventInputs, EventsError, write_delay_events
 from steps.s08_supplier_score.score import ScoreError, run_score
 from steps.shared.contract import schema as cs
@@ -64,6 +71,7 @@ SAFE_ERRORS = (
     MailboxError,
     MachineLockError,
     EventsError,
+    ExtractError,
 )
 
 
@@ -160,6 +168,33 @@ def require_machine(cfg: NightlyConfig, steps: tuple[str, ...], previous: Path |
         ensure_package_allowed(previous)
 
 
+def _synthetic(cfg: NightlyConfig, previous: Path | None) -> bool:
+    """The night's data is marked synthetic: the export's flag, else the current package's."""
+    if cfg.export is not None:
+        return cfg.export.synthetic
+    return previous is not None and read_synthetic_flag(previous / CONTRACT_MANIFEST) is True
+
+
+def require_real_provider(
+    cfg: NightlyConfig,
+    steps: tuple[str, ...],
+    previous: Path | None,
+    extractor: JsonExtractor | None,
+) -> None:
+    """Refuse the whole night before any step when `extract` would read real mail with the fake
+    provider: its empty readings are stored as `ok`, so those emails would never be read again.
+    Exempt: MACHINE=laptop (only synthetic data opens there), an injected extractor (tests,
+    evals) and data marked synthetic."""
+    if "extract" not in steps or cfg.extract is None or cfg.extract.provider != "fake":
+        return
+    if extractor is not None or current_machine() == "laptop" or _synthetic(cfg, previous):
+        return
+    raise NightlyConfigError(
+        "extract.provider is fake on data not marked synthetic: the fake reading would mark "
+        "real emails as read. Set extract.provider (e.g. ollama) or drop extract from --steps"
+    )
+
+
 def run_nightly(
     cfg: NightlyConfig,
     steps: tuple[str, ...],
@@ -178,6 +213,7 @@ def run_nightly(
     journal = StepLog(cfg.log_path, run_id, as_of)
     previous = current_package(cfg)
     require_machine(cfg, steps, previous)
+    require_real_provider(cfg, steps, previous, extractor)
     builds = "export" in steps or "score" in steps
     package = cfg.packages_dir / run_id if builds else None
     started = time.monotonic()

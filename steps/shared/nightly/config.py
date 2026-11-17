@@ -210,6 +210,12 @@ class ExtractConfig(_Strict):
         default=(), description="Innova's mail domains: their mails are context, never read"
     )
     max_attempts: int = Field(default=3, ge=1, description="failed readings retried up to this")
+    provider_down_after: int = Field(
+        default=3,
+        ge=1,
+        description="this many emails in a row failing at the provider fail the step (the "
+        "provider is down); they are not stored and are read again on the next run",
+    )
     limit: int | None = Field(default=None, ge=1, description="max emails per run")
     since: date | None = Field(default=None, description="ignore emails sent before this date")
     run_id: str = "nightly_v3"

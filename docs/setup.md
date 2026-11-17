@@ -185,7 +185,7 @@ This is the package of §3: silver's data folder, or a copy of it shared under t
    - `output_root`: where packages go, e.g. `/srv/innova/data`;
    - `export.source.url`: the **read-only** ERP / Cyberplan source, without the password: `postgresql+psycopg://<readonly_user>@<erp_host>:5432/<erp_db>`; `password_env: ERP_READONLY_PASSWORD`;
    - `export.tables`: one view (or one `SELECT`) per contract table; `export.synthetic: false`;
-   - `extract.mailbox`: `kind: mbox` (or `maildir`) and its path; `provider: fake` unless the GPU is free; `own_domains`;
+   - `extract.mailbox`: `kind: mbox` (or `maildir`) and its path; `provider: ollama` when the GPU is free; `own_domains`. On real data a night with `extract` and `provider: fake` is refused (the fake reading would mark real mail as read for good): run `--steps export,score` while the GPU is busy;
    - `score.model_card`: silver's model card (`docs/reference/nightly.md` §4).
 2. Run it:
 

@@ -124,6 +124,8 @@ With `delay_events.source: store`, `delay_events` needs no view and is not read 
 **Resumable:**
 - A message-id with an `ok` row is never read again.
 - A failed email is retried on the next run, up to `max_attempts` (default 3).
+- **Provider down** (17 Nov 2026): before reading, the step asks the provider's `status()`; a server that is down or lacks the model fails the step. During the run, `extract.provider_down_after` (default 3) emails in a row failing at the provider, or every email of the run, fail the step too. Those emails are **not stored** (no failed attempt counted), so the next night reads them again; the night fails and `current` stays. An isolated provider error followed by a success is stored as a failure, as before.
+- **Fake provider refused on real data** (17 Nov 2026): a night with `extract` and `provider: fake` is refused before any step (exit 2) unless the data is marked synthetic (`export.synthetic`, else the current package's manifest), an extractor is injected (tests), or `MACHINE=laptop`. The fake reading is a valid empty reading stored as `ok`: on real mail it would mark every email as read for good.
 - One email is one transaction: a crash loses only the email being read.
 - Primary keys reject a second write of a row, and the store class has no update or delete.
 
