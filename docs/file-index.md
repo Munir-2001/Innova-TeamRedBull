@@ -18,8 +18,8 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 10 · Planner decides](#step-10--planner-decides) | 46 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 28 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 96 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 73 |
-| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 40 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 74 |
+| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 41 |
 | [Docs and results](#docs-and-results) | 86 |
 
 ## Step 01 · Email in
@@ -44,7 +44,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 |---|---|---|---|
 | [`steps/s02_delay_event/README.md`](../steps/s02_delay_event/README.md) | Step 2 file: page, walkthrough or pipeline code | — | — |
 | [`steps/s02_delay_event/__init__.py`](../steps/s02_delay_event/__init__.py) | Step 2 file: page, walkthrough or pipeline code | — | `steps/s02_delay_event/clean.py`, `steps/s02_delay_event/extract.py`, `steps/s02_delay_event/labels/metrics.py` (+5) · reached from: CLI `innova-agent` (make targets) |
-| [`steps/s02_delay_event/clean.py`](../steps/s02_delay_event/clean.py) | Cleans each extracted line: dates, quantities, PO references | [`test_nightly_clean.py`](../system/agent/tests/test_nightly_clean.py) | `steps/s02_delay_event/extract.py`, `steps/s03_po_line/delay_events.py` · reached from: CLI `innova-agent` (make targets) |
+| [`steps/s02_delay_event/clean.py`](../steps/s02_delay_event/clean.py) | Cleans each extracted line: dates, quantities, PO references | [`test_nightly_clean.py`](../system/agent/tests/test_nightly_clean.py) | `steps/s02_delay_event/extract.py`, `steps/s03_po_line/delay_events.py`, `steps/s03_po_line/package_events.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s02_delay_event/extract.py`](../steps/s02_delay_event/extract.py) | The LLM reads each new email and stores delay events, insert-only | [`test_nightly_extract.py`](../system/agent/tests/test_nightly_extract.py) | `nightly/runner.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s02_delay_event/labels/__init__.py`](../steps/s02_delay_event/labels/__init__.py) | Step 2 file: page, walkthrough or pipeline code | — | `steps/s02_delay_event/labels/metrics.py`, `steps/s02_delay_event/labels/read.py`, `steps/s02_delay_event/labels/report.py` (+1) · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s02_delay_event/labels/metrics.py`](../steps/s02_delay_event/labels/metrics.py) | Confusion counts, Wilson interval, Cohen's kappa | — | `steps/s02_delay_event/labels/score.py` · reached from: CLI `innova-agent` (make targets) |
@@ -54,7 +54,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`steps/s02_delay_event/llm_v3.py`](../steps/s02_delay_event/llm_v3.py) | The extraction prompt and output schema (prompt v3, ported from silver) | — | `nightly/link_replay.py`, `steps/s02_delay_event/clean.py`, `steps/s02_delay_event/extract.py` (+2) · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s02_delay_event/store.py`](../steps/s02_delay_event/store.py) | The extraction store: a DuckDB file keyed by message-id, insert-only | — | `steps/s02_delay_event/extract.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s02_delay_event/walkthrough.yaml`](../steps/s02_delay_event/walkthrough.yaml) | Step 2 file: page, walkthrough or pipeline code | — | — |
-| [`steps/shared/llm/provider.py`](../steps/shared/llm/provider.py) | Provider interface, the fake provider for tests and the Ollama provider | [`test_llm_provider.py`](../system/agent/tests/test_llm_provider.py) | `api/assistant.py`, `api/deps.py`, `api/drafts.py` (+12) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`steps/shared/llm/provider.py`](../steps/shared/llm/provider.py) | Provider interface, the fake provider for tests and the Ollama provider | [`test_llm_provider.py`](../system/agent/tests/test_llm_provider.py) | `api/assistant.py`, `api/deps.py`, `api/drafts.py` (+13) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/labels/cli.py`](../system/agent/src/innova_agent/labels/cli.py) | The innova-agent label-score command | — | `cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/llm/scripted.py`](../system/agent/src/innova_agent/llm/scripted.py) | Providers that replay a script, for tests and evals without an LLM | — | `assistant/evals.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/tools/read_email.py`](../system/agent/src/innova_agent/tools/read_email.py) | Tool: the delay events of one email as the engine sees them (no body) | [`test_tools_read.py`](../system/agent/tests/test_tools_read.py) | `tools/registry.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
@@ -443,6 +443,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/whereami.py`](../system/agent/src/innova_agent/whereami.py) | innova-agent whereami: profile, DATA_DIR, marker, flags (no data) | — | `cli.py`, `data_shell.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/tests/__init__.py`](../system/agent/tests/__init__.py) | Package marker | — | — |
 | [`system/agent/tests/conftest.py`](../system/agent/tests/conftest.py) | Test setup: DB fixtures on the separate innova_test DB | — | — |
+| [`system/agent/tests/test_check_ollama_tokens.py`](../system/agent/tests/test_check_ollama_tokens.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_delay_events_builder.py`](../system/agent/tests/test_delay_events_builder.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_delay_value.py`](../system/agent/tests/test_delay_value.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_link_levels.py`](../system/agent/tests/test_link_levels.py) | pytest test or helper (generated test fixtures only) | — | — |
@@ -487,6 +488,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/config/rules.json`](../system/agent/config/rules.json) | Trigger thresholds used by Settings and the line detail's follow-up preview | — | — |
 | [`system/agent/pyproject.toml`](../system/agent/pyproject.toml) | Package, dependencies, innova-agent command, pytest/ruff/mypy settings | — | — |
 | [`system/agent/scripts/check_no_real_data.py`](../system/agent/scripts/check_no_real_data.py) | Real-data guard (pre-commit + CI): data files, /Users/ paths, accounts, order codes, emails, sender tokens; never prints a value | [`test_real_data_guard.py`](../system/agent/tests/test_real_data_guard.py) | — |
+| [`system/agent/scripts/check_ollama_tokens.py`](../system/agent/scripts/check_ollama_tokens.py) | Developer script | — | — |
 | [`system/agent/scripts/profile_env.py`](../system/agent/scripts/profile_env.py) | Reads profiles/<name>.yaml for the Makefile (flat KEY: value, allowed keys only) | [`test_profile_env.py`](../system/agent/tests/test_profile_env.py) | — |
 | [`system/agent/scripts/step_docs.py`](../system/agent/scripts/step_docs.py) | make step-docs: walkthrough tables, file index and system map from the code; --check fails on drift | [`test_step_docs.py`](../system/agent/tests/test_step_docs.py) | — |
 | [`system/agent/scripts/step_pages.py`](../system/agent/scripts/step_pages.py) | Developer script | — | — |
