@@ -362,7 +362,8 @@ def test_decisions_read_back_oldest_first(
     assert new[0]["reason"] == "covered by stock"
     assert new[0]["proposal"] == item.proposal.action
     assert new[0]["actor"] == "planner-test"
-    assert set(new[0]) == {"id", "at", "actor", "planner_action", "reason", "proposal"}
+    assert set(new[0]) == {"id", "at", "actor", "planner_action", "reason", "proposal", "sim_id"}
+    assert new[0]["sim_id"] is None  # live: no simulation configured
 
 
 def test_decisions_are_scoped_to_the_day(

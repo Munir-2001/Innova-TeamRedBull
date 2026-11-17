@@ -157,6 +157,7 @@ overrides:
   system/web/src/lib/sim.ts: {home: step-10, role: "Simulation helpers: stepper, band text, page rows"}
   system/web/tests/unit/sim.test.ts: {home: step-10, role: "Unit test: simulation helpers, roles, schemas"}
   system/web/tests/unit/sim-band.test.tsx: {home: step-10, role: "Unit test: simulation band and stepper; nothing changes when off"}
+  system/web/tests/unit/decision-log.test.tsx: {home: step-10, role: "Unit test: decision log names the simulation of a simulated decision (it, en); live rows unchanged"}
   system/agent/src/innova_agent/originals_cli.py: {home: pipeline-shared, role: "innova-agent originals register|verify and stores info: checksums of the originals; version and counts of a store (read-only)"}
   steps/shared/stores/core.py: {home: pipeline-shared, role: "Opens one of our DuckDB stores; numbered additive SQL migrations, schema_versions, backup before migrating"}
   steps/shared/stores/catalog.py: {home: pipeline-shared, role: "Run catalog: runs, run_steps, run_inputs, insert-only; the nightly records each run when stores.root is set"}
@@ -405,6 +406,7 @@ overrides:
   system/web/src/components/events/event-badges.tsx: {role: "Source, urgency, action and link-source tags"}
   system/web/src/components/events/impact-tree.tsx: {role: "Level-1 demands with the higher-level orders under them"}
   system/web/src/components/events/decision-panel.tsx: {role: "Accept / Edit / Reject the proposal; one audit entry each"}
+  system/web/src/components/events/decision-log.tsx: {role: "The item's decision log; a decision recorded in a simulation names its run"}
   system/web/src/components/events/draft-box.tsx: {role: "The supplier draft in IT or EN: show, copy, open in mail app; never sent"}
   system/web/src/components/events/assistant-panel.tsx: {role: "Ask why, what if, which customers; read-only"}
   system/web/src/components/events/export-menu.tsx: {role: "CSV / PDF of the day's list and of the decision log"}
@@ -648,6 +650,7 @@ tests:
   system/agent/tests/test_api_sim.py: system/agent/src/innova_agent/api/sim.py
   system/web/tests/unit/sim.test.ts: system/web/src/lib/sim.ts
   system/web/tests/unit/sim-band.test.tsx: system/web/src/components/shell/replay-banner.tsx
+  system/web/tests/unit/decision-log.test.tsx: system/web/src/components/events/decision-log.tsx
   system/agent/tests/test_stores_core.py: steps/shared/stores/core.py
   system/agent/tests/test_originals.py: steps/shared/stores/originals.py
   system/agent/tests/test_readings_store.py: steps/s02_delay_event/readings_store.py

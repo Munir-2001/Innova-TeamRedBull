@@ -7,20 +7,19 @@ import { Panel } from "@/components/data/panel";
 import { AssistantPanel } from "@/components/events/assistant-panel";
 import { LinkByHandBadge, SourceBadge, UrgencyBadge } from "@/components/events/event-badges";
 import { buttonVariants } from "@/components/ui/button";
+import { DecisionLog } from "@/components/events/decision-log";
 import { DecisionPanel } from "@/components/events/decision-panel";
 import { DraftBox } from "@/components/events/draft-box";
 import { ImpactTree } from "@/components/events/impact-tree";
 import { FilterChips, type ChipDef } from "@/components/table/filter-chips";
 import { api, NotFoundError } from "@/lib/api/client";
-import { DRAFT_LANGUAGES, type ArrivalMode, type DecisionEntry, type EmailText, type EventDetail, type SupplierDraft } from "@/lib/api/events";
+import { DRAFT_LANGUAGES, type ArrivalMode, type EmailText, type EventDetail, type SupplierDraft } from "@/lib/api/events";
 import { defaultDraftLanguage } from "@/lib/drafts";
 import type { Locale } from "@/lib/i18n/config";
 import { withAsOf } from "@/lib/asof";
-import { formatDate, formatEuro, formatFixed, formatNumber, formatPercent, formatSignedDays, formatTime } from "@/lib/format";
+import { formatDate, formatEuro, formatFixed, formatNumber, formatPercent, formatSignedDays } from "@/lib/format";
 import { isDemoParam, withDemo } from "@/lib/demo";
 import {
-  anyPlannerActionLabel,
-  anyProposalLabel,
   buildImpactTree,
   confidenceLabel,
   countNodes,
@@ -283,26 +282,6 @@ function DraftSection({
       asOf={asOf}
       mode={mode}
     />
-  );
-}
-
-function DecisionLog({ entries, t }: { entries: DecisionEntry[]; t: T }) {
-  if (!entries.length) return <p className="px-5 py-4 text-sm text-muted-foreground">{t("event.noDecision")}</p>;
-  return (
-    <ol aria-label={t("event.decisionLog")} className="flex flex-col">
-      {entries.map((e) => (
-        <li key={e.id} className="flex flex-col gap-0.5 border-b px-5 py-2.5 text-sm last:border-b-0">
-          <span>
-            <span className="font-medium">{anyPlannerActionLabel(e.planner_action, t)}</span>
-            <span className="text-muted-foreground">
-              {" "}
-              · {t("event.logProposal", { proposal: anyProposalLabel(e.proposal, t) })} · {t("event.logEntry", { id: e.id })} · {formatTime(e.at, t.locale)} · {e.actor}
-            </span>
-          </span>
-          {e.reason ? <span className="text-muted-foreground">“{e.reason}”</span> : null}
-        </li>
-      ))}
-    </ol>
   );
 }
 

@@ -191,6 +191,7 @@ def events_meta(data: DataDep, settings: Annotated[Settings, Depends(get_setting
         show_email_text=settings.show_email_text and "email_bodies" in data.tables,
         tables=data.tables,
         risk=RiskMeta(scored_by=options.risk_scored_by, selection=options.risk_selection_text),
+        sim_id=active_sim_id(settings),
     )
 
 
@@ -391,4 +392,5 @@ def _decision_entry(row: AuditLog) -> DecisionEntry:
         planner_action=str(row.details.get("planner_action", "")),
         reason=str(row.details.get("reason", "")),
         proposal=str(row.details.get("proposal", "")),
+        sim_id=str(sim_id) if (sim_id := row.details.get("sim_id")) else None,
     )

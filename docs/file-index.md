@@ -15,7 +15,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 07 · Customer orders](#step-07--customer-orders) | 7 |
 | [Step 08 · Supplier score](#step-08--supplier-score) | 15 |
 | [Step 09 · Proposal](#step-09--proposal) | 26 |
-| [Step 10 · Planner decides](#step-10--planner-decides) | 57 |
+| [Step 10 · Planner decides](#step-10--planner-decides) | 58 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 34 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 98 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 76 |
@@ -261,6 +261,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/src/app/(app)/simulation/page.tsx`](../system/web/src/app/%28app%29/simulation/page.tsx) | Simulation page: run, events per day, day table | — | — |
 | [`system/web/src/app/api/exports/[kind]/route.ts`](../system/web/src/app/api/exports/%5Bkind%5D/route.ts) | Route handler: CSV / PDF download of the day's list or decision log | [`exports.spec.ts`](../system/web/e2e/exports.spec.ts) | — |
 | [`system/web/src/components/events/assistant-panel.tsx`](../system/web/src/components/events/assistant-panel.tsx) | Ask why, what if, which customers; read-only | — | — |
+| [`system/web/src/components/events/decision-log.tsx`](../system/web/src/components/events/decision-log.tsx) | The item's decision log; a decision recorded in a simulation names its run | [`decision-log.test.tsx`](../system/web/tests/unit/decision-log.test.tsx) | — |
 | [`system/web/src/components/events/decision-panel.tsx`](../system/web/src/components/events/decision-panel.tsx) | Accept / Edit / Reject the proposal; one audit entry each | — | — |
 | [`system/web/src/components/events/demo-panel.tsx`](../system/web/src/components/events/demo-panel.tsx) | Demo mode: replay day, demo cases, reset | [`demo.spec.ts`](../system/web/e2e/demo.spec.ts) | — |
 | [`system/web/src/components/events/draft-box.tsx`](../system/web/src/components/events/draft-box.tsx) | The supplier draft in IT or EN: show, copy, open in mail app; never sent | — | — |
