@@ -2,7 +2,7 @@
 # Input -> output: one reading (run row + cleaned lines) or an import batch -> readings.duckdb
 #   tables reading_runs, reading_lines, import_batches; view readings_latest.
 # Called by: innova_agent/originals_cli.py (`stores info`),
-#   innova_agent/nightly/readings_import.py; extract.py later (not wired yet).
+#   innova_agent/nightly/readings_import.py, extract.py (readings: v2).
 """The readings store (audit 5 §3 `readings`), insert-only, versioned by numbered migrations.
 
 Unlike `store.py` (one reading per message-id, linked to PO lines), a message can be read by

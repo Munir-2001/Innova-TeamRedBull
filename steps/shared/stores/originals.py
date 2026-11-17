@@ -1,7 +1,7 @@
 # Shared (steps 1, 2, 3, 8): the originals registry: checksums of the files we must never change.
 # Input -> output: file paths -> REGISTRY.json entries (path, bytes, sha256, class); a registry
 #   -> the list of problems (missing file, size or checksum mismatch).
-# Called by: innova_agent/originals_cli.py; the nightly runner later (not wired).
+# Called by: innova_agent/originals_cli.py, innova_agent/nightly/runner.py.
 """Originals registry (audit 5, rule 1).
 
 `REGISTRY.json` = {"version": 1, "files": [{"path", "bytes", "sha256", "class"}, …]}, paths
