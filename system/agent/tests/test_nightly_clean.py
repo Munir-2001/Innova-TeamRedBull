@@ -9,14 +9,13 @@ from steps.s02_delay_event.clean import (
     clean_line,
     clean_str,
     date_status,
-    explicit_dates,
     num_in_text,
     parse_order,
-    relative_dates,
     split_status,
 )
 from steps.s02_delay_event.llm_v3 import V3Line, cut, user_prompt
 from steps.s03_po_line.link import PackageIndex, PoLine, candidates, qty_scope
+from steps.shared.dates import explicit_dates, mentions_date, relative_dates
 
 ED = date(2025, 6, 10)  # a Tuesday
 
@@ -46,6 +45,10 @@ def test_clean_date(value: str | None, back: int, expected: tuple[date | None, i
         ("arrivo il 30 giugno", date(2025, 6, 30)),
         ("delivery 3 july 2025", date(2025, 7, 3)),
         ("ETA 2025-07-04", date(2025, 7, 4)),
+        ("Liefertermin 26. November 2025", date(2025, 11, 26)),
+        ("livraison le 3 juillet", date(2025, 7, 3)),
+        ("ships November 26, 2025", date(2025, 11, 26)),
+        ("Lieferung KW-frei: 4. Dezember", date(2025, 12, 4)),
     ],
 )
 def test_explicit_dates(text: str, day: date) -> None:
@@ -139,6 +142,29 @@ def test_date_status(new: date | None, text: str, expected: tuple[date | None, s
     assert date_status(new, text, ED) == expected
 
 
+def test_date_status_says_when_the_date_is_only_in_a_pdf() -> None:
+    body, pdf = "vedi allegato", "N123456A  PZ 10  30/06/2025"
+    assert date_status(date(2025, 6, 30), body, ED, pdf) == (date(2025, 6, 30), "explicit_pdf")
+    assert date_status(date(2025, 6, 30), "nuova data 30/06", ED, pdf)[1] == "explicit"
+    # a week number in the PDF still confirms a relative date
+    assert date_status(date(2025, 6, 23), body, ED, "KW 26")[1] == "relative_ok"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("settimana 48", True),
+        ("2025-11-26", True),
+        ("26 novembre", True),
+        ("Tel. +39 0461 000000", False),
+        ("IBAN IT60X0542811101000000123456", False),
+        ("31/02/2025", False),  # not a calendar date
+    ],
+)
+def test_mentions_date(text: str, expected: bool) -> None:
+    assert mentions_date(text) is expected
+
+
 @pytest.mark.parametrize(
     ("args", "status"),
     [
@@ -182,7 +208,7 @@ def test_cut_drops_quoted_history() -> None:
 
 
 def test_user_prompt_layout_and_truncation() -> None:
-    prompt, truncated = user_prompt(
+    prompt, truncated, pdf_cut = user_prompt(
         ED,
         "Ritardo",
         "x" * 6001,
@@ -192,7 +218,7 @@ def test_user_prompt_layout_and_truncation() -> None:
     assert lines[0] == "Email date: 2025-06-10 (Tuesday)" and lines[1] == "Subject: Ritardo"
     assert "[2025-06-02, from Innova] Quando arriva?" in prompt
     assert "[2025-06-01, from other party] ok" in prompt
-    assert lines[-2] == "--- Email to read ---" and truncated
+    assert lines[-2] == "--- Email to read ---" and truncated and not pdf_cut
 
 
 def _po(

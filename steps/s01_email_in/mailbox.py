@@ -1,12 +1,13 @@
 # Step 1 · Email in: reads the purchasing mailbox (.mbox / maildir), read-only, and keeps the new
-#   messages of the day.
-# Input -> output: mailbox file or folder -> parsed messages (id, date, sender domain, text).
+#   messages of the day, with the text of their PDF attachments.
+# Input -> output: mailbox file or folder -> parsed messages (id, date, sender domain, text, PDFs).
 # Called by: s02_delay_event/extract.py.
 """Mailbox sources for the extraction step: an .mbox file or a maildir, read-only.
 
 Parsing follows silver's `parse_mbox.py`: the plain-text body is preferred, HTML is stripped
 of tags, whitespace is collapsed per line and the text is cut at 20,000 characters. A message
-without a Message-ID gets a stable id from the hash of its bytes. IMAP and Microsoft Graph
+without a Message-ID gets a stable id from the hash of its bytes. The PDF attachments of the
+messages `read_pdfs` selects are read with `attachments.pdf_attachments`. IMAP and Microsoft Graph
 (`Mail.Read`) are interfaces only: TODO once Innova IT grants the mailbox access (deploy §3).
 """
 
@@ -14,7 +15,7 @@ import hashlib
 import html
 import mailbox
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from email import message_from_bytes, policy
@@ -22,6 +23,7 @@ from email.message import EmailMessage
 from email.utils import getaddresses, parsedate_to_datetime
 from pathlib import Path
 
+from steps.s01_email_in.attachments import MAX_PAGES, PdfText, pdf_attachments
 from steps.shared.nightly.config import MailboxConfig
 
 BODY_LIMIT = 20000
@@ -43,6 +45,7 @@ class MailMessage:
     sender_domain: str  # lower case, '' if unknown; the address itself is never kept
     subject: str
     body: str
+    attachments: tuple[PdfText, ...] = ()  # the PDF attachments, cleaned text layer
 
     @property
     def sent_date(self) -> date | None:
@@ -73,7 +76,12 @@ def _domain(sender: str | None) -> str:
     return address.rsplit("@", 1)[-1].lower() if "@" in address else ""
 
 
-def parse_message(raw: bytes) -> MailMessage:
+PdfChoice = bool | Callable[[str], bool]  # all / none, or per message-id
+
+
+def parse_message(
+    raw: bytes, *, read_pdfs: PdfChoice = True, max_pages: int = MAX_PAGES
+) -> MailMessage:
     msg = message_from_bytes(raw, policy=policy.default)
     assert isinstance(msg, EmailMessage)  # noqa: S101 - policy.default always builds one
     message_id = str(msg["message-id"] or "").strip()
@@ -91,6 +99,7 @@ def parse_message(raw: bytes) -> MailMessage:
         sent_at = None
     if sent_at is not None and sent_at.tzinfo is None:
         sent_at = sent_at.replace(tzinfo=UTC)  # comparable with the zoned dates
+    wanted = read_pdfs(message_id) if callable(read_pdfs) else read_pdfs
     return MailMessage(
         message_id=message_id,
         thread_id=thread,
@@ -98,6 +107,7 @@ def parse_message(raw: bytes) -> MailMessage:
         sender_domain=_domain(str(msg["from"] or "")),
         subject=str(msg["subject"] or ""),
         body=_text_of(msg),
+        attachments=pdf_attachments(msg, max_pages) if wanted else (),
     )
 
 
@@ -123,7 +133,9 @@ def iter_maildir(path: Path) -> Iterator[bytes]:
         yield box.get_bytes(key)
 
 
-def iter_messages(cfg: MailboxConfig) -> Iterator[MailMessage]:
+def iter_messages(
+    cfg: MailboxConfig, *, read_pdfs: PdfChoice = True, max_pages: int = MAX_PAGES
+) -> Iterator[MailMessage]:
     """Every message of the configured mailbox, in mailbox order (read-only)."""
     path = Path(cfg.path) if cfg.path else None
     if cfg.kind == "mbox":
@@ -139,4 +151,4 @@ def iter_messages(cfg: MailboxConfig) -> Iterator[MailMessage]:
         # grants access; both must yield raw RFC 822 bytes like the file sources.
         raise MailboxError(f"mailbox kind {cfg.kind} is not implemented yet (TODO)")
     for raw in raws:
-        yield parse_message(raw)
+        yield parse_message(raw, read_pdfs=read_pdfs, max_pages=max_pages)

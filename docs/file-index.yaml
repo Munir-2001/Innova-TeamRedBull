@@ -161,6 +161,7 @@ overrides:
   steps/s01_email_in/package.py: {role: "Writes, copies and updates a contract package (parquet + MANIFEST.json)"}
   steps/shared/nightly/analytics.py: {role: "Builds the app's analytics store from the night's package, before current is switched"}
   steps/s01_email_in/mailbox.py: {role: "Reads new emails from an .mbox file or a maildir, read-only"}
+  steps/s01_email_in/attachments.py: {role: "Reads the text layer of PDF attachments (page limit, safe cleaning)"}
   steps/s02_delay_event/store.py: {role: "The extraction store: a DuckDB file keyed by message-id, insert-only"}
   system/agent/src/innova_agent/pipeline/triage.py: {home: step-03, role: "Flow 1: the day's emails to their delay events and PO links"}
   system/agent/tests/nightly_helpers.py: {home: step-01, role: "Test helper: fake ERP source, synthetic mbox, tiny risk model"}
@@ -529,6 +530,7 @@ overrides:
   system/agent/src/innova_agent/data_shell.py: {home: shared-plumbing, role: "make data-shell: read-only SQL (SELECT / WITH) on DATA_DIR, behind the machine lock"}
   system/agent/src/innova_agent/logging_setup.py: {home: shared-plumbing, role: "JSON logging, with email addresses scrubbed"}
   steps/shared/workdays.py: {home: shared-plumbing, role: "Working days on the Italian calendar, supplier closures, today in Rome"}
+  steps/shared/dates.py: {home: shared-plumbing, role: "Dates written in supplier text: one recogniser for the PDF cleaning and the date check"}
   system/agent/src/innova_agent/bench.py: {home: shared-plumbing, role: "make bench: wall time, peak memory, API latency (aggregates only)"}
   system/agent/src/innova_agent/api/__init__.py: {role: "Package marker"}
   system/agent/src/innova_agent/api/main.py: {role: "Builds the FastAPI app and mounts every router"}
@@ -605,6 +607,7 @@ tests:
   system/agent/tests/test_nightly_export.py: steps/s01_email_in/export.py
   system/agent/tests/test_nightly_runner.py: system/agent/src/innova_agent/nightly/runner.py
   system/agent/tests/test_nightly_analytics.py: steps/shared/nightly/analytics.py
+  system/agent/tests/test_attachments.py: steps/s01_email_in/attachments.py
   # step-02
   system/agent/tests/test_nightly_extract.py: steps/s02_delay_event/extract.py
   system/agent/tests/test_nightly_clean.py: steps/s02_delay_event/clean.py

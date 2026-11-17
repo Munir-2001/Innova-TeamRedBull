@@ -49,7 +49,8 @@ class ScriptedExtractor:
 
     Each step answers one `extract_json` call: a JSON string, a dict (dumped to JSON), an
     exception (raised), or a function of the user prompt returning one of those. After the last
-    step it answers `FAKE_READING`. `seen` keeps every user prompt.
+    step it answers `FAKE_READING`. `seen` keeps every user prompt, `seen_system` every system
+    prompt.
     """
 
     def __init__(self, steps: Sequence[ExtractStep], model: str = "scripted") -> None:
@@ -57,9 +58,11 @@ class ScriptedExtractor:
         self._steps = list(steps)
         self._next = 0
         self.seen: list[str] = []
+        self.seen_system: list[str] = []
 
     def extract_json(self, system: str, user: str, schema: dict[str, Any], timeout_s: float) -> str:
         self.seen.append(user)
+        self.seen_system.append(system)
         step: ExtractStep = FAKE_READING
         if self._next < len(self._steps):
             step = self._steps[self._next]
