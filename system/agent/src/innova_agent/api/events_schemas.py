@@ -20,10 +20,12 @@ from innova_agent.tools.models import (
     Proposal,
     Urgency,
 )
+from steps.s03_po_line.groups import PlannerGroup
 from steps.s09_proposal.urgency import POOR_SUPPLIER_LATE_SHARE
 from steps.shared.display import order_code
 
 SourceFilter = Literal["all", "announced", "predicted"]
+GroupFilter = Literal["all", "late", "confirmed", "open_question"]
 
 
 class Out(BaseModel):
@@ -34,6 +36,7 @@ class EventCard(Out):
     key: str
     source: Source
     event_id: int
+    event_key: str = Field(description="stable across nights; the audit log's key")
     as_of: date
     po_line: PoLineRef
     order_code: str = Field(description="display only")
@@ -51,6 +54,7 @@ class EventCard(Out):
     partial_qty: float | None
     partial_by: date | None
     link_by_hand: bool
+    group: PlannerGroup = Field(description="late / confirmed / open_question")
     drafted: bool
     new_arrival: date | None = Field(description="the last arrival date of the delayed line")
     d_original: date | None
@@ -83,6 +87,7 @@ class EventCard(Out):
             key=item.key,
             source=item.source,
             event_id=item.event_id,
+            event_key=item.event_key,
             as_of=item.as_of,
             po_line=item.event.po_line,
             order_code=order_code(item.event.po_line),
@@ -100,6 +105,7 @@ class EventCard(Out):
             partial_qty=proposal.partial_qty,
             partial_by=proposal.partial_by,
             link_by_hand=item.link_by_hand,
+            group=item.group,
             drafted=item.draft is not None and item.draft.drafted,
             new_arrival=max((p.on for p in arrival.arrivals), default=None),
             d_original=arrival.d_original,
@@ -141,7 +147,10 @@ class ScopeInfo(Out):
 class EventsResponse(Out):
     as_of: date
     mode: ArrivalMode
-    summary: RunSummary = Field(description="counts of the items the caller may see")
+    summary: RunSummary = Field(
+        description="counts of the items the caller may see, before the source, group and "
+        "limit filters (`by_group`: items per planner group)"
+    )
     items: tuple[EventCard, ...]
     scope: ScopeInfo | None = Field(
         default=None, description="null: every supplier; else the caller's assignment"
@@ -153,6 +162,7 @@ class LinksResponse(Out):
     mode: ArrivalMode
     key: str
     event_id: int
+    event_key: str
     items: tuple[ImpactLink, ...]
     total: int = 0  # links of the event before paging (`offset` / `limit`)
 
@@ -167,6 +177,7 @@ class DecisionResponse(Out):
     entry_id: int
     logged_at: datetime
     event_id: int
+    event_key: str
     proposal: Proposal
 
 
@@ -211,4 +222,10 @@ class DecisionsResponse(Out):
     as_of: date
     key: str
     event_id: int
+    event_key: str
     items: tuple[DecisionEntry, ...] = Field(description="oldest first")
+    stale_items: tuple[DecisionEntry, ...] = Field(
+        default=(),
+        description="oldest first: decisions under this item's key logged while it sat on another "
+        "PO line (a re-link moved it since); not this item's decision",
+    )

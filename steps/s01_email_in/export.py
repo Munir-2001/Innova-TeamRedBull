@@ -167,12 +167,23 @@ def query_for(name: str, query: TableQuery) -> str:
     return view_query(query.view) if query.view is not None else check_select(query.sql or "")
 
 
-def run_export(cfg: ExportConfig, data_dir: Path, as_of: date) -> ExportResult:
-    """Export every configured table into `data_dir/contract`, then run the contract check."""
-    missing = [t.name for t in cs.TABLES if not t.optional and t.name not in cfg.tables]
+def run_export(
+    cfg: ExportConfig, data_dir: Path, as_of: date, *, events_from_store: bool = False
+) -> ExportResult:
+    """Export every configured table into `data_dir/contract`, then run the contract check.
+
+    With `events_from_store` (`delay_events.source: store`) `delay_events` is neither required
+    nor read, even when configured: the runner's `events` step writes it and checks the whole
+    package, so the check here is left to that step."""
+    later = {cs.DELAY_EVENTS.name} if events_from_store else set()
+    missing = [
+        t.name
+        for t in cs.TABLES
+        if not t.optional and t.name not in cfg.tables and t.name not in later
+    ]
     if missing:
         raise ExportError(f"no view or sql configured for required tables {missing}")
-    queries = {name: query_for(name, q) for name, q in cfg.tables.items()}
+    queries = {name: query_for(name, q) for name, q in cfg.tables.items() if name not in later}
     ensure_allowed(cfg.synthetic, data_dir, "nightly export (export.synthetic)")
     tables: dict[str, pa.Table] = {}
     with open_source(cfg.source) as fetch:
@@ -183,5 +194,7 @@ def run_export(cfg: ExportConfig, data_dir: Path, as_of: date) -> ExportResult:
     counts = write_package(
         data_dir, tables, synthetic=cfg.synthetic, export_date=as_of, source="nightly-export"
     )
+    if events_from_store:
+        return ExportResult(counts=counts, warnings=())
     package = check_package(data_dir)
     return ExportResult(counts=counts, warnings=package.warnings)

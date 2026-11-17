@@ -127,4 +127,14 @@ def link_checks(
                 "GROUP BY 1, 2 HAVING count(*) >= 2)"
             )[0][0],
         ),
+        # Not in the reference: the app keys planner decisions by event_key; a key shared by two
+        # events (two line events on one email line) would show a decision on both. Counted,
+        # not raised, so a night with such data still publishes; expected 0.
+        (
+            "events sharing an event_key",
+            q(
+                "SELECT coalesce(sum(n), 0) FROM (SELECT count(*) AS n FROM events "
+                "GROUP BY event_key HAVING count(*) > 1)"
+            )[0][0],
+        ),
     ]

@@ -58,3 +58,6 @@ O202500006485  # tests/readmodel_helpers.py; the data dictionary's format exampl
 O202600001234  # tests/test_label_score.py
 R202500000500  # tests/test_reason_line.py
 R202500005361  # web unit test events
+90000003  # invented supplier account in the linking tests (test_link_levels.py, test_sender_map.py, test_delay_events_builder.py)
+90000004  # invented supplier account in the linking tests (test_link_levels.py, test_sender_map.py, test_delay_events_builder.py)
+80000002  # invented supplier account in the linking tests (test_link_levels.py, test_sender_map.py, test_delay_events_builder.py)

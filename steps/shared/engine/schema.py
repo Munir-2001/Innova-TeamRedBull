@@ -64,9 +64,11 @@ def _cols(spec: str, kind: pa.DataType) -> list[tuple[str, pa.DataType]]:
 
 # events: one row per delay event (`build_supply_demand_links.py` events + the split and re-slip
 # fields `build_impact_v0.py` joins in). event_id = row_number over
-# (sent_date, email_id, line_no, a, n, r).
+# (sent_date, email_id, line_no, a, n, r); it shifts when linking changes, so the app keys
+# planner decisions by `event_key` (`keys.event_key`: email + line, + PO line for order events).
 EVENT_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     ("event_id", I64),
+    ("event_key", STR),
     ("email_id", STR),
     ("line_no", I32),
     ("as_of", DATE),

@@ -192,6 +192,7 @@ Code: [`events.py` → `events`](../system/agent/src/innova_agent/api/events.py)
   "key": "announced-22",
   "source": "announced",
   "event_id": 22,
+  "event_key": "90001|1",
   "as_of": "2025-06-16",
   "po_line": {
     "a": "2025",
@@ -214,6 +215,7 @@ Code: [`events.py` → `events`](../system/agent/src/innova_agent/api/events.py)
   "partial_qty": 9.0,
   "partial_by": "2025-07-02",
   "link_by_hand": false,
+  "group": "late",
   "drafted": true,
   "new_arrival": "2025-07-09",
   "d_original": "2025-06-24",

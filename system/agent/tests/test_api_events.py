@@ -21,6 +21,7 @@ from innova_agent.models import AuditLog
 from innova_agent.pipeline.models import DailyRun
 from innova_agent.pipeline.run import run_daily_triage
 from innova_agent.tools.context import DECISION_ACTION
+from steps.s03_po_line.groups import PLANNER_GROUPS, planner_group
 from steps.shared.data.contract_data import ContractData
 from tests.conftest import TEST_TOKEN
 
@@ -155,6 +156,30 @@ def test_with_slip_never_arrives_earlier(client: TestClient) -> None:
     assert any(slipped[k]["delay_days"] != c["delay_days"] for k, c in announced.items())
 
 
+def test_planner_group_on_cards_counts_and_filter(client: TestClient, anchor_run: DailyRun) -> None:
+    body = get(client, "/ui/events")
+    for card, item in zip(body["items"], anchor_run.items, strict=True):
+        event = item.event
+        assert card["group"] == item.group
+        # the default run is announced: its arrival is the one the group compares
+        arrives = max(part.on for part in item.arrival.arrivals)
+        assert item.group == planner_group(event.event_type, arrives, event.d_original)
+    counts = {g: sum(c["group"] == g for c in body["items"]) for g in PLANNER_GROUPS}
+    assert body["summary"]["by_group"] == counts
+    assert counts["late"] > 0 and counts["confirmed"] > 0  # the synthetic day has both
+    late = get(client, "/ui/events", group="late")
+    assert [c["key"] for c in late["items"]] == [
+        i.key for i in anchor_run.items if i.group == "late"
+    ]
+    assert late["summary"]["by_group"] == counts  # counted before the filter
+    both = get(client, "/ui/events", group="confirmed", source="announced")["items"]
+    assert [c["key"] for c in both] == [
+        i.key for i in anchor_run.items if i.group == "confirmed" and i.source == "announced"
+    ]
+    bad = client.get("/ui/events", headers=HEADERS, params={"as_of": ANCHOR, "group": "x"})
+    assert bad.status_code == 422
+
+
 # ---------------------------------------------------------------- detail and links
 @pytest.mark.parametrize("source", ["announced", "predicted"])
 def test_detail_and_links(client: TestClient, anchor_run: DailyRun, source: str) -> None:
@@ -207,13 +232,13 @@ def test_a_day_before_the_email_has_none_of_its_events(
 
 
 # ---------------------------------------------------------------- decision
-def _decisions(event_id: int) -> int:
+def _decisions(event_key: str) -> int:
     with db.session_scope() as session:
         return (
             session.scalar(
                 select(func.count())
                 .select_from(AuditLog)
-                .where(AuditLog.action == DECISION_ACTION, AuditLog.entity_id == str(event_id))
+                .where(AuditLog.action == DECISION_ACTION, AuditLog.entity_id == event_key)
             )
             or 0
         )
@@ -223,7 +248,7 @@ def test_decision_writes_one_audit_row(
     clean_db: str, client: TestClient, anchor_run: DailyRun
 ) -> None:
     item = next(i for i in anchor_run.items if i.source == "announced")
-    before = _decisions(item.event_id)
+    before = _decisions(item.event_key)
     response = client.post(
         f"/ui/events/{item.key}/decision",
         headers=HEADERS,
@@ -233,16 +258,26 @@ def test_decision_writes_one_audit_row(
     assert response.status_code == 200, response.text
     out = response.json()
     assert out["event_id"] == item.event_id and out["proposal"] == item.proposal.action
-    assert _decisions(item.event_id) == before + 1
+    assert out["event_key"] == item.event_key
+    assert _decisions(item.event_key) == before + 1
     with db.session_scope() as session:
         row = session.scalars(
             select(AuditLog)
-            .where(AuditLog.action == DECISION_ACTION, AuditLog.entity_id == str(item.event_id))
+            .where(AuditLog.action == DECISION_ACTION, AuditLog.entity_id == item.event_key)
             .order_by(AuditLog.id.desc())
         ).first()
         assert row is not None and row.id == out["entry_id"]
-        assert set(row.details) == {"proposal", "planner_action", "reason", "as_of"}
+        assert set(row.details) == {
+            "proposal",
+            "planner_action",
+            "reason",
+            "as_of",
+            "event_id",
+            "event_key",
+            "po_line",
+        }
         assert row.details["as_of"] == ANCHOR
+        assert set(row.details["po_line"]) == {"a", "s", "n", "r"}
 
 
 def test_decision_refusals(clean_db: str, client: TestClient, anchor_run: DailyRun) -> None:

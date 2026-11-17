@@ -10,6 +10,8 @@ The two engine tables of the run (`impact_events`, `impact_links`, docs/referenc
 B4) are kept as Arrow tables on the run, the only impact tables the UI reads.
 """
 
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
@@ -28,6 +30,7 @@ from innova_agent.tools.models import (
     SupplierHistoryOutput,
     Urgency,
 )
+from steps.s03_po_line.groups import PLANNER_GROUPS, PlannerGroup
 from steps.s08_supplier_score.predicted import PredictedLine
 
 Source = Literal["announced", "predicted"]
@@ -59,12 +62,19 @@ class DayItem(Strict):
 
     key: str = Field(description="`announced-<event_id>` or `predicted-<event_id>`")
     source: Source
-    event_id: int
+    event_id: int = Field(description="the night's row number: display and parity only")
+    event_key: str = Field(
+        description="stable across nights (`steps.shared.engine.keys`); decisions are keyed by it"
+    )
     as_of: date
     event: EventRecord = Field(description="the engine's event row (a pseudo-event when predicted)")
     predicted: PredictedLine | None = None
     link_confidence: Confidence
     link_by_hand: bool = Field(description="true when the link needs a planner (medium/low)")
+    group: PlannerGroup = Field(
+        description="late / confirmed / open_question, from the event's dates "
+        "(`steps.s03_po_line.groups`)"
+    )
     arrival: ExpectedArrivalOutput
     supply: StockAndSupplyOutput
     impact: ImpactOutput
@@ -105,8 +115,15 @@ class RunSummary(Strict):
     link_by_hand: int
     by_urgency: dict[str, int]
     by_proposal: dict[str, int]
+    by_group: dict[str, int] = Field(description="every planner group, 0 included")
     risk_scoring_date: date | None = Field(description="the Monday the predicted list came from")
     risk_selection: str = Field(description="`top_k=50` or `p_min=0.6`")
+
+
+def group_counts(items: Iterable[DayItem]) -> dict[str, int]:
+    """Items per planner group, every group listed (0 included) in display order."""
+    counts = Counter(i.group for i in items)
+    return {g: counts[g] for g in PLANNER_GROUPS}
 
 
 def rank_key(item: DayItem) -> tuple[int, float, float, str]:

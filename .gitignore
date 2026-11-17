@@ -86,3 +86,6 @@ docs/screenshots/real/
 
 # Claude Code project skills stay local to each machine (removed from git on 4 Nov 2026)
 .claude/skills/
+
+# stray local Next.js output (the web app is system/web)
+apps/
