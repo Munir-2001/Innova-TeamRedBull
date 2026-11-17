@@ -1029,3 +1029,9 @@ No `innova-agent` command or `make` target changed.
 - **Accepted, not fixed: old bare-id rows.** Decisions logged before 16 Nov under a bare numeric id can still attach to whichever event holds that id tonight. Accepted because such rows exist only in demo / dev databases. Revisit before go-live: count real rows; if any, a rekey migration.
 - **Check.** Synthetic `impact-run` vs main: PARITY.
 
+
+## 2026-11-17 — Order-level events carry the PO line's item (audit 2, finding 1)
+- **Question.** An order-level row copied the email line's `item` (unknown, null or another part) onto every PO line of the order. The engine reads `coalesce(d.item, p.item)`, so it could compute impact for the wrong part.
+- **Choice.** Each fan-out row takes its PO line's `item`; `item_raw` keeps what the email said. `event_key` does not contain the item, so keys are unchanged.
+- **Replay.** `item` is now a reference column and an agreement column; codes compare on `upper(trim())`. Real replay (strict, counts only): 562 of 754 joined rows agree on `item`; every other count unchanged.
+- **Silver's rows.** Checked read-only on the v3c package: silver's 223 order-level rows never carry their PO line's item (204 null, 19 another value); its 593 line rows always do. So silver has the same behaviour, mostly harmless there because a null falls back to the PO line in the engine. The item disagreements on order rows are expected.

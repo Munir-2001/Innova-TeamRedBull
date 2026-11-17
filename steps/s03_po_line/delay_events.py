@@ -410,8 +410,9 @@ class _Builder:
         """Silver's step 3 for one line with a confirmed date and no item candidate: the LLM's
         order number at the sender's supplier (first), else the email's links when it points to
         at most `max_orders_per_email_for_order_event` orders. The new date applies to every
-        line of the order still open at the email date; an order with more than
-        `max_open_lines_order_event` such lines is a blanket order and stays low."""
+        line of the order still open at the email date, each row with that PO line's item; an
+        order with more than `max_open_lines_order_event` such lines is a blanket order and
+        stays low."""
         cfg, sent = self.cfg, line["sent_date"]
         keys: set[OrderKey] = set()
         how = ORDER_LEVEL_LLM
@@ -436,6 +437,10 @@ class _Builder:
                 {
                     **line,
                     "event_scope": "order",
+                    # the fanned-out PO line's item, not the email line's: the engine reads
+                    # `item` first, so the line's unknown or other item would compute impact
+                    # for the wrong part (`item_raw` keeps what the email said)
+                    "item": po.item,
                     **_po_fields(po),
                     "n_candidates": len(fan_out),
                     "po_after_email": po.d_order is not None and po.d_order > sent,

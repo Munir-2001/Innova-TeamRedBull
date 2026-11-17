@@ -13,7 +13,7 @@ through `build_delay_events`, then compares the events with the package's `delay
 - line events match on `(email_id, line_no)`, order-level events on `(email_id, a, s, n, r)`;
 - per reference `match_level`: matched, same PO line, same line with another PO line, missing;
   ours-only per our `match_level`; confidence x scope on both sides; agreement on `new_date`,
-  `qty_used` and the slip for the matched rows; the builder's counts; planner groups;
+  `qty_used`, the slip and `item` for the matched rows; the builder's counts; planner groups;
 - the same comparison restricted to the emails the reference has (silver built its table from
   part of the readings only), and our app-only events per the readings' `selection_reason`;
 - a truth proxy from ERP receipts (`d_received` of the PO line): received, received late vs
@@ -69,8 +69,9 @@ _REF_COLUMNS = (
     "new_date",
     "qty_used",
     "slip_days_vs_original",
+    "item",
 )
-_AGREEMENT = ("new_date", "qty_used", "slip_days_vs_original")
+_AGREEMENT = ("new_date", "qty_used", "slip_days_vs_original", "item")
 # |d_received - new_date| in working days: upper bound of each bucket (the last is open)
 GAP_BUCKETS: tuple[tuple[str, int | None], ...] = (
     ("<=3", 3),
@@ -404,6 +405,8 @@ def _same(a: Any, b: Any) -> bool:
         b = b.date()
     if isinstance(a, int | float) and isinstance(b, int | float):
         return float(a) == float(b)
+    if isinstance(a, str) and isinstance(b, str):
+        return a.strip().upper() == b.strip().upper()  # codes compare on upper(trim())
     return bool(a == b)
 
 
@@ -814,7 +817,7 @@ def render(summary: dict[str, Any]) -> str:
         "",
         *_table(
             ["column", "equal", "of"],
-            ((c, a[c], a["joined"]) for c in ("new_date", "qty_used", "slip_days_vs_original")),
+            ((c, a[c], a["joined"]) for c in _AGREEMENT),
         ),
         *_fair_section(summary["on_reference_emails"]),
         *_receipt_section(summary["receipt_proxy"]),
