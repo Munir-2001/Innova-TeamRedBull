@@ -28,10 +28,12 @@ Everything the jobs write lives under `output_root`:
 | `packages/<run_id>/contract/` | One contract package per successful night: the parquet files and `MANIFEST.json` (`docs/reference/contract_v3_schema.md`) |
 | `packages/<run_id>/innova_analytics.duckdb`, `emails/`, `model/`, `MANIFEST.json` | The app's analytics store, derived from the package by the `analytics` step (§1a) |
 | `current -> packages/<run_id>` | A relative symlink. **Point the app's `DATA_DIR` here**, and run `make reload-data` after each night |
-| `extraction/extract.duckdb` | The insert-only extraction store (§3) |
+| `extraction/extract.duckdb` | The insert-only extraction store (§3), with `extract.readings: legacy` (the default) |
+| `<stores.root>/mail.duckdb`, `readings.duckdb`, `catalog.duckdb` | Our own stores (§3b), only when `stores.root` is set; may live outside `output_root` |
 | `logs/nightly.jsonl` | One JSON line per step: `run_id`, `as_of`, `step`, `status`, `seconds`, `counts` or `error` |
 
 **Order of work**
+0. The run takes `<output_root>/.lock`. With `originals_registry` set, every registered original is re-hashed first (§3b); a missing or changed file fails the night before anything is read.
 1. The night's package is built in a new folder: by `export`, or, when only `score` runs, as a copy of `current`.
 2. `extract` reads the mail and writes to the store. It links against the new package, or against `current` when there is no new package.
 3. `events`, only with `delay_events.source: store` and a new package: rebuilds the package's `delay_events` from the stored readings (§3a). With `source: export` (the default) there is no `events` step and the package is the export's, byte for byte.
@@ -40,6 +42,7 @@ Everything the jobs write lives under `output_root`:
 6. The package is checked with the contract reader (`check_package`), and the store must open (`DataStore`).
 7. `current` is replaced by `os.replace` of a fresh symlink. This is atomic on POSIX.
 8. Packages beyond `keep_packages` are pruned, never the current one.
+9. With `stores.root` set, each step's status, counts and seconds went into `catalog.duckdb` as it ended, and the run's row is written last, `ok` or `failed` (§3b).
 
 **After the switch**, `make reload-data` recreates the agent API container: Docker resolves the `current` symlink when a container is created, so a restart alone keeps yesterday's package.
 
@@ -151,12 +154,42 @@ Code: `steps/s03_po_line/package_events.py` (plan S9). The step runs only with `
 **Writes:** `contract/delay_events.parquet` of the new package, rebuilt whole by `build_delay_events` (strict mode), with exactly the Part A columns, and its manifest row count (`replace_table`). Then the whole package is checked against the contract.
 
 **Fails the night (and `current` stays) when:**
-- there is no reader. **The store-backed reader does not exist yet** (plan S8: the store must first keep sender key, thread, In-Reply-To and send time). Until then `source: store` always fails at `events`; it never writes an empty table.
+- there is no reader, or a store file is missing under `stores.root`. `innova-agent nightly` builds the reader (`store_inputs.LazyStoreEventInputs`) over `mail.duckdb` and `readings.duckdb` with `delay_events.reading_key`, and opens them read-only only when `events` starts (after `extract` has closed them). It never writes an empty table.
 - the `extract` section is missing (no linking or sender config);
 - the package is real on `MACHINE=laptop` (checked before anything is read);
 - a row does not fit the contract.
 
 **Log:** counts only: `emails`, `emails_after_as_of`, `emails_read`, `lines`, `usable_lines`, `order_level_events`, `excluded`, `delay_events`, `contract_warnings`.
+
+## 3b. Stores, originals and the run catalog (all off by default)
+
+Code: `steps/shared/stores/` (core, catalog, originals), `steps/s01_email_in/mail_store.py`, `steps/s02_delay_event/readings_store.py`, `steps/s03_po_line/store_inputs.py`. Design: audit 5 (data storage). Without these settings a night is exactly as before (tested byte for byte).
+
+| Setting | Effect |
+|---|---|
+| `stores.root` | Folder of `mail.duckdb`, `readings.duckdb`, `catalog.duckdb`. Alone it only turns the run catalog on |
+| `originals_registry` | `REGISTRY.json` of `innova-agent originals register`. Verified first every night |
+| `extract.readings: legacy \| v2` | `legacy` (default): `extraction/extract.duckdb` as in §3. `v2`: the mail and readings stores; needs `stores.root` |
+| `delay_events.reading_key: {provider, model, prompt_version}` | Which readings the `events` step links; needed for `source: store` |
+
+The config refuses `readings: v2` without `stores.root`, and `source: store` without `readings: v2` or without `reading_key`.
+
+**Originals.** Every registered file is re-hashed (8 MiB chunks). A missing file, a size or checksum mismatch, an unreadable registry, or a configured registry that does not exist fails the night at step `originals`: no step runs, `current` stays, and the log holds counts and kinds only (`OriginalsError: 1 of 4 originals changed: mismatch_sha256 1`), never a path or a checksum. The verified entries are the run's `run_inputs` in the catalog.
+
+**Catalog.** `run_steps` gets one row per step (status, counts JSON, seconds) as it ends; `runs` gets one row at the end (`ok` / `failed`, `as_of`, `data_through`, `git_commit`, `config_hash` = sha256 of the validated config). A refused night (machine lock, fake provider) is recorded as `failed` and then refused as before. A catalog write that fails is logged as step `catalog` (class name only) and never changes the night's outcome or hides its error; the catalog then stops writing for that run, so `runs_ok` ignores it.
+
+**`extract` with `readings: v2`.**
+- Every parsed message sent on or before `as_of` (or undated) goes into the mail store, first copy wins; with `read_pdfs` after the PDF pass, so a read email keeps its own PDF text. Later mail waits for its night (`mail_deferred_after_as_of`).
+- Each reading goes into the readings store under (provider = `extract.provider`, model = `extract.model`, prompt `v3` | `v3pdf`) with `message_id` = the mail store's `email_id` (imported mail keeps the export's id). Run id = the night's run id. No link columns or candidates: the `events` step links.
+- "Already read" and the attempt count are per key: a reading by another model does not mark an email done.
+- `extraction/extract.duckdb` is not written.
+- Counts add `mail_added`, `mail_known`, `mail_deferred_after_as_of`, `mail_store_*` and `store_*` (the readings store's tables).
+
+**Switching a machine to the stores** (owner's runs, in this order; never on a laptop with real data):
+1. `innova-agent originals register` the export and the v2/v3 files; set `originals_registry`.
+2. `make readings-import` (start with `DRY_RUN=1`) into `<stores.root>`: silver's v3 readings and the mailbox parse, under their own key.
+3. Set `stores.root` and `extract.readings: v2`; run a few nights with `source: export` and check the catalog and the extract counts.
+4. Set `delay_events.source: store` and `reading_key` (the imported key, or the nightly's own); compare with `link-replay` / `simulate --source store` first.
 
 ## 4. `score`: weekly risk scores
 
@@ -214,6 +247,7 @@ See `system/config/nightly.example.yaml`.
 - Each requested step needs its section.
 - `--steps` takes any subset; the steps always run in the order export, extract, score.
 - `delay_events.source` (`export` default, `store`) adds the `events` step (§3a); it is not a `--steps` name.
+- `stores`, `originals_registry`, `extract.readings`, `delay_events.reading_key`: §3b; all off by default.
 
 ## 6. How silver tests it on real data
 

@@ -273,3 +273,4 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - T10–T11 (#50) Store core with additive migrations, run catalog, originals registry, readings store keyed by model (not wired yet).
 - T12 (#49, S8) Mail store without addresses and the store-backed events reader; `simulate --source store`.
 - T13 (#49) `innova-agent readings-import` (`make readings-import`), tested on stand-ins; the real import is for the owner.
+- Stores wired into the nightly, all off by default: `stores.root` (run catalog, mail + readings stores), `originals_registry` verified first, `extract.readings: v2`, `source: store` through the CLI's lazy store reader; a default night is unchanged byte for byte.
