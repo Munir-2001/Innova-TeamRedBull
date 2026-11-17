@@ -2,9 +2,11 @@
 mentions a date) and step 02 (a model's new date is confirmed against the text).
 
 Explicit forms: dd/mm/yyyy (also `.` and `-`, 2-digit years), dd/mm, ISO yyyy-mm-dd, and month
-names in Italian, English, German and French ("26 novembre 2025", "26. November", "November 26,
-2025"). Relative forms: today / tomorrow, weekdays, "N giorni / days", "N settimane / weeks",
-week numbers ("settimana 48", "KW 48", "CW 48", "wk 48") and end of month.
+names in Italian, English, German and French ("26 novembre 2025", "26. November"); the month
+first ("November 26, 2025") only in English and never before a unit word ("may 12 units", "marzo
+15 pezzi" are quantities, not dates). Relative forms: today / tomorrow, weekdays, "N giorni /
+days", "N settimane / weeks", week numbers ("settimana 48", "KW 48", "CW 48", "wk 48") and end of
+month.
 """
 
 import contextlib
@@ -18,6 +20,13 @@ _MONTH_NAMES = (
     "janvier février mars avril mai juin juillet août septembre octobre novembre décembre",
 )
 MONTHS = {m: i + 1 for names in _MONTH_NAMES for i, m in enumerate(names.split())}
+# "month day" is an English form; in Italian, German and French a name before a number is a
+# quantity or a duration far more often than a date ("mai 15 giorni", "marzo 15 pezzi")
+EN_MONTHS = {m: i + 1 for i, m in enumerate(_MONTH_NAMES[1].split())}
+_UNITS = (
+    r"units?|pcs?|pieces?|pz|pezz[io]|nr|qty|kg|kgs|mt|mm|cm|m|lt|l|boxe?s?|pallets?|colli|"
+    r"cartons?|days?|giorni|gg|weeks?|settiman[ae]|months?|mesi|hours?|ore|%"
+)
 DAYS = {
     "luned": 0,
     "marted": 1,
@@ -33,7 +42,10 @@ DAYS = {
 NUMERIC = re.compile(r"\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})\b")
 DAY_MONTH = re.compile(r"\b(\d{1,2})[/.](\d{1,2})\b(?![/.]\d)")
 DAY_NAME = re.compile(r"\b(\d{1,2})\.?\s+([^\W\d_]+)\.?,?\s*(\d{4})?")
-NAME_DAY = re.compile(r"\b([^\W\d_]+)\s+(\d{1,2})(?:st|nd|rd|th)?\b,?\s*(\d{4})?")
+NAME_DAY = re.compile(
+    r"\b([^\W\d_]+)\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:" + _UNITS + r")(?![^\W\d_]))"
+    r",?\s*(\d{4})?"
+)
 ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 WEEK = re.compile(r"(?:settimana|sett\.?|week|wk|kw|cw)\s*n?\.?\s*(\d{1,2})\b")
 _REF = date(2024, 1, 1)  # any date: `mentions_date` only asks whether a date is written
@@ -62,9 +74,9 @@ def explicit_dates(text: str, ed: date) -> set[date]:
             for year in _years(y, ed):
                 _add(out, year, MONTHS[name], int(d))
     for name, d, y in NAME_DAY.findall(tl):
-        if name in MONTHS:
+        if name in EN_MONTHS:
             for year in _years(y, ed):
-                _add(out, year, MONTHS[name], int(d))
+                _add(out, year, EN_MONTHS[name], int(d))
     for y, m, d in ISO.findall(text):
         _add(out, int(y), int(m), int(d))
     return out
