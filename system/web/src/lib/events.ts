@@ -294,6 +294,16 @@ export function countNodes(nodes: readonly ImpactNode[]): number {
 // ---------------------------------------------------------------- decision
 export const REASON_MAX = 500;
 
+/**
+ * The message for a decision the agent refused: 404 the item left the day's list; 409 the route
+ * key names another event since a data update (the page is stale); anything else a retry.
+ */
+export function decisionFailure(status: number, t: T): string {
+  if (status === 404) return t("decision.gone");
+  if (status === 409) return t("decision.changed");
+  return t("decision.saveFailed");
+}
+
 /** Reject and edit need a reason; accept may go without. Returns an error message or null. */
 export function decisionError(action: PlannerAction, reason: string, t: T): string | null {
   const text = reason.trim();

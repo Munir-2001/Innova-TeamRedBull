@@ -15,7 +15,7 @@ import { questionError } from "@/lib/assistant";
 import { resolveAsOf, todayInRome } from "@/lib/asof";
 import { canResetDemo } from "@/lib/demo";
 import { isDraftUse, type DraftUse } from "@/lib/drafts";
-import { decisionError, isEventKey } from "@/lib/events";
+import { decisionError, decisionFailure, isEventKey } from "@/lib/events";
 import { isLocale, type Locale } from "@/lib/i18n/config";
 import { getT } from "@/lib/i18n/server";
 import { can } from "@/lib/roles";
@@ -32,6 +32,8 @@ export type DecisionResult =
  */
 export async function decideEvent(input: {
   key: string;
+  /** the item's stable `event_key` as the page showed it */
+  eventKey: string;
   asOf: string;
   mode: ArrivalMode;
   action: PlannerAction;
@@ -40,7 +42,7 @@ export async function decideEvent(input: {
   const user = await requireAccess("/events");
   const t = await getT();
   if (!can(user, "act_on_events")) return { ok: false, error: t("decision.onlyDeciders") };
-  if (!isEventKey(input.key)) return { ok: false, error: t("decision.unknownItem") };
+  if (!isEventKey(input.key) || !input.eventKey) return { ok: false, error: t("decision.unknownItem") };
   if (!(PLANNER_ACTIONS as readonly string[]).includes(input.action)) return { ok: false, error: t("decision.unknownDecision") };
   const mode: ArrivalMode = (MODES as readonly string[]).includes(input.mode) ? input.mode : "announced";
   const invalid = decisionError(input.action, input.reason, t);
@@ -49,15 +51,14 @@ export async function decideEvent(input: {
   try {
     const logged = await api.eventDecide(asOf, input.key, mode, {
       planner_action: input.action,
+      event_key: input.eventKey,
       reason: input.reason.trim(),
       actor: user.email,
     });
     revalidatePath(`/events/${input.key}`);
     return { ok: true, entryId: logged.entry_id, loggedAt: logged.logged_at };
   } catch (error) {
-    const status = error instanceof AgentError ? error.status : 0;
-    if (status === 404) return { ok: false, error: t("decision.gone") };
-    return { ok: false, error: t("decision.saveFailed") };
+    return { ok: false, error: decisionFailure(error instanceof AgentError ? error.status : 0, t) };
   }
 }
 
@@ -108,6 +109,8 @@ export type DraftUseResult = { ok: true; entryId: number } | { ok: false; error:
  */
 export async function logDraftUse(input: {
   key: string;
+  /** the item's stable `event_key` as the page showed it (409 from the agent when it moved) */
+  eventKey: string;
   asOf: string;
   mode: string;
   kind: DraftUse;
@@ -116,12 +119,17 @@ export async function logDraftUse(input: {
   const user = await requireAccess("/events");
   const t = await getT();
   if (!can(user, "act_on_events")) return { ok: false, error: t("draft.notLogged") };
-  if (!isEventKey(input.key)) return { ok: false, error: t("decision.unknownItem") };
+  if (!isEventKey(input.key) || !input.eventKey) return { ok: false, error: t("decision.unknownItem") };
   if (!isDraftUse(input.kind) || !isLocale(input.language)) return { ok: false, error: t("draft.notLogged") };
   const mode: ArrivalMode = (MODES as readonly string[]).includes(input.mode) ? (input.mode as ArrivalMode) : "announced";
   const asOf = resolveAsOf(input.asOf, todayInRome());
   try {
-    const out = await api.eventDraftUse(asOf, input.key, mode, { kind: input.kind, language: input.language, actor: user.email });
+    const out = await api.eventDraftUse(asOf, input.key, mode, {
+      kind: input.kind,
+      language: input.language,
+      event_key: input.eventKey,
+      actor: user.email,
+    });
     return { ok: true, entryId: out.entry_id };
   } catch {
     return { ok: false, error: t("draft.notLogged") };

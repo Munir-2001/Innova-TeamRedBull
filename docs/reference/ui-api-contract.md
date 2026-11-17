@@ -284,13 +284,17 @@ detail. Never logged, never in the cards, the detail, the links, the exports, th
 the drafts.
 
 ### `POST /ui/events/{key}/decision?as_of&mode`
-Body `{ planner_action: "accept" | "edit" | "reject", reason: string /* ≤ 500 */, actor: string }`
+Body `{ planner_action: "accept" | "edit" | "reject", event_key: string, reason: string /* ≤ 500 */, actor: string }`
 → `{ entry_id, logged_at, event_id, event_key, proposal }`. Calls the `log_decision` tool: one
 append-only `audit_log` row (`action = "decision_logged"`, `entity_id` = the item's `event_key`
 since 16 Nov, before that the bare event id; details `{proposal, planner_action, reason, as_of,
 event_id, event_key, po_line: {a, s, n, r}}`, `po_line` = the item's PO line at decision time,
 since 16 Nov); the proposal recorded is the item's action.
-Sends nothing and writes nothing else. Unknown key → 404; invalid body → 422.
+`event_key` (required since 17 Nov) is the item's `event_key` as the page showed it: when the route
+key now names another event (a new night renumbered the rows), the agent answers **409** and writes
+no row; the web asks the planner to reload the page.
+Sends nothing and writes nothing else. Unknown key → 404; stale `event_key` → 409; invalid or
+missing body field → 422.
 
 ### `GET /ui/events/{key}/decisions?as_of&mode`
 `{ as_of, key, event_id, event_key, items: { id, at, actor, planner_action, reason, proposal }[],
@@ -370,12 +374,13 @@ language; the draft box shows "lingua fornitore: EN" / "supplier language: EN" (
 "unknown" when null). `defaultDraftLanguage` in `system/web/src/lib/drafts.ts`.
 
 ### `POST /ui/events/{key}/draft-use?as_of&mode`
-Body `{ kind: "draft_copied" | "draft_opened", language: "it" | "en", actor: string /* 1..200 */ }`
+Body `{ kind: "draft_copied" | "draft_opened", language: "it" | "en", event_key: string, actor: string /* 1..200 */ }`
 → `{ entry_id: number, kind }`. Appends one audit row (`entity_type = "delay_event"`, `entity_id`
-= event id, `action` = kind, details `{key, as_of, proposal, language}`; no draft text). Called
+= event id, `action` = kind, details `{key, event_key, as_of, proposal, language}`; no draft text;
+`event_key` in the body and the details since 17 Nov, same 409 check as the decision). Called
 by the web when the planner copies the draft or opens it in their mail app (a `mailto:` link with
 subject and body and no recipient: the contract has no supplier address). 404 unknown key; 422
-bad body; 503 database unavailable.
+bad body; 409 stale `event_key`; 503 database unavailable.
 
 ### `GET /ui/exports/today.{csv|pdf}?as_of&mode&source&urgency&lang`
 ### `GET /ui/exports/decisions.{csv|pdf}?start&end&lang`

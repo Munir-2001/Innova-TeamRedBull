@@ -278,7 +278,8 @@ function DraftSection({
       drafts={drafts}
       defaultLanguage={defaultDraftLanguage(t.locale, supplierLanguage)}
       supplierLanguage={supplierLanguage}
-      eventKey={item.key}
+      routeKey={item.key}
+      eventKey={item.event_key}
       asOf={asOf}
       mode={mode}
     />
@@ -373,7 +374,7 @@ export default async function EventPage({ params, searchParams }: PageProps<"/ev
             item={item}
             t={t}
             hasDraft={wantsDraft}
-            decision={<DecisionPanel key={`${key}-${asOf}-${mode}`} eventKey={key} asOf={asOf} mode={mode} />}
+            decision={<DecisionPanel key={`${key}-${asOf}-${mode}`} routeKey={key} eventKey={item.event_key} asOf={asOf} mode={mode} />}
           />
         </aside>
 

@@ -21,7 +21,7 @@ from innova_agent import audit
 from innova_agent.api import access
 from innova_agent.api import events as events_api
 from innova_agent.api.deps import SessionDep, require_internal_token
-from innova_agent.api.events import DataDep, RunDep, item_of
+from innova_agent.api.events import DataDep, RunDep, item_of, require_same_event
 from innova_agent.config import Settings, get_settings
 from innova_agent.pipeline.calls import dump
 from innova_agent.roles import Capability
@@ -62,6 +62,7 @@ class SupplierDraft(_Out):
 class DraftUseRequest(_Out):
     kind: DraftUse
     language: Language
+    event_key: str = Field(min_length=1, max_length=200)  # another key on the route now -> 409
     actor: str = Field(min_length=1, max_length=200)
 
 
@@ -131,6 +132,7 @@ def event_draft_use(
 ) -> DraftUseResponse:
     """One audit row per copy / open of the draft (append-only; no draft text, nothing sent)."""
     item = item_of(run, key)
+    require_same_event(item, body.event_key)
     try:
         entry = audit.record(
             session,
@@ -140,6 +142,7 @@ def event_draft_use(
             entity_id=str(item.event_id),
             details={
                 "key": item.key,
+                "event_key": item.event_key,
                 "as_of": run.as_of.isoformat(),
                 "proposal": item.proposal.action,
                 "language": body.language,

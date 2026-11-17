@@ -165,7 +165,12 @@ def test_today_filters_and_the_decision_column(
             f"/ui/events/{first.key}/decision",
             headers=HEADERS,
             params={"as_of": ANCHOR},
-            json={"planner_action": action, "reason": "export test", "actor": "planner-test"},
+            json={
+                "planner_action": action,
+                "event_key": first.event_key,
+                "reason": "export test",
+                "actor": "planner-test",
+            },
         )
         assert decided.status_code == 200, decided.text
         path = "/ui/exports/today.csv"
@@ -196,7 +201,12 @@ def test_decisions_export_round_trip(
             f"/ui/events/{item.key}/decision",
             headers=HEADERS,
             params={"as_of": ANCHOR},
-            json={"planner_action": action, "reason": reason, "actor": "export-test"},
+            json={
+                "planner_action": action,
+                "event_key": item.event_key,
+                "reason": reason,
+                "actor": "export-test",
+            },
         )
         assert response.status_code == 200, response.text
     today = datetime.now(labels.ROME).date().isoformat()

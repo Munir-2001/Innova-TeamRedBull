@@ -253,7 +253,12 @@ def test_decision_writes_one_audit_row(
         f"/ui/events/{item.key}/decision",
         headers=HEADERS,
         params={"as_of": ANCHOR},
-        json={"planner_action": "accept", "reason": "ok", "actor": "planner-test"},
+        json={
+            "planner_action": "accept",
+            "event_key": item.event_key,
+            "reason": "ok",
+            "actor": "planner-test",
+        },
     )
     assert response.status_code == 200, response.text
     out = response.json()
@@ -288,11 +293,38 @@ def test_decision_refusals(clean_db: str, client: TestClient, anchor_run: DailyR
     assert client.post(url, headers=HEADERS, params=params, json=bad).status_code == 422
     long = {"planner_action": "edit", "reason": "x" * 501, "actor": "planner-test"}
     assert client.post(url, headers=HEADERS, params=params, json=long).status_code == 422
-    ok = {"planner_action": "reject", "reason": "", "actor": "planner-test"}
+    ok = {"planner_action": "reject", "event_key": "x", "reason": "", "actor": "planner-test"}
     unknown = client.post(
         "/ui/events/announced-999999/decision", headers=HEADERS, params=params, json=ok
     )
     assert unknown.status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("event_key", "expected"),
+    [("same", 200), ("stale", 409), ("missing", 422), ("empty", 422)],
+)
+def test_decision_checks_the_event_key(
+    clean_db: str, client: TestClient, anchor_run: DailyRun, event_key: str, expected: int
+) -> None:
+    """The page's event_key must still be the route key's event: a stale page logs nothing."""
+    item = next(i for i in anchor_run.items if i.source == "announced")
+    sent = {"same": item.event_key, "stale": item.event_key + "-other", "empty": ""}
+    body: dict[str, str] = {"planner_action": "accept", "reason": "", "actor": "planner-test"}
+    if event_key in sent:
+        body["event_key"] = sent[event_key]
+    before = _decisions(item.event_key)
+    response = client.post(
+        f"/ui/events/{item.key}/decision", headers=HEADERS, params={"as_of": ANCHOR}, json=body
+    )
+    assert response.status_code == expected, response.text
+    assert _decisions(item.event_key) == before + (1 if expected == 200 else 0)
+
+
+def _event_key(client: TestClient, key: str, as_of: str) -> str:
+    response = client.get(f"/ui/events/{key}", headers=HEADERS, params={"as_of": as_of})
+    assert response.status_code == 200, response.text
+    return str(response.json()["event_key"])
 
 
 def _decide(client: TestClient, key: str, action: str, reason: str, as_of: str = ANCHOR) -> Any:
@@ -300,7 +332,12 @@ def _decide(client: TestClient, key: str, action: str, reason: str, as_of: str =
         f"/ui/events/{key}/decision",
         headers=HEADERS,
         params={"as_of": as_of},
-        json={"planner_action": action, "reason": reason, "actor": "planner-test"},
+        json={
+            "planner_action": action,
+            "event_key": _event_key(client, key, as_of),
+            "reason": reason,
+            "actor": "planner-test",
+        },
     )
     assert response.status_code == 200, response.text
     return response.json()

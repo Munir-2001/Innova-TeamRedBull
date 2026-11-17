@@ -21,7 +21,19 @@ const ICONS: Record<PlannerAction, React.ReactNode> = {
 };
 
 /** Accept / Edit / Reject the proposal: one audit-log entry each, nothing sent. */
-export function DecisionPanel({ eventKey, asOf, mode }: { eventKey: string; asOf: string; mode: ArrivalMode }) {
+export function DecisionPanel({
+  routeKey,
+  eventKey,
+  asOf,
+  mode,
+}: {
+  /** the URL's key (`announced-<id>`): a night row number */
+  routeKey: string;
+  /** the item's stable `event_key`: the agent refuses (409) when the route key names another event now */
+  eventKey: string;
+  asOf: string;
+  mode: ArrivalMode;
+}) {
   const t = useT();
   const router = useRouter();
   const [reason, setReason] = useState("");
@@ -37,7 +49,7 @@ export function DecisionPanel({ eventKey, asOf, mode }: { eventKey: string; asOf
     }
     setError(null);
     startTransition(async () => {
-      const result = await decideEvent({ key: eventKey, asOf, mode, action, reason });
+      const result = await decideEvent({ key: routeKey, eventKey, asOf, mode, action, reason });
       if (!result.ok) {
         setError(result.error);
         return;
