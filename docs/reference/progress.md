@@ -275,3 +275,7 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - The second real run (conf-v2) showed a supplier code taken as the order number, the supplier code copied into `innova_item`, and answers changing between runs on the same PDF. Fixed in `steps/confirmations/`: prompt `conf-v3` (every header reference with its label), the code chooses Innova's order by label (`order_ref`, `order_ref_source`), `parse_order_ref` refuses numbers glued to letters, `innova_item` cleared when equal to `supplier_item`. The script gets `--repeat N` (stability report on stderr, no values).
 - Tests: targeted confirmation, guard and Anthropic tests green, `make lint` (Python part) and `make step-docs-check` green. Not run in this step: PARITY and the full `make test` (no file the engine uses changed); the web lint (pnpm not installed on this shell).
 - To do: re-run the script on the 3 confirmations with `--repeat 3`.
+
+## Order confirmations, step 2d and PR preparation (17 Nov 2026, branch `feat/confirmations-pr`)
+- Third real run (conf-v3, 3 confirmations × 3 repetitions): right order number and stable lines on all 3. Fixed the three defects left: empty markers ("N/A") become None, header references without digits are dropped before the choice (a person's name came back once), the currency is kept only when it looks like one. Prompt `conf-v4`.
+- Branch copied to `feat/confirmations-pr` and rebased on `origin/dev` (#43, #46, #47, #48); `feat/confirmations` kept as it was. Wiring the extractor to the consent guard (#52) is the next step.
