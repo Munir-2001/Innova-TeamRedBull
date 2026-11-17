@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ import pytest
 import yaml
 
 from innova_agent.cli import main
+from innova_agent.config import get_settings
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
 from innova_agent.llm.scripted import ScriptedExtractor
@@ -18,6 +20,7 @@ from innova_agent.nightly.runner import (
     NightlyError,
     describe_error,
     prune_packages,
+    require_real_provider,
     run_nightly,
     swap_current,
 )
@@ -341,3 +344,124 @@ def test_risk_table_is_carried_as_is(
     assert run_nightly(cfg, ("export",), date(2025, 6, 17)).ok
 
     assert pq.read_table(cfg.current / "contract" / cs.RISK_SCORES.file).equals(scored)
+
+
+def _night(tmp_path: Path, source: Path, *, provider: str, synthetic: bool | None) -> NightlyConfig:
+    """A config whose data is marked synthetic or real by the export (None: no export section)."""
+    raw: dict[str, Any] = {
+        "output_root": str(tmp_path / "out"),
+        "extract": {
+            "mailbox": {"kind": "mbox", "path": str(tmp_path / "in.mbox")},
+            "provider": provider,
+        },
+    }
+    if synthetic is not None:
+        raw["export"] = export_section(source) | {"synthetic": synthetic}
+    return NightlyConfig.model_validate(raw)
+
+
+def _current(tmp_path: Path, original: Path, synthetic: bool) -> Path:
+    """A `current` package (a copy of the synthetic one, its flag set as asked)."""
+    package = tmp_path / "pkg"
+    shutil.copytree(original / cs.CONTRACT_DIR, package / cs.CONTRACT_DIR)
+    manifest = package / cs.CONTRACT_DIR / cs.MANIFEST
+    data = json.loads(manifest.read_text("utf-8"))
+    manifest.write_text(json.dumps(data | {"synthetic": synthetic}), "utf-8")
+    return package
+
+
+@pytest.mark.parametrize(
+    ("machine", "provider", "synthetic", "injected", "steps", "refused"),
+    [
+        ("silver", "fake", False, False, ("export", "extract"), True),
+        ("silver", "fake", False, False, ("extract",), True),  # the export flag still says real
+        ("local", "fake", False, False, ("extract",), True),
+        ("silver", "fake", True, False, ("export", "extract"), False),
+        ("silver", "ollama", False, False, ("export", "extract"), False),
+        ("silver", "fake", False, True, ("export", "extract"), False),  # tests, evals
+        ("silver", "fake", False, False, ("export", "score"), False),  # no extract tonight
+        ("laptop", "fake", False, False, ("export", "extract"), False),  # the data lock decides
+    ],
+)
+def test_the_fake_provider_is_refused_on_real_data(
+    source: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    machine: str,
+    provider: str,
+    synthetic: bool,
+    injected: bool,
+    steps: tuple[str, ...],
+    refused: bool,
+) -> None:
+    monkeypatch.setenv("MACHINE", machine)
+    get_settings.cache_clear()
+    cfg = _night(tmp_path, source, provider=provider, synthetic=synthetic)
+    extractor = ScriptedExtractor([]) if injected else None
+    if refused:
+        with pytest.raises(NightlyConfigError, match="extract.provider is fake"):
+            require_real_provider(cfg, steps, None, extractor)
+    else:
+        require_real_provider(cfg, steps, None, extractor)
+
+
+@pytest.mark.parametrize(("flag", "refused"), [(True, False), (False, True), (None, True)])
+def test_without_an_export_the_current_package_decides(
+    silver: None, original: Path, source: Path, tmp_path: Path, flag: bool | None, refused: bool
+) -> None:
+    cfg = _night(tmp_path, source, provider="fake", synthetic=None)
+    previous = _current(tmp_path, original, flag) if flag is not None else None
+    if refused:
+        with pytest.raises(NightlyConfigError):
+            require_real_provider(cfg, ("extract",), previous, None)
+    else:
+        require_real_provider(cfg, ("extract",), previous, None)
+
+
+def test_a_refused_night_writes_nothing(
+    silver: None, source: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    raw = _night(tmp_path, source, provider="fake", synthetic=False).model_dump(mode="json")
+    path = tmp_path / "nightly.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+
+    code = main(
+        [
+            "nightly",
+            "--config",
+            str(path),
+            "--steps",
+            "export,extract",
+            "--as-of",
+            AS_OF.isoformat(),
+        ]
+    )
+
+    assert code == 2 and "extract.provider is fake" in capsys.readouterr().err
+    out = tmp_path / "out"
+    assert not (out / "packages").exists() and not (out / "extraction").exists()
+    assert not (out / "current").exists()
+
+
+def test_a_provider_down_fails_the_night_and_keeps_current(
+    source: Path, card: Path, tmp_path: Path
+) -> None:
+    cfg = load_config(_config(tmp_path, source, card))
+    assert run_nightly(cfg, ("export",), AS_OF).ok
+    before = cfg.current.resolve()
+
+    down = ScriptedExtractor([ConnectionError("refused")] * 3)
+    outcome = run_nightly(cfg, ("export", "extract"), AS_OF, extractor=down)
+
+    assert not outcome.ok and outcome.failed_step == "extract"
+    assert outcome.error is not None and outcome.error.startswith("ExtractError:")
+    assert cfg.current.resolve() == before and len(list(cfg.packages_dir.iterdir())) == 1
+    failed = [r for r in _log(cfg) if r["status"] == "failed"]
+    assert [r["step"] for r in failed] == ["extract", "run"]
+    # the email was not stored: the next night reads it again
+    assert (
+        run_nightly(cfg, ("extract",), AS_OF, extractor=ScriptedExtractor([])).steps["extract"][
+            "read_ok"
+        ]
+        == 1
+    )

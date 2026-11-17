@@ -58,6 +58,12 @@ USABLE_CONFIDENCE = frozenset({"high", "medium"})
 MAX_ERROR_FIELDS = 5
 
 
+class ExtractError(RuntimeError):
+    """The step cannot read tonight (the provider is down): the night fails and `current` stays.
+    The emails it could not read are not stored, so the next run reads them again. The message
+    holds the model name and counts only."""
+
+
 class ReadingError(Exception):
     """One email could not be read; `reason` is a code without any email content."""
 
@@ -270,7 +276,7 @@ def _read(job: _Job, msg: MailMessage, run: Row) -> tuple[Row, list[Row], list[R
     try:
         raw = job.provider.extract_json(job.system, prompt, SCHEMA, job.cfg.timeout_s)
     except Exception as exc:  # any provider failure is recorded, never its message
-        raise ReadingError(f"provider_error:{type(exc).__name__}") from None
+        raise ReadingError(f"{PROVIDER_ERROR}:{type(exc).__name__}") from None
     tokens: tuple[int, int] | None = getattr(job.provider, "last_tokens", None)
     reading = _parse(raw)
     # dates and quantities are confirmed against the email itself (body, then its own PDFs),
@@ -368,19 +374,67 @@ def run_extract(
             todo = [by_id[m.message_id] for m in todo]
             counts.update(f"pdf_{p.status}" for m in todo for p in m.attachments)
             counts.update(f"pdf_{p.origin}" for m in todo for p in m.attachments)
+        if todo:
+            _require_up(provider)
         job = _Job(cfg, provider, system, version, index, _threads(messages), own)
         attempts = store.attempts()
+        down: list[_Failure] = []  # provider failures in a row, not stored yet
         for msg in todo:
-            _read_and_store(job, store, msg, attempts.get(msg.message_id, 0) + 1, counts)
+            failure = _read_and_store(job, store, msg, attempts.get(msg.message_id, 0) + 1, counts)
+            if failure is None:
+                _store_failures(store, down, counts)
+                down = []
+                continue
+            down.append(failure)
+            if len(down) >= cfg.provider_down_after:
+                raise ExtractError(
+                    f"provider {provider.model} failed on {len(down)} emails in a row "
+                    f"({counts['read_ok']} read before); those emails stay new for the next run"
+                )
+        if down and len(down) == len(todo):
+            raise ExtractError(
+                f"provider {provider.model} failed on every email of the run ({len(down)})"
+            )
+        _store_failures(store, down, counts)
         counts.update({f"store_{k}": v for k, v in store.counts().items()})
     counts["package_linked"] = int(has_package)
     log.info("extract done", extra={"counts": dict(counts)})
     return ExtractResult(counts=dict(counts))
 
 
+@dataclass(frozen=True)
+class _Failure:
+    run: Row
+    reason: str
+    started: float
+
+
+PROVIDER_ERROR = "provider_error"
+
+
+def _require_up(provider: JsonExtractor) -> None:
+    """Ask the provider first (when it can say): a server that is down or lacks the model fails
+    the step before any email is read, so nothing is stored for tonight's emails."""
+    status = getattr(provider, "status", None)
+    if status is None:
+        return
+    state = status()
+    if not (state.reachable and state.model_available):
+        raise ExtractError(
+            f"provider {state.model} not available ({state.detail or 'unreachable'}); no email read"
+        )
+
+
+def _store_failures(store: ExtractionStore, failures: list[_Failure], counts: Counter[str]) -> None:
+    for f in failures:
+        _fail(store, f.run, f.reason, f.started, counts)
+
+
 def _read_and_store(
     job: _Job, store: ExtractionStore, msg: MailMessage, attempt: int, counts: Counter[str]
-) -> None:
+) -> _Failure | None:
+    """Read and store one email. A provider error is returned, not stored: the caller decides
+    whether the provider is down (nothing stored) or this email failed (stored as today)."""
     run: dict[str, Any] = {
         "run_id": job.cfg.run_id,
         "message_id": msg.message_id,
@@ -396,15 +450,18 @@ def _read_and_store(
         run_row["seconds"] = time.monotonic() - started
         store.insert_reading(run_row, lines, cands)
     except ReadingError as exc:
+        if exc.reason.startswith(PROVIDER_ERROR + ":"):
+            return _Failure(run, exc.reason, started)
         _fail(store, run, exc.reason, started, counts)
-        return
+        return None
     except Exception as exc:  # e.g. a store error: recorded, retried on the next run
         _fail(store, run, f"error:{type(exc).__name__}", started, counts)
-        return
+        return None
     counts["read_ok"] += 1
     counts["lines"] += len(lines)
     counts["candidates"] += len(cands)
     counts["usable_events"] += sum(1 for line in lines if line["usable"])
+    return None
 
 
 def _fail(

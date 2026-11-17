@@ -49,6 +49,7 @@ extract:
   timeout_s: 600
   own_domains: [<innova_mail_domain>]   # mails from these domains are context, never read
   max_attempts: 3
+  # provider_down_after: 3   # this many provider errors in a row fail the step; not stored, read again next night
   # limit: 200            # max emails per night
   # since: 2026-11-01     # ignore older emails
   run_id: nightly_v3
