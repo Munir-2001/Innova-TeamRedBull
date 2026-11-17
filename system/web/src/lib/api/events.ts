@@ -117,6 +117,8 @@ export const EventsMeta = z.object({
   risk: z.object({ scored_by: z.string(), selection: z.string() }),
   /** SHOW_EMAIL_TEXT on and an email_bodies table in the package (#12) */
   show_email_text: z.boolean().default(false),
+  /** simulation mode on: the configured simulation's id (17 Nov 2026) */
+  sim_id: z.string().nullable().optional(),
 });
 export type EventsMeta = z.infer<typeof EventsMeta>;
 
@@ -311,6 +313,8 @@ export const DecisionEntry = z.object({
   planner_action: z.string(),
   reason: z.string(),
   proposal: z.string(),
+  /** the simulation the decision was recorded in; null/absent = live (17 Nov 2026) */
+  sim_id: z.string().nullable().optional(),
 });
 export type DecisionEntry = z.infer<typeof DecisionEntry>;
 

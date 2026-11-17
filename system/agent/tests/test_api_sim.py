@@ -328,3 +328,25 @@ def test_decisions_carry_sim_id_only_in_sim_mode(
     assert decision.get("sim_id") == expected
     assert draft.get("sim_id") == expected
     assert decision["planner_action"] == "accept"  # the rest of the row is unchanged
+
+
+@pytest.mark.parametrize("sim_on", [False, True])
+def test_decision_log_and_meta_name_the_simulation(
+    monkeypatch: pytest.MonkeyPatch,
+    package: Path,
+    sim_root: tuple[Path, str],
+    clean_db: str,
+    sim_on: bool,
+) -> None:
+    """#51: a decision recorded in a simulation comes back with its sim_id (the event page says
+    "Recorded in simulation ..."); events-meta names the simulation only while it is on."""
+    client = _client(monkeypatch, package, sim_root if sim_on else None)
+    expected = sim_root[1] if sim_on else None
+    meta = client.get("/ui/events-meta", headers=TOKEN).json()
+    assert meta["sim_id"] == expected
+    _decide_and_draft(client)
+    key, _ = _first_key(client)
+    log = client.get(f"/ui/events/{key}/decisions", headers=TOKEN, params={"as_of": ANCHOR})
+    assert log.status_code == 200, log.text
+    assert log.json()["items"][-1]["sim_id"] == expected
+    events_api.clear_caches()

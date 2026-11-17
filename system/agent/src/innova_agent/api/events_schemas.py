@@ -216,6 +216,9 @@ class EventsMeta(Out):
     )
     tables: tuple[str, ...]
     risk: RiskMeta
+    sim_id: str | None = Field(
+        default=None, description="simulation mode on (SIM_ROOT and SIM_ID): the simulation's id"
+    )
 
 
 class DecisionEntry(Out):
@@ -227,6 +230,9 @@ class DecisionEntry(Out):
     planner_action: str
     reason: str
     proposal: str
+    sim_id: str | None = Field(
+        default=None, description="the simulation the decision was recorded in; null = live"
+    )
 
 
 class DecisionsResponse(Out):
