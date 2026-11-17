@@ -289,6 +289,28 @@ def _sent_at(value: Any) -> datetime | None:
     return found if found.tzinfo is not None else found.replace(tzinfo=UTC)
 
 
+def read_email_rows(path: Path) -> list[dict[str, Any]]:
+    """The mailbox parse's columns the replay and the import use; `from_` only to derive the
+    sender key and domain (To and Cc are never read)."""
+    if not Path(path).is_file():
+        raise ReplayError(f"no emails file at {path}")
+    con = duckdb.connect()
+    try:
+        return _fetch(
+            con,
+            'SELECT i, message_id, thread_id, "date", from_, subject, in_reply_to, body, error '
+            "FROM read_parquet(?)",
+            [str(path)],
+        )
+    finally:
+        con.close()
+
+
+def thread_of(row: dict[str, Any]) -> str:
+    """The row's thread; an email without thread or message id is its own thread."""
+    return str(row["thread_id"] or "").strip() or _msg_id(row["message_id"]) or f"email:{row['i']}"
+
+
 def _stored_line_nos(
     line_nos: dict[str, list[int]] | None, email_id: str, readings: dict[str, V3Reading]
 ) -> tuple[int, ...] | None:
@@ -306,19 +328,8 @@ def load_emails(
     """An `EmailInput` for every email with a send date; `in_reply_to` becomes the `email_id`
     of the email with that message id ('' when unknown). `line_nos` are the stored line numbers
     per reading, so the builder keeps them in the event key."""
-    if not Path(path).is_file():
-        raise ReplayError(f"no emails file at {path}")
     counts: Counter[str] = Counter()
-    con = duckdb.connect()
-    try:
-        rows = _fetch(
-            con,
-            'SELECT i, message_id, thread_id, "date", from_, subject, in_reply_to, body, error '
-            "FROM read_parquet(?)",
-            [str(path)],
-        )
-    finally:
-        con.close()
+    rows = read_email_rows(path)
     by_message: dict[str, str] = {}
     for row in rows:
         mid = _msg_id(row["message_id"])
@@ -343,10 +354,7 @@ def load_emails(
             EmailInput(
                 email_id=email_id,
                 sent_at=sent_at,
-                # an email without thread or message id is its own thread
-                thread_id=str(row["thread_id"] or "").strip()
-                or _msg_id(row["message_id"])
-                or f"email:{email_id}",
+                thread_id=thread_of(row),
                 in_reply_to=reply_to,
                 sender_key=sender_key(row["from_"], sender_cfg),
                 sender_domain=sender_domain(row["from_"]),
