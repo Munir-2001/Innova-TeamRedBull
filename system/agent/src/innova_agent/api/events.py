@@ -50,6 +50,7 @@ from innova_agent.pipeline.run import run_daily_triage
 from innova_agent.readmodel.store import signature
 from innova_agent.roles import Capability
 from innova_agent.scoping import Scope, scoped_run
+from innova_agent.sim_mode import active_sim_id
 from innova_agent.tools import registry
 from innova_agent.tools.context import (
     DECISION_ACTION,
@@ -278,12 +279,19 @@ def event_links(
     dependencies=[Depends(access.require(Capability.ACT_ON_EVENTS))],
 )
 def event_decision(
-    key: str, body: DecisionRequest, run: RunDep, data: DataDep, session: SessionDep
+    key: str,
+    body: DecisionRequest,
+    run: RunDep,
+    data: DataDep,
+    session: SessionDep,
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> DecisionResponse:
-    """Record the planner's decision on the item's proposal (audit log only; nothing sent)."""
+    """Record the planner's decision on the item's proposal (audit log only; nothing sent). In
+    simulation mode the row carries `details.sim_id`."""
     item = item_of(run, key)
     require_same_event(item, body.event_key)
-    ctx = ToolContext(data=data, decisions=AuditDecisionLog(session))
+    decisions = AuditDecisionLog(session, sim_id=active_sim_id(settings))
+    ctx = ToolContext(data=data, decisions=decisions)
     payload = {
         "event_id": item.event_id,
         "event_key": item.event_key,

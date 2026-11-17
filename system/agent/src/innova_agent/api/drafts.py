@@ -25,6 +25,7 @@ from innova_agent.api.events import DataDep, RunDep, item_of, require_same_event
 from innova_agent.config import Settings, get_settings
 from innova_agent.pipeline.calls import dump
 from innova_agent.roles import Capability
+from innova_agent.sim_mode import active_sim_id
 from innova_agent.tools import registry
 from innova_agent.tools.context import DECISION_ENTITY, ToolContext
 from innova_agent.tools.draft_supplier_email import REFUSE_CONFIDENCE
@@ -128,11 +129,26 @@ def event_draft(
     dependencies=[Depends(access.require(Capability.ACT_ON_EVENTS))],
 )
 def event_draft_use(
-    key: str, body: DraftUseRequest, run: RunDep, session: SessionDep
+    key: str,
+    body: DraftUseRequest,
+    run: RunDep,
+    session: SessionDep,
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> DraftUseResponse:
-    """One audit row per copy / open of the draft (append-only; no draft text, nothing sent)."""
+    """One audit row per copy / open of the draft (append-only; no draft text, nothing sent). In
+    simulation mode the row carries `details.sim_id`."""
     item = item_of(run, key)
     require_same_event(item, body.event_key)
+    details: dict[str, str] = {
+        "key": item.key,
+        "event_key": item.event_key,
+        "as_of": run.as_of.isoformat(),
+        "proposal": item.proposal.action,
+        "language": body.language,
+    }
+    sim_id = active_sim_id(settings)
+    if sim_id is not None:
+        details["sim_id"] = sim_id
     try:
         entry = audit.record(
             session,
@@ -140,13 +156,7 @@ def event_draft_use(
             action=body.kind,
             entity_type=DECISION_ENTITY,
             entity_id=str(item.event_id),
-            details={
-                "key": item.key,
-                "event_key": item.event_key,
-                "as_of": run.as_of.isoformat(),
-                "proposal": item.proposal.action,
-                "language": body.language,
-            },
+            details=details,
         )
     except SQLAlchemyError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
