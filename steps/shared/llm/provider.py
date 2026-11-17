@@ -100,6 +100,9 @@ class LLMProvider(Protocol):
         ...
 
 
+NUM_CTX = 16384  # Ollama context window of the extraction call (tokens, prompt + answer)
+
+
 class FakeProvider:
     """Deterministic stand-in used in tests and whenever the GPU is not free (no network)."""
 
@@ -130,10 +133,15 @@ class FakeProvider:
 class OllamaProvider:
     """Local Ollama server. Generation methods arrive with Phase 3."""
 
-    def __init__(self, base_url: str, model: str, timeout_s: float) -> None:
+    def __init__(
+        self, base_url: str, model: str, timeout_s: float, *, num_ctx: int = NUM_CTX
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.timeout_s = timeout_s
+        self.num_ctx = num_ctx
+        # (prompt, answer) tokens of the last `extract_json`, as Ollama counts them
+        self.last_tokens: tuple[int, int] | None = None
 
     def status(self) -> ProviderStatus:
         try:
@@ -185,7 +193,10 @@ class OllamaProvider:
 
     def extract_json(self, system: str, user: str, schema: dict[str, Any], timeout_s: float) -> str:
         """One /api/chat call with `format` = the schema, as silver's llm_v3.py `ask()`:
-        temperature 0, num_ctx 6144, keep_alive 1h. Errors propagate; the caller records them."""
+        temperature 0, keep_alive 1h, `num_ctx` from the config (silver's 6,144 is too small once
+        PDFs are in the prompt: Ollama cuts a longer prompt without an error). Keeps Ollama's
+        token counts in `last_tokens`. Errors propagate; the caller records them."""
+        self.last_tokens = None
         response = httpx.post(
             f"{self.base_url}/api/chat",
             json={
@@ -193,7 +204,7 @@ class OllamaProvider:
                 "stream": False,
                 "format": schema,
                 "keep_alive": "1h",
-                "options": {"temperature": 0, "num_ctx": 6144},
+                "options": {"temperature": 0, "num_ctx": self.num_ctx},
                 "messages": [
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
@@ -202,7 +213,10 @@ class OllamaProvider:
             timeout=timeout_s,
         )
         response.raise_for_status()
-        message = response.json().get("message") or {}
+        body = response.json()
+        if "prompt_eval_count" in body:
+            self.last_tokens = (int(body["prompt_eval_count"]), int(body.get("eval_count", 0)))
+        message = body.get("message") or {}
         return str(message.get("content") or "")
 
 
