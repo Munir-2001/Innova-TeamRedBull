@@ -19,6 +19,11 @@ export const PROPOSALS = ["accept", "ask_partial", "chase_and_reconfirm_customer
 export const Proposal = z.enum(PROPOSALS);
 export type Proposal = z.infer<typeof Proposal>;
 
+/** Planner groups (16 Nov, plan S10): derived by the agent's code from the event, never by the LLM. */
+export const PLANNER_GROUPS = ["late", "confirmed", "open_question"] as const;
+export const PlannerGroup = z.enum(PLANNER_GROUPS);
+export type PlannerGroup = z.infer<typeof PlannerGroup>;
+
 export const MODES = ["announced", "with_slip"] as const;
 export const ArrivalMode = z.enum(MODES);
 export type ArrivalMode = z.infer<typeof ArrivalMode>;
@@ -40,6 +45,8 @@ export const RunSummary = z.object({
   link_by_hand: z.number().int(),
   by_urgency: z.record(z.string(), z.number().int()),
   by_proposal: z.record(z.string(), z.number().int()),
+  /** items per planner group, every group listed; optional so an older agent still parses */
+  by_group: z.record(z.string(), z.number().int()).optional(),
   risk_scoring_date: isoDate.nullable(),
   risk_selection: z.string(),
 });
@@ -68,6 +75,8 @@ export const EventCard = z.object({
   partial_qty: z.number().nullable(),
   partial_by: isoDate.nullable(),
   link_by_hand: z.boolean(),
+  /** Late / Confirmed / Open question; optional so an older agent still parses */
+  group: PlannerGroup.optional(),
   drafted: z.boolean(),
   new_arrival: isoDate.nullable(),
   d_original: isoDate.nullable(),
