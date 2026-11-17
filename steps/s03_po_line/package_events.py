@@ -33,6 +33,7 @@ import pyarrow as pa
 
 from innova_agent.machine import ensure_package_allowed
 from steps.s01_email_in.package import replace_table
+from steps.s02_delay_event.clean import contract_date_status
 from steps.s03_po_line.delay_events import EVENT_COLUMNS, EmailInput, Row, build_delay_events
 from steps.s03_po_line.link import PackageIndex
 from steps.shared.contract import schema as cs
@@ -63,10 +64,16 @@ class InMemoryEventInputs:
 
 
 def events_table(rows: list[Row]) -> pa.Table:
-    """The builder's rows as the Part A table, columns and types exactly as the contract."""
+    """The builder's rows as the Part A table, columns, types and values exactly as the contract
+    (`explicit_pdf` is `explicit` there; the detail stays in the extraction store)."""
     try:
         return pa.Table.from_pylist(
-            [{c: row[c] for c in EVENT_COLUMNS} for row in rows], schema=cs.DELAY_EVENTS.schema
+            [
+                {c: row[c] for c in EVENT_COLUMNS}
+                | {"date_status": contract_date_status(row["date_status"])}
+                for row in rows
+            ],
+            schema=cs.DELAY_EVENTS.schema,
         )
     except (KeyError, TypeError, ValueError, pa.ArrowException):
         # the message of a conversion error can quote a value: report the table only
