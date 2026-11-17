@@ -35,7 +35,7 @@ endif
 .PHONY: help setup env need-env whereami dev down reload-data logs db-up db-shell data-shell migrate seed-synthetic contract-check create-admin \
         test test-agent test-web test-e2e lint import screenshots impact-run impact-compare eval-cases \
         eval-assistant seed-real bench bench-web nightly step-docs step-docs-check trace check hooks \
-        guard link-replay simulate sim-compare
+        guard link-replay simulate sim-compare readings-import
 
 help: ## Show targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -192,6 +192,10 @@ simulate: ## Simulate the daily run per day: make simulate PACKAGE=<dir> ROOT=<s
 sim-compare: ## Compare two simulations (counts only): make sim-compare A=<root>/<sim_id> B=<root>/<sim_id>
 	@test -n "$(A)" -a -n "$(B)" || (echo "usage: make sim-compare A=... B=..." && exit 1)
 	cd $(AGENT) && uv run innova-agent sim-compare "$(abspath $(A))" "$(abspath $(B))"
+
+readings-import: ## Import silver's v3 readings + the mailbox parse into our stores (counts only): make readings-import READINGS= RUN_ID= EMAILS= CONFIG= MAIL_STORE= READINGS_STORE= PROVIDER= MODEL= PROMPT_VERSION= [DRY_RUN=1]
+	@test -n "$(READINGS)" -a -n "$(RUN_ID)" -a -n "$(EMAILS)" -a -n "$(CONFIG)" -a -n "$(MAIL_STORE)" -a -n "$(READINGS_STORE)" -a -n "$(PROVIDER)" -a -n "$(MODEL)" -a -n "$(PROMPT_VERSION)" || (echo "usage: make readings-import READINGS=... RUN_ID=... EMAILS=... CONFIG=... MAIL_STORE=... READINGS_STORE=... PROVIDER=... MODEL=... PROMPT_VERSION=... [DRY_RUN=1]" && exit 1)
+	cd $(AGENT) && uv run innova-agent readings-import --readings "$(abspath $(READINGS))" --run-id "$(RUN_ID)" --emails "$(abspath $(EMAILS))" --config "$(abspath $(CONFIG))" --mail-store "$(abspath $(MAIL_STORE))" --readings-store "$(abspath $(READINGS_STORE))" --provider "$(PROVIDER)" --model "$(MODEL)" --prompt-version "$(PROMPT_VERSION)" $(if $(DRY_RUN),--dry-run,)
 
 step-docs: ## Regenerate the step walkthroughs, docs/file-index.md and docs/system-map.md
 	cd $(AGENT) && uv run python scripts/step_docs.py

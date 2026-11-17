@@ -147,6 +147,14 @@ rules:
 # overrides: a home where the folder rule is wrong, and a one-line role per source / test file.
 # ---------------------------------------------------------------------------------------------
 overrides:
+  system/agent/src/innova_agent/originals_cli.py: {home: pipeline-shared, role: "innova-agent originals register|verify and stores info: checksums of the originals; version and counts of a store (read-only)"}
+  steps/shared/stores/core.py: {home: pipeline-shared, role: "Opens one of our DuckDB stores; numbered additive SQL migrations, schema_versions, backup before migrating"}
+  steps/shared/stores/catalog.py: {home: pipeline-shared, role: "Run catalog: runs, run_steps, run_inputs, insert-only (not wired into the nightly yet)"}
+  steps/shared/stores/originals.py: {home: pipeline-shared, role: "Originals registry REGISTRY.json: register and verify checksums (not wired into the nightly yet)"}
+  steps/s02_delay_event/readings_store.py: {home: step-02, role: "LLM readings keyed by provider, model and prompt version, insert-only; readings_latest view (not used by extract yet)"}
+  steps/s01_email_in/mail_store.py: {home: step-01, role: "Mail store: messages, id map, text and PDF text; insert-only, no addresses"}
+  steps/s03_po_line/store_inputs.py: {home: step-03, role: "Store-backed EventInputs: mail + readings stores as of a Rome date"}
+  system/agent/src/innova_agent/nightly/readings_import.py: {home: step-02, role: "innova-agent readings-import: one-off import of silver's v3 readings and the mailbox parse into the mail and readings stores (counts only)"}
   system/agent/src/innova_agent/confirmation_cli.py: {home: step-03, role: "innova-agent confirmation-check: one confirmation (JSON) verified and checked against its PO lines; result on stdout"}
   steps/s03_po_line/confirmation_check.py: {home: step-03, role: "Checks a supplier's order confirmation against the PO: quantity, net price, date vs d_original (not wired yet)"}
   steps/s02_delay_event/confirmation_verify.py: {home: step-02, role: "Checks each value read from a confirmation PDF against its own row of the text layer (not wired yet)"}
@@ -626,6 +634,12 @@ overrides:
 # tests: test file -> the main file it tests (helpers have no entry).
 # ---------------------------------------------------------------------------------------------
 tests:
+  system/agent/tests/test_stores_core.py: steps/shared/stores/core.py
+  system/agent/tests/test_originals.py: steps/shared/stores/originals.py
+  system/agent/tests/test_readings_store.py: steps/s02_delay_event/readings_store.py
+  system/agent/tests/test_mail_store.py: steps/s01_email_in/mail_store.py
+  system/agent/tests/test_store_inputs.py: steps/s03_po_line/store_inputs.py
+  system/agent/tests/test_readings_import.py: system/agent/src/innova_agent/nightly/readings_import.py
   system/agent/tests/test_confirmation_cli.py: system/agent/src/innova_agent/confirmation_cli.py
   system/agent/tests/test_confirmation_check.py: steps/s03_po_line/confirmation_check.py
   system/agent/tests/test_confirmation_verify.py: steps/s02_delay_event/confirmation_verify.py

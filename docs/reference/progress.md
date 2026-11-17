@@ -270,3 +270,6 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - T08: one nightly at a time (flock on `<output_root>/.lock`, a second run refused with exit 2 and nothing written); the nightly's default day is today in Rome.
 - T09: the export's `export_date` follows the data when it is more than 7 days behind (`data_through`, `run_date` in the manifest, old manifests still open); `/ui/events-meta` gives `data_through` and `last_complete_day`; Today's empty day links to the last complete day (default day unchanged).
 - T02a: `sender.shared_domains` (default empty) taken from the held-back T02 patch; the empty-sender-key half stays for the owner. Real replay identical.
+- T10–T11 (#50) Store core with additive migrations, run catalog, originals registry, readings store keyed by model (not wired yet).
+- T12 (#49, S8) Mail store without addresses and the store-backed events reader; `simulate --source store`.
+- T13 (#49) `innova-agent readings-import` (`make readings-import`), tested on stand-ins; the real import is for the owner.
