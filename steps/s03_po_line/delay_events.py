@@ -27,7 +27,8 @@ plus medium order-level events no line event of the same email already puts on t
 Event types in `exclude_event_types` (solicitation) and types outside Part A are dropped and
 counted. Contract mapping (decisions 16 Nov, S1): `selection_reason` is null; `sender_role` comes
 from the sender (own domain → internal, forwarder → forwarder, else supplier), and the LLM's role
-stays on the line row as `llm_sender_role`.
+stays on the line row as `llm_sender_role`. A date confirmed only in the email's own PDF
+(`explicit_pdf`) is written as `explicit`, which Part A lists; the line rows keep the detail.
 """
 
 from collections import Counter
@@ -72,7 +73,10 @@ class EmailInput:
 
     `line_nos` are the stored line numbers of the reading's lines, in the same order (a store can
     hold [1, 3, 4]). They make the event key the same whether `delay_events` comes from the
-    export or from the store; without them the lines are numbered 1..n by position."""
+    export or from the store; without them the lines are numbered 1..n by position.
+
+    `pdf_text` is the text of the email's OWN PDFs (`attachments.own_pdf_text`), never a
+    forwarded one: a new date found only there is confirmed as `explicit_pdf`, as in step 2."""
 
     email_id: str
     sent_at: datetime
@@ -84,6 +88,7 @@ class EmailInput:
     body: str
     reading: V3Reading | None = None
     line_nos: tuple[int, ...] | None = None
+    pdf_text: str = ""
 
 
 @dataclass
@@ -276,7 +281,7 @@ class _Builder:
             for line_no, model_line in zip(
                 _line_numbers(email, email.reading), email.reading.lines, strict=True
             ):
-                cleaned, _ = clean_line(line_no, model_line, sent, text)
+                cleaned, _ = clean_line(line_no, model_line, sent, text, email.pdf_text)
                 row = self._line(email, who, cleaned, rule_keys, thread_keys)
                 lines.append(row)
                 if row["match_confidence"] is None and cleaned.date_confirmed:
@@ -480,7 +485,12 @@ class _Builder:
             elif kind not in cs.EVENT_TYPES:
                 counts["excluded_unknown_type"] += 1
             else:
-                out.append({column: row[column] for column in EVENT_COLUMNS})
+                event = {column: row[column] for column in EVENT_COLUMNS}
+                if event["date_status"] == "explicit_pdf":
+                    # Part A lists no `explicit_pdf`: a date in the email's own PDF is written
+                    # in the email; `lines` keep the detail
+                    event["date_status"] = "explicit"
+                out.append(event)
         counts["events"] = len(out)
         counts.update(f"event_level:{row['match_level']}" for row in out)
         return out

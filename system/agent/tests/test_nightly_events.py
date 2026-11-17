@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -115,6 +116,26 @@ def _email(po: OpenLine, email_id: str = EMAIL_ID, sent: date = AS_OF) -> EmailI
         body=f"Ordine {po.n}: nuova data di consegna 10/07/2025",
         reading=reading,
     )
+
+
+def test_a_date_only_in_the_own_pdf_is_written_as_explicit(
+    original: Path, po: OpenLine, tmp_path: Path
+) -> None:
+    # Part A lists no `explicit_pdf`: the written table must still pass the contract check
+    email = _email(po)
+    pdf_only = replace(
+        email, body=f"Ordine {po.n}: vedi conferma allegata", pdf_text="Consegna: 10/07/2025"
+    )
+    package = tmp_path / "pkg"
+    shutil.copytree(original / cs.CONTRACT_DIR, package / cs.CONTRACT_DIR)
+    cfg = load_config(_config(tmp_path, tmp_path / "unused.duckdb", store=True))
+
+    counts = write_delay_events(package, InMemoryEventInputs([pdf_only]), cfg.extract, AS_OF)
+
+    assert counts["delay_events"] == 1
+    assert check_package(package).row_counts["delay_events"] == 1
+    [row] = pq.read_table(package / cs.CONTRACT_DIR / cs.DELAY_EVENTS.file).to_pylist()
+    assert (row["date_status"], row["new_date"]) == ("explicit", date(2025, 7, 10))
 
 
 def _unread(email_id: str, sent: date = AS_OF) -> EmailInput:

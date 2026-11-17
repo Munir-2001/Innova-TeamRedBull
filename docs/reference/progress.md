@@ -258,3 +258,4 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 ## Overnight build (17 Nov 2026, branch `unsupervised-build`)
 - T01: order-level events carry their PO line's `item` (`item_raw` keeps the email's); the link replay compares `item` (real: 562 of 754 joined rows agree, other counts unchanged).
 - T02 (shared sender domains, empty sender key): built, gate green, but held back: 141 real emails without a sender key move the replay's builder counts (no event changes). Owner decides; see decisions 17 Nov.
+- T05: `EmailInput.pdf_text` (own PDFs only, `own_pdf_text`) feeds the builder's date check; `explicit_pdf` is written as `explicit` in `delay_events` (Part B, B13).
