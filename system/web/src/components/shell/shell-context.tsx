@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 
 import { AS_OF_PARAM, resolveAsOf } from "@/lib/asof";
+import type { ShellSim } from "@/lib/sim";
 
 type ShellState = {
   asOf: string;
@@ -13,6 +14,8 @@ type ShellState = {
   synthetic: boolean;
   /** DEMO_REAL_DATA=true and a real package: the top bar says "Dati reali" */
   realData?: boolean;
+  /** simulation mode (#51): `today` is the simulated day; null when off */
+  sim?: ShellSim | null;
   paletteOpen: boolean;
   setPaletteOpen: (open: boolean) => void;
 };
@@ -29,6 +32,7 @@ export function ShellProvider({
   dataEnd,
   synthetic,
   realData = false,
+  sim = null,
   children,
 }: Omit<ShellState, "paletteOpen" | "setPaletteOpen" | "asOf"> & { children: React.ReactNode }) {
   const params = useSearchParams();
@@ -36,8 +40,8 @@ export function ShellProvider({
   const [paletteOpen, setOpen] = useState(false);
   const setPaletteOpen = useCallback((open: boolean) => setOpen(open), []);
   const value = useMemo(
-    () => ({ asOf, today, dataStart, dataEnd, synthetic, realData, paletteOpen, setPaletteOpen }),
-    [asOf, today, dataStart, dataEnd, synthetic, realData, paletteOpen, setPaletteOpen],
+    () => ({ asOf, today, dataStart, dataEnd, synthetic, realData, sim, paletteOpen, setPaletteOpen }),
+    [asOf, today, dataStart, dataEnd, synthetic, realData, sim, paletteOpen, setPaletteOpen],
   );
   return <ShellContext value={value}>{children}</ShellContext>;
 }

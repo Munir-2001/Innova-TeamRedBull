@@ -9,6 +9,7 @@ import * as events from "./messages/events";
 import * as orders from "./messages/orders";
 import * as settings from "./messages/settings";
 import * as shell from "./messages/shell";
+import * as sim from "./messages/sim";
 import * as table from "./messages/table";
 
 export const it: Messages = {
@@ -19,4 +20,5 @@ export const it: Messages = {
   ...orders.it,
   ...customers.it,
   ...settings.it,
+  ...sim.it,
 };

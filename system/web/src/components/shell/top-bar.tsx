@@ -10,16 +10,26 @@ import { AsOfPicker } from "./as-of-picker";
 import { LanguageToggle } from "./language-toggle";
 import { MobileNav } from "./mobile-nav";
 import { useShell } from "./shell-context";
+import { SimClock } from "./sim-clock";
 
 export function TopBar({ nav, signOutAction }: { nav: readonly NavItem[]; signOutAction: () => Promise<void> }) {
   const t = useT();
   const pathname = usePathname();
-  const { setPaletteOpen, synthetic, realData } = useShell();
+  const { setPaletteOpen, synthetic, realData, sim, asOf } = useShell();
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b sm:gap-3 bg-background/80 px-4 backdrop-blur-md supports-[backdrop-filter]:bg-background/70 md:px-6">
       <MobileNav items={nav} signOutAction={signOutAction} />
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <h1 className="truncate text-base font-semibold tracking-tight">{titleFor(pathname, t)}</h1>
+        {sim ? (
+          <span
+            className="inline-flex h-5 items-center rounded-full border border-replay-foreground/30 bg-replay px-2 text-[0.6875rem] font-medium text-replay-foreground max-md:hidden"
+            title={t("sim.badgeTitle")}
+            data-testid="sim-badge"
+          >
+            {t("sim.badge")}
+          </span>
+        ) : null}
         {synthetic ? (
           <span
             className="inline-flex h-5 items-center rounded-full border px-2 text-[0.6875rem] font-medium text-muted-foreground max-md:hidden"
@@ -50,6 +60,7 @@ export function TopBar({ nav, signOutAction }: { nav: readonly NavItem[]; signOu
         </kbd>
       </button>
       <LanguageToggle />
+      {sim?.canMove ? <SimClock sim={sim} asOf={asOf} /> : null}
       <AsOfPicker />
     </header>
   );

@@ -32,6 +32,7 @@ export const ROUTE_ROLES: Readonly<Record<string, readonly Role[]>> = {
   "/events": ALL, // delay event detail, opened from Today
   "/customers": ALL,
   "/forbidden": ALL,
+  "/simulation": ["admin", "mrp_controller", "controller"], // simulation mode only (#51); controller = mrp_controller (legacy)
   "/settings": ["admin"], // includes /settings/assignments (supplier assignments)
 };
 
