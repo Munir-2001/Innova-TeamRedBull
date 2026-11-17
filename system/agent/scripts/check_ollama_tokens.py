@@ -1,4 +1,4 @@
-"""Check once that Ollama's token counts can be trusted for `ctx_full` (`make check-ollama-tokens`).
+"""Check once that Ollama's token counts can be trusted for `ctx_full`.
 
 The nightly stores, per email, `prompt_tokens` = Ollama's `prompt_eval_count` and `ctx_full` =
 prompt + answer tokens reached `num_ctx` (steps/s02_delay_event/extract.py). Two things can make
