@@ -1,8 +1,8 @@
 # label-score: scoring the hand-labelled email sample (#21, #4)
 
 `innova-agent label-score` scores a hand-labelled sample of the supplier emails the local LLM
-extracted. It runs **on the silver Mac** on the real sheets. On the black laptop it is built and
-tested only on synthetic sheets (`system/agent/tests/fixtures_labels.py`).
+extracted. It runs on the live sheets. Its tests use generated sheets
+(`system/agent/tests/fixtures_labels.py`).
 
 **Outputs are aggregates only; the sheets never leave silver.** The report holds counts, rates
 and intervals. It never contains a sample id, email id, order number, item code, note, reviewer

@@ -1,6 +1,8 @@
 # Progress
 
-One short demo note per phase (what works, how to see it, known gaps). Synthetic data only — no supplier or people names.
+One short demo note per phase (what works, how to see it, known gaps). Aggregates only — no rows, supplier or people names.
+
+**16 Nov 2026:** from here on the work runs on Innova's live data (NDA signed), read from local files under `DATA_DIR`. Older entries mention synthetic data as it was then.
 
 ## Phase 0 — skeleton (2026-10-26) ✅
 
@@ -239,3 +241,16 @@ One short demo note per phase (what works, how to see it, known gaps). Synthetic
 
 ## Value of the delay (9 Nov 2026, branch `feat/workdays-value`, part 2)
 - New `impact_links.customer_line_value`, `impact_events.value_customers_late` (distinct late customer lines, null when one has no value) and `value_po_delayed`; in the impact tool and `GET /ui/events/{key}`; the event detail shows "Valore esposto al ritardo". Synthetic run: every pre-existing column identical in the four modes, PARITY.
+
+## Real-data safeguards (11 Nov 2026)
+- Rule change: this laptop runs on real data, only under `~/InnovaData/`; tests and CI stay synthetic (`docs/reference/decisions.md`, "Real data on this laptop").
+- `MACHINE=local` in the lock: real data only under `REAL_DATA_ROOT` and outside the repo (symlinks followed); `laptop` unchanged; tests forced to laptop + fake LLM.
+- `profiles/local.example.yaml` → git-ignored `profiles/local.yaml`; `make check` (whereami + contract-check), `make dev`, `make nightly` read it.
+- Real-data guard: `make hooks` (pre-commit on staged files), CI job `real-data-guard` (whole tree), `make guard`; synthetic codes registered in `system/agent/scripts/synthetic_codes.txt`.
+- **How to see it:** `make guard`; `make check` after creating `profiles/local.yaml`; `uv run pytest tests/test_real_data_guard.py tests/test_profile_env.py tests/test_machine_lock.py`.
+
+## PDF attachments in the nightly extraction (12 Nov 2026)
+- Step 01 reads the text layer of the PDFs attached to incoming emails (`steps/s01_email_in/attachments.py`). The only filter is a page limit (60); the cleaning keeps every line with order data. Step 02 sends body + PDFs (and the PDFs of earlier thread messages as context) in one call (prompt v3pdf), and confirms dates and quantities against the body and the email's own PDFs.
+- Report: `docs/reference/pdf-attachments-report.md`. Not done: an LLM run with PDFs, OCR for PDFs without text.
+- 14 Nov, review fixes (#46): PDFs off by default (`extract.read_pdfs`), `num_ctx` 16,384 with smaller budgets and the prompt size per email, PyMuPDF 1.x imported lazily, one shared date recogniser (`steps/shared/dates.py`), forwarded PDFs as context, `explicit_pdf`, fair attachment budget, PDF counts, `pdf_truncated`, label-score per `prompt_version`. To run on silver: the 200-email pilot, the cleaning loss with the new recogniser, the full-mailbox time of both passes, the pypdf / pdfminer comparison.
+- 14 Nov: the PDF text layer is now read with pdfplumber (MIT) instead of PyMuPDF (AGPL-3.0), after a comparison of nine libraries (report §8): the only one that kept every table row on one line, as PyMuPDF did. Test PDFs are written by hand. To confirm on silver: the 40-PDF accuracy set.

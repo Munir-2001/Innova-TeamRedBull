@@ -1,19 +1,21 @@
 # Setup guide
 
-From nothing to a running app, the databases, and (on the right machine) live data. Every command here was run on 5 Nov 2026 from a fresh clone of `main`; the output shown is what you should see.
+From nothing to a running app on Innova's live data, and the databases. Every command here was run on 5 Nov 2026 from a fresh clone of `main`; the output shown is what you should see.
 
 The tool only advises: it never writes to the ERP or Cyberplan and never sends email. `DATA_DIR` is read-only for the app. No step below runs an LLM.
 
 ## 1. What runs where
 
-| | Laptop (any teammate) | Silver Mac / Innova server |
-|---|---|---|
-| `.env` | `MACHINE=laptop` (also the default when unset) | `MACHINE=silver` |
-| Data | **synthetic only**, generated in `system/agent/var/synthetic` | real Innova data, outside the repo |
-| Lock | refuses any data not marked synthetic (API 503, CLI "refused") | opens real and synthetic data |
-| LLM | none (`LLM_PROVIDER=fake`) | `fake` unless the GPU is free |
+The NDA with Innova is signed (16 Nov 2026): the app and the team work on Innova's **live data**. The app reads it only from local DB files under `DATA_DIR` (the contract package in parquet, the DuckDB files), opened read-only. Real files never go into git.
 
-**Live data never comes to a laptop.** Teammates run the app on synthetic data; live runs happen on the silver Mac or the Innova server, nowhere else. `make whereami` always tells you which machine and data a checkout uses.
+| | Data machine (silver Mac, later Innova's server) | Team laptop (covered by the NDA) |
+|---|---|---|
+| `.env` | `MACHINE=silver`, `DATA_DIR=<local folder>` | `MACHINE=silver`, `DATA_DIR=<local copy of the live package>` |
+| Data | live Innova data, outside the repo | a local copy of the live package, outside the repo |
+| Work | nightly: export, extraction, linking, delay events, scoring | the app: engine, API, UI |
+| LLM | `fake` unless the GPU is free | `fake` |
+
+Share the live package only between people covered by the NDA, outside git. `MACHINE=laptop` (the default when unset) opens only the generated test fixtures that `make test` uses (§3, step 5). `make whereami` always tells you which machine and data a checkout uses.
 
 ## 2. Prerequisites
 
@@ -29,15 +31,20 @@ The tool only advises: it never writes to the ERP or Cyberplan and never sends e
 
 The repository is private: ask Munir to add your GitHub account.
 
-## 3. Laptop quick start
+## 3. Quick start
+
+Get the live package (a folder with `contract/` and the analytics store) from Munir, outside git, and keep it outside the repo.
 
 ```bash
 git clone https://github.com/Munir-2001/Innova-TeamRedBull.git
 cd Innova-TeamRedBull
-make env        # wrote .env (MACHINE=laptop, DATA_DIR=/…/system/agent/var/synthetic)
+make env PROFILE=silver DATA_DIR=/abs/path/to/live-package   # wrote .env (MACHINE=silver, ...); DEMO_REAL_DATA=true
 make setup      # Python + web dependencies + the Playwright browser (~1 min)
-make dev        # seeds the synthetic data the first time, builds and starts the stack
+make dev        # builds and starts the stack on the live package
 ```
+
+- `make env PROFILE=silver` refuses a missing `DATA_DIR` and a `DATA_DIR` inside the repo.
+- An existing `.env` is never overwritten: `make env PROFILE=silver DATA_DIR=…` then prints the three lines to change by hand.
 
 `make dev` ends with:
 
@@ -56,35 +63,40 @@ make create-admin EMAIL=you@innova.example NAME="Your Name"   # asks for a passw
 You should see `"msg": "user created", ... "role": "admin"`. Then:
 
 1. Open http://localhost:3000/login and sign in.
-2. Open http://localhost:3000/?demo=1: Today with the demo panel (replay day, four demo cases, Reset). The top bar says **Dati sintetici**.
+2. Open http://localhost:3000/?demo=1: Today with the demo panel (replay day, demo cases, Reset). The top bar says **Dati reali** (`docs/reference/demo.md`).
 3. Check the checkout:
 
    ```bash
    make whereami
    ```
    ```
-   MACHINE          laptop
-   DATA_DIR         /…/system/agent/var/synthetic (exists)
-   contract package synthetic, export_date 2025-12-31, 17 tables
-   analytics store  synthetic, export_date 2025-12-31
+   MACHINE          silver
+   DATA_DIR         /abs/path/to/live-package (exists)
+   contract package real, export_date …, 17 tables
+   analytics store  real, export_date …
    LLM_PROVIDER     fake (model qwen2.5:14b)
    ...
-   ✓ allowed: MACHINE=laptop may open synthetic data
+   ✓ allowed: MACHINE=silver may open real data
    ```
-   Before the first `make dev` it says `✗ DATA_DIR does not exist`: run `make seed-synthetic` (or `make dev`).
-4. Run the tests (lint, mypy, pytest, Vitest, Playwright; about 10 minutes). They must pass before any merge.
+   `DATA_DIR` must hold the contract package **and** the analytics store (`make whereami` lists both). A folder with `contract/` alone shows Today but not the other screens.
+4. Check the package against the contract:
+
+   ```bash
+   make contract-check    # contract OK (real): ...
+   ```
+5. Run the tests (lint, mypy, pytest, Vitest, Playwright; about 10 minutes). They must pass before any merge. They run on generated test fixtures (`make seed-synthetic` generates the e2e ones in `system/agent/var/synthetic`).
 
    ```bash
    make test
    ```
    Without a `.env` it stops at once with `no .env in …: run 'make env' first`.
-5. Stop everything (your database is kept):
+6. Stop everything (your database is kept):
 
    ```bash
    make down
    ```
 
-`http://localhost:8000/health` answers 200 with `"status":"degraded"` while the Ollama model is not installed. That is normal: the app uses no LLM.
+`http://localhost:8000/health` answers 200 with `"status":"degraded"` while the Ollama model is not installed. That is normal with `LLM_PROVIDER=fake`.
 
 ## 4. The databases
 
@@ -126,18 +138,18 @@ The app reads everything else from `DATA_DIR`, mounted read-only into the API co
 | Path | What |
 |---|---|
 | `contract/*.parquet` + `contract/MANIFEST.json` | The contract package: delay events, PO lines, production orders, customer lines, BOM, Cyberplan, risk scores (`docs/reference/contract_v3_schema.md`). The engine and Today read only this |
-| `innova_analytics.duckdb`, `emails/`, `model/`, `reference/` + `MANIFEST.json` | The analytics store: the top bar, Orders at risk, Customer deliveries, search. `make seed-synthetic` writes it; on live data the nightly derives it from `contract/` (§5b) |
-| `MANIFEST.json` → `"synthetic": true/false`, `export_date` | The marker the machine lock reads |
+| `innova_analytics.duckdb`, `emails/`, `model/`, `reference/` + `MANIFEST.json` | The analytics store: the top bar, Orders at risk, Customer deliveries, search. The nightly derives it from `contract/` (§5b) |
+| `MANIFEST.json` → `"synthetic": false` on the live package, `export_date` | The marker the machine lock reads |
 
 Look at the tables, read-only (in-memory DuckDB: the store attached `READ_ONLY`, one view per contract table, file access limited to `DATA_DIR`, and only one `SELECT` / `WITH` per statement):
 
 ```bash
 make data-shell                                         # interactive: .tables  .schema po_lines  .quit
-make data-shell SQL="select count(*) from po_lines"     # 462 on the synthetic package
+make data-shell SQL="select count(*) from po_lines"
 make data-shell SQL="select count(*) from store.po_lines"
 ```
 
-Anything else is refused: `refused: the statement must start with SELECT or WITH`. The lock runs first, so on a laptop only synthetic data opens. From Python, the same read-only way:
+Anything else is refused: `refused: the statement must start with SELECT or WITH`. The lock runs first: the live package opens only with `MACHINE=silver`. From Python, the same read-only way:
 
 ```bash
 cd system/agent && uv run python
@@ -146,34 +158,25 @@ cd system/agent && uv run python
 import duckdb
 store = duckdb.connect("<DATA_DIR>/innova_analytics.duckdb", read_only=True)
 print(store.sql("show tables"))     # po_lines, prod_customer_chain, production_components, production_orders
-print(duckdb.sql("select count(*) from read_parquet('<DATA_DIR>/contract/po_lines.parquet')"))   # 462
+print(duckdb.sql("select count(*) from read_parquet('<DATA_DIR>/contract/po_lines.parquet')"))
 ```
 
 Validate the package against the contract:
 
 ```bash
 make contract-check
-# contract OK (synthetic): delay_events 65, po_lines 462, production_orders 360, ...
+# contract OK (real): delay_events …, po_lines …, production_orders …, ...
 ```
 
-## 5. Live data (silver Mac / Innova server only)
+## 5. Where the live package comes from
 
-Never on a laptop. Real data stays outside the repo, and nothing real goes into git, logs or tests.
+Real data stays outside the repo, and nothing real goes into git, logs or tests.
 
-### 5a. From a contract package silver produced
+### 5a. A contract package silver produced
 
-```bash
-make env PROFILE=silver DATA_DIR=/abs/path/to/data   # wrote .env (MACHINE=silver, ...); DEMO_REAL_DATA=true
-make whereami                                        # contract package real, ...  ✓ allowed: MACHINE=silver may open real data
-make contract-check                                  # contract OK (real): ...
-make dev
-make create-admin EMAIL=you@innova.example NAME="Your Name"   # once per machine
-```
+This is the package of §3: silver's data folder, or a copy of it shared under the NDA. Every nightly package (§5b) is one too.
 
-- `DATA_DIR` must hold the contract package **and** the analytics store (`make whereami` lists both). Silver's data folder and every nightly package (§5b) do; a folder with `contract/` alone shows Today but not the other screens.
-- `make env PROFILE=silver` refuses a missing `DATA_DIR` and a `DATA_DIR` inside the repo.
-- An existing `.env` is never overwritten: `make env PROFILE=silver DATA_DIR=…` then prints the three lines to change by hand.
-- The top bar says **Dati reali**; `/?demo=1` replays a 2025 day on the real package (`docs/reference/demo.md`).
+- The top bar says **Dati reali**; `/?demo=1` replays a 2025 day on the live package (`docs/reference/demo.md`).
 - `LLM_PROVIDER` stays `fake` unless the GPU is free and no Ollama job runs (`system/infra/docker/README.md` §8).
 
 ### 5b. Fully live: the nightly job
@@ -232,7 +235,7 @@ make reload-data                       # the API now serves the new night
 ```
 
 - **Linux (cron):** `crontab -e`, then `0 2 * * * $HOME/innova/innova-nightly.sh >> $HOME/innova/logs/cron.log 2>&1`
-- **macOS (launchd):** save as `~/Library/LaunchAgents/com.innova.nightly.plist`, then `launchctl load ~/Library/LaunchAgents/com.innova.nightly.plist`:
+- **macOS (launchd):** save as `~/Library/LaunchAgents/com.innova.nightly.plist`, then `launchctl load ~/Library/LaunchAgents/com.innova.nightly.plist` (replace `&lt;you&gt;` with your macOS user name; launchd does not expand `~` or `$HOME`):
 
   ```xml
   <?xml version="1.0" encoding="UTF-8"?>
@@ -241,27 +244,27 @@ make reload-data                       # the API now serves the new night
   <dict>
     <key>Label</key><string>com.innova.nightly</string>
     <key>ProgramArguments</key>
-    <array><string>/Users/YOU/innova/innova-nightly.sh</string></array>
+    <array><string>/Users/&lt;you&gt;/innova/innova-nightly.sh</string></array>
     <key>StartCalendarInterval</key>
     <dict><key>Hour</key><integer>2</integer><key>Minute</key><integer>0</integer></dict>
-    <key>StandardOutPath</key><string>/Users/YOU/innova/logs/launchd.out</string>
-    <key>StandardErrorPath</key><string>/Users/YOU/innova/logs/launchd.err</string>
+    <key>StandardOutPath</key><string>/Users/&lt;you&gt;/innova/logs/launchd.out</string>
+    <key>StandardErrorPath</key><string>/Users/&lt;you&gt;/innova/logs/launchd.err</string>
   </dict>
   </plist>
   ```
 
 What Innova IT installs and grants (read-only views, mailbox `Mail.Read`, backups, reverse proxy): [`docs/reference/deploy/innova-onprem.md`](reference/deploy/innova-onprem.md). Every nightly step in detail: [`docs/reference/nightly.md`](reference/nightly.md).
 
-**Try it on a laptop with synthetic stand-ins only.** `system/agent/tests/nightly_helpers.py` builds a fake ERP source (`build_erp_source`: the synthetic package behind `V_ERP_*` views in a DuckDB file), a synthetic mbox (`write_mbox`) and a tiny model card (`train_card`); `system/agent/tests/test_nightly_runner.py` shows the config they need. Point `export.source.url` at `duckdb:////abs/path/erp.duckdb`, keep `export.synthetic: true`, and `make nightly CONFIG=… AS_OF=2025-06-16` runs end to end; the laptop lock refuses the package if `synthetic` is false.
+**Tests.** The nightly tests run on generated test fixtures: `system/agent/tests/nightly_helpers.py` builds a fake ERP source (`build_erp_source`: the fixture package behind `V_ERP_*` views in a DuckDB file), a fixture mbox (`write_mbox`) and a tiny model card (`train_card`); `system/agent/tests/test_nightly_runner.py` shows the config they need.
 
 ## 6. Running one step or the engine
 
 | Command | Does | Writes |
 |---|---|---|
 | `make impact-run` | The reference engine on `DATA_DIR/contract` (announced mode) | `system/agent/var/impact/`: `impact_links.parquet`, `impact_events.parquet`, `events.parquet`, `supply_demand_links.parquet`, `report.md` (git-ignored). `OUT=<dir>` to change |
-| `make trace` | One synthetic email through every hop | `docs/follow-one-email.md` (tracked: commit it after an engine change) |
+| `make trace` | One email of the test fixtures through every hop | `docs/follow-one-email.md` (tracked: commit it after an engine change) |
 | `make trace EVENT=<key>` | The same page for one event of `DATA_DIR` (e.g. `announced-22`) | stdout only, never a file |
-| `make eval-cases` | The 20 pipeline eval cases of the synthetic package | **rewrites the tracked** `system/evals/delay_cases.jsonl`: check `git diff` before committing |
+| `make eval-cases` | The 20 pipeline eval cases of the test fixtures | **rewrites the tracked** `system/evals/delay_cases.jsonl`: check `git diff` before committing |
 | `make step-docs` | Step pages, file index, system map from the code | `steps/*/README.md`, `docs/file-index.md`, `docs/system-map.md` (tracked) |
 
 Parity runs on silver: [`docs/reference/parity-kit.md`](reference/parity-kit.md). The ten steps, their inputs, code, outputs and tests: [`steps/README.md`](../steps/README.md). `make help` lists every target.
@@ -275,7 +278,7 @@ Parity runs on silver: [`docs/reference/parity-kit.md`](reference/parity-kit.md)
 
 If no other checkout runs: `lsof -nP -iTCP:5432 -sTCP:LISTEN` shows whether a non-Docker Postgres (e.g. Homebrew) holds the port.
 
-**(ii) The API answers `as_of is after the data export date`.** Pick a date on or before the package's `export_date` (`make whereami` prints it): synthetic `2025-12-31`, demo anchor `2025-06-16`. A nightly package's export date is its run date.
+**(ii) The API answers `as_of is after the data export date`.** Pick a date on or before the package's `export_date` (`make whereami` prints it); demo anchor `2025-06-16`. A nightly package's export date is its run date.
 
 **(iii) `invalid internal token` when calling the API by hand.** Send the token from `.env`, and a user id for the user endpoints (admin, decisions):
 
@@ -288,16 +291,17 @@ Without `X-User-Id` an admin endpoint answers 401.
 
 **(iv) Port 3000, 8000 or 5432 already in use** (`Bind for 127.0.0.1:5432 failed: port is already allocated`). Find the owner with `lsof -nP -iTCP:5432 -sTCP:LISTEN` (or `docker ps`) and stop it, or move this stack in `.env`: `WEB_PORT=3001`, `AGENT_PORT=8001`, `AGENT_API_URL=http://localhost:8001`, `POSTGRES_PORT=5433`, **and** the port in `DATABASE_URL` / `TEST_DATABASE_URL` (`@localhost:5433/`). Then `make dev`. The e2e tests use their own ports (3010, 8010).
 
-**(v) `DATA_DIR` still points at `services/agent/var/synthetic`** (an `.env` from before the 4 Nov restructure; `make whereami` says `(missing)`). Set the new path, absolute, and regenerate:
+**(v) `DATA_DIR` still points at `services/agent/var/synthetic`** (an `.env` from before the 4 Nov restructure; `make whereami` says `(missing)`). Point it at the live package, with an absolute path outside the repo:
 
 ```bash
 # in .env
-DATA_DIR=/abs/path/to/Innova-TeamRedBull/system/agent/var/synthetic
-make seed-synthetic && make whereami
+MACHINE=silver
+DATA_DIR=/abs/path/to/live-package
+DEMO_REAL_DATA=true
 ```
 
-Always use an absolute path: make commands run from `system/agent`, and Docker resolves relative paths from `system/infra/docker/`.
+Then `make whereami`. Always use an absolute path: make commands run from `system/agent`, and Docker resolves relative paths from `system/infra/docker/`.
 
 **(vi) GitHub's "Definition" popup gives a 404** after a big move of files. GitHub's code index lags behind. Follow the import instead (`from steps.s05_stock_and_other_supply.allocate import …` is `steps/s05_stock_and_other_supply/allocate.py`), or the links on the step pages (`steps/README.md`).
 
-**(vii) `refused: this machine is set up as MACHINE=laptop and may only open synthetic data`.** Intentional: the package is marked real (or has no synthetic marker). On a laptop use the synthetic data (`make env`, `make seed-synthetic`). Real data opens only on the silver Mac or the Innova server, with `MACHINE=silver`.
+**(vii) `refused: this machine is set up as MACHINE=laptop and may only open synthetic data`.** `MACHINE=laptop` opens only the generated test fixtures. To open the live package, set `MACHINE=silver` and `DEMO_REAL_DATA=true` in `.env` (§3), then `make whereami`.

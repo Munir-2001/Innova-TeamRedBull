@@ -1,6 +1,6 @@
 """The delay-event builder (plan S6): order-level events, excluded types, thread links only to
 earlier emails, the sender's role and supplier learned in send order, and the contract shape of
-the rows. Synthetic codes only (`FORNITORE_` style senders, 9000000x accounts)."""
+the rows. Invented codes only (example sender domains, 9000000x accounts)."""
 
 import random
 from dataclasses import dataclass
@@ -86,7 +86,7 @@ def _email(
     day: int,
     reading: V3Reading | None = None,
     *,
-    sender: str = "fornitore_0001.example",
+    sender: str = "supplier-0001.example",
     body: str = DATE_TEXT,
     thread: str | None = None,
     in_reply_to: str = "",
@@ -109,7 +109,7 @@ def _build(emails: list[EmailInput], sender_cfg: SenderConfig | None = None) -> 
     return build_delay_events(emails, INDEX, LINKING, sender_cfg or SenderConfig(), own_domains=OWN)
 
 
-MAPPED = SenderConfig(supplier_overrides={"fornitore_0001.example": (S1,)})
+MAPPED = SenderConfig(supplier_overrides={"supplier-0001.example": (S1,)})
 
 
 def _keys(rows: list[dict[str, object]]) -> list[tuple[object, ...]]:
@@ -255,7 +255,7 @@ def test_thread_link_only_to_earlier_email(case: ThreadCase) -> None:
         "b-answer",
         10,
         _reading(_line(item_code=SHARED)),
-        sender="fornitore_0009.example",
+        sender="supplier-0009.example",
         thread="T1" if case.same_thread else "T2",
         in_reply_to="a-quote" if case.reply else "",
     )
@@ -280,8 +280,8 @@ def test_thread_inheritance_gives_an_order_event() -> None:
     [
         ("innova.example", "supplier", "internal"),
         ("spedizioni_0042.example", "supplier", "forwarder"),
-        ("fornitore_0001.example", "marketing", "supplier"),
-        ("fornitore_0001.example", "forwarder", "supplier"),
+        ("supplier-0001.example", "marketing", "supplier"),
+        ("supplier-0001.example", "forwarder", "supplier"),
     ],
 )
 def test_sender_role_from_sender_not_llm(sender: str, llm_role: str, expected: str) -> None:
@@ -308,7 +308,7 @@ def _teacher(email_id: str, day: int, sender: str) -> EmailInput:
     ],
 )
 def test_sender_learned_then_used(teachers: int, expected: list[tuple[str, str, str]]) -> None:
-    sender = "fornitore_0001.example"
+    sender = "supplier-0001.example"
     emails = [_teacher(f"t{k}", 1 + k, sender) for k in range(teachers)]
     emails.append(_email("late", 10, _reading(_line(item_code=SHARED)), sender=sender))
     result = _build(emails)
@@ -318,7 +318,7 @@ def test_sender_learned_then_used(teachers: int, expected: list[tuple[str, str, 
 
 def test_sender_learned_only_from_earlier_days() -> None:
     # the teaching emails are sent after the item-only email: they cannot help it
-    sender = "fornitore_0001.example"
+    sender = "supplier-0001.example"
     emails = [
         _email("early", 2, _reading(_line(item_code=SHARED)), sender=sender),
         _teacher("t1", 5, sender),
@@ -330,14 +330,14 @@ def test_sender_learned_only_from_earlier_days() -> None:
 @pytest.mark.parametrize(
     ("teacher", "expected_item", "expected_fix"),
     [
-        ("fornitore_0001.example", ITEM_X, "supplier_code_map"),  # a supplier teaches its code
+        ("supplier-0001.example", ITEM_X, "supplier_code_map"),  # a supplier teaches its code
         ("spedizioni_0042.example", "ZZ-77", None),  # a forwarder's codes are not learned
     ],
 )
 def test_forwarder_not_learned(teacher: str, expected_item: str, expected_fix: str | None) -> None:
     cfg = SenderConfig(
         forwarder_overrides=("spedizioni_0042.example",),
-        supplier_overrides={"fornitore_0001.example": (S1,), "spedizioni_0042.example": (S1,)},
+        supplier_overrides={"supplier-0001.example": (S1,), "spedizioni_0042.example": (S1,)},
     )
     first = _email(
         "a",
@@ -350,7 +350,7 @@ def test_forwarder_not_learned(teacher: str, expected_item: str, expected_fix: s
         "b",
         10,
         _reading(_line(item_code="ZZ-77", supplier_item_code="ZZ-77")),
-        sender="fornitore_0001.example",
+        sender="supplier-0001.example",
     )
     result = _build([first, second], cfg)
     line = result.lines[1]
@@ -376,13 +376,13 @@ def test_forwarder_detected_from_spread_gets_no_accounts() -> None:
 
 # ---- determinism and contract --------------------------------------------------------------------
 def _mixed_emails() -> list[EmailInput]:
-    sender = "fornitore_0001.example"
+    sender = "supplier-0001.example"
     return [
         _teacher("t1", 1, sender),
         _teacher("t2", 2, sender),
         _email("q", 3, sender="innova.example", body=QUOTE_500, thread="T1"),
         _email(
-            "r", 4, _reading(_line(item_code=SHARED)), sender="fornitore_0009.example", thread="T1"
+            "r", 4, _reading(_line(item_code=SHARED)), sender="supplier-0009.example", thread="T1"
         ),
         _email("s", 5, _reading(_line(item_code=SHARED)), sender=sender),
         _email(

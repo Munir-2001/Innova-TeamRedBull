@@ -1,6 +1,6 @@
 # Post-parity step: customer margin with the time terms (T2)
 
-Branch `feat/margin-time-terms`, from `main` after parity (#10 closed). Issue #7. Synthetic data only on this laptop; the real effect is measured on silver with the commands below.
+Branch `feat/margin-time-terms`, from `main` after parity (#10 closed). Issue #7. The numbers here come from the generated test fixtures; the real effect is measured on the live data with the commands below.
 
 ## The change
 
@@ -31,17 +31,17 @@ The proposal promises: margin = customer delivery date − (new arrival + T1 arr
   - `apply_t2`: with and without T2, no slack ⇒ no T2
   - one event: margin off / median / p80 (3 / 1 / −5 days); p80 turns a held customer late and the proposal follows (`chase` → `ask_partial`); a missing family and a missing table fall back to the reference slack; BOM margin = −delay − T2; no customer link ⇒ no T2; the T2 columns come last
   - invariants hold in every mode and catch a T2 not subtracted, a negative T2, an unknown source, `none` with days
-  - **the whole synthetic engine both ways**, both arrival modes: `off` equals a run on the package without `time_terms` (byte for byte, T2 = 0 / `none` on every link); `median` changes only `customer_slack` (= off − `t2_days` on every link) and what reads it, never the allocation
+  - **the whole engine on the test fixtures both ways**, both arrival modes: `off` equals a run on the package without `time_terms` (byte for byte, T2 = 0 / `none` on every link); `median` changes only `customer_slack` (= off − `t2_days` on every link) and what reads it, never the allocation
   - an item master without `ar_famprod` passes the check and gives T2 = 0
-- New `tests/test_contract_optional.py`: the optional column (both read paths), non-negative terms, optional tables, the synthetic families and terms, the nightly export of a view without the column.
+- New `tests/test_contract_optional.py`: the optional column (both read paths), non-negative terms, optional tables, the test fixture families and terms, the nightly export of a view without the column.
 - `test_reference_invariants.py`: the clean set carries a T2 of 2 days; a breaker for the new check.
 - `test_pipeline.py`, `test_tools_impact.py`: the reference run they compare with uses the app's `MARGIN_T2`.
 
 ## Parity: `off` = no differences
 
-`impact-compare` of this branch with `--margin-t2 off` against `main` (4628121), same synthetic package (seed 7): **PARITY** in both modes, 65 / 65 events agree, 0 links differ (`delay_days`, `customer_slack`, every shared column). `t2_days` / `t2_source` exist only on our side, so compare skips them.
+`impact-compare` of this branch with `--margin-t2 off` against `main` (4628121), same test fixtures (seed 7): **PARITY** in both modes, 65 / 65 events agree, 0 links differ (`delay_days`, `customer_slack`, every shared column). `t2_days` / `t2_source` exist only on our side, so compare skips them.
 
-## Effect on the synthetic package (seed 7, 65 events, 378 impact links)
+## Effect on the test fixtures (seed 7, 65 events, 378 impact links)
 
 Terms: HP 2 / 8, FC 2 / 8, AH 5 / 14, CH 11 / 32 (median / p80 days). 375 links get a T2 (3 links have no customer link).
 
@@ -64,7 +64,7 @@ Terms: HP 2 / 8, FC 2 / 8, AH 5 / 14, CH 11 / 32 (median / p80 days). 375 links 
 | events whose proposal changes | — | 4 (`chase` → `ask_partial`) | 7 (`chase` → `ask_partial`) |
 | proposals accept / ask_partial / chase / chase+reconfirm | 13 / 19 / 7 / 26 | 13 / 23 / 3 / 26 | 13 / 26 / 0 / 26 |
 
-T2 only takes margin away, so it can only add late customer lines; it never changes what is hit. On the synthetic package production is due 3 working days before the customer, so a T2 of 2 days already turns the tight ones late.
+T2 only takes margin away, so it can only add late customer lines; it never changes what is hit. On the test fixtures production is due 3 working days before the customer, so a T2 of 2 days already turns the tight ones late.
 
 **Eval cases** (`system/evals/delay_cases.jsonl`, regenerated with the default `median`): 14 of 20 cases change.
 - 11 named cases keep their event; only `worst_slack` moves by the T2 (−2 to −11 days), and for `fan_out`, `risk_predicted`, `unit_mismatch` `customer_lines_hit` goes from 1 to 2.

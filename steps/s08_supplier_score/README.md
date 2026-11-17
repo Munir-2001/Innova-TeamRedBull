@@ -165,7 +165,7 @@ Scoring a real package is refused on this laptop. The model is trained on the si
 ## Tests
 
 - Expected model numbers: see the [numbers register](../../docs/evidence/numbers-register-2026-11-03.md) (coming from silver).
-- On synthetic data:
+- On generated test fixtures:
 
 ```bash
 cd system/agent && uv run pytest tests/test_nightly_score.py tests/test_risk_scores.py tests/test_pipeline.py

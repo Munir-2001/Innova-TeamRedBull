@@ -6,7 +6,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | Home | Files |
 |---|---|
-| [Step 01 · Email in](#step-01--email-in) | 10 |
+| [Step 01 · Email in](#step-01--email-in) | 11 |
 | [Step 02 · Delay event](#step-02--delay-event) | 17 |
 | [Step 03 · PO line](#step-03--po-line) | 13 |
 | [Step 04 · New date](#step-04--new-date) | 6 |
@@ -18,23 +18,24 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 10 · Planner decides](#step-10--planner-decides) | 46 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 28 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 96 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 72 |
-| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 35 |
-| [Docs and results](#docs-and-results) | 84 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 73 |
+| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 40 |
+| [Docs and results](#docs-and-results) | 86 |
 
 ## Step 01 · Email in
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
 | [`steps/s01_email_in/README.md`](../steps/s01_email_in/README.md) | Step 1 file: page, walkthrough or pipeline code | — | — |
-| [`steps/s01_email_in/__init__.py`](../steps/s01_email_in/__init__.py) | Step 1 file: page, walkthrough or pipeline code | — | `steps/s01_email_in/export.py`, `steps/s01_email_in/mailbox.py`, `steps/s01_email_in/package.py` (+2) · reached from: CLI `innova-agent` (make targets) |
+| [`steps/s01_email_in/__init__.py`](../steps/s01_email_in/__init__.py) | Step 1 file: page, walkthrough or pipeline code | — | `steps/s01_email_in/attachments.py`, `steps/s01_email_in/export.py`, `steps/s01_email_in/mailbox.py` (+3) · reached from: CLI `innova-agent` (make targets) |
+| [`steps/s01_email_in/attachments.py`](../steps/s01_email_in/attachments.py) | Reads the text layer of PDF attachments (page limit, safe cleaning) | [`test_attachments.py`](../system/agent/tests/test_attachments.py) | `steps/s01_email_in/mailbox.py`, `steps/s02_delay_event/extract.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/export.py`](../steps/s01_email_in/export.py) | Builds the contract package from read-only ERP and Cyberplan views | [`test_nightly_export.py`](../system/agent/tests/test_nightly_export.py) | `nightly/runner.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/mailbox.py`](../steps/s01_email_in/mailbox.py) | Reads new emails from an .mbox file or a maildir, read-only | — | `nightly/runner.py`, `steps/s02_delay_event/extract.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/package.py`](../steps/s01_email_in/package.py) | Writes, copies and updates a contract package (parquet + MANIFEST.json) | — | `nightly/runner.py`, `steps/s01_email_in/export.py`, `steps/s03_po_line/package_events.py` (+1) · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/sender.py`](../steps/s01_email_in/sender.py) | Keys a sender by email domain or anonymised code, never the address | — | `nightly/link_replay.py`, `steps/s01_email_in/mailbox.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/sqlguard.py`](../steps/s01_email_in/sqlguard.py) | Lets only a single SELECT / WITH reach the source database | — | `data_shell.py`, `nightly/runner.py`, `steps/s01_email_in/export.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/walkthrough.yaml`](../steps/s01_email_in/walkthrough.yaml) | Step 1 file: page, walkthrough or pipeline code | — | — |
-| [`system/agent/tests/nightly_helpers.py`](../system/agent/tests/nightly_helpers.py) | Test helper: fake ERP source, synthetic mbox, tiny risk model | — | — |
+| [`system/agent/tests/nightly_helpers.py`](../system/agent/tests/nightly_helpers.py) | Test helper: fake ERP source, fixture mbox, tiny risk model | — | — |
 | [`system/config/nightly.example.yaml`](../system/config/nightly.example.yaml) | Example config of the nightly jobs | — | — |
 
 ## Step 02 · Delay event
@@ -57,7 +58,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/labels/cli.py`](../system/agent/src/innova_agent/labels/cli.py) | The innova-agent label-score command | — | `cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/llm/scripted.py`](../system/agent/src/innova_agent/llm/scripted.py) | Providers that replay a script, for tests and evals without an LLM | — | `assistant/evals.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/tools/read_email.py`](../system/agent/src/innova_agent/tools/read_email.py) | Tool: the delay events of one email as the engine sees them (no body) | [`test_tools_read.py`](../system/agent/tests/test_tools_read.py) | `tools/registry.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/tests/fixtures_labels.py`](../system/agent/tests/fixtures_labels.py) | Test helper: synthetic labelling sheets with expected scores | — | — |
+| [`system/agent/tests/fixtures_labels.py`](../system/agent/tests/fixtures_labels.py) | Test helper: generated labelling sheets with expected scores | — | — |
 
 ## Step 03 · PO line
 
@@ -187,10 +188,10 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`steps/s09_proposal/value.py`](../steps/s09_proposal/value.py) | Step 9 file: page, walkthrough or pipeline code | — | `steps/s09_proposal/proposal.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/s09_proposal/walkthrough.yaml`](../steps/s09_proposal/walkthrough.yaml) | Step 9 file: page, walkthrough or pipeline code | — | — |
 | [`system/agent/src/innova_agent/drafting.py`](../system/agent/src/innova_agent/drafting.py) | Draft text from facts; an LLM rephrase only if every fact is unchanged | [`test_drafting.py`](../system/agent/tests/test_drafting.py) | `tools/draft_supplier_email.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/evals/__init__.py`](../system/agent/src/innova_agent/evals/__init__.py) | The fixed pipeline eval cases (synthetic) | — | `evals/case_copies.py`, `evals/case_runner.py`, `evals/cases.py` · reached from: CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/evals/__init__.py`](../system/agent/src/innova_agent/evals/__init__.py) | The fixed pipeline eval cases (test fixtures) | — | `evals/case_copies.py`, `evals/case_runner.py`, `evals/cases.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/evals/case_copies.py`](../system/agent/src/innova_agent/evals/case_copies.py) | Package copies for eval cases the default package cannot show | — | `evals/case_runner.py`, `evals/cases.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/evals/case_runner.py`](../system/agent/src/innova_agent/evals/case_runner.py) | Runs the daily pipeline per day, cached, to pick and record the cases | — | `evals/cases.py` · reached from: CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/evals/cases.py`](../system/agent/src/innova_agent/evals/cases.py) | The 20 synthetic eval cases (make eval-cases) | [`test_pipeline_cases.py`](../system/agent/tests/test_pipeline_cases.py) | `cli.py` · reached from: CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/evals/cases.py`](../system/agent/src/innova_agent/evals/cases.py) | The 20 eval cases of the test fixtures (make eval-cases) | [`test_pipeline_cases.py`](../system/agent/tests/test_pipeline_cases.py) | `cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/pipeline/__init__.py`](../system/agent/src/innova_agent/pipeline/__init__.py) | The daily run: the day's items through the tools in the fixed order | — | `pipeline/calls.py`, `pipeline/chain.py`, `pipeline/models.py` (+3) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/pipeline/calls.py`](../system/agent/src/innova_agent/pipeline/calls.py) | Calls a tool through the registry and raises if it fails | — | `api/drafts.py`, `pipeline/chain.py`, `pipeline/triage.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/pipeline/chain.py`](../system/agent/src/innova_agent/pipeline/chain.py) | Flow 2: runs the tools for one item in the fixed order | — | `pipeline/run.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
@@ -203,7 +204,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/tools/propose_action.py`](../system/agent/src/innova_agent/tools/propose_action.py) | Tool: the engine's proposal with urgency and the rules that fired | — | `tools/registry.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/tools/registry.py`](../system/agent/src/innova_agent/tools/registry.py) | The nine tools by name: schemas for the assistant and one traced call entry | — | `api/drafts.py`, `api/events.py`, `assistant/answer.py` (+2) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/evals/assistant_tools.jsonl`](../system/evals/assistant_tools.jsonl) | Assistant questions with the tools and answer kind expected | — | — |
-| [`system/evals/delay_cases.jsonl`](../system/evals/delay_cases.jsonl) | The 20 synthetic delay cases with expected action, counts and tool order | — | — |
+| [`system/evals/delay_cases.jsonl`](../system/evals/delay_cases.jsonl) | The 20 test fixture delay cases with expected action, counts and tool order | — | — |
 
 ## Step 10 · Planner decides
 
@@ -260,12 +261,12 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
-| [`steps/__init__.py`](../steps/__init__.py) | Marks steps/ as the pipeline package | — | `steps/pipeline/build_links.py`, `steps/pipeline/impact_event.py`, `steps/s01_email_in/export.py` (+54) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`steps/__init__.py`](../steps/__init__.py) | Marks steps/ as the pipeline package | — | `steps/pipeline/build_links.py`, `steps/pipeline/impact_event.py`, `steps/s01_email_in/attachments.py` (+56) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/pipeline/__init__.py`](../steps/pipeline/__init__.py) | The pure engine: calls the steps in order | — | `steps/pipeline/build_links.py`, `steps/pipeline/impact_event.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/pipeline/build_links.py`](../steps/pipeline/build_links.py) | Per delay event: every demand of the delayed item (steps 6-7 in order) | [`test_reference_links.py`](../system/agent/tests/test_reference_links.py) | `steps/shared/data/contract_data.py`, `steps/shared/engine/run.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/pipeline/impact_event.py`](../steps/pipeline/impact_event.py) | Per event: arrival, extra delay vs baseline, new completion, slack, proposal, priority (steps 4-9) | [`test_reference_cases.py`](../system/agent/tests/test_reference_cases.py), [`test_reference_impact.py`](../system/agent/tests/test_reference_impact.py) | `steps/shared/engine/run.py`, `tools/impact.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/shared/README.md`](../steps/shared/README.md) | Pipeline code used by several steps | — | — |
-| [`steps/shared/__init__.py`](../steps/shared/__init__.py) | Pipeline code used by several steps | — | `steps/shared/contract/export_schema.py`, `steps/shared/contract/reader.py`, `steps/shared/contract/schema.py` (+16) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`steps/shared/__init__.py`](../steps/shared/__init__.py) | Pipeline code used by several steps | — | `steps/shared/contract/export_schema.py`, `steps/shared/contract/reader.py`, `steps/shared/contract/schema.py` (+17) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/shared/contract/__init__.py`](../steps/shared/contract/__init__.py) | Pipeline code used by several steps | — | `data_shell.py`, `evals/case_copies.py`, `fixtures/chain_scale.py` (+19) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/shared/contract/export_schema.py`](../steps/shared/contract/export_schema.py) | Writes the schema out as Markdown (contract_v3_schema.md) | [`test_contract_schema_doc.py`](../system/agent/tests/test_contract_schema_doc.py) | `cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/shared/contract/reader.py`](../steps/shared/contract/reader.py) | Checks a package against the schema and opens it read-only | [`test_contract_reader.py`](../system/agent/tests/test_contract_reader.py) | `api/events.py`, `cli.py`, `evidence/cli.py` (+7) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
@@ -394,6 +395,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
+| [`steps/shared/dates.py`](../steps/shared/dates.py) | Dates written in supplier text: one recogniser for the PDF cleaning and the date check | — | `steps/s01_email_in/attachments.py`, `steps/s02_delay_event/clean.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/shared/workdays.py`](../steps/shared/workdays.py) | Working days on the Italian calendar, supplier closures, today in Rome | [`test_today_in_rome.py`](../system/agent/tests/test_today_in_rome.py), [`test_workdays.py`](../system/agent/tests/test_workdays.py) | `api/demo.py`, `api/ui.py`, `engine/guards.py` (+12) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/alembic.ini`](../system/agent/alembic.ini) | Postgres migrations (Alembic) | — | — |
 | [`system/agent/alembic/env.py`](../system/agent/alembic/env.py) | Postgres migrations (Alembic) | — | — |
@@ -421,14 +423,14 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/fixtures/__init__.py`](../system/agent/src/innova_agent/fixtures/__init__.py) | Package marker | — | `fixtures/catalog.py`, `fixtures/chain_events.py`, `fixtures/chain_scale.py` (+7) · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/fixtures/catalog.py`](../system/agent/src/innova_agent/fixtures/catalog.py) | Invented suppliers, items and email snippets (IT / EN) | — | `fixtures/chain_events.py`, `fixtures/chain_world.py`, `fixtures/export.py` (+1) · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/fixtures/chain_events.py`](../system/agent/src/innova_agent/fixtures/chain_events.py) | Adds the delay events and the named test cases to that world | — | `fixtures/chain_world.py` · reached from: CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/fixtures/chain_scale.py`](../system/agent/src/innova_agent/fixtures/chain_scale.py) | The real-scale synthetic package (make seed-real) | [`test_chain_scale.py`](../system/agent/tests/test_chain_scale.py) | `cli.py` · reached from: CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/fixtures/chain_scale.py`](../system/agent/src/innova_agent/fixtures/chain_scale.py) | The real-scale test fixture package (make seed-real) | [`test_chain_scale.py`](../system/agent/tests/test_chain_scale.py) | `cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/fixtures/chain_scale_sql.py`](../system/agent/src/innova_agent/fixtures/chain_scale_sql.py) | SQL steps of the real-scale package, one per table group | — | `fixtures/chain_scale.py` · reached from: CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/fixtures/chain_tables.py`](../system/agent/src/innova_agent/fixtures/chain_tables.py) | Turns the synthetic world into the contract tables | — | `fixtures/chain_events.py`, `fixtures/chain_scale.py`, `fixtures/chain_scale_sql.py` (+1) · reached from: CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/fixtures/chain_world.py`](../system/agent/src/innova_agent/fixtures/chain_world.py) | Builds the synthetic supply chain: items, BOMs, customers, orders, POs | — | `cli.py`, `fixtures/chain_events.py`, `fixtures/chain_tables.py` (+1) · reached from: CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/fixtures/chain_writer.py`](../system/agent/src/innova_agent/fixtures/chain_writer.py) | Writes the synthetic contract package, refusing a real-data folder | — | `cli.py`, `fixtures/chain_scale.py` · reached from: CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/fixtures/chain_tables.py`](../system/agent/src/innova_agent/fixtures/chain_tables.py) | Turns the fixture world into the contract tables | — | `fixtures/chain_events.py`, `fixtures/chain_scale.py`, `fixtures/chain_scale_sql.py` (+1) · reached from: CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/fixtures/chain_world.py`](../system/agent/src/innova_agent/fixtures/chain_world.py) | Builds the test fixture supply chain: items, BOMs, customers, orders, POs | — | `cli.py`, `fixtures/chain_events.py`, `fixtures/chain_tables.py` (+1) · reached from: CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/fixtures/chain_writer.py`](../system/agent/src/innova_agent/fixtures/chain_writer.py) | Writes the test fixture contract package, refusing a real-data folder | — | `cli.py`, `fixtures/chain_scale.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/fixtures/export.py`](../system/agent/src/innova_agent/fixtures/export.py) | Turns that simulation into the analytics-store tables (v1 origin) | — | `fixtures/writer.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/fixtures/scenario.py`](../system/agent/src/innova_agent/fixtures/scenario.py) | Simulates POs and supplier email traffic (v1 origin, feeds the read model) | [`test_fixtures.py`](../system/agent/tests/test_fixtures.py) | `cli.py`, `fixtures/export.py`, `fixtures/writer.py` · reached from: CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/fixtures/writer.py`](../system/agent/src/innova_agent/fixtures/writer.py) | Writes the synthetic analytics store with the real DATA_DIR layout | — | `cli.py`, `fixtures/chain_writer.py` · reached from: CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/fixtures/writer.py`](../system/agent/src/innova_agent/fixtures/writer.py) | Writes the test fixture analytics store with the real DATA_DIR layout | — | `cli.py`, `fixtures/chain_writer.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/importer/__init__.py`](../system/agent/src/innova_agent/importer/__init__.py) | Package marker | — | `importer/run.py`, `importer/sources.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/jobs.py`](../system/agent/src/innova_agent/jobs.py) | The jobs table (last import for /health) | — | `api/health.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/labels/__init__.py`](../system/agent/src/innova_agent/labels/__init__.py) | Package marker | — | `labels/cli.py` · reached from: CLI `innova-agent` (make targets) |
@@ -441,16 +443,16 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/whereami.py`](../system/agent/src/innova_agent/whereami.py) | innova-agent whereami: profile, DATA_DIR, marker, flags (no data) | — | `cli.py`, `data_shell.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/tests/__init__.py`](../system/agent/tests/__init__.py) | Package marker | — | — |
 | [`system/agent/tests/conftest.py`](../system/agent/tests/conftest.py) | Test setup: DB fixtures on the separate innova_test DB | — | — |
-| [`system/agent/tests/test_delay_events_builder.py`](../system/agent/tests/test_delay_events_builder.py) | pytest test or helper (synthetic data only) | — | — |
-| [`system/agent/tests/test_delay_value.py`](../system/agent/tests/test_delay_value.py) | pytest test or helper (synthetic data only) | — | — |
-| [`system/agent/tests/test_link_levels.py`](../system/agent/tests/test_link_levels.py) | pytest test or helper (synthetic data only) | — | — |
-| [`system/agent/tests/test_linking_config.py`](../system/agent/tests/test_linking_config.py) | pytest test or helper (synthetic data only) | — | — |
-| [`system/agent/tests/test_planner_groups.py`](../system/agent/tests/test_planner_groups.py) | pytest test or helper (synthetic data only) | — | — |
-| [`system/agent/tests/test_rule_links.py`](../system/agent/tests/test_rule_links.py) | pytest test or helper (synthetic data only) | — | — |
-| [`system/agent/tests/test_sender_key.py`](../system/agent/tests/test_sender_key.py) | pytest test or helper (synthetic data only) | — | — |
-| [`system/agent/tests/test_sender_map.py`](../system/agent/tests/test_sender_map.py) | pytest test or helper (synthetic data only) | — | — |
-| [`system/agent/tests/test_working_days_engine.py`](../system/agent/tests/test_working_days_engine.py) | pytest test or helper (synthetic data only) | — | — |
-| [`system/agent/tests/tools_helpers.py`](../system/agent/tests/tools_helpers.py) | Test helper: shared synthetic package for tool tests | — | — |
+| [`system/agent/tests/test_delay_events_builder.py`](../system/agent/tests/test_delay_events_builder.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_delay_value.py`](../system/agent/tests/test_delay_value.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_link_levels.py`](../system/agent/tests/test_link_levels.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_linking_config.py`](../system/agent/tests/test_linking_config.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_planner_groups.py`](../system/agent/tests/test_planner_groups.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_rule_links.py`](../system/agent/tests/test_rule_links.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_sender_key.py`](../system/agent/tests/test_sender_key.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_sender_map.py`](../system/agent/tests/test_sender_map.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_working_days_engine.py`](../system/agent/tests/test_working_days_engine.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/tools_helpers.py`](../system/agent/tests/tools_helpers.py) | Test helper: shared fixture package for tool tests | — | — |
 | [`system/web/e2e/global-setup.ts`](../system/web/e2e/global-setup.ts) | e2e setup: fresh test DB and one user per role | — | — |
 | [`system/web/e2e/helpers.ts`](../system/web/e2e/helpers.ts) | e2e helpers: replay date, sign-in, Today rows | — | — |
 | [`system/web/e2e/lang.ts`](../system/web/e2e/lang.ts) | e2e helper: English-language cookie | — | — |
@@ -472,19 +474,24 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
 | [`.env.example`](../.env.example) | Template of the environment settings (make env) | — | — |
-| [`.github/workflows/docs-check.yml`](../.github/workflows/docs-check.yml) | GitHub Actions: the docs checks only (step-docs, trace), no Docker | — | — |
+| [`.githooks/pre-commit`](../.githooks/pre-commit) | Git hook (make hooks): the real-data guard before every commit | — | — |
+| [`.github/workflows/docs-check.yml`](../.github/workflows/docs-check.yml) | GitHub Actions: the docs checks (step-docs, trace) and the real-data guard, no Docker | — | — |
 | [`.gitignore`](../.gitignore) | Keeps real data, .env and build output out of git | — | — |
 | [`Makefile`](../Makefile) | Every developer command (make help lists them) | — | — |
 | [`docker-compose.yml`](../docker-compose.yml) | Includes system/infra/docker/compose.yaml so docker compose works from the root | — | — |
+| [`profiles/local.example.yaml`](../profiles/local.example.yaml) | Machine profile example (placeholders); the real profile is git-ignored | — | — |
 | [`steps/ruff.toml`](../steps/ruff.toml) | Lint config of the pipeline (extends the agent's) | — | — |
 | [`system/agent/Dockerfile`](../system/agent/Dockerfile) | Image of the agent API | — | — |
 | [`system/agent/Dockerfile.dockerignore`](../system/agent/Dockerfile.dockerignore) | What the agent image build (repo-root context) may see | — | — |
 | [`system/agent/config/costs.example.yaml`](../system/agent/config/costs.example.yaml) | Example cost figures for innova-agent evidence value | — | — |
 | [`system/agent/config/rules.json`](../system/agent/config/rules.json) | Trigger thresholds used by Settings and the line detail's follow-up preview | — | — |
 | [`system/agent/pyproject.toml`](../system/agent/pyproject.toml) | Package, dependencies, innova-agent command, pytest/ruff/mypy settings | — | — |
+| [`system/agent/scripts/check_no_real_data.py`](../system/agent/scripts/check_no_real_data.py) | Real-data guard (pre-commit + CI): data files, /Users/ paths, accounts, order codes, emails, sender tokens; never prints a value | [`test_real_data_guard.py`](../system/agent/tests/test_real_data_guard.py) | — |
+| [`system/agent/scripts/profile_env.py`](../system/agent/scripts/profile_env.py) | Reads profiles/<name>.yaml for the Makefile (flat KEY: value, allowed keys only) | [`test_profile_env.py`](../system/agent/tests/test_profile_env.py) | — |
 | [`system/agent/scripts/step_docs.py`](../system/agent/scripts/step_docs.py) | make step-docs: walkthrough tables, file index and system map from the code; --check fails on drift | [`test_step_docs.py`](../system/agent/tests/test_step_docs.py) | — |
 | [`system/agent/scripts/step_pages.py`](../system/agent/scripts/step_pages.py) | Developer script | — | — |
-| [`system/agent/scripts/trace.py`](../system/agent/scripts/trace.py) | make trace: one synthetic email through every hop -> docs/follow-one-email.md; EVENT=<key> prints to stdout only | [`test_trace_doc.py`](../system/agent/tests/test_trace_doc.py) | — |
+| [`system/agent/scripts/synthetic_codes.txt`](../system/agent/scripts/synthetic_codes.txt) | Registry of the invented codes the repo may carry (read by the real-data guard) | — | — |
+| [`system/agent/scripts/trace.py`](../system/agent/scripts/trace.py) | make trace: one test-fixture email through every hop -> docs/follow-one-email.md; EVENT=<key> prints to stdout only | [`test_trace_doc.py`](../system/agent/tests/test_trace_doc.py) | — |
 | [`system/agent/src/innova_agent/nightly/__init__.py`](../system/agent/src/innova_agent/nightly/__init__.py) | The nightly jobs in order (scheduling, not a step) | — | `nightly/cli.py`, `nightly/link_replay.py`, `nightly/runner.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/nightly/cli.py`](../system/agent/src/innova_agent/nightly/cli.py) | The innova-agent nightly command; prints step counts, never values | — | `cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/nightly/runner.py`](../system/agent/src/innova_agent/nightly/runner.py) | Runs export, extract, score and analytics in order; switches current only if all pass | [`test_nightly_runner.py`](../system/agent/tests/test_nightly_runner.py) | `nightly/cli.py` · reached from: CLI `innova-agent` (make targets) |
@@ -513,7 +520,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 |---|---|---|---|
 | [`CLAUDE.md`](../CLAUDE.md) | Project rules for the coding agent and for people | — | — |
 | [`CONTRIBUTING.md`](../CONTRIBUTING.md) | How we work: branch, PR, make test must pass | — | — |
-| [`README.md`](../README.md) | What the app does and how to run it on synthetic data | — | — |
+| [`README.md`](../README.md) | What the app does and how to run it on live data | — | — |
 | [`docs/README.md`](../docs/README.md) | Living doc | — | — |
 | [`docs/email-pipeline-note.md`](../docs/email-pipeline-note.md) | Living doc | — | — |
 | [`docs/file-index.md`](../docs/file-index.md) | Living doc | — | — |
@@ -532,8 +539,10 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`docs/reference/label-score.md`](../docs/reference/label-score.md) | Living doc | — | — |
 | [`docs/reference/nightly.md`](../docs/reference/nightly.md) | Living doc | — | — |
 | [`docs/reference/parity-kit.md`](../docs/reference/parity-kit.md) | Living doc | — | — |
+| [`docs/reference/pdf-attachments-report.md`](../docs/reference/pdf-attachments-report.md) | Living doc | — | — |
 | [`docs/reference/perf.md`](../docs/reference/perf.md) | Living doc | — | — |
 | [`docs/reference/plan-app-email-pipeline.md`](../docs/reference/plan-app-email-pipeline.md) | Living doc | — | — |
+| [`docs/reference/plan-to-29-nov.md`](../docs/reference/plan-to-29-nov.md) | Living doc | — | — |
 | [`docs/reference/post-parity/open-qty.md`](../docs/reference/post-parity/open-qty.md) | Living doc | — | — |
 | [`docs/reference/post-parity/prodlt-hindsight.md`](../docs/reference/post-parity/prodlt-hindsight.md) | Living doc | — | — |
 | [`docs/reference/post-parity/time-terms.md`](../docs/reference/post-parity/time-terms.md) | Living doc | — | — |

@@ -120,7 +120,7 @@
 - Motion pass (27 Oct 2026): hover, press, entry and stagger animations added, all disabled under reduced motion. See DESIGN.md → Motion.
 
 ## `order_code` is display-only; model scores join on (a, s, n, r) (27 Oct 2026)
-- **Problem:** `order_code` (e.g. `O202500006181 /1`) leaves out the order series `s`. In the real export, 1,443 codes are shared by two PO lines (series `''` and `C`). Joining `model/predictions_test.parquet` on `order_code` gave 31,677 matches for 31,140 scores, so 537 scores could attach to the wrong line.
+- **Problem:** `order_code` (e.g. `O2025xxxxxxxx /1`, value removed 11 Nov 2026) leaves out the order series `s`. In the real export, 1,443 codes are shared by two PO lines (series `''` and `C`). Joining `model/predictions_test.parquet` on `order_code` gave 31,677 matches for 31,140 scores, so 537 scores could attach to the wrong line.
 - **Decision:**
   - `order_code` is for display and search only, never a join key.
   - The prediction export now carries the full PO-line key `(a, s, n, r)`, unique per row and with unchanged scores, and the read model joins on it (`readmodel/store.py`).
@@ -241,7 +241,7 @@
   - stock projection is one constant free stock per item per snapshot (monthly, plus 13 Jun), 35 days ahead; items with no rows are stock-unknown
   - completion = max(due, last supply receipt + 1 wd)
   - shipment = completion + 2 wd
-- **Synthetic accounts changed.** Three synthetic supplier accounts (19011374, 19010640, 19011901) were the same as real accounts in the results pack. They are now 19019374, 19019640 and 19019901. The intermediary 19013047 stays, as the documented do-not-chase example.
+- **Synthetic accounts changed.** Three synthetic supplier accounts (values removed on 11 Nov 2026: they are real accounts) were the same as real accounts in the results pack. They are now 19019374, 19019640 and 19019901. The intermediary 19013047 stays, as the documented do-not-chase example.
 - **Not TDD-first.** The generator was written before its tests; the tests were added in the same step. Recorded honestly.
 - **Review follow-ups (29 Oct):**
   - **Orphan links** (delay_events → po_lines, components → production orders on `a, s, n`, prod_to_customer → production orders and customer lines) are **warnings**, not errors: the real export may hold a few. Revisit once silver's package is checked.
@@ -719,6 +719,70 @@ No `innova-agent` command or `make` target changed.
 
 ## 2026-11-11 — Rebase of the cleanup and workdays/value work on PR #41
 - Question: #41 adds the `analytics` step to the nightly runner (`steps/shared/nightly/runner.py`), which the cleanup moved to `innova_agent/nightly/runner.py`. Choice: the moved runner keeps the step as #41 wrote it (export -> extract -> score -> analytics, then the switch); `steps/shared/nightly/analytics.py` stays where #41 put it, next to the nightly config, since steps 1, 2 and 8 and the runner read from there. #41's `data_shell.py` now imports `sqlguard` from its new home, `steps/s01_email_in/sqlguard.py`. Why: keep #41's behaviour unchanged and only follow the moves.
+
+## 2026-11-11 — Real data on this laptop
+- **Decision (Munir, 11 Nov 2026).** This laptop now develops and runs on real Innova data. The data lives **only** in `~/InnovaData/`, outside the repo, read-only. Synthetic data stays only as small test fixtures for the tests and CI; GitHub Actions never sees real data. Supersedes "Two machines" (26 Oct: "this laptop builds the app on synthetic data only").
+- **Why.** The engine, the nightly and the screens must be checked on the real package where they will run, without a round trip through the silver Mac for every check.
+- **Hard rules kept:** never copy real data into the repo; never print rows, item / order / supplier / customer codes, names, email text or addresses in output, logs, tests, commits, issues or PRs (counts, column names and formats only); never send real data to an external service; `DATA_DIR` read-only; never write the ERP or Cyberplan; no email sending; `as_of` replay; deterministic decisions; `LLM_PROVIDER=fake`.
+- **Machine lock: a new `MACHINE=local`**, not silver semantics. Silver opens any path; reusing it here would let a real package copied into the repo (or anywhere) open. `local` opens synthetic data anywhere and real (or unmarked) data only when its path, with symlinks followed, lies under `REAL_DATA_ROOT` (default `~/InnovaData`, env-configurable) and outside the repo (the folder holding `steps/` and `system/`). A symlink in the root that points elsewhere is refused. `laptop` is unchanged and stays the default, for tests and CI; every test now starts on `MACHINE=laptop` and `LLM_PROVIDER=fake` (conftest), whatever `.env` exports. In Docker, `REAL_DATA_ROOT=/data` (the read-only mount) and `make dev` runs `whereami` on the host first, so the host path is the one checked. `seed-synthetic` refuses to write under `REAL_DATA_ROOT`.
+- **Profiles.** `profiles/local.example.yaml` (tracked, placeholders) → `profiles/local.yaml` (git-ignored): flat `KEY: value` (`MACHINE`, `REAL_DATA_ROOT`, `DATA_DIR`, `LLM_PROVIDER`, `NIGHTLY_CONFIG`), read by `system/agent/scripts/profile_env.py`. When it exists, `PROFILE` defaults to `local`, and only `make dev`, `make check` (whereami + contract-check), `make whereami`, `make contract-check` and `make nightly` apply it; tests, lint, seeds and impact runs never do (`make impact-run` writes into the repo's `var/`). The nightly's own paths (output root, mailbox, model card) stay in its private config (`NIGHTLY_CONFIG`) rather than being duplicated in the profile, because the nightly CLI reads them from there. `.env` stays a laptop `.env`.
+- **Guard** (`system/agent/scripts/check_no_real_data.py`, stdlib, Python 3.9+): run by `.githooks/pre-commit` on the staged content (`make hooks` sets `core.hooksPath`) and by the CI job `real-data-guard` on every tracked file. Blocks data files (parquet, duckdb, csv, mbox, xlsx, ...) outside `tests/fixtures/` and the `results/*.csv|json` pack; `/Users/<name>` paths; 8-digit numbers; order codes `O|H|R` + year + 8 digits (optional ` /line`); email addresses; `FORNITORE_<digit>` / `CLIENTE_<digit>`. It prints file, line and rule, never the value.
+- **Allow-list choice: values, not paths.** A path allow-list (say, all of `tests/` and the generators) would let a real code into a test unseen, and the synthetic accounts use the real format (`1901xxxx`), so no number range proves "synthetic". Instead each exception is provable from the value itself: emails pass only on reserved domains (RFC 2606 / 6761: `.example`, `.test`, `.invalid`, `.localhost`, `example.com|net|org`), which every current address already uses; `/Users/<you>`-style placeholders pass; `FORNITORE_xxxx` and code templates pass (only a digit after the underscore is real-shaped); calendar dates (`YYYYMMDD`) and one-repeated-digit formats pass; every other 8-digit number or order code must be listed in `system/agent/scripts/synthetic_codes.txt`, where adding an invented code is a visible, reviewed line. The only unscanned files are the registry itself, the two lockfiles (written by uv / pnpm) and the `results/` pack (team decision of 3 Nov, kept exactly as `.gitignore` has it). No inline marker: a marker would exempt a whole line or file, not one value. Main passed with 45 accounts and 9 order codes registered.
+- **Cleanup the guard found on main:** four real supplier accounts and one real order code quoted as examples in `decisions.md` and `data-dictionary.md` were replaced by `1901xxxx`-style formats; an example `/Users/…` path in a docstring became `/srv/…`. Still open, for Munir: the intermediary account kept by the 29 Oct decision is real and stays registered; `results/supplier_scorecard.csv` and `results/supplier_item_leadtimes.csv` carry supplier accounts (and item codes) by the 3 Nov exception, which the guard leaves as is.
+- **`.gitignore`:** adds `**/InnovaData/`, `**/innova-data/`, `**/contract_real*/`, `*.mbx`, `*.parquet.*`, `/profiles/*.yaml` except `*.example.yaml`; the CSV fixture exception now covers any `tests/fixtures/`. No tracked file becomes ignored (`git ls-files -ci --exclude-standard` is empty); `results/` unchanged.
+
+## 2026-11-12 — PDF attachments in the nightly extraction (steps 01–02)
+- **Question.** Supplier order confirmations put the confirmed date per line in the PDF; the body-only extraction missed those delays. How to read them? Details and numbers: `docs/reference/pdf-attachments-report.md`.
+- **Choice: the PDF's text layer (PyMuPDF), not OCR.** 14,745 of 14,748 real PDFs have one; it is exact and ~18,000× faster than OCR. PDFs without usable text are marked `unreadable`.
+- **The only filter is the number of pages** (`extract.pdf_max_pages`, default 60, above the largest relevant PDF, 56 pages). **No filter on document type, ERP links or a classifier:** those were tested, but their relevance label was rule-derived, so no drop could be shown to be safe.
+- **Cleaning** never removes a line with an item code, a date, a quantity or a PO reference. Real mailbox: 0 item codes and 0 PO references lost.
+- **Two passes over the mailbox in step 02:** first without PDFs to select the emails; then the PDFs of those emails and their thread context only.
+- **Prompt v3pdf:** v3 schema unchanged; the email's PDFs follow the body; earlier thread messages show up to 2 PDFs as context.
+- **The date / quantity check** searches the body and the email's own PDFs, never the context.
+- **Dependency:** `pymupdf` (AGPL-3.0 or commercial; to confirm with Innova for an internal tool).
+- **Test fix:** `tests/nightly_helpers.open_po_line` left a half-read result on duckdb's shared default connection. DuckDB 2.0 then refused later `duckdb.sql` calls, and 5 importer tests failed depending on test order. It now uses its own connection.
+
+## 2026-11-14 — Review of #46 (PDF attachments): fixes
+- **PDFs off by default.** `extract.read_pdfs: false` keeps prompt v3 (body only) as the nightly default. Switch to v3pdf only after the 200-email pilot is scored on the hand-labelled set (#4/#21), with the numbers in the PR. Why: no LLM run with PDFs has been made yet.
+- **Context window.** Ollama cuts a prompt longer than `num_ctx` without an error, and silver's 6,144 was smaller than the worst v3pdf prompt. `extract.num_ctx` (default 16,384) is now sent; the budgets were cut so the worst prompt (~42k chars, ~14k tokens at 3 chars a token) fits with ~2k left for the answer: all PDFs 30k → 24k chars, a context PDF 3k → 1.5k. Every run row stores `prompt_chars`, Ollama's `prompt_tokens` and `ctx_full` (prompt + answer reached `num_ctx`). A cloud model (e.g. Haiku) is not an option under the on-prem rule without Innova's consent.
+- **PyMuPDF pinned to 1.x** (`>=1.24.10,<2`): 2.0 pulls onnxruntime, networkx and its layout models (~190 MB) that the text layer does not use. Imported only when a PDF is read. The licence (AGPL-3.0 or commercial) is still open with Innova; the library sits behind `read_pdf` only, so `pypdf` (BSD) or `pdfminer.six` (MIT) can replace it after a comparison on the 40-PDF accuracy set (silver).
+- **One date recogniser** (`steps/shared/dates.py`) for the PDF cleaning (step 01) and the date check (step 02): dd/mm/yyyy, ISO, month names (IT/EN/DE/FR), week numbers, relative dates. Before, the cleaning knew only dd/mm/yyyy and could drop "settimana 48 … e-mail", "KW 48 … Tel." or "2025-11-26, contact …@…". The earlier "0.33% of dates lost" counted only dates the old rule recognised: to re-measure on silver.
+- **Forwarded PDFs are context.** A PDF inside an attached email (`message/rfc822`) is `origin=forwarded`: shown with "(in a forwarded email, context only)", never used to confirm a date or a quantity.
+- **`explicit_pdf`.** A new date found only in the email's own PDFs is `explicit_pdf`, not `explicit` (a confirmation lists every line's dates, the old ones too). Still counted as confirmed; the pilot measures its precision apart.
+- **Attachment budget.** The email's own PDFs come first, most relevant first (confirmation, DDT, delivery note, packing list before drawings, price lists, catalogues), and share the 24k chars max-min fairly: a long first PDF can no longer push the confirmation out.
+- **Visibility.** Run counts `pdf_<status>` and `pdf_own` / `pdf_forwarded`; a PDF read error logs the exception class (never the file name); both mailbox passes log their time. `truncated` again means the body only; `pdf_truncated` is new.
+- **Label-score** splits every section by the key's optional `prompt_version` column, so v3 and v3pdf numbers are read apart.
+- **Assumptions, to confirm with Innova** (business questions 1–2 of the review; they stay in the prompt until answered):
+  - (a) when the email body and its PDF give different dates, the body's date is the promise (the body is newer);
+  - (b) dates on Innova's own purchase order sent back by the supplier are never a new date (they are what Innova asked for).
+  - To check in the pilot: the labelled set must hold a few emails of each kind, to see whether the LLM follows both rules.
+
+## 2026-11-14 — pdfplumber replaces PyMuPDF for the PDF text layer
+- **Question.** PyMuPDF is AGPL-3.0 or paid. Is there a permissive library that reads supplier PDFs as well?
+- **Choice: pdfplumber (MIT, on pdfminer.six).** It was the only one of nine candidates that matched PyMuPDF on every check:
+  - all values found;
+  - table rows kept on one line: 100% on 535 synthetic rows and on the local sample.
+- **The others:**
+  - pypdfium2, pdftext, pypdf and Tika keep 22–85% of the rows together, and as few as 37% on the local sample;
+  - pdfminer.six keeps none;
+  - pypdf in layout mode reaches 90%, but it failed on one PDF generator.
+  - Numbers and method: `docs/reference/pdf-attachments-report.md` §8.
+- **Why rows matter:** a row split across lines leaves the LLM to guess which date belongs to which item.
+- **Cost:** about 3× slower (49 vs 16 ms a page on the laptop). Fine for a nightly run that reads only that day's emails.
+- **Tests:** synthetic PDFs are now written by hand in `tests/nightly_helpers.make_pdf`, so no PDF-writing library is needed.
+- **Open:**
+  - confirm on silver's 40-PDF accuracy set;
+  - re-run the cleaning numbers there.
+  - This supersedes the PyMuPDF choice of 12 Nov and the 1.x pin above.
+
+## 2026-11-16 — Live data and cloud LLMs (NDA signed)
+- **Decision (owner, 16 Nov).** The NDA with Innova is signed and Innova has given permission to work on the live data, cloud LLMs included. The plan moves from synthetic data to live data: the demo and the nightly run on Innova's data.
+- **Where the data lives.** In local files on the machines covered by the NDA, under `DATA_DIR`: the contract package (parquet), the DuckDB files (analytics, extraction store, LLM readings) and the mailbox file. The software reads only these local files, read-only; no run-time fetch from a shared drive or remote database, no hard-coded data paths.
+- **Git stays clean.** Real files never go into any repo (this one, its tests, fixtures, docs, logs and commits, and the prototypes). Tests keep generated fixtures; docs keep aggregates only.
+- **Cloud LLMs.** Anthropic Claude (Haiku) and Google Gemini may be used for extraction, analysis and drafting, through the provider interface only, behind a guard that requires the consent setting (the NDA reference). The key stays in `.env`; logs keep counts and hashes only.
+- **Unchanged.** Deterministic code still decides links, impact, proposals and priority; no email is sent without a planner's approval; the audit log is append-only; MRP dates are never changed.
+- Why: the project's deadline needs the app working on Innova's own data, and the NDA now covers it. CLAUDE.md (Machines and data, Hard rules) was updated to match.
+- **Replaces part of 11 Nov** (real-data safeguards, #43): the `MACHINE=local` lock, the profile and the real-data guard stay; "real data only in `~/InnovaData/`" becomes "under `REAL_DATA_ROOT`" (default unchanged), and "no cloud APIs" becomes "the approved cloud LLMs through the provider interface, after the consent guard (#52)".
 
 ## 2026-11-16 — The app's email pipeline replaces silver's scripts (plan: `plan-app-email-pipeline.md`)
 - **Goal.** Email → LLM reading → PO-line link → delay event runs as code in the nightly, on live data. No hand-run research scripts, no hard-coded lists. Silver's scripts (`link_emails.py`, `relink_emails.py`, `build_delay_events.py`) are the reference to port and to compare against, then retire.

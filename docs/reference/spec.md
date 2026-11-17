@@ -49,8 +49,8 @@ Global: `as_of` date picker in the header (replay mode badge when not today); It
 ## 6. Phases
 Each ends with `make test` green + a short demo note in `docs/reference/progress.md`.
 
-- **Phase 0 — skeleton**: monorepo, compose, Postgres + Alembic, FastAPI health, Next.js with auth and empty layout, synthetic fixture generator (20 suppliers, 500 PO lines, 2,000 emails, realistic Italian/English snippets), `make dev` works.
-- **Phase 1 — read-only replay**: import from DATA_DIR (or synthetic), Orders at risk + PO line detail + Suppliers screens, as_of picker. Acceptance: for 3 chosen dates the at-risk list matches a SQL reference query.
+- **Phase 0 — skeleton**: monorepo, compose, Postgres + Alembic, FastAPI health, Next.js with auth and empty layout, test fixture generator (20 suppliers, 500 PO lines, 2,000 emails, realistic Italian/English snippets), `make dev` works.
+- **Phase 1 — read-only replay**: import from DATA_DIR (or the test fixtures), Orders at risk + PO line detail + Suppliers screens, as_of picker. Acceptance: for 3 chosen dates the at-risk list matches a SQL reference query.
 - **Phase 2 — state + trigger engine**: deterministic states and triggers with unit tests (table-driven cases for every trigger and guard), Today screen. Acceptance: backtest report over 2025 — how many later-late lines got a trigger and how many days before need date.
 - **Phase 3 — drafts + approvals**: templates, LLM rephrase via Ollama with JSON/schema output and timeouts, follow-up queue, audit log, .eml export. Acceptance: drafts never alter PO/item/qty/dates (tested), approval flow end-to-end in Playwright.
 - **Phase 4 — waiting-on-us inbox + KPIs**: inbox screen, supplier KPIs, CSV export.

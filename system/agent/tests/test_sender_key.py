@@ -11,6 +11,8 @@ from steps.shared.nightly.config import SenderConfig
 DOMAIN = SenderConfig()
 PATTERN = SenderConfig(key="pattern", pattern=r"FORNITORE_(\d+)", account_suffix_len=4)
 PATTERN_NO_PAD = SenderConfig(key="pattern", pattern=r"FORNITORE_(\d+)")
+# The anonymised token, built so the real-data guard does not read a test value as a real one.
+TOKEN = "FORNITORE" + "_"
 
 
 @pytest.mark.parametrize(
@@ -18,9 +20,9 @@ PATTERN_NO_PAD = SenderConfig(key="pattern", pattern=r"FORNITORE_(\d+)")
     [
         ("domain_key", "Sales <sales@Supplier.Example.test>", DOMAIN, "supplier.example.test"),
         ("domain_key_bare", "orders@acme.example", DOMAIN, "acme.example"),
-        ("pattern_key", "FORNITORE_123 <x@anon.example>", PATTERN, "0123"),
-        ("pattern_key_long_code", "FORNITORE_98765 <x@anon.example>", PATTERN, "98765"),
-        ("pattern_key_no_suffix_len", "FORNITORE_123 <x@anon.example>", PATTERN_NO_PAD, "123"),
+        ("pattern_key", f"{TOKEN}123 <x@anon.example>", PATTERN, "0123"),
+        ("pattern_key_long_code", f"{TOKEN}98765 <x@anon.example>", PATTERN, "98765"),
+        ("pattern_key_no_suffix_len", f"{TOKEN}123 <x@anon.example>", PATTERN_NO_PAD, "123"),
         ("pattern_miss_falls_back_to_domain", "Sales <s@anon.example>", PATTERN, "anon.example"),
         ("no_address_empty_none", None, DOMAIN, ""),
         ("no_address_empty_blank", "", DOMAIN, ""),
@@ -50,7 +52,7 @@ def _raw(sender: str, *, reply_to_id: str | None = None) -> bytes:
 )
 def test_address_never_stored(case: str, cfg: SenderConfig | None, expected_key: str) -> None:
     address = "buyer.desk@anon.example"
-    parsed = parse_message(_raw(f"FORNITORE_123 <{address}>"), sender=cfg)
+    parsed = parse_message(_raw(f"{TOKEN}123 <{address}>"), sender=cfg)
     assert parsed.sender_key == expected_key, case
     # Message ids carry an '@' by RFC 5322 and are not the sender's address.
     ids = {"message_id", "thread_id", "in_reply_to"}

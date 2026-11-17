@@ -4,7 +4,10 @@ SHELL := /bin/bash
 
 # Captured before .env is read: `make env PROFILE=silver DATA_DIR=...` needs the DATA_DIR given here.
 ENV_DATA_DIR := $(if $(filter command line environment,$(origin DATA_DIR)),$(abspath $(DATA_DIR)))
-PROFILE ?= laptop
+# PROFILE=local (the default once the git-ignored profiles/local.yaml exists) = this laptop on
+# real data under ~/InnovaData (CLAUDE.md "Machines"); `make env` writes a laptop .env for it.
+PROFILE ?= $(if $(wildcard profiles/local.yaml),local,laptop)
+ENV_PROFILE := $(if $(filter local,$(PROFILE)),laptop,$(PROFILE))
 
 ifneq (,$(wildcard .env))
 include .env
@@ -17,26 +20,39 @@ DATA_DIR ?= $(AGENT)/var/synthetic
 export DATA_DIR := $(abspath $(DATA_DIR))
 COMPOSE := docker compose
 
+# The profile file (profiles/<PROFILE>.yaml, flat KEY: value) applies ONLY to these targets.
+# Tests, lint, seeds and impact runs never read it: they stay MACHINE=laptop on synthetic data.
+PROFILE_TARGETS := dev check whereami contract-check nightly
+PROFILE_YAML := $(wildcard profiles/$(PROFILE).yaml)
+ifneq (,$(PROFILE_YAML))
+PROFILE_VARS := $(shell python3 $(AGENT)/scripts/profile_env.py "$(PROFILE_YAML)")
+ifeq (,$(PROFILE_VARS))
+$(error $(PROFILE_YAML) could not be read (see the message above and profiles/local.example.yaml))
+endif
+$(foreach kv,$(PROFILE_VARS),$(eval $(PROFILE_TARGETS): export $(kv)))
+endif
+
 .PHONY: help setup env need-env whereami dev down reload-data logs db-up db-shell data-shell migrate seed-synthetic contract-check create-admin \
         test test-agent test-web test-e2e lint import screenshots impact-run impact-compare eval-cases \
-        eval-assistant seed-real bench bench-web nightly step-docs step-docs-check trace link-replay
+        eval-assistant seed-real bench bench-web nightly step-docs step-docs-check trace check hooks \
+        guard link-replay
 
 help: ## Show targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
 
-env: ## Create .env: make env [PROFILE=laptop|silver] [DATA_DIR=/abs/path] (never overwrites)
-	@case "$(PROFILE)" in laptop|silver) ;; *) echo "PROFILE must be laptop or silver" >&2; exit 1;; esac
-	@if [ "$(PROFILE)" = silver ]; then \
+env: ## Create .env: make env [PROFILE=laptop|silver|local] [DATA_DIR=/abs/path] (never overwrites; local writes a laptop .env)
+	@case "$(ENV_PROFILE)" in laptop|silver) ;; *) echo "PROFILE must be laptop or silver" >&2; exit 1;; esac
+	@if [ "$(ENV_PROFILE)" = silver ]; then \
 	  test -n "$(ENV_DATA_DIR)" || { echo "PROFILE=silver needs DATA_DIR=/abs/path (the real data, outside the repo)" >&2; exit 1; }; \
 	  REPO=$$(pwd -P); REAL=$$(cd "$(ENV_DATA_DIR)" 2>/dev/null && pwd -P || echo "$(ENV_DATA_DIR)"); \
 	  for D in "$(ENV_DATA_DIR)" "$$REAL"; do case "$$D/" in "$(CURDIR)/"*|"$$REPO/"*) \
 	    echo "refused: DATA_DIR $(ENV_DATA_DIR) is inside the repo; real data lives outside it" >&2; exit 1;; esac; done; \
 	fi
-	@DIR="$(if $(filter silver,$(PROFILE)),$(ENV_DATA_DIR),$(or $(ENV_DATA_DIR),$(CURDIR)/system/agent/var/synthetic))"; \
-	DEMO=$(if $(filter silver,$(PROFILE)),true,false); \
+	@DIR="$(if $(filter silver,$(ENV_PROFILE)),$(ENV_DATA_DIR),$(or $(ENV_DATA_DIR),$(CURDIR)/system/agent/var/synthetic))"; \
+	DEMO=$(if $(filter silver,$(ENV_PROFILE)),true,false); \
 	if test -f .env; then \
-	  echo ".env exists, leaving it alone. For PROFILE=$(PROFILE), set these lines in .env by hand:"; \
-	  echo "  MACHINE=$(PROFILE)"; echo "  DATA_DIR=$$DIR"; echo "  DEMO_REAL_DATA=$$DEMO"; \
+	  echo ".env exists, leaving it alone. For PROFILE=$(ENV_PROFILE), set these lines in .env by hand:"; \
+	  echo "  MACHINE=$(ENV_PROFILE)"; echo "  DATA_DIR=$$DIR"; echo "  DEMO_REAL_DATA=$$DEMO"; \
 	  echo "then check with: make whereami"; \
 	else ( \
 	  umask 077; PW=$$(openssl rand -hex 16); \
@@ -44,11 +60,11 @@ env: ## Create .env: make env [PROFILE=laptop|silver] [DATA_DIR=/abs/path] (neve
 	      -e "s|^INTERNAL_API_TOKEN=|INTERNAL_API_TOKEN=$$(openssl rand -hex 32)|" \
 	      -e "s|^AUTH_SECRET=|AUTH_SECRET=$$(openssl rand -base64 32)|" \
 	      -e "s|^APP_DB_PASSWORD=|APP_DB_PASSWORD=$$(openssl rand -hex 16)|" \
-	      -e "s|^MACHINE=.*|MACHINE=$(PROFILE)|" \
+	      -e "s|^MACHINE=.*|MACHINE=$(ENV_PROFILE)|" \
 	      -e "s|^DEMO_REAL_DATA=.*|DEMO_REAL_DATA=$$DEMO|" \
-	      $(if $(filter silver,$(PROFILE)),-e "s|^# fake = no LLM calls.*|# silver: keep fake; switch to LLM_PROVIDER=ollama only when the GPU is free (no Ollama jobs)|") \
+	      $(if $(filter silver,$(ENV_PROFILE)),-e "s|^# fake = no LLM calls.*|# silver: keep fake; switch to LLM_PROVIDER=ollama only when the GPU is free (no Ollama jobs)|") \
 	      -e "s|^DATA_DIR=.*|DATA_DIR=$$DIR|" .env.example > .env; \
-	  echo "wrote .env (MACHINE=$(PROFILE), DATA_DIR=$$DIR); check with: make whereami"); \
+	  echo "wrote .env (MACHINE=$(ENV_PROFILE), DATA_DIR=$$DIR); check with: make whereami"); \
 	fi
 
 whereami: ## Machine profile, DATA_DIR, synthetic/real marker and flags (no data shown)
@@ -72,10 +88,12 @@ db-up: need-env ## Start Postgres and make sure the test database exists
 seed-synthetic: ## Generate the synthetic analytics store into DATA_DIR (refuses real data)
 	cd $(AGENT) && uv run innova-agent seed-synthetic --out "$(DATA_DIR)"
 
-dev: ## Build and start the full stack (postgres, migrate, agent-api, web)
+dev: ## Build and start the full stack (postgres, migrate, agent-api, web); PROFILE=local: real data
 	@test -f .env || (echo "run 'make env' first" && exit 1)
-	@# seed only an empty folder: never next to a package (the nightly's `current` holds only contract/)
-	@test -f "$(DATA_DIR)/innova_analytics.duckdb" -o -f "$(DATA_DIR)/contract/MANIFEST.json" || $(MAKE) seed-synthetic
+	@# local: the lock checks DATA_DIR; otherwise seed only an empty folder, never next to a package
+	@if [ "$(MACHINE)" = local ]; then \
+	  (cd $(AGENT) && uv run innova-agent whereami) || { echo "dev refused: the lock does not allow DATA_DIR (see above)" >&2; exit 1; }; \
+	else test -f "$(DATA_DIR)/innova_analytics.duckdb" -o -f "$(DATA_DIR)/contract/MANIFEST.json" || $(MAKE) seed-synthetic; fi
 	$(COMPOSE) up --build -d --wait
 	@echo "web:   http://localhost:$(WEB_PORT)"
 	@echo "agent: http://localhost:$(AGENT_PORT)/docs"
@@ -185,6 +203,15 @@ eval-assistant: ## Assistant tool-use evals on DATA_DIR, scripted model (PROVIDE
 import: db-up ## Load reference data from DATA_DIR (read-only) into Postgres, with row counts
 	cd $(AGENT) && uv run alembic upgrade head && uv run innova-agent import --data-dir "$(DATA_DIR)"
 
-nightly: ## Nightly jobs (export, extract, score): make nightly CONFIG=<yaml> [STEPS=export,score] [AS_OF=YYYY-MM-DD]
-	@test -n "$(CONFIG)" || (echo "usage: make nightly CONFIG=path/to/nightly.yaml (see system/config/nightly.example.yaml)" && exit 1)
-	cd $(AGENT) && uv run --extra risk innova-agent nightly --config "$(abspath $(CONFIG))" $(if $(STEPS),--steps "$(STEPS)") $(if $(AS_OF),--as-of "$(AS_OF)")
+nightly: ## Nightly jobs (export, extract, score): make nightly [CONFIG=<yaml>, default the profile's NIGHTLY_CONFIG] [STEPS=export,score] [AS_OF=YYYY-MM-DD]
+	@test -n "$(or $(CONFIG),$(NIGHTLY_CONFIG))" || (echo "usage: make nightly CONFIG=path/to/nightly.yaml (see system/config/nightly.example.yaml), or NIGHTLY_CONFIG in profiles/local.yaml" && exit 1)
+	cd $(AGENT) && uv run --extra risk innova-agent nightly --config "$(abspath $(or $(CONFIG),$(NIGHTLY_CONFIG)))" $(if $(STEPS),--steps "$(STEPS)") $(if $(AS_OF),--as-of "$(AS_OF)")
+
+check: whereami contract-check ## Which machine and data (whereami), then validate the package (contract-check); counts and formats only
+
+hooks: ## Install the git hooks (.githooks: the real-data guard runs before every commit)
+	git config core.hooksPath .githooks
+	@echo "hooks installed: .githooks/pre-commit runs the real-data guard on staged files"
+
+guard: ## Real-data guard over every tracked file (what CI runs); values are never printed
+	python3 $(AGENT)/scripts/check_no_real_data.py --all

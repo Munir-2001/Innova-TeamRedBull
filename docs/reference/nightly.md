@@ -1,6 +1,6 @@
 # Nightly jobs (#23)
 
-Silver's three nightly steps, ported into the repo as one configurable CLI job. It is built and tested here on synthetic data only. Silver tests it on real data (§6).
+Silver's three nightly steps, ported into the repo as one configurable CLI job. It runs on Innova's live data on the data machine (§6); its tests use generated test fixtures.
 
 ```
 innova-agent nightly --config nightly.yaml [--steps export,extract,score] [--as-of YYYY-MM-DD]
@@ -105,7 +105,7 @@ With `delay_events.source: store`, `delay_events` needs no view and is not read 
 **Per email** (silver's `llm_v3.py`, then `build_delay_events.py`):
 1. **User prompt.** Email date and weekday, subject, up to 2 earlier thread messages (most recent first, 800 characters, "from Innova" when the sender's domain is in `own_domains`), and the cut body (quoted history dropped, 6,000 characters, `truncated` flag).
 2. **One `extract_json` call** with the v3 JSON schema, through a third protocol in `llm/provider.py`, `JsonExtractor`:
-   - `OllamaProvider` posts `/api/chat` with `format` = the schema, temperature 0, `num_ctx` 6144 and `keep_alive` 1h, as silver's `ask()` does.
+   - `OllamaProvider` posts `/api/chat` with `format` = the schema, temperature 0, `num_ctx` from `extract.num_ctx` (default 16,384; silver's `ask()` used 6,144, too small with PDFs) and `keep_alive` 1h, as silver's `ask()` does. Ollama's token counts are stored per email (`prompt_tokens`, `ctx_full`).
    - `FakeProvider` returns a valid reading with no facts.
    - `ScriptedExtractor` (`llm/scripted.py`) replays a script in tests.
 3. **Validation.** The output is validated by the pydantic `V3Reading`. A failure is recorded with the field names, never the values.
