@@ -100,6 +100,16 @@ class LLMProvider(Protocol):
         ...
 
 
+def rephrase_prompt(text: str, language: str) -> str:
+    """The rewording instruction every provider sends with a draft."""
+    target = "Italian" if language == "it" else "English"
+    return (
+        f"Rewrite this purchasing email in polite, concise {target}. Keep every order "
+        "number, item code, quantity and date exactly as written. Do not add facts, "
+        f"promises or numbers. Reply with the email text only.\n\n{text}"
+    )
+
+
 NUM_CTX = 16384  # Ollama context window of the extraction call (tokens, prompt + answer)
 
 
@@ -156,15 +166,9 @@ class OllamaProvider:
 
     def rephrase(self, text: str, language: str) -> str:
         """One /api/generate call. The caller checks facts and falls back to the template."""
-        target = "Italian" if language == "it" else "English"
-        prompt = (
-            f"Rewrite this purchasing email in polite, concise {target}. Keep every order "
-            "number, item code, quantity and date exactly as written. Do not add facts, "
-            f"promises or numbers. Reply with the email text only.\n\n{text}"
-        )
         response = httpx.post(
             f"{self.base_url}/api/generate",
-            json={"model": self.model, "prompt": prompt, "stream": False},
+            json={"model": self.model, "prompt": rephrase_prompt(text, language), "stream": False},
             timeout=self.timeout_s,
         )
         response.raise_for_status()
@@ -241,7 +245,7 @@ def tool_schema(name: str, description: str, parameters: dict[str, Any]) -> dict
     }
 
 
-def build_provider(settings: ProviderSettings) -> LLMProvider:
+def build_provider(settings: ProviderSettings) -> FakeProvider | OllamaProvider:
     """`LLM_PROVIDER=ollama` uses the local server; anything else uses the fake provider."""
     if settings.llm_provider == "ollama":
         return OllamaProvider(settings.ollama_url, settings.llm_model, settings.llm_timeout_s)
