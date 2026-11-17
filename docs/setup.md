@@ -186,6 +186,7 @@ This is the package of §3: silver's data folder, or a copy of it shared under t
    - `export.source.url`: the **read-only** ERP / Cyberplan source, without the password: `postgresql+psycopg://<readonly_user>@<erp_host>:5432/<erp_db>`; `password_env: ERP_READONLY_PASSWORD`;
    - `export.tables`: one view (or one `SELECT`) per contract table; `export.synthetic: false`;
    - `extract.mailbox`: `kind: mbox` (or `maildir`) and its path; `provider: ollama` when the GPU is free; `own_domains`. On real data a night with `extract` and `provider: fake` is refused (the fake reading would mark real mail as read for good): run `--steps export,score` while the GPU is busy;
+   - PDF attachments: leave `extract.read_pdfs` off (the default, body-only prompt `v3`, context window 6,144) until the evaluation run (#4) is scored. With `read_pdfs: true` the night reads the text layer of the emails' own PDFs with pdfplumber (installed with the agent; no OCR) and uses prompt `v3pdf` with a context window of 16,384. PDFs inside a forwarded email are context only, never evidence for a date. `extract.num_ctx` overrides both windows;
    - `score.model_card`: silver's model card (`docs/reference/nightly.md` §4).
 2. Run it:
 

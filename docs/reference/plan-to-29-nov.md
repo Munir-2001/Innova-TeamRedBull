@@ -72,7 +72,7 @@ Closed on 17 Nov because their scope was done: #3, #6, #8, #12, #21, #22; #18 fo
 | all week | Evaluation set prepared (#4); model comparison (#56); report outline (#16) | team; Fatima; Ines + Laura |
 
 **Merge checklist**
-- [ ] #46 merged into `dev` on 17 Nov. Next: update the docs to the live pipeline with PDF attachments (step 01/02 pages, nightly.md, setup.md, follow-one-email.md)
+- [x] #46 merged into `dev` on 17 Nov. Docs updated to the live pipeline with PDF attachments on 17 Nov (step 01/02 pages, nightly.md, setup.md, email-pipeline-note.md; follow-one-email.md is generated and has no PDF step)
 
 ### Week 2: Mon 23 – Sun 29 Nov
 | Day | What | Who |
