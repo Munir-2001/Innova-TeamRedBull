@@ -51,7 +51,9 @@ It never overwrites an existing `.env`.
 - **Laptop, demo data** (default): `make env` writes `MACHINE=laptop` and points `DATA_DIR` at the synthetic dataset, which `make dev` creates automatically. No real company data is needed. On `MACHINE=laptop` the app **refuses** any data not marked synthetic (the API answers 503 with the path and the fix), so real data cannot be opened by accident.
 - **Silver Mac, real Innova data:** keep the data **outside the repo** and run
   `make env PROFILE=silver DATA_DIR=/Users/<you>/innova-data`.
-  This writes `MACHINE=silver` and `DEMO_REAL_DATA=true`; `LLM_PROVIDER` stays `fake` until the GPU is free. Real data belongs on the silver Mac only: never copy it to a laptop, into the repo, or onto a shared drive or cloud folder. The folder is mounted **read-only**; the app cannot change it.
+  This writes `MACHINE=silver` and `DEMO_REAL_DATA=true`; `LLM_PROVIDER` stays `fake` until the GPU is free. Never copy real data into the repo, or onto a shared drive or cloud folder. The folder is mounted **read-only**; the app cannot change it.
+- **This laptop, real Innova data (since 11 Nov 2026):** the data lives only under `~/InnovaData/`. Copy `profiles/local.example.yaml` to `profiles/local.yaml` (git-ignored) and run `make check`, then `make dev`. The profile sets `MACHINE=local`: the lock opens real data only when `DATA_DIR` resolves under `REAL_DATA_ROOT` (default `~/InnovaData`) and outside the repo; `make dev` checks this on the host before mounting the folder read-only at `/data` (inside the container `REAL_DATA_ROOT=/data`). `.env` stays a laptop `.env`; tests never read the profile.
+- **The real-data guard:** run `make hooks` once per clone (pre-commit hook; CI runs the same check).
 - **An existing `.env`** is never overwritten: `make env PROFILE=…` prints the lines to change by hand.
 - **Check before starting:** `make whereami` prints the profile, `DATA_DIR`, whether the data is synthetic or real, the LLM and the feature flags, and a ✓/✗ line (no data shown). Compose passes `MACHINE` to the agent container.
 

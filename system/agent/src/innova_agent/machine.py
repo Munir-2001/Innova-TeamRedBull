@@ -1,8 +1,17 @@
-"""The machine profile (`MACHINE=laptop|silver`) and the real-data lock.
+"""The machine profile (`MACHINE=laptop|local|silver`) and the real-data lock.
 
-The same repo runs on synthetic data on the black laptop and on real data on the silver Mac;
-only the git-ignored `.env` chooses. On `MACHINE=laptop` (the default when unset, the safe side)
-every opening point refuses a data package or analytics store that is not marked synthetic:
+The same repo runs on synthetic data (CI, tests, `MACHINE=laptop`), on real data on this laptop
+(`MACHINE=local`, since 11 Nov 2026) and on real data on the silver Mac (`MACHINE=silver`); only
+the git-ignored `.env` or `profiles/local.yaml` chooses. Every opening point asks
+`ensure_allowed`:
+
+- `laptop` (the default when unset, the safe side): only data marked synthetic opens;
+- `local`: synthetic data opens anywhere; real (or unmarked) data opens only when its path,
+  with every symlink followed, lies under `REAL_DATA_ROOT` (default `~/InnovaData`) and outside
+  this repo. A symlink in the root that points elsewhere is refused;
+- `silver`: everything opens.
+
+The markers:
 
 - the contract package: `contract/MANIFEST.json` must say `"synthetic": true`
   (`contract.reader.check_package`, hence `open_contract`, `ContractData`, `open_data`);
@@ -20,29 +29,66 @@ from typing import Literal
 
 from innova_agent.config import get_settings
 
-Machine = Literal["laptop", "silver"]
-MACHINES: tuple[Machine, ...] = ("laptop", "silver")
+Machine = Literal["laptop", "silver", "local"]
+MACHINES: tuple[Machine, ...] = ("laptop", "silver", "local")
 DEFAULT_MACHINE: Machine = "laptop"
 MANIFEST = "MANIFEST.json"
 CONTRACT_MANIFEST = Path("contract") / MANIFEST
 
 
 class MachineLockError(RuntimeError):
-    """A laptop tried to open data that is not marked synthetic. The message names the path
-    only, never a value from the data."""
+    """This machine may not open that data: real data on MACHINE=laptop, or real data outside
+    REAL_DATA_ROOT (or inside the repo) on MACHINE=local. The message names the path only,
+    never a value from the data."""
 
 
 def current_machine() -> Machine:
     return get_settings().machine
 
 
-def allows(machine: Machine, synthetic: bool | None) -> bool:
-    """True when `machine` may open data whose synthetic marker is `synthetic` (None = no
-    marker, which counts as real)."""
-    return machine == "silver" or synthetic is True
+def repo_root(start: Path = Path(__file__)) -> Path | None:
+    """The checkout this code runs from: the nearest folder holding both `steps/` and
+    `system/` (`/app` in the Docker image). None when there is none."""
+    for folder in Path(start).resolve().parents:
+        if (folder / "steps").is_dir() and (folder / "system").is_dir():
+            return folder
+    return None
 
 
-def lock_message(path: Path, what: str) -> str:
+def _within(path: Path, folder: Path) -> bool:
+    return path == folder or folder in path.parents
+
+
+def under_real_root(path: Path, root: Path, repo: Path | None) -> bool:
+    """True when `path`, with every symlink followed, lies under `root` (also resolved) and
+    outside `repo`. A root inside the repo therefore admits nothing."""
+    resolved = Path(path).expanduser().resolve()
+    if repo is not None and _within(resolved, Path(repo).resolve()):
+        return False
+    return _within(resolved, Path(root).expanduser().resolve())
+
+
+def real_data_root() -> Path:
+    return Path(get_settings().real_data_root).expanduser()
+
+
+def allows(machine: Machine, synthetic: bool | None, path: Path | None = None) -> bool:
+    """True when `machine` may open the data at `path` whose synthetic marker is `synthetic`
+    (None = no marker, which counts as real). On `local`, real data needs its path."""
+    if machine == "silver" or synthetic is True:
+        return True
+    if machine == "local" and path is not None:
+        return under_real_root(path, real_data_root(), repo_root())
+    return False
+
+
+def lock_message(path: Path, what: str, machine: Machine = "laptop") -> str:
+    if machine == "local":
+        return (
+            "this machine is set up as MACHINE=local and may open real data only under "
+            f"REAL_DATA_ROOT ({real_data_root()}) and outside the repo; the {what} at {path} "
+            "is marked real (or carries no synthetic marker) and resolves outside that root."
+        )
     return (
         "this machine is set up as MACHINE=laptop and may only open synthetic data; "
         f"the {what} at {path} is marked real (or carries no synthetic marker). "
@@ -52,8 +98,9 @@ def lock_message(path: Path, what: str) -> str:
 
 def ensure_allowed(synthetic: bool | None, path: Path, what: str = "package") -> None:
     """Raise MachineLockError when the current machine may not open this data."""
-    if not allows(current_machine(), synthetic):
-        raise MachineLockError(lock_message(path, what))
+    machine = current_machine()
+    if not allows(machine, synthetic, path):
+        raise MachineLockError(lock_message(path, what, machine))
 
 
 def read_synthetic_flag(manifest: Path) -> bool | None:

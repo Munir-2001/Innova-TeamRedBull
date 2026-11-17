@@ -162,7 +162,7 @@ def _machine_lock(root: Path, manifest: dict[str, Any], problems: list[str]) -> 
     (`innova_agent.machine`). A missing or broken manifest is reported as such, also unread."""
     flag = manifest.get("synthetic")
     synthetic = flag if isinstance(flag, bool) else None
-    if allows(current_machine(), synthetic):
+    if allows(current_machine(), synthetic, root):
         return
     if problems:
         raise ContractError(problems)

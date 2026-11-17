@@ -23,7 +23,7 @@ flowchart LR
     S2 --> PKG
     RM --> PKG
   end
-  subgraph APP["Laptop / app: synthetic data in git, same code on silver"]
+  subgraph APP["Laptop / app: real data in ~/InnovaData, synthetic fixtures in git"]
     direction LR
     subgraph READ["READ THE EMAIL"]
       S3["3 PO line"] --> S4["4 New date"]
@@ -52,7 +52,7 @@ flowchart LR
   click S10 "steps/10-planner-decides/README.md"
 ```
 
-Real data lives only on the silver Mac and the team Drive. The repo, its tests and the laptop hold synthetic data only; the same code runs on both (`make whereami` says which machine and data a checkout uses).
+Real data lives on the silver Mac, the team Drive and, since 11 Nov 2026, this laptop under `~/InnovaData/` only (never in the repo). The repo, its tests and CI hold synthetic fixtures only; the same code runs everywhere (`make whereami` says which machine and data a checkout uses). Rules and the guard: [CLAUDE.md, "Machines"](CLAUDE.md).
 
 ## Status
 
@@ -80,11 +80,14 @@ Needs Docker Desktop, [uv](https://docs.astral.sh/uv/) and pnpm. **Step by step,
 
 ```bash
 make setup           # .env, Python and Node dependencies, Playwright browser
+make hooks           # once per clone: the real-data guard runs before every commit
 make seed-synthetic  # the synthetic contract package
 make dev             # the full stack: web on http://localhost:3000, API docs on :8000/docs
 ```
 
 `make test` must pass before any merge; `make help` lists every command.
+
+**On real data (this laptop, `~/InnovaData/` only):** `cp profiles/local.example.yaml profiles/local.yaml` (git-ignored), then `make check` (whereami + contract-check: counts and formats only), `make dev` or `make nightly`. The lock (`MACHINE=local`) opens real data only under `~/InnovaData` and never inside the repo; tests and CI stay synthetic.
 
 ## Repo map
 
