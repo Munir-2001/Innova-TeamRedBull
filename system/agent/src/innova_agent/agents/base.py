@@ -24,7 +24,7 @@ from steps.shared.llm.haiku import HaikuProvider, ProviderUsage
 
 log = logging.getLogger(__name__)
 
-Source = Literal["llm", "rules", "template", "fake"]
+Source = Literal["llm", "rules", "template", "fake", "none"]  # none: refused, no output text
 Clock = Callable[[], float]
 
 
@@ -68,6 +68,7 @@ class AgentResult[Out]:
     output_tokens: int
     duration_ms: int
     traces: tuple[ToolTrace, ...] = ()
+    details: dict[str, Any] = field(default_factory=dict)  # the agent's own names and counts
 
     def audit_details(self) -> dict[str, Any]:
         """The `audit_log.details` of this run: everything but the output. Tool calls by their
@@ -94,6 +95,7 @@ class AgentResult[Out]:
                 }
                 for t in self.traces
             ],
+            **self.details,
         }
 
 
@@ -208,6 +210,7 @@ class BaseAgent[In, Out](ABC):
             output_tokens=after.output_tokens - before.output_tokens,
             duration_ms=round((self._clock() - started) * 1000),
             traces=self._traces(inp),
+            details=self._details(inp, out),
         )
         if self.audit is not None:
             self.audit.record(result, self.entity_id(inp))
@@ -222,6 +225,10 @@ class BaseAgent[In, Out](ABC):
     @abstractmethod
     def _describe(self, out: Out) -> tuple[Source, str | None, tuple[str, ...]]:
         """(source, fallback reason, names of the tools called) of an output."""
+
+    def _details(self, inp: In, out: Out) -> dict[str, Any]:
+        """Extra audit details of the run (names and counts, never text); none by default."""
+        return {}
 
     def _traces(self, inp: In) -> tuple[ToolTrace, ...]:
         """The registry traces of the run (hashes only); none by default."""

@@ -80,7 +80,7 @@ No SQL in this step's code: it works on rows already loaded by the shared code.
 | [`events.py` → `event_decision`](../../system/agent/src/innova_agent/api/events.py#L276-L317) | `system/agent/src/innova_agent/api` | The decision goes through log_decision to one append-only audit_log row; nothing is sent. |
 | [`log_decision.py` → `run`](../../system/agent/src/innova_agent/tools/log_decision.py#L31-L52) | `system/agent/src/innova_agent/tools` | The decision becomes one append-only audit entry (tool log_decision). |
 | [`audit.py` → `record`](../../system/agent/src/innova_agent/audit.py#L10-L28) | `system/agent/src/innova_agent` | audit.record appends the row; the table refuses updates and deletes. |
-| [`drafts.py` → `event_draft_use`](../../system/agent/src/innova_agent/api/drafts.py#L126-L163) | `system/agent/src/innova_agent/api` | The draft is shown, copied or opened in the planner's own mail client (mailto); the copy/open is logged. Nothing is sent. |
+| [`drafts.py` → `event_draft_use`](../../system/agent/src/innova_agent/api/drafts.py#L136-L173) | `system/agent/src/innova_agent/api` | The draft is shown, copied or opened in the planner's own mail client (mailto); the copy/open is logged. Nothing is sent. |
 | [`exports.py` → `export_today`](../../system/agent/src/innova_agent/api/exports.py#L118-L142) | `system/agent/src/innova_agent/api` | The day list and the decision log export as CSV or PDF. |
 <!-- shared:end -->
 
@@ -139,7 +139,7 @@ make test-e2e
 | 5 | The decision goes through log_decision to one append-only audit_log row; nothing is sent. | [`events.py` → `event_decision`](../../system/agent/src/innova_agent/api/events.py#L276-L317) | [`test_api_events.py::test_decision_writes_one_audit_row`](../../system/agent/tests/test_api_events.py#L249-L287) | — |
 | 6 | The decision becomes one append-only audit entry (tool log_decision). | [`log_decision.py` → `run`](../../system/agent/src/innova_agent/tools/log_decision.py#L31-L52) | [`test_tools_draft_log.py::test_log_decision_writes_one_audit_row`](../../system/agent/tests/test_tools_draft_log.py#L247-L271) | — |
 | 7 | audit.record appends the row; the table refuses updates and deletes. | [`audit.py` → `record`](../../system/agent/src/innova_agent/audit.py#L10-L28) | [`test_users_audit.py::test_audit_log_is_append_only`](../../system/agent/tests/test_users_audit.py#L76-L92) | — |
-| 8 | The draft is shown, copied or opened in the planner's own mail client (mailto); the copy/open is logged. Nothing is sent. | [`drafts.py` → `event_draft_use`](../../system/agent/src/innova_agent/api/drafts.py#L126-L163) | [`test_supplier_drafts.py::test_api_draft_use_writes_one_audit_row`](../../system/agent/tests/test_supplier_drafts.py#L388-L425) | — |
+| 8 | The draft is shown, copied or opened in the planner's own mail client (mailto); the copy/open is logged. Nothing is sent. | [`drafts.py` → `event_draft_use`](../../system/agent/src/innova_agent/api/drafts.py#L136-L173) | [`test_supplier_drafts.py::test_api_draft_use_writes_one_audit_row`](../../system/agent/tests/test_supplier_drafts.py#L388-L425) | — |
 | 9 | The day list and the decision log export as CSV or PDF. | [`exports.py` → `export_today`](../../system/agent/src/innova_agent/api/exports.py#L118-L142) | [`test_exports.py`](../../system/agent/tests/test_exports.py) | — |
 <!-- walkthrough:end -->
 

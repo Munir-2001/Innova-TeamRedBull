@@ -1,9 +1,14 @@
 """Supplier draft of a delay event, per language (#12), and the planner's use of it.
 
-- `GET /ui/events/{key}/draft?as_of&mode&lang` runs `draft_supplier_email` through the registry on
-  the day's item (its proposal, event and impact), in `it` or `en`. One draft per action
-  (`chase`, `ask_partial`, `chase_and_reconfirm_customers`); `accept` and a link-by-hand item get
-  a refusal instead. Every number of the draft passed the assistant's numbers check in the tool.
+- `GET /ui/events/{key}/draft?as_of&mode&lang` runs `draft_supplier_email` through the Email
+  agent (`agents/email.py`: the tool through the registry, the provider of
+  `AGENT_EMAIL_PROVIDER`, else `LLM_PROVIDER`) on the day's item (its proposal, event and impact),
+  in `it` or `en`. One draft per action (`chase`, `ask_partial`, `chase_and_reconfirm_customers`);
+  `accept` and a link-by-hand item get a refusal instead. Every number of the draft passed the
+  assistant's numbers check in the tool. Each agent run appends one `agent_run` audit row
+  (language, source, refused / fallback reason, trace hashes; never the draft text); a
+  link-by-hand item runs no agent and writes no row. A database that is down costs the row, not
+  the draft.
 - `POST /ui/events/{key}/draft-use` appends one audit row (`draft_copied` / `draft_opened`):
   who copied or opened which language of which item's draft. The draft text is not stored.
 
@@ -18,6 +23,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
 
 from innova_agent import audit
+from innova_agent.agents.base import AGENT_ACTOR, DbAgentAudit
+from innova_agent.agents.email import EmailAgent, EmailInput, email_provider
 from innova_agent.api import access
 from innova_agent.api import events as events_api
 from innova_agent.api.deps import SessionDep, require_internal_token
@@ -26,15 +33,12 @@ from innova_agent.config import Settings, get_settings
 from innova_agent.pipeline.calls import dump
 from innova_agent.roles import Capability
 from innova_agent.sim_mode import active_sim_id
-from innova_agent.tools import registry
-from innova_agent.tools.context import DECISION_ENTITY, ToolContext
+from innova_agent.tools.context import DECISION_ENTITY
 from innova_agent.tools.draft_supplier_email import REFUSE_CONFIDENCE
 from innova_agent.tools.models import DraftSupplierEmailOutput, Language, Proposal
-from steps.shared.llm.provider import build_provider
 
 router = APIRouter(tags=["drafts"], dependencies=[Depends(require_internal_token)])
 
-DRAFT_TOOL = "draft_supplier_email"
 DraftUse = Literal["draft_copied", "draft_opened"]
 
 
@@ -77,6 +81,7 @@ def event_draft(
     key: str,
     run: RunDep,
     data: DataDep,
+    session: SessionDep,
     settings: Annotated[Settings, Depends(get_settings)],
     lang: Language = "it",
 ) -> SupplierDraft:
@@ -101,15 +106,20 @@ def event_draft(
             source="none",
             fallback_reason=None,
         )
-    payload = {
-        "proposal": dump(item.proposal),
-        "event": dump(item.event),
-        "impact": dump(item.impact),
-        "language": lang,
-    }
+    inp = EmailInput(
+        data=data,
+        proposal=dump(item.proposal),
+        event=dump(item.event),
+        impact=dump(item.impact),
+        language=lang,
+        event_key=item.event_key,
+    )
     with events_api.lock():
-        ctx = ToolContext(data=data, provider=build_provider(settings))
-        out = registry.call(ctx, DRAFT_TOOL, payload)
+        result = EmailAgent(email_provider(settings)).run(inp)
+    DbAgentAudit(session, AGENT_ACTOR, active_sim_id(settings)).record_or_log(
+        result, item.event_key
+    )
+    out = result.output
     if not isinstance(out, DraftSupplierEmailOutput):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "draft refused")
     return SupplierDraft(
