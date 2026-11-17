@@ -1,12 +1,13 @@
 """The machine profile (`MACHINE=laptop|local|silver`) and the real-data lock.
 
-The same repo runs on synthetic data (CI, tests, `MACHINE=laptop`), on real data on this laptop
-(`MACHINE=local`, since 11 Nov 2026) and on real data on the silver Mac (`MACHINE=silver`); only
+The same repo runs on the generated test fixtures (CI, tests, `MACHINE=laptop`), on the live data on
+a team laptop (`MACHINE=local`) and on the live data on the data machine (`MACHINE=silver`); only
 the git-ignored `.env` or `profiles/local.yaml` chooses. Every opening point asks
 `ensure_allowed`:
 
-- `laptop` (the default when unset, the safe side): only data marked synthetic opens;
-- `local`: synthetic data opens anywhere; real (or unmarked) data opens only when its path,
+- `laptop` (the default when unset, the safe side): only the generated test fixtures open
+  (marked synthetic);
+- `local`: the test fixtures open anywhere; live (or unmarked) data opens only when its path,
   with every symlink followed, lies under `REAL_DATA_ROOT` (default `~/InnovaData`) and outside
   this repo. A symlink in the root that points elsewhere is refused;
 - `silver`: everything opens.

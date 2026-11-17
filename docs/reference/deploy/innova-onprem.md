@@ -6,7 +6,7 @@ What Innova IT needs to run the supplier-delay tool on its own premises. The too
 - No email is sent without a planner's click.
 - Nothing is written to the ERP or to Cyberplan.
 
-Status, 2 Nov 2026: the app stack runs today with `make dev`. The nightly job (§5) is one CLI job in this repo (`make nightly`, #23), tested on synthetic data. Silver tests it on real data next; the remaining deployment work is marked *to do* below.
+Status, 2 Nov 2026: the app stack runs today with `make dev`. The nightly job (§5) is one CLI job in this repo (`make nightly`, #23), tested on generated test fixtures. Silver runs it on the live data next; the remaining deployment work is marked *to do* below.
 
 ---
 
@@ -78,7 +78,7 @@ make nightly CONFIG=/etc/innova/nightly.yaml      # = innova-agent nightly --con
 make reload-data                                  # the API mounts the new package
 ```
 
-Steps 1–3 are one CLI job in this repo (`steps/shared/nightly/` with steps 1, 2 and 8, #23). `docs/reference/nightly.md` covers what each step reads and writes, the config (`system/config/nightly.example.yaml`) and the differences from silver's scripts. They are tested on synthetic data; silver tests them on real data before go-live. Each night's package also holds the app's analytics store, derived from the package, so the app needs nothing else: point its `DATA_DIR` at `<output_root>/current` and run `make reload-data` after each night (`docs/setup.md` §5b).
+Steps 1–3 are one CLI job in this repo (`steps/shared/nightly/` with steps 1, 2 and 8, #23). `docs/reference/nightly.md` covers what each step reads and writes, the config (`system/config/nightly.example.yaml`) and the differences from silver's scripts. Their tests use generated test fixtures; silver runs them on the live data before go-live. Each night's package also holds the app's analytics store, derived from the package, so the app needs nothing else: point its `DATA_DIR` at `<output_root>/current` and run `make reload-data` after each night (`docs/setup.md` §5b).
 
 | Step | What it does | Where the code is |
 |---|---|---|

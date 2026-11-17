@@ -1,6 +1,6 @@
 # Post-parity fix: production lead time without hindsight (`prodlt`)
 
-Branch `fix/prodlt-hindsight`, from `impact-chain`. **Not merged: it waits for the parity report** (#10). Synthetic data only on this laptop; the real effect is measured on silver with the commands below.
+Branch `fix/prodlt-hindsight`, from `impact-chain`. **Not merged: it waits for the parity report** (#10). The numbers here come from the generated test fixtures; the real effect is measured on the live data with the commands below.
 
 ## The change
 
@@ -27,7 +27,7 @@ No such order: the default lead time (14 days, `EngineConfig.bom_lead_time_defau
 - `test_reference_run.py`: the copy test that removes production orders released after the last as_of now asserts **all** outputs are unchanged (renamed `..._do_not_move_the_outputs`). Before, BOM need dates were allowed to move there.
 - `test_evidence_replay.py`: `d_completed` is now shifted with the other truth dates; the run must not move.
 
-## Effect on the synthetic package (seed 7, 65 events, 378 impact links)
+## Effect on the test fixtures (seed 7, 65 events, 378 impact links)
 
 `impact-run` on `impact-chain` (4aab76a) vs this branch, both modes, compared with `impact-compare` and a null-safe join on the compare key. Aggregates only.
 
@@ -60,7 +60,7 @@ The other 16 cases are unchanged. Every case keeps its defining property (`test_
 - **Only BOM demand moves directly**; as-built demand moves only through the shared allocation. Real parity numbers: about 100,000 impact links; the BOM share is in `report.md` ("links per demand source").
 - **Direction: mixed, not one-sided.** Dropping orders completed after as_of removes the later history of each item. Where lead times got longer over 2024–2025, need dates move later (less hit), and vice versa.
 - **Size: small for most links (about ±1 day)**, because the median of an item with many on-time orders hardly moves. The bigger shifts are early events (2024, little completed history) and rarely made items: with no on-time order completed by the email date they fall back to the 14-day default. Expect most changes in the first months of the window.
-- Proposal changes should be rare (a few events per hundred on synthetic), mostly between `ask_partial`, `chase` and `chase_and_reconfirm_customers` where a customer line is late by a day or two.
+- Proposal changes should be rare (a few events per hundred on the test fixtures), mostly between `ask_partial`, `chase` and `chase_and_reconfirm_customers` where a customer line is late by a day or two.
 
 ## Silver re-run
 

@@ -46,9 +46,9 @@ flowchart LR
   API --- PG
 ```
 
-- **Everything left of the contract package** runs at Innova at night. Today it runs on the silver Mac, which holds the real data.
+- **Everything left of the contract package** runs at Innova at night. Today it runs on the silver Mac, on the live data.
 - **Everything right of it** is this repo's app. It only *reads* the package, and it never writes to the ERP or Cyberplan or sends email.
-- **The contract package is the only interface.** Real and synthetic packages have the same format, so the same code runs on both. This laptop uses only synthetic packages from `make seed-synthetic`, or `make seed-real` at real scale.
+- **The contract package is the only interface.** The app reads the live package from the local files under `DATA_DIR`. The tests use generated test fixtures in the same format (`make seed-synthetic`, or `make seed-real` at real scale).
 
 ## The pipeline, step by step
 
@@ -74,11 +74,11 @@ flowchart LR
 
 | Area | Code | Doc |
 |---|---|---|
-| Synthetic data generator (normal and real scale) | `agent/fixtures/` | `docs/reference/data-contract.md` |
+| Test fixture generator (normal and real scale) | `agent/fixtures/` | `docs/reference/data-contract.md` |
 | Supplier drafts IT/EN (copy / mailto, never sent) | `agent/tools/draft_supplier_email.py`, `web/components/events/draft-box.tsx` | `docs/reference/ui-api-contract.md` |
 | CSV / PDF exports | `agent/exports/` | `docs/reference/ui-api-contract.md` |
 | Roles and per-planner scoping (behind settings) | `agent/roles.py`, `scoping.py`, `api/access.py`, `api/admin.py` | `docs/reference/decisions.md` |
-| Demo mode (synthetic, or real data on silver) | `agent/demo.py`, `api/demo.py`, `web/components/events/demo-panel.tsx` | `docs/reference/demo.md` |
+| Demo mode (on the live package) | `agent/demo.py`, `api/demo.py`, `web/components/events/demo-panel.tsx` | `docs/reference/demo.md` |
 | Evidence: replay, workload, what-if, value | `agent/evidence/` | `docs/reference/evidence-sims.md` |
 | Labelling scorer for the hand-labelled emails | `agent/labels/` | `docs/reference/label-score.md` |
 | Performance bench | `agent/bench.py` | `docs/reference/perf.md` |
@@ -95,13 +95,13 @@ Before the impact chain, the app was a follow-up tracker (phases 1–4, 26–27 
 | Settings (thresholds read-only, users, supplier assignments) | `web/app/(app)/settings`; `agent/api/admin.py`, `planners.py` | assignments drive planner scoping |
 | Reference import into Postgres | `agent/importer/`; `make import` | `/health` and Settings show the last import |
 
-## Silver Mac vs this repo
+## Data machine vs team laptops
 
-| | Silver Mac | This repo (any laptop) |
+| | Data machine (silver Mac, later Innova's server) | Team laptops (covered by the NDA) |
 |---|---|---|
-| Data | real Innova data, read-only | synthetic only |
-| Runs | nightly jobs on real data, LLM, risk model training, parity and evidence runs | the app, tests, demo |
-| Shares | schemas and aggregate reports | code |
+| Data | live Innova data, read-only, local files under `DATA_DIR` | a local copy of the live package under `DATA_DIR`; generated test fixtures for the tests |
+| Runs | nightly jobs on live data, LLM, risk model training, parity and evidence runs | the app, tests, demo |
+| Shares | the live package, only under the NDA and outside git | code |
 
 The same code runs in both places. Silver runs the commands from the docs (`docs/reference/parity-kit.md`, `docs/reference/nightly.md`, `docs/reference/demo.md`) and reports aggregates in the GitHub issues.
 

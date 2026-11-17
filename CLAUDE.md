@@ -28,32 +28,32 @@ The pipeline code is in `steps/` (one importable package per box of the process 
 | `docs/reference/decisions.md` | Decisions log |
 | `docs/reference/progress.md` | Progress and demo notes |
 
-## Machines
+## Machines and data (updated 16 Nov 2026: live data)
 
-**Rule change of 11 Nov 2026 (decided by Munir, `docs/reference/decisions.md`):** this laptop now develops and runs on **real** Innova data, which lives **only** in `~/InnovaData/`, outside the repo. Synthetic data stays only as small test fixtures for the tests and CI. GitHub Actions never sees real data.
+The NDA with Innova is signed (16 Nov 2026) and Innova has given permission to work on the live data, including with cloud LLMs. The work runs on **live data**. It replaces the 11 Nov rule's "real data only in `~/InnovaData/`" and "no cloud APIs" (see `docs/reference/decisions.md`).
 
-| | Silver Mac | This laptop on real data | Tests and CI |
+| | Data machine (silver Mac, later Innova's server) | Team laptops covered by the NDA | Tests and CI |
 |---|---|---|---|
-| Data | real Innova data, read-only originals | real data, **only under `~/InnovaData/`** (read-only) | **synthetic fixtures only** |
-| Work | email extraction (local LLM), delay_events, contract exports, risk model, backtest | the app, the engine and the nightly on the real package | `make test`, the GitHub Actions jobs |
-| Profile | `.env`: `MACHINE=silver` (`make env PROFILE=silver DATA_DIR=…`) | `profiles/local.yaml` (git-ignored, from `profiles/local.example.yaml`): `MACHINE=local`, `DATA_DIR` under `~/InnovaData` | `MACHINE=laptop` (default when unset) |
-| Lock (`innova_agent/machine.py`) | opens everything | opens real data only when its resolved path (symlinks followed) is under `REAL_DATA_ROOT` (default `~/InnovaData`) and outside the repo | refuses any data not marked synthetic |
+| Data | live Innova data in **local files** under `DATA_DIR`: the contract package (parquet), the analytics / extraction / LLM DuckDB files, the mailbox file | a local copy of the live package, under `REAL_DATA_ROOT` (default `~/InnovaData`) | generated test fixtures only |
+| Work | nightly: export, LLM extraction, linking, delay events, scoring; the backtest | the app: engine, API, UI, agents, on the live package | `make test`, the GitHub Actions jobs |
+| Profile | `.env`: `MACHINE=silver` (`make env PROFILE=silver DATA_DIR=…`) | `profiles/local.yaml` (git-ignored, from `profiles/local.example.yaml`): `MACHINE=local`, `DATA_DIR` under `REAL_DATA_ROOT` | `MACHINE=laptop` (default when unset), `LLM_PROVIDER=fake` |
+| Lock (`innova_agent/machine.py`) | opens everything | opens live data only when its resolved path (symlinks followed) is under `REAL_DATA_ROOT` and outside the repo | opens only the generated test fixtures |
 
-- `make check` (whereami + contract-check), `make dev` and `make nightly` read `profiles/local.yaml` when it exists. Tests, lint, seeds and impact runs never do: every test starts on `MACHINE=laptop`.
-- **Never copy real data into the repo** (not into `var/`, fixtures, `results/`, docs or screenshots), and never point `DATA_DIR` inside it.
-- **Never print real values.** In output, logs, tests, commits, issues and PRs: counts, column names and formats only. No rows, no item / order / supplier / customer codes, no names, no email text or addresses.
-- **Never send real data to any external service** (no cloud APIs, no uploads, no pasting into issues or chats).
+- **The software always reads the data from the local DB files** under `DATA_DIR` (parquet + DuckDB), read-only. Nothing is fetched from a shared drive or a remote database at run time, and code never hard-codes a data path.
+- **Real files never go into git**: not this repo, not its tests, fixtures, logs, docs or commits, and not any other repo (prototypes included). Docs hold aggregates only (counts, percentages). Never point `DATA_DIR` inside the repo.
+- **Never print real values** in output, logs, tests, commits, issues and PRs: counts, column names and formats only. No rows, no item / order / supplier / customer codes, no names, no email text or addresses.
+- **Share the live package only between people covered by the NDA**, outside git.
 - **Guard:** `make hooks` once per clone. The pre-commit hook and CI run `system/agent/scripts/check_no_real_data.py`: it blocks data files outside `tests/fixtures/` and `results/`, `/Users/…` paths, 8-digit accounts, order codes, non-example email addresses and `FORNITORE_`/`CLIENTE_` tokens. Invented codes go in `system/agent/scripts/synthetic_codes.txt`.
-- The silver Mac shares schemas and value ranges (`docs/silver/`). Ask Munir for a new silver export when the contract must change.
-- The silver Mac runs long Ollama jobs. Never plan tests that need the LLM on both machines at once; this laptop runs no LLM (`LLM_PROVIDER=fake`).
+- `make check` (whereami + contract-check), `make dev` and `make nightly` read `profiles/local.yaml` when it exists. Tests, lint, seeds and impact runs never do: every test starts on `MACHINE=laptop`.
+- The data machine runs long Ollama jobs. Never plan tests that need the local LLM on two machines at once.
 
 ## Hard rules
 
 **Data and privacy**
-- Runs fully on-prem / on a laptop: no cloud services, no external APIs, no telemetry.
-- Real data lives outside the repo, on this laptop only under `~/InnovaData/` (env `DATA_DIR`, read-only). The repo contains only synthetic fixtures. Never commit `.duckdb`, `.parquet`, `.mbox` or `.csv` files from Innova (the guard blocks them).
+- Live data is read only from the local DB files under `DATA_DIR`, opened read-only. Never commit `.duckdb`, `.parquet`, `.mbox`, `.pdf`, `.eml` or `.csv` files from Innova (the guard blocks them), and never copy real rows into the repo.
+- **Cloud LLMs are allowed** for the LLM steps (extraction, analysis, drafting) under the signed NDA: Anthropic Claude (Haiku) and Google Gemini. Only through the provider interface, only when the consent setting holds the NDA reference, with the API key in `.env` only (never committed, never logged). **Until the consent guard is merged (#52), no cloud call is made, by code or by hand.** No other cloud services, no telemetry.
+- What is sent to a cloud LLM is the minimum the step needs; logs keep counts and hashes, never prompt or reply text.
 - Supplier, customer and people's names are personal or commercial data: show them in the app, never put them in output, logs, tests, test snapshots, commits, issues or PRs. The same holds for item, order, supplier and customer codes, email text and addresses: report counts, column names and formats only.
-- Real data never goes to an external service.
 - The tool never writes to the ERP or Cyberplan.
 
 **Dates**
@@ -76,7 +76,7 @@ The pipeline code is in `steps/` (one importable package per box of the process 
 
 ## The chain (impact engine, `steps/`: one package per box of the process diagram)
 
-**Port the reference engine first (Phase 0).** The reference is `build_supply_demand_links.py` and `build_impact_v0.py` (see `docs/reference/handoff-2026-10-30.md` §3). Reproduce it exactly, with table-driven tests on synthetic data, before any agent or UI work. Improvements (stock, T terms) come after parity, each as a separate step with its own tests.
+**Port the reference engine first (Phase 0).** The reference is `build_supply_demand_links.py` and `build_impact_v0.py` (see `docs/reference/handoff-2026-10-30.md` §3). Reproduce it exactly, with table-driven tests on generated test fixtures, before any agent or UI work. Improvements (stock, T terms) come after parity, each as a separate step with its own tests.
 
 **Stable dates only.** These export dates are FINAL values that move with the order: component need dates, production launch dates, customer confirmed/due dates, and the PO current date `d_due`. The engine never reads them. Instead it uses:
 - **production order planned completion** = `d_original` (the Cyberplan due date at creation)
@@ -84,7 +84,7 @@ The pipeline code is in `steps/` (one importable package per box of the process 
 - **customer due** = `d_original`, else requested
 - **PO line**: original promise `d_original`
 
-The synthetic data carries both planned and final dates, so a test catches a mistake.
+The generated test fixtures carry both planned and final dates, so a test catches a mistake.
 
 **Reference engine (per event, as of the email date, stock = 0 / unknown):**
 1. **Supply** for the item: other open PO lines at their original date, plus the delayed line at its new date.
@@ -198,7 +198,7 @@ Rule: if an element does not show an engine output or lead to a planner decision
   - Postgres 16 = operational DB (users, planner assignments, the append-only audit log of decisions)
   - DuckDB/Parquet in `DATA_DIR` = read-only input
 - **Docker:** `system/infra/docker/compose.yaml`; the root `docker-compose.yml` includes it.
-- **Makefile:** `dev`, `test`, `seed-synthetic`, `import`, `impact-run`, `nightly` (`make help` lists all).
+- **Makefile:** `dev`, `test`, `seed-synthetic` (generates the test fixtures), `import`, `impact-run`, `nightly` (`make help` lists all).
 - **Tests:** pytest (agent), Vitest + Playwright (web). `make test` must pass before any task is done.
 
 ## Conventions
@@ -228,12 +228,12 @@ When the user says "overnight" or is away:
 **Forbidden:**
 - writing anything under `$DATA_DIR`, which is READ-ONLY
 - deleting or moving files outside this repo
-- network calls other than package registries and Docker images
+- network calls other than package registries, Docker images and the configured LLM API
 - sending any email (SMTP/Gmail/Graph stay unimplemented or disabled)
-- running the LLM
+- running Ollama unless the GPU is free, or any cloud LLM run the task does not name
 
 **No Ollama** unless the user explicitly says the GPU is free. Build everything LLM-dependent behind the provider interface, test it with the fake provider, and mark real-LLM checks "to run in the morning".
 
-**Personal data:** never print, log, snapshot or commit real email bodies, subjects, senders, or supplier, customer or people's names, nor item / order / supplier / customer codes. Real data stays in `~/InnovaData/`: never read it into the repo; report counts, column names and formats only.
+**Personal data (live data included):** never print, log, snapshot or commit real email bodies, subjects, senders, or supplier, customer or people's names, nor item / order / supplier / customer codes. Never read live data into the repo; report counts, column names and formats only.
 
 **Reporting:** keep `docs/reference/progress.md` updated. At the end, write `docs/overnight-report.md (move the previous one to archive/docs/)`: per task, done or not, test results, decisions and assumptions, problems, and what to check in the morning. Short and plain.

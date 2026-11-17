@@ -1,6 +1,6 @@
 # Nightly jobs (#23)
 
-Silver's three nightly steps, ported into the repo as one configurable CLI job. It is built and tested here on synthetic data only. Silver tests it on real data (§6).
+Silver's three nightly steps, ported into the repo as one configurable CLI job. It runs on Innova's live data on the data machine (§6); its tests use generated test fixtures.
 
 ```
 innova-agent nightly --config nightly.yaml [--steps export,extract,score] [--as-of YYYY-MM-DD]
