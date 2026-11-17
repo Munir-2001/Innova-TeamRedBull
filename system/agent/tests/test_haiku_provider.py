@@ -305,8 +305,17 @@ def test_strict_schema_on_the_v3_schema() -> None:
 
 
 # ---------------------------------------------------------------- counts and logs
-def test_usage_counts_and_no_text_or_key_in_logs(caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level(logging.DEBUG)
+def test_usage_counts_and_no_text_or_key_in_logs(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Other tests configure the app's logging (handlers, propagation); listen on the provider's
+    # own logger so the result does not depend on test order.
+    haiku_log = logging.getLogger("steps.shared.llm.haiku")
+    monkeypatch.setattr(haiku_log, "propagate", True)
+    monkeypatch.setattr(haiku_log, "disabled", False)
+    haiku_log.addHandler(caplog.handler)
+    monkeypatch.setattr(haiku_log, "handlers", [*haiku_log.handlers])
+    caplog.set_level(logging.DEBUG, logger="steps.shared.llm.haiku")
     provider, _ = _provider(
         _reply(_use("t1", "impact", {}), stop="tool_use", tokens=(100, 20)),
         _reply(_text(SECRET_REPLY), tokens=(150, 30)),

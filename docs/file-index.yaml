@@ -147,6 +147,15 @@ rules:
 # overrides: a home where the folder rule is wrong, and a one-line role per source / test file.
 # ---------------------------------------------------------------------------------------------
 overrides:
+  system/agent/src/innova_agent/confirmation_cli.py: {home: step-03, role: "innova-agent confirmation-check: one confirmation (JSON) verified and checked against its PO lines; result on stdout"}
+  steps/s03_po_line/confirmation_check.py: {home: step-03, role: "Checks a supplier's order confirmation against the PO: quantity, net price, date vs d_original (not wired yet)"}
+  steps/s02_delay_event/confirmation_verify.py: {home: step-02, role: "Checks each value read from a confirmation PDF against its own row of the text layer (not wired yet)"}
+  system/agent/src/innova_agent/nightly/simulate.py: {home: step-09, role: "innova-agent simulate / sim-compare: the daily run replayed per calendar day on a private package copy; day files of counts and hashes, no LLM"}
+  steps/shared/llm/haiku.py: {home: step-02, role: "Cloud provider (Haiku, Messages API) behind the consent guard; counts only, no text in logs"}
+  system/agent/src/innova_agent/agents/__init__.py: {home: shared-plumbing, role: "Package marker: the LLM agents layer"}
+  system/agent/src/innova_agent/agents/base.py: {home: step-10, role: "AgentSpec, BaseAgent, AgentResult and the audit hooks (counts and names, no text)"}
+  system/agent/src/innova_agent/agents/factory.py: {home: step-10, role: "Chooses each agent's provider; the only place the cloud provider is built"}
+  system/agent/src/innova_agent/agents/analysis.py: {home: step-10, role: "Analysis agent around the assistant model loop"}
   system/agent/scripts/step_docs.py: {home: run-and-deploy, role: "make step-docs: walkthrough tables, file index and system map from the code; --check fails on drift"}
   system/agent/scripts/trace.py: {home: run-and-deploy, role: "make trace: one test-fixture email through every hop -> docs/follow-one-email.md; EVENT=<key> prints to stdout only"}
   system/agent/tests/test_step_docs.py: {home: run-and-deploy, role: "step pages, file index and system map equal a fresh generation; one home per file; every module reachable"}
@@ -615,6 +624,13 @@ overrides:
 # tests: test file -> the main file it tests (helpers have no entry).
 # ---------------------------------------------------------------------------------------------
 tests:
+  system/agent/tests/test_confirmation_cli.py: system/agent/src/innova_agent/confirmation_cli.py
+  system/agent/tests/test_confirmation_check.py: steps/s03_po_line/confirmation_check.py
+  system/agent/tests/test_confirmation_verify.py: steps/s02_delay_event/confirmation_verify.py
+  system/agent/tests/test_simulate.py: system/agent/src/innova_agent/nightly/simulate.py
+  system/agent/tests/test_cloud_guard.py: system/agent/src/innova_agent/machine.py
+  system/agent/tests/test_haiku_provider.py: steps/shared/llm/haiku.py
+  system/agent/tests/test_agents.py: system/agent/src/innova_agent/agents/base.py
   system/agent/tests/test_step_docs.py: system/agent/scripts/step_docs.py
   system/agent/tests/test_trace_doc.py: system/agent/scripts/trace.py
   system/agent/tests/test_link_replay.py: system/agent/src/innova_agent/nightly/link_replay.py

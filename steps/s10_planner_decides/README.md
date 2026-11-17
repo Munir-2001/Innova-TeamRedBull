@@ -74,7 +74,7 @@ No SQL in this step's code: it works on rows already loaded by the shared code.
 | Function | Lives in | What it does here |
 |---|---|---|
 | [`events.py` → `events`](../../system/agent/src/innova_agent/api/events.py#L194-L216) | `system/agent/src/innova_agent/api` | API /ui/events: the day's cards for one as_of, filtered by source. |
-| [`page.tsx` → `TodayPage`](../../system/web/src/app/%28app%29/page.tsx#L56-L185) | `system/web/src/app/(app)` | Today page: one row per item, ranked by urgency, margin and priority, with the counters. |
+| [`page.tsx` → `TodayPage`](../../system/web/src/app/%28app%29/page.tsx#L56-L195) | `system/web/src/app/(app)` | Today page: one row per item, ranked by urgency, margin and priority, with the counters. |
 | [`answer.py` → `answer`](../../system/agent/src/innova_agent/assistant/answer.py#L219-L247) | `system/agent/src/innova_agent/assistant` | Assistant: rule-based answers to why, what if and which customers, every number from a tool. |
 | [`decision-panel.tsx` → `DecisionPanel`](../../system/web/src/components/events/decision-panel.tsx#L24-L92) | `system/web/src/components/events` | Decision panel on the event detail: accept, edit or reject the proposal. |
 | [`events.py` → `event_decision`](../../system/agent/src/innova_agent/api/events.py#L273-L306) | `system/agent/src/innova_agent/api` | The decision goes through log_decision to one append-only audit_log row; nothing is sent. |
@@ -133,7 +133,7 @@ make test-e2e
 | # | What happens | Function | Test | Silver script |
 |---|---|---|---|---|
 | 1 | API /ui/events: the day's cards for one as_of, filtered by source. | [`events.py` → `events`](../../system/agent/src/innova_agent/api/events.py#L194-L216) | [`test_api_events.py::test_cards_equal_the_daily_run`](../../system/agent/tests/test_api_events.py#L124-L136) | — |
-| 2 | Today page: one row per item, ranked by urgency, margin and priority, with the counters. | [`page.tsx` → `TodayPage`](../../system/web/src/app/%28app%29/page.tsx#L56-L185) | [`events.spec.ts`](../../system/web/e2e/events.spec.ts) (Today ranks announced and predicted items with the summary, and filters by source) | — |
+| 2 | Today page: one row per item, ranked by urgency, margin and priority, with the counters. | [`page.tsx` → `TodayPage`](../../system/web/src/app/%28app%29/page.tsx#L56-L195) | [`events.spec.ts`](../../system/web/e2e/events.spec.ts) (Today ranks announced and predicted items with the summary, and filters by source) | — |
 | 3 | Assistant: rule-based answers to why, what if and which customers, every number from a tool. | [`answer.py` → `answer`](../../system/agent/src/innova_agent/assistant/answer.py#L219-L247) | [`test_assistant.py::test_why_states_urgency_action_and_numbers_from_the_tools`](../../system/agent/tests/test_assistant.py#L260-L277) | — |
 | 4 | Decision panel on the event detail: accept, edit or reject the proposal. | [`decision-panel.tsx` → `DecisionPanel`](../../system/web/src/components/events/decision-panel.tsx#L24-L92) | [`events.spec.ts`](../../system/web/e2e/events.spec.ts) (an announced item: impact tree, late customer line, draft, and Accept is logged) | — |
 | 5 | The decision goes through log_decision to one append-only audit_log row; nothing is sent. | [`events.py` → `event_decision`](../../system/agent/src/innova_agent/api/events.py#L273-L306) | [`test_api_events.py::test_decision_writes_one_audit_row`](../../system/agent/tests/test_api_events.py#L247-L280) | — |

@@ -35,7 +35,7 @@ endif
 .PHONY: help setup env need-env whereami dev down reload-data logs db-up db-shell data-shell migrate seed-synthetic contract-check create-admin \
         test test-agent test-web test-e2e lint import screenshots impact-run impact-compare eval-cases \
         eval-assistant seed-real bench bench-web nightly step-docs step-docs-check trace check hooks \
-        guard link-replay
+        guard link-replay simulate sim-compare
 
 help: ## Show targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -184,6 +184,14 @@ impact-compare: ## Compare two impact runs: make impact-compare OURS=<dir> REF=<
 link-replay: ## Saved v3 readings through the app's linking vs DATA_DIR's delay_events: make link-replay READINGS=… RUN_ID=… EMAILS=… CONFIG=… OUT=… [MODE=strict|silver]
 	@test -n "$(READINGS)" -a -n "$(RUN_ID)" -a -n "$(EMAILS)" -a -n "$(CONFIG)" -a -n "$(OUT)" || (echo "usage: make link-replay READINGS=... RUN_ID=... EMAILS=... CONFIG=... OUT=... [MODE=strict|silver] [DATA_DIR=...]" && exit 1)
 	cd $(AGENT) && uv run innova-agent link-replay --readings "$(abspath $(READINGS))" --run-id "$(RUN_ID)" --emails "$(abspath $(EMAILS))" --package "$(abspath $(DATA_DIR))" --config "$(abspath $(CONFIG))" --mode $(or $(MODE),strict) --out "$(abspath $(OUT))"
+
+simulate: ## Simulate the daily run per day: make simulate PACKAGE=<dir> ROOT=<sim_root> FROM=YYYY-MM-DD TO=YYYY-MM-DD [SOURCE=export|store] [RESUME=1]
+	@test -n "$(PACKAGE)" -a -n "$(ROOT)" -a -n "$(FROM)" -a -n "$(TO)" || (echo "usage: make simulate PACKAGE=... ROOT=... FROM=... TO=... [SOURCE=export|store] [RESUME=1]" && exit 1)
+	cd $(AGENT) && uv run innova-agent simulate --package "$(abspath $(PACKAGE))" --root "$(abspath $(ROOT))" --from $(FROM) --to $(TO) --source $(or $(SOURCE),export) $(if $(RESUME),--resume,)
+
+sim-compare: ## Compare two simulations (counts only): make sim-compare A=<root>/<sim_id> B=<root>/<sim_id>
+	@test -n "$(A)" -a -n "$(B)" || (echo "usage: make sim-compare A=... B=..." && exit 1)
+	cd $(AGENT) && uv run innova-agent sim-compare "$(abspath $(A))" "$(abspath $(B))"
 
 step-docs: ## Regenerate the step walkthroughs, docs/file-index.md and docs/system-map.md
 	cd $(AGENT) && uv run python scripts/step_docs.py
