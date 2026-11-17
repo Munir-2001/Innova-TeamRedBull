@@ -133,7 +133,7 @@ This checks the package in `DATA_DIR` (tables, columns, types, counts, synthetic
 ## Tests
 
 - `make contract-check` passes, and the share of high-confidence links is reported in the [numbers register](../../docs/evidence/numbers-register-2026-11-03.md) (coming from silver).
-- On synthetic data:
+- On generated test fixtures:
 
 ```bash
 cd system/agent && uv run pytest tests/test_contract_reader.py tests/test_data_contract.py tests/test_tools_read.py tests/test_pipeline.py

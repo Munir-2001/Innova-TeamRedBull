@@ -50,10 +50,10 @@ rules:
   # --- step-09 · proposal (and step-10 · planner decides) --------------------------------------------
   - {glob: "system/agent/src/innova_agent/tools/*", home: step-09, role: "One of the nine typed tools"}
   - {glob: "system/agent/src/innova_agent/pipeline/*", home: step-09, role: "The daily run: the day's items through the tools in the fixed order"}
-  - {glob: "system/agent/src/innova_agent/evals/*", home: step-09, role: "The fixed pipeline eval cases (synthetic)"}
+  - {glob: "system/agent/src/innova_agent/evals/*", home: step-09, role: "The fixed pipeline eval cases (test fixtures)"}
   - {glob: "system/agent/src/innova_agent/assistant/*", home: step-10, role: "The assistant panel on the event detail"}
   - {glob: "system/agent/src/innova_agent/exports/*", home: step-10, role: "CSV and PDF exports"}
-  - {glob: "system/evals/*", home: step-09, role: "Fixed eval cases (synthetic)"}
+  - {glob: "system/evals/*", home: step-09, role: "Fixed eval cases (test fixtures)"}
   - {glob: "system/web/src/app/(app)/page.tsx", home: step-10, role: "Today screen (screen 1)"}
   - {glob: "system/web/src/app/(app)/events/*", home: step-10, role: "Delay event detail (screens 2 and 5)"}
   - {glob: "system/web/src/app/api/exports/*", home: step-10, role: "Route handler: CSV / PDF download"}
@@ -83,13 +83,13 @@ rules:
   - {glob: "system/web/src/lib/i18n/*", home: app-shell, role: "UI language: Italian and English"}
 
   # --- shared-plumbing -------------------------------------------------------------------------
-  - {glob: "system/agent/src/innova_agent/fixtures/*", home: shared-plumbing, role: "Synthetic data generator"}
+  - {glob: "system/agent/src/innova_agent/fixtures/*", home: shared-plumbing, role: "Test fixture generator"}
   - {glob: "system/agent/src/innova_agent/api/*", home: shared-plumbing, role: "HTTP endpoint of the agent API"}
   - {glob: "system/agent/alembic*", home: shared-plumbing, role: "Postgres migrations (Alembic)"}
-  - {glob: "system/agent/tests/*", home: shared-plumbing, role: "pytest test or helper (synthetic data only)"}
+  - {glob: "system/agent/tests/*", home: shared-plumbing, role: "pytest test or helper (generated test fixtures only)"}
   - {glob: "system/web/src/lib/api/*", home: shared-plumbing, role: "Server-side calls to the agent API, parsed with zod"}
   - {glob: "system/web/tests/unit/*", home: shared-plumbing, role: "Vitest unit test or setup"}
-  - {glob: "system/web/e2e/*", home: shared-plumbing, role: "Playwright e2e test or helper (synthetic data)"}
+  - {glob: "system/web/e2e/*", home: shared-plumbing, role: "Playwright e2e test or helper (test fixtures)"}
 
   # --- run-and-deploy --------------------------------------------------------------------------
   - {glob: "Makefile", home: run-and-deploy, role: "Every developer command (make help lists them)"}
@@ -122,7 +122,7 @@ rules:
   - {glob: "system/web/public/*", home: run-and-deploy, role: "Static files folder (kept empty)"}
 
   # --- docs-and-results ------------------------------------------------------------------------
-  - {glob: "README.md", home: docs-and-results, role: "What the app does and how to run it on synthetic data"}
+  - {glob: "README.md", home: docs-and-results, role: "What the app does and how to run it on live data"}
   - {glob: "CLAUDE.md", home: docs-and-results, role: "Project rules for the coding agent and for people"}
   - {glob: "CONTRIBUTING.md", home: docs-and-results, role: "How we work: branch, PR, make test must pass"}
   - {glob: "docs/*", home: docs-and-results, role: "Living doc"}
@@ -148,7 +148,7 @@ rules:
 # ---------------------------------------------------------------------------------------------
 overrides:
   system/agent/scripts/step_docs.py: {home: run-and-deploy, role: "make step-docs: walkthrough tables, file index and system map from the code; --check fails on drift"}
-  system/agent/scripts/trace.py: {home: run-and-deploy, role: "make trace: one synthetic email through every hop -> docs/follow-one-email.md; EVENT=<key> prints to stdout only"}
+  system/agent/scripts/trace.py: {home: run-and-deploy, role: "make trace: one test-fixture email through every hop -> docs/follow-one-email.md; EVENT=<key> prints to stdout only"}
   system/agent/tests/test_step_docs.py: {home: run-and-deploy, role: "step pages, file index and system map equal a fresh generation; one home per file; every module reachable"}
   system/agent/tests/test_trace_doc.py: {home: run-and-deploy, role: "follow-one-email equals a fresh trace; every function it names exists"}
   .github/workflows/docs-check.yml: {home: run-and-deploy, role: "GitHub Actions: the docs checks (step-docs, trace) and the real-data guard, no Docker"}
@@ -171,7 +171,7 @@ overrides:
   steps/s01_email_in/attachments.py: {role: "Reads the text layer of PDF attachments (page limit, safe cleaning)"}
   steps/s02_delay_event/store.py: {role: "The extraction store: a DuckDB file keyed by message-id, insert-only"}
   system/agent/src/innova_agent/pipeline/triage.py: {home: step-03, role: "Flow 1: the day's emails to their delay events and PO links"}
-  system/agent/tests/nightly_helpers.py: {home: step-01, role: "Test helper: fake ERP source, synthetic mbox, tiny risk model"}
+  system/agent/tests/nightly_helpers.py: {home: step-01, role: "Test helper: fake ERP source, fixture mbox, tiny risk model"}
   system/agent/tests/test_nightly_analytics.py: {home: step-01, role: "Test: a nightly run leaves contract + analytics store in current; every API endpoint answers on it; as_of and the lock hold"}
   system/agent/tests/test_nightly_export.py: {home: step-01, role: "Test: the export step from read-only views"}
   system/agent/tests/test_nightly_runner.py: {home: step-01, role: "Test: step order, stop on failure, atomic current switch"}
@@ -190,8 +190,8 @@ overrides:
   steps/s02_delay_event/labels/metrics.py: {role: "Confusion counts, Wilson interval, Cohen's kappa"}
   steps/s02_delay_event/labels/report.py: {role: "Writes label_score.md and label_score.csv"}
   system/agent/src/innova_agent/tools/read_email.py: {home: step-02, role: "Tool: the delay events of one email as the engine sees them (no body)"}
-  system/agent/tests/fixtures_labels.py: {home: step-02, role: "Test helper: synthetic labelling sheets with expected scores"}
-  system/agent/tests/test_label_score.py: {home: step-02, role: "Test: label-score metrics, sheet loading and CLI on synthetic sheets"}
+  system/agent/tests/fixtures_labels.py: {home: step-02, role: "Test helper: generated labelling sheets with expected scores"}
+  system/agent/tests/test_label_score.py: {home: step-02, role: "Test: label-score metrics, sheet loading and CLI on generated sheets"}
   system/agent/tests/test_llm_provider.py: {home: step-02, role: "Test: Ollama status and rephrase calls (mocked)"}
   system/agent/tests/test_nightly_extract.py: {home: step-02, role: "Test: the extract step with the scripted provider"}
   system/agent/tests/test_nightly_clean.py: {home: step-02, role: "Test: line cleaning and PO candidates"}
@@ -330,7 +330,7 @@ overrides:
   system/agent/src/innova_agent/pipeline/calls.py: {role: "Calls a tool through the registry and raises if it fails"}
   system/agent/src/innova_agent/pipeline/options.py: {role: "Knobs of the daily run (how predicted lines are picked)"}
   system/agent/src/innova_agent/pipeline/models.py: {role: "Shapes of the daily run: DailyRun, DayItem, summary"}
-  system/agent/src/innova_agent/evals/cases.py: {role: "The 20 synthetic eval cases (make eval-cases)"}
+  system/agent/src/innova_agent/evals/cases.py: {role: "The 20 eval cases of the test fixtures (make eval-cases)"}
   system/agent/src/innova_agent/evals/case_runner.py: {role: "Runs the daily pipeline per day, cached, to pick and record the cases"}
   system/agent/src/innova_agent/evals/case_copies.py: {role: "Package copies for eval cases the default package cannot show"}
   system/agent/src/innova_agent/assistant/__init__.py: {home: shared-plumbing, role: "Package marker"}
@@ -360,7 +360,7 @@ overrides:
   system/agent/src/innova_agent/api/localize.py: {home: step-10, role: "Italian and English display text for engine strings, and the one-line reason"}
   system/agent/src/innova_agent/demo.py: {home: step-10, role: "Demo mode: picks the demo cases and writes the append-only reset marker"}
   system/agent/src/innova_agent/drafting.py: {home: step-09, role: "Draft text from facts; an LLM rephrase only if every fact is unchanged"}
-  system/evals/delay_cases.jsonl: {role: "The 20 synthetic delay cases with expected action, counts and tool order"}
+  system/evals/delay_cases.jsonl: {role: "The 20 test fixture delay cases with expected action, counts and tool order"}
   system/evals/assistant_tools.jsonl: {role: "Assistant questions with the tools and answer kind expected"}
   "system/web/src/app/(app)/page.tsx": {role: "Today: one row per delay of the day, sorted by urgency and priority"}
   "system/web/src/app/(app)/events/[key]/page.tsx": {role: "Delay event detail: impact tree, slack, proposal, draft, assistant"}
@@ -548,16 +548,16 @@ overrides:
   steps/shared/data/base.py: {role: "ChainData: the one read interface of engine and tools, with the as_of rules"}
   steps/shared/data/contract_data.py: {role: "ContractData: ChainData over a contract package"}
   system/agent/src/innova_agent/fixtures/__init__.py: {role: "Package marker"}
-  system/agent/src/innova_agent/fixtures/chain_world.py: {role: "Builds the synthetic supply chain: items, BOMs, customers, orders, POs"}
+  system/agent/src/innova_agent/fixtures/chain_world.py: {role: "Builds the test fixture supply chain: items, BOMs, customers, orders, POs"}
   system/agent/src/innova_agent/fixtures/chain_events.py: {role: "Adds the delay events and the named test cases to that world"}
-  system/agent/src/innova_agent/fixtures/chain_tables.py: {role: "Turns the synthetic world into the contract tables"}
-  system/agent/src/innova_agent/fixtures/chain_writer.py: {role: "Writes the synthetic contract package, refusing a real-data folder"}
-  system/agent/src/innova_agent/fixtures/chain_scale.py: {role: "The real-scale synthetic package (make seed-real)"}
+  system/agent/src/innova_agent/fixtures/chain_tables.py: {role: "Turns the fixture world into the contract tables"}
+  system/agent/src/innova_agent/fixtures/chain_writer.py: {role: "Writes the test fixture contract package, refusing a real-data folder"}
+  system/agent/src/innova_agent/fixtures/chain_scale.py: {role: "The real-scale test fixture package (make seed-real)"}
   system/agent/src/innova_agent/fixtures/chain_scale_sql.py: {role: "SQL steps of the real-scale package, one per table group"}
   system/agent/src/innova_agent/fixtures/catalog.py: {role: "Invented suppliers, items and email snippets (IT / EN)"}
   system/agent/src/innova_agent/fixtures/scenario.py: {role: "Simulates POs and supplier email traffic (v1 origin, feeds the read model)"}
   system/agent/src/innova_agent/fixtures/export.py: {role: "Turns that simulation into the analytics-store tables (v1 origin)"}
-  system/agent/src/innova_agent/fixtures/writer.py: {role: "Writes the synthetic analytics store with the real DATA_DIR layout"}
+  system/agent/src/innova_agent/fixtures/writer.py: {role: "Writes the test fixture analytics store with the real DATA_DIR layout"}
   system/web/src/lib/api/client.ts: {role: "Every call to the agent API, server-side, parsed with zod"}
   system/web/src/lib/api/config.ts: {role: "The agent URL and internal token (server env only)"}
   system/web/src/lib/api/events.ts: {role: "zod schemas of the impact-events API"}
@@ -569,23 +569,23 @@ overrides:
   system/web/src/lib/fixtures.ts: {home: shared-plumbing, role: "Invented data for the unit tests"}
   system/agent/tests/__init__.py: {role: "Package marker"}
   system/agent/tests/conftest.py: {role: "Test setup: DB fixtures on the separate innova_test DB"}
-  system/agent/tests/tools_helpers.py: {role: "Test helper: shared synthetic package for tool tests"}
+  system/agent/tests/tools_helpers.py: {role: "Test helper: shared fixture package for tool tests"}
   system/agent/tests/test_cli.py: {role: "Test: seed and create-user commands"}
   system/agent/tests/test_logging.py: {role: "Test: email scrubbing in logs"}
-  system/agent/tests/test_machine_lock.py: {role: "Test: laptop / local / silver x synthetic / real at every opening point; local root, repo and symlink cases; whereami"}
+  system/agent/tests/test_machine_lock.py: {role: "Test: laptop / local / silver x test fixtures / live data at every opening point; local root, repo and symlink cases; whereami"}
   system/agent/tests/test_data_shell.py: {role: "Test: data-shell opens read-only, refuses writes and outside files, machine lock first"}
   system/agent/tests/test_workdays.py: {role: "Test: Italian calendar and closures"}
   system/agent/tests/test_today_in_rome.py: {role: "Test: today is the Italian date"}
   system/agent/tests/test_bench.py: {role: "Test: the bench steps, report and CLI on a tiny real-scale package"}
   system/agent/tests/test_app_role.py: {role: "Test: the app DB role may only append to the audit log"}
   system/agent/tests/test_contract_reader.py: {role: "Test: a valid package passes, each defect is reported"}
-  system/agent/tests/test_contract_chain.py: {role: "Test: the synthetic package matches the contract"}
+  system/agent/tests/test_contract_chain.py: {role: "Test: the fixture package matches the contract"}
   system/agent/tests/test_contract_optional.py: {role: "Test: optional contract parts"}
   system/agent/tests/test_contract_schema_doc.py: {role: "Test: the schema doc equals the code"}
   system/agent/tests/test_data_contract.py: {role: "Test: ContractData reads and as_of rules"}
   system/agent/tests/test_perf_equality.py: {role: "Test: fast paths return exactly the slow-path output"}
   system/agent/tests/test_risk_scores.py: {role: "Test: latest Monday's risk scores on or before as_of"}
-  system/agent/tests/test_fixtures.py: {role: "Test: synthetic analytics store (schema, determinism, as_of)"}
+  system/agent/tests/test_fixtures.py: {role: "Test: fixture analytics store (schema, determinism, as_of)"}
   system/agent/tests/test_chain_scale.py: {role: "Test: real-scale generator on a tiny factor"}
   system/web/tests/unit/setup.ts: {role: "Vitest setup"}
   system/web/tests/unit/server-only-stub.ts: {role: "Stub for server-only imports in unit tests"}
@@ -598,7 +598,7 @@ overrides:
   # === run-and-deploy ==========================================================================
   system/agent/config/rules.json: {role: "Trigger thresholds used by Settings and the line detail's follow-up preview"}
   system/agent/config/costs.example.yaml: {role: "Example cost figures for innova-agent evidence value"}
-  system/agent/tests/test_export_results.py: {home: run-and-deploy, role: "Test: system/silver/export_results.py on a tiny synthetic store"}
+  system/agent/tests/test_export_results.py: {home: run-and-deploy, role: "Test: system/silver/export_results.py on a tiny fixture store"}
   system/web/tests/unit/security-headers.test.ts: {home: run-and-deploy, role: "Unit test: security headers on every path"}
 
   # === docs-and-results ========================================================================

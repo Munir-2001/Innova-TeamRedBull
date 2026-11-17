@@ -1,6 +1,6 @@
 # Data contract: silver Mac → app (v3, 30 Oct 2026)
 
-- **Part A** is the contract generated on the silver Mac (`pipeline/make_data_contract.py`, package of 30 Oct), copied verbatim from `docs/silver/2026-10-30/docs/data-contract.md`. **It is authoritative** for table names, columns, types and value formats. The synthetic generator, the importer and the engine follow it.
+- **Part A** is the contract generated on the silver Mac (`pipeline/make_data_contract.py`, package of 30 Oct), copied verbatim from `docs/silver/2026-10-30/docs/data-contract.md`. **It is authoritative** for table names, columns, types and value formats. The test fixture generator, the importer and the engine follow it.
 - **Part B** holds the app-side rules: how the app reads the tables, replay safety, validation, and the tables still missing.
 - Earlier versions are in `docs/silver/2026-10-29/` and `archive/docs/`.
 
@@ -415,7 +415,7 @@ Keys and links: delay_events (a, s, n, r) -> po_lines; po_lines.item = productio
   - `synthetic`: true or false
   - `row_counts`
 
-  The synthetic generator writes the same package with `synthetic: true`.
+  The live package says `false`. The test fixture generator writes the same package with `synthetic: true`.
 - **Validation.** The importer checks the whole package before it writes anything, and refuses it if:
   - a required table or column is missing
   - a type is wrong
@@ -453,7 +453,7 @@ Keys and links: delay_events (a, s, n, r) -> po_lines; po_lines.item = productio
     - **need date = planned completion − 1 day**
     - customer due = `d_original`, else requested
   - PO line: `d_original` is stable; the current date (`d_due`) is final and never an input.
-  - The synthetic generator writes both a planned and a final date, so a test catches any use of the final one.
+  - The test fixture generator writes both a planned and a final date, so a test catches any use of the final one.
   - (Replaces the 29 Oct decision "planned start = earliest component `d_needed`".)
 - **Single-valued links.** One component per production-order component line, and one customer line per production order (as-built). Fan-out happens per item: production orders needing the same item in the same month, p50 5, p90 72.
 - **Delay events.**
@@ -481,7 +481,7 @@ Keys and links: delay_events (a, s, n, r) -> po_lines; po_lines.item = productio
 | Table | Status | Until then |
 |---|---|---|
 | stock_projection (item, warehouse, day, on_hand, safety_stock) | blocked (Innova) | **stock-unknown mode**: free stock = 0, results flagged `stock_unknown` |
-| risk_scores (as_of, a, s, n, r, scored_by, p_late, expected_slip_days, top_reasons, model_version) | **shape agreed (31 Oct, columns `scored_by` / `model_version` added 2 Nov, #3), see B6**; risk model v2 built on silver (1 Nov, PR-AUC 0.674); synthetic scores in the generator; silver's export in the contract format pending | optional table: absent = email delays only |
+| risk_scores (as_of, a, s, n, r, scored_by, p_late, expected_slip_days, top_reasons, model_version) | **shape agreed (31 Oct, columns `scored_by` / `model_version` added 2 Nov, #3), see B6**; risk model v2 built on silver (1 Nov, PR-AUC 0.674); fixture scores in the test fixture generator; silver's export in the contract format pending | optional table: absent = email delays only |
 | ship-to-arrival days | reference engine uses ship date + 3 days | constant 3 days, as the reference |
 | T terms per product family (arrival → production end, production end → shipment) | **shape agreed 3 Nov (#7), see B8**: T1 stays the engine rule (need = planned completion − 1 day), T2 per family in `time_terms`; family in `item_master.ar_famprod`; silver's export pending | optional: absent table or family = T2 of 0 (the reference slack) |
 | supplier p80 re-slip as of a date (risk arrival mode) | inside build_impact_v0.py on silver | the app recomputes it from delay_events known before as_of |
@@ -497,12 +497,12 @@ Silver's weekly supplier risk list (`docs/silver/2026-10-31/docs/plan-risk-throu
 | p_late | DOUBLE | required, in [0, 1] | probability the line is received more than 7 days after `d_original` |
 | expected_slip_days | DOUBLE | | expected days late (null allowed) |
 | top_reasons | VARCHAR | | up to three feature names, most important first, joined with `;` (null allowed) |
-| model_version | VARCHAR | required | the model that produced the row (silver's export: `risk_v2_2026-11-01`; synthetic: `risk_v2_synthetic`) |
+| model_version | VARCHAR | required | the model that produced the row (silver's export: `risk_v2_2026-11-01`; test fixtures: `risk_v2_synthetic`) |
 
 - **Two sets (`scored_by`).** `tuned_train_only` is the **honest set**: the model tuned on training data only, scored on the weeks outside it (Apr–Dec 2025 on silver). It is what a replay may use without hindsight, so **the app reads it by default** (`ChainData.risk_scores(as_of, scored_by=HONEST_SET)`, setting `risk_scored_by`) for the 2025 replay and the demo. `v2_final_in_sample` is the final v2 model on every week, in sample: more rows, optimistic scores; for comparison only.
 - **Real export (2 Nov).** Silver's risk model v2 (1 Nov) exports both sets with `model_version = 'risk_v2_2026-11-01'`: weekly snapshots on Mondays, about 1,800 open lines per week, mean `p_late` about 0.28, median `expected_slip_days` about 4. Honest-set quality on Apr–Dec 2025: PR-AUC 0.674, ROC-AUC 0.815, top-50 precision 73.8 %, days-late MAE 10.4 days. The predicted-late list is the top 50 per week (`risk_top_k`) or `p_late >= 0.6` (`risk_p_min`).
 - **Optional until silver exports it; absent table = email delays only.**
-- **Synthetic scores.** The generator scores every open PO line (`d_order <= monday`, not fully received on or before it) on every Monday from the first Monday on or after the start date to the export date: `p_late` = 0.10 + 0.55 × supplier late rate + 0.25 × (received > 7 days late, hindsight) + noise in ±0.08, clipped to [0.01, 0.99]; `expected_slip_days = round(p_late × 14, 1)`; `top_reasons` = three names drawn from a fixed vocabulary. The `v2_final_in_sample` set holds every Monday; the `tuned_train_only` set only the Mondays from 1 April of the start year on (the honest window), with the same draw plus its own noise in ±0.05 (seeded separately), so the two sets differ a little. `model_version = risk_v2_synthetic`. Each row has its own seeded rng, so the other tables are unchanged. One named case, `risk_predicted` (`truth/chain_cases.json`), is a line with no delay email, open at the anchor Monday and feeding a demand, forced to `p_late = 0.85` in both sets.
+- **Test fixture scores.** The generator scores every open PO line (`d_order <= monday`, not fully received on or before it) on every Monday from the first Monday on or after the start date to the export date: `p_late` = 0.10 + 0.55 × supplier late rate + 0.25 × (received > 7 days late, hindsight) + noise in ±0.08, clipped to [0.01, 0.99]; `expected_slip_days = round(p_late × 14, 1)`; `top_reasons` = three names drawn from a fixed vocabulary. The `v2_final_in_sample` set holds every Monday; the `tuned_train_only` set only the Mondays from 1 April of the start year on (the honest window), with the same draw plus its own noise in ±0.05 (seeded separately), so the two sets differ a little. `model_version = risk_v2_synthetic`. Each row has its own seeded rng, so the other tables are unchanged. One named case, `risk_predicted` (`truth/chain_cases.json`), is a line with no delay email, open at the anchor Monday and feeding a demand, forced to `p_late = 0.85` in both sets.
 
 ## B7. supplier_profile (app side, 3 Nov 2026, #12)
 Optional reference data: the language each supplier writes in, so the supplier draft opens in it. Not dated (as-of agnostic: the same on every replay day). File `contract/supplier_profile.parquet`, key `(supplier)`, no link check (a profile row without PO lines is harmless).
@@ -515,7 +515,7 @@ Optional reference data: the language each supplier writes in, so the supplier d
 - **Use.** `ChainData.supplier_language(account)`; `GET /ui/events/{key}/draft` returns it as `supplier_language`. The draft opens in the supplier's language if `it` or `en`, in English for another listed language, else (no table, no row) in the UI language. The engine never reads it.
 - **Absent table or account = unknown.** A value outside the list fails the contract check (as every enum); a duplicated account too.
 - **Silver must export it** (not yet): one row per supplier account with a known language. Candidate sources on the silver Mac, in order: a language or country field of the supplier registry if the ERP has one (Italy → `it`); else the most frequent language of the supplier's own emails (`sender_role = 'supplier'`, last 12 months, at least 3 emails; a language check on the text, not a field the contract has today). Exported by the nightly job as an optional view named `supplier_profile` in the export config (`docs/reference/nightly.md`), like `risk_scores`.
-- **Synthetic.** The catalog language (`it` for the 1901 group, `en` for 1902/1906), `de` for the one GmbH, and every 6th account (sorted) left out: 12 `it`, 4 `en`, 1 `de`, 3 missing of 20. The real-scale package: 1901 → `it`, else `en`, every 6th account left out. No other table changes.
+- **Test fixtures.** The catalog language (`it` for the 1901 group, `en` for 1902/1906), `de` for the one GmbH, and every 6th account (sorted) left out: 12 `it`, 4 `en`, 1 `de`, 3 missing of 20. The real-scale package: 1901 → `it`, else `en`, every 6th account left out. No other table changes.
 
 ## B8. time_terms and item_master.ar_famprod (app side, 3 Nov 2026, #7)
 The customer margin the proposal promises is `customer due − (new arrival + T1 + T2)`. Silver's #7 finding: **T1** (arrival → production end) is already the engine rule (need date = planned completion − 1 day, so the new completion carries it); **T2** (production completed → customer shipped) is measured per product family of the produced item. The engine subtracts it in a separate post-parity step (`reference/margin.py`, `docs/reference/post-parity/time-terms.md`).
@@ -532,7 +532,7 @@ File `contract/time_terms.parquet`, optional, key `(family)`, reference data (as
 - **`item_master.ar_famprod`** (VARCHAR, `artico.ar_famprod`): a new **optional column** of the contract item table. A package without it passes the check and is read as "no family" (all null). **Silver must add it to the item_master export.**
 - **Use.** Margin of an as-built link = `customer_due − (new_completion + T2)`; of a BOM link = `−delay_days − T2`. The produced item is the link's production order item (`prod_item`) for as-built demand, the customer line's item for BOM demand. T2 = the family's median (setting `MARGIN_T2=median`, the default) or p80 (`MARGIN_T2=p80`), rounded up to whole days. `MARGIN_T2=off`, no table, no family or no row for the family: T2 = 0, i.e. the reference slack (parity mode). `impact_links` carries `t2_days` and `t2_source` (`median`, `p80` or `none`).
 - **Silver must export it** (not yet): one row per family from the as-built history (production completed → customer line shipped), median and p80 in days and the number of links. Silver's #7 numbers: overall median 2 d, p80 8 d; slower families medians 3–13 d, p80s 14–38 d. Exported by the nightly job as an optional view named `time_terms` (`docs/reference/nightly.md`), like `risk_scores`. The values are aggregates over the history, so a replay of 2025 reads terms that include later shipments: accepted as a calibration constant, like the risk model's training (decisions, 3 Nov).
-- **Synthetic.** Families on produced items: fan products `FC`, kits and the sub-assembly `KT` (no `time_terms` row: T2 falls back to 0), `PD0816AA` and `PD0832AA` `AH`, `PD0824AA` `CH`, the other products `HP`; components have none. Terms: HP 2 / 8 (1,840 links), FC 2 / 8 (610), AH 5 / 14 (220), CH 11 / 32 (64). Assigned by code, without the rng: no other table changes. The real-scale package: products `HP`, 1 in 10 `AH`, 1 in 20 `CH`, kits and subs `KT`; the same four terms.
+- **Test fixtures.** Families on produced items: fan products `FC`, kits and the sub-assembly `KT` (no `time_terms` row: T2 falls back to 0), `PD0816AA` and `PD0832AA` `AH`, `PD0824AA` `CH`, the other products `HP`; components have none. Terms: HP 2 / 8 (1,840 links), FC 2 / 8 (610), AH 5 / 14 (220), CH 11 / 32 (64). Assigned by code, without the rng: no other table changes. The real-scale package: products `HP`, 1 in 10 `AH`, 1 in 20 `CH`, kits and subs `KT`; the same four terms.
 
 ## B10. Working days in the engine output (app side, 9 Nov 2026)
 No new input. The engine adds three output columns at the end of its tables (after the T2 columns), always filled, counted on the Italian calendar (`steps/shared/workdays.py`); the calendar columns do not change:
@@ -569,6 +569,6 @@ The contract carries no email text (privacy rule). For the on-prem or demo run o
 - **Off by default.** The app shows it only with the setting `SHOW_EMAIL_TEXT=true`, and only in the event detail (`GET /ui/events/{key}/email-text`), as a collapsible "Testo dell'email" card. With the setting off the endpoint answers 404 and the table is never read.
 - **Never logged, never exported.** No log line, audit row, CSV / PDF export, assistant answer or draft holds it; the engine never reads it.
 - **Silver may export it** for the on-prem or demo run only (the `body_text` of the extraction's email table, for the emails in `delay_events`), as an optional view named `email_bodies`. Never in a package that leaves the silver Mac.
-- **Synthetic.** One short fake Italian text per email of the delay events (order number, item, new date; no names). Not generated at real scale.
+- **Test fixtures.** One short fake Italian text per email of the delay events (order number, item, new date; no names). Not generated at real scale.
 
 **Real data never comes to this laptop.** Silver runs the app's engine on its own contract-format export.

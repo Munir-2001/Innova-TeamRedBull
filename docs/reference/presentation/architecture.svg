@@ -125,7 +125,7 @@
   <!-- Guarantees -->
   <rect class="pill" x="390" y="500" width="750" height="56" rx="10"/>
   <text class="s" x="408" y="523">The tool only advises: no email is sent without a click · no ERP or Cyberplan date is changed · on-prem, no cloud</text>
-  <text class="s" x="408" y="543">The LLM only extracts and drafts; the engine decides, with table-driven tests · this laptop: code and synthetic data only</text>
+  <text class="s" x="408" y="543">The LLM only extracts and drafts; the engine decides, with table-driven tests · live data under DATA_DIR, never in git</text>
 
   <text class="note" x="40" y="612">Silver Mac shares schemas, value ranges and aggregate reports, never rows. The engine code written in the app is run on real history on the silver Mac (parity on 816 events).</text>
 </svg>

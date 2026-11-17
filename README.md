@@ -15,7 +15,7 @@ The agent proposes, the planner decides. Each box links to its page in [`steps/`
 
 ```mermaid
 flowchart LR
-  subgraph SILVER["Silver Mac: real Innova data, never in git"]
+  subgraph SILVER["Data machine: live Innova data, never in git"]
     direction TB
     S1["1 Email in"] --> S2["2 Delay event (LLM)"]
     PKG[("contract package")]
@@ -23,7 +23,7 @@ flowchart LR
     S2 --> PKG
     RM --> PKG
   end
-  subgraph APP["Laptop / app: real data in ~/InnovaData, synthetic fixtures in git"]
+  subgraph APP["App: reads the live package from local files under DATA_DIR"]
     direction LR
     subgraph READ["READ THE EMAIL"]
       S3["3 PO line"] --> S4["4 New date"]
@@ -37,9 +37,7 @@ flowchart LR
     S4 --> S5
     S7 --> S9
   end
-  DRIVE[("team Drive: real exports")]
-  PKG -->|"same package format"| S3
-  SILVER -.->|"aggregates only"| DRIVE
+  PKG -->|"local files under DATA_DIR"| S3
   click S1 "steps/01-email-in/README.md"
   click S2 "steps/02-delay-event/README.md"
   click S3 "steps/03-po-line/README.md"
@@ -52,7 +50,7 @@ flowchart LR
   click S10 "steps/10-planner-decides/README.md"
 ```
 
-Real data lives on the silver Mac, the team Drive and, since 11 Nov 2026, this laptop under `~/InnovaData/` only (never in the repo). The repo, its tests and CI hold synthetic fixtures only; the same code runs everywhere (`make whereami` says which machine and data a checkout uses). Rules and the guard: [CLAUDE.md, "Machines"](CLAUDE.md).
+The app runs on Innova's live data (NDA signed 16 Nov 2026). It reads the data only from local DB files under `DATA_DIR`: the contract package (parquet) and the DuckDB files. Real files never go into git; tests use generated test fixtures. `make whereami` says which machine and data a checkout uses.
 
 ## Status
 
@@ -74,14 +72,15 @@ From [docs/status/silver-latest.md](docs/status/silver-latest.md) (numbers from 
 | [10 Planner decides](steps/s10_planner_decides/README.md) | done | assistant numbers 11/11 correct; API warm p95 2–5 ms | 2026-11-04 |
 <!-- status:end -->
 
-## Run it (synthetic data)
+## Run it (live data)
 
 Needs Docker Desktop, [uv](https://docs.astral.sh/uv/) and pnpm. **Step by step, the databases and live data: [docs/setup.md](docs/setup.md).**
 
 ```bash
-make setup           # .env, Python and Node dependencies, Playwright browser
+make env PROFILE=silver DATA_DIR=/abs/path/to/live-package   # .env pointing at the local live files
+make setup           # Python and Node dependencies, Playwright browser
 make hooks           # once per clone: the real-data guard runs before every commit
-make seed-synthetic  # the synthetic contract package
+make whereami        # check: contract package real, ✓ allowed
 make dev             # the full stack: web on http://localhost:3000, API docs on :8000/docs
 ```
 

@@ -774,3 +774,12 @@ No `innova-agent` command or `make` target changed.
   - confirm on silver's 40-PDF accuracy set;
   - re-run the cleaning numbers there.
   - This supersedes the PyMuPDF choice of 12 Nov and the 1.x pin above.
+
+## 2026-11-16 — Live data and cloud LLMs (NDA signed)
+- **Decision (owner, 16 Nov).** The NDA with Innova is signed and Innova has given permission to work on the live data, cloud LLMs included. The plan moves from synthetic data to live data: the demo and the nightly run on Innova's data.
+- **Where the data lives.** In local files on the machines covered by the NDA, under `DATA_DIR`: the contract package (parquet), the DuckDB files (analytics, extraction store, LLM readings) and the mailbox file. The software reads only these local files, read-only; no run-time fetch from a shared drive or remote database, no hard-coded data paths.
+- **Git stays clean.** Real files never go into any repo (this one, its tests, fixtures, docs, logs and commits, and the prototypes). Tests keep generated fixtures; docs keep aggregates only.
+- **Cloud LLMs.** Anthropic Claude (Haiku) and Google Gemini may be used for extraction, analysis and drafting, through the provider interface only, behind a guard that requires the consent setting (the NDA reference). The key stays in `.env`; logs keep counts and hashes only.
+- **Unchanged.** Deterministic code still decides links, impact, proposals and priority; no email is sent without a planner's approval; the audit log is append-only; MRP dates are never changed.
+- Why: the project's deadline needs the app working on Innova's own data, and the NDA now covers it. CLAUDE.md (Machines and data, Hard rules) was updated to match.
+- **Replaces part of 11 Nov** (real-data safeguards, #43): the `MACHINE=local` lock, the profile and the real-data guard stay; "real data only in `~/InnovaData/`" becomes "under `REAL_DATA_ROOT`" (default unchanged), and "no cloud APIs" becomes "the approved cloud LLMs through the provider interface, after the consent guard (#52)".

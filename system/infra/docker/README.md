@@ -48,14 +48,14 @@ It never overwrites an existing `.env`.
 
 **Choose the machine and the data** with `MACHINE` and `DATA_DIR` in `.env`. **Always use an absolute path.**
 
-- **Laptop, demo data** (default): `make env` writes `MACHINE=laptop` and points `DATA_DIR` at the synthetic dataset, which `make dev` creates automatically. No real company data is needed. On `MACHINE=laptop` the app **refuses** any data not marked synthetic (the API answers 503 with the path and the fix), so real data cannot be opened by accident.
-- **Silver Mac, real Innova data:** keep the data **outside the repo** and run
+- **Live Innova data:** keep the live package (local DB files) **outside the repo** and run
   `make env PROFILE=silver DATA_DIR=/Users/<you>/innova-data`.
-  This writes `MACHINE=silver` and `DEMO_REAL_DATA=true`; `LLM_PROVIDER` stays `fake` until the GPU is free. Never copy real data into the repo, or onto a shared drive or cloud folder. The folder is mounted **read-only**; the app cannot change it.
-- **This laptop, real Innova data (since 11 Nov 2026):** the data lives only under `~/InnovaData/`. Copy `profiles/local.example.yaml` to `profiles/local.yaml` (git-ignored) and run `make check`, then `make dev`. The profile sets `MACHINE=local`: the lock opens real data only when `DATA_DIR` resolves under `REAL_DATA_ROOT` (default `~/InnovaData`) and outside the repo; `make dev` checks this on the host before mounting the folder read-only at `/data` (inside the container `REAL_DATA_ROOT=/data`). `.env` stays a laptop `.env`; tests never read the profile.
+  This writes `MACHINE=silver` and `DEMO_REAL_DATA=true`; `LLM_PROVIDER` stays `fake` until the GPU is free. Share the live package only between people covered by the NDA: never put it into the repo or any git repo. The folder is mounted **read-only**; the app cannot change it.
+- **Test fixtures** (the default without a profile): `make env` writes `MACHINE=laptop` and points `DATA_DIR` at the generated test fixtures, which `make dev` creates if missing. On `MACHINE=laptop` the app **refuses** the live package (the API answers 503 with the path and the fix).
+- **A team laptop on the live package:** copy `profiles/local.example.yaml` to `profiles/local.yaml` (git-ignored, `MACHINE=local`, `DATA_DIR` under `REAL_DATA_ROOT`, default `~/InnovaData`) and run `make check`, then `make dev`.
 - **The real-data guard:** run `make hooks` once per clone (pre-commit hook; CI runs the same check).
 - **An existing `.env`** is never overwritten: `make env PROFILE=…` prints the lines to change by hand.
-- **Check before starting:** `make whereami` prints the profile, `DATA_DIR`, whether the data is synthetic or real, the LLM and the feature flags, and a ✓/✗ line (no data shown). Compose passes `MACHINE` to the agent container.
+- **Check before starting:** `make whereami` prints the profile, `DATA_DIR`, whether the data is the live package or the test fixtures, the LLM and the feature flags, and a ✓/✗ line (no data shown). Compose passes `MACHINE` to the agent container.
 
 ## 4. Start everything
 

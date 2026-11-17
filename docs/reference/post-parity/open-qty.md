@@ -1,6 +1,6 @@
 # Post-parity fix: other open PO lines supply their open qty
 
-Branch `fix/open-qty-other-supply`, from `impact-chain`. **Not merged: it waits for the parity report** (#10). Synthetic data only on this laptop; the real effect is measured on silver with the commands below.
+Branch `fix/open-qty-other-supply`, from `impact-chain`. **Not merged: it waits for the parity report** (#10). The numbers here come from the generated test fixtures; the real effect is measured on the live data with the commands below.
 
 ## The change
 
@@ -32,7 +32,7 @@ Under the ContractData rule, every line in the reference's open set (`d_received
   - one row per line at `d_original`
 - `test_reference_links.py::test_other_supply_two_pos_for_one_item`: the expected row count uses the new open condition.
 
-## Effect on the synthetic package (seed 7, 65 events)
+## Effect on the test fixtures (seed 7, 65 events)
 
 **None.** `impact-compare` of this branch against `impact-chain` (4aab76a) says `PARITY` in both modes. 0 links and 0 events change in `need_date`, `delay_days`, `customer_slack` or `proposal`. Other supply has 104 rows before and after.
 
