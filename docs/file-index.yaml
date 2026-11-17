@@ -147,6 +147,16 @@ rules:
 # overrides: a home where the folder rule is wrong, and a one-line role per source / test file.
 # ---------------------------------------------------------------------------------------------
 overrides:
+  system/agent/src/innova_agent/sim_mode.py: {home: step-10, role: "Simulation mode in the app: reads the sim folder (counts), the clock as an append-only audit row"}
+  system/agent/src/innova_agent/api/sim.py: {home: step-10, role: "Simulation status and clock endpoints"}
+  system/agent/tests/test_api_sim.py: {home: step-10, role: "Test: simulation status, clock rows, roles, sim_id on decisions"}
+  system/web/src/app/(app)/simulation/page.tsx: {home: step-10, role: "Simulation page: run, events per day, day table"}
+  system/web/src/app/(app)/simulation/actions.ts: {home: step-10, role: "Server action: move the simulated day"}
+  system/web/src/components/sim/sim-days-table.tsx: {home: step-10, role: "Simulation page: per-day counts table with Go"}
+  system/web/src/components/sim/sim-chart.tsx: {home: step-10, role: "Simulation page: events per day chart"}
+  system/web/src/lib/sim.ts: {home: step-10, role: "Simulation helpers: stepper, band text, page rows"}
+  system/web/tests/unit/sim.test.ts: {home: step-10, role: "Unit test: simulation helpers, roles, schemas"}
+  system/web/tests/unit/sim-band.test.tsx: {home: step-10, role: "Unit test: simulation band and stepper; nothing changes when off"}
   system/agent/src/innova_agent/originals_cli.py: {home: pipeline-shared, role: "innova-agent originals register|verify and stores info: checksums of the originals; version and counts of a store (read-only)"}
   steps/shared/stores/core.py: {home: pipeline-shared, role: "Opens one of our DuckDB stores; numbered additive SQL migrations, schema_versions, backup before migrating"}
   steps/shared/stores/catalog.py: {home: pipeline-shared, role: "Run catalog: runs, run_steps, run_inputs, insert-only; the nightly records each run when stores.root is set"}
@@ -467,7 +477,7 @@ overrides:
   system/web/src/components/shell/mobile-nav.tsx: {role: "Navigation sheet on small screens"}
   system/web/src/components/shell/top-bar.tsx: {role: "Top bar: replay date, search, language toggle, mobile menu"}
   system/web/src/components/shell/as-of-picker.tsx: {role: "Replay date picker, kept in the URL"}
-  system/web/src/components/shell/replay-banner.tsx: {role: "Amber band whenever as_of is not today"}
+  system/web/src/components/shell/replay-banner.tsx: {role: "Amber band whenever as_of is not today, or always in simulation mode"}
   system/web/src/components/shell/use-as-of-href.ts: {role: "Builds links that keep the replay date"}
   system/web/src/components/shell/command-palette.tsx: {role: "Cmd-K search and commands"}
   system/web/src/components/shell/global-shortcuts.tsx: {role: "Keyboard shortcuts (g t, g r, /)"}
@@ -634,6 +644,9 @@ overrides:
 # tests: test file -> the main file it tests (helpers have no entry).
 # ---------------------------------------------------------------------------------------------
 tests:
+  system/agent/tests/test_api_sim.py: system/agent/src/innova_agent/api/sim.py
+  system/web/tests/unit/sim.test.ts: system/web/src/lib/sim.ts
+  system/web/tests/unit/sim-band.test.tsx: system/web/src/components/shell/replay-banner.tsx
   system/agent/tests/test_stores_core.py: steps/shared/stores/core.py
   system/agent/tests/test_originals.py: steps/shared/stores/originals.py
   system/agent/tests/test_readings_store.py: steps/s02_delay_event/readings_store.py
