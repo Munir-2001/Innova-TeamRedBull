@@ -433,6 +433,7 @@ def build_parser() -> argparse.ArgumentParser:
     from innova_agent.nightly.cli import add_parser as add_nightly
     from innova_agent.nightly.link_replay import add_parser as add_link_replay
     from innova_agent.nightly.simulate import add_parser as add_simulate
+    from innova_agent.originals_cli import add_parser as add_originals
 
     add_label_score(sub)
     add_evidence(sub)
@@ -440,6 +441,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_link_replay(sub)
     add_simulate(sub)
     add_confirmation_check(sub)
+    add_originals(sub)
 
     return parser
 
