@@ -18,6 +18,7 @@ from innova_agent.cli import main
 from innova_agent.nightly.link_replay import (
     REPORT_FILE,
     SUMMARY_FILE,
+    compare,
     load_emails,
     load_readings,
     load_replay_config,
@@ -93,10 +94,10 @@ def _po_lines(received: Received | None = None) -> pa.Table:
 def _reference() -> pa.Table:
     """Silver's delay_events, by hand: one row per outcome the report counts."""
     rows: list[dict[str, Any]] = [
-        # matched, same PO line, all three columns agree
+        # matched, same PO line, all four columns agree
         dict(e=E_LATE, l=1, sc="line", lv="llm_order", c="high", n="48213", r="1",
              d=date(2025, 6, 20), q=10.0, sl=15),
-        # matched on (email, line) but on another PO line; qty disagrees
+        # matched on (email, line) but on another PO line; qty and item disagree
         dict(e=E_LATE, l=2, sc="line", lv="llm_order", c="high", n="48213", r="1",
              d=date(2025, 6, 5), q=7.0, sl=0),
         # matched, same PO line; new_date and slip disagree
@@ -123,6 +124,8 @@ def _reference() -> pa.Table:
             "new_date": [r["d"] for r in rows],
             "qty_used": [r["q"] for r in rows],
             "slip_days_vs_original": pa.array([r["sl"] for r in rows], pa.int64()),
+            # the reference PO line's item
+            "item": [{"48213": X, "48214": Z, "48299": W}[r["n"]] for r in rows],
         }
     )
 
@@ -343,6 +346,7 @@ def test_report_numbers(inputs: dict[str, Path], tmp_path: Path) -> None:
         "new_date": 3,
         "qty_used": 3,
         "slip_days_vs_original": 3,
+        "item": 3,  # E_LATE line 2 sits on another PO line, with another item
     }
     assert s["excluded"] == {"solicitation": 1, "unknown_type": 1}
     assert s["builder_counts"]["events"] == 5
@@ -591,3 +595,28 @@ def test_receipt_without_new_date() -> None:
     receipts = {("2025", "", "1", "1"): _receipt(0)}
     stats = receipt_proxy([_event("1", None)], [], receipts)["ours"]["llm_order"]["high"]
     assert stats["received"] == 1 and stats["gap_workdays"]["no_new_date"] == 1
+
+
+@pytest.mark.parametrize(
+    ("ours", "reference", "equal"),
+    [
+        (X, X, 1),
+        (" " + X.lower() + " ", X, 1),  # codes compare on upper(trim())
+        (X, Y, 0),
+        (None, X, 0),
+    ],
+    ids=["same", "case_and_spaces", "other_item", "no_item"],
+)
+def test_item_agreement(ours: str | None, reference: str, equal: int) -> None:
+    def row(item: str | None) -> dict[str, Any]:
+        return {
+            "email_id": "e1", "line_no": 1, "event_scope": "line", "match_level": "llm_order",
+            "match_confidence": "high", "a": "2025", "s": "", "n": "48213", "r": "1",
+            "new_date": date(2025, 6, 20), "qty_used": 10.0, "slip_days_vs_original": 15,
+            "item": item,
+        }  # fmt: skip
+
+    agreement = compare([row(ours)], [row(reference)])["agreement"]
+    assert agreement == {
+        "joined": 1, "new_date": 1, "qty_used": 1, "slip_days_vs_original": 1, "item": equal
+    }  # fmt: skip

@@ -254,3 +254,6 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - Report: `docs/reference/pdf-attachments-report.md`. Not done: an LLM run with PDFs, OCR for PDFs without text.
 - 14 Nov, review fixes (#46): PDFs off by default (`extract.read_pdfs`), `num_ctx` 16,384 with smaller budgets and the prompt size per email, PyMuPDF 1.x imported lazily, one shared date recogniser (`steps/shared/dates.py`), forwarded PDFs as context, `explicit_pdf`, fair attachment budget, PDF counts, `pdf_truncated`, label-score per `prompt_version`. To run on silver: the 200-email pilot, the cleaning loss with the new recogniser, the full-mailbox time of both passes, the pypdf / pdfminer comparison.
 - 14 Nov: the PDF text layer is now read with pdfplumber (MIT) instead of PyMuPDF (AGPL-3.0), after a comparison of nine libraries (report §8): the only one that kept every table row on one line, as PyMuPDF did. Test PDFs are written by hand. To confirm on silver: the 40-PDF accuracy set.
+
+## Overnight build (17 Nov 2026, branch `unsupervised-build`)
+- T01: order-level events carry their PO line's `item` (`item_raw` keeps the email's); the link replay compares `item` (real: 562 of 754 joined rows agree, other counts unchanged).

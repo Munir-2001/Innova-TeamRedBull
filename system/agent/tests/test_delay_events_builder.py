@@ -186,6 +186,54 @@ def test_line_event_wins_over_order_event() -> None:
     ]
 
 
+ITEM_V = "C100111A"  # in the catalogue, no PO line at all
+UNKNOWN_ITEM = "ZZZ9999999"  # not in the catalogue, no prefix or extension
+
+
+@pytest.mark.parametrize(
+    "line_item",
+    [UNKNOWN_ITEM, None, ITEM_V],
+    ids=["unknown_item", "no_item", "known_item_no_open_line"],
+)
+def test_order_event_rows_carry_the_po_line_item(line_item: str | None) -> None:
+    # audit 2 finding 1: the engine reads `item` first, so a fan-out row must name its own PO
+    # line's part, never the email line's
+    index = PackageIndex(PO_LINES, {**CATALOGUE, ITEM_V: (S1, "")}, LINKING)
+    reading = _reading(_line(order_number="500", item_code=line_item))
+    result = build_delay_events(
+        [_email("e1", 10, reading)], index, LINKING, MAPPED, own_domains=OWN
+    )
+    assert [(e["r"], e["item"], e["item_raw"]) for e in result.events] == [
+        ("1", ITEM_X, line_item),
+        ("2", ITEM_Y, line_item),
+        ("3", SHARED, line_item),
+    ]
+    assert [(r["r"], r["item"]) for r in result.order_events] == [
+        ("1", ITEM_X),
+        ("2", ITEM_Y),
+        ("3", SHARED),
+    ]
+    # the key is the (email, line, PO line): the item does not enter it
+    key_fields = ("email_id", "line_no", "event_scope", "a", "s", "n", "r")
+    assert [event_key_of(e) for e in result.events] == [
+        event_key_of({k: e[k] for k in key_fields}) for e in result.events
+    ]
+    assert [event_key_of(e) for e in result.events] == [
+        event_key_of(
+            {
+                "email_id": "e1",
+                "line_no": 1,
+                "event_scope": "order",
+                "a": "2025",
+                "s": "",
+                "n": "500",
+                "r": r,
+            }
+        )
+        for r in ("1", "2", "3")
+    ]
+
+
 def test_order_event_needs_a_confirmed_date() -> None:
     reading = _reading(_line(order_number="500", item_code=None))
     result = _build([_email("e1", 10, reading, body="nessuna data")], MAPPED)
