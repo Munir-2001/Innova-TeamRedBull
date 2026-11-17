@@ -32,6 +32,9 @@ risk = [
     "scikit-learn>=1.9.1",
     "xgboost>=3.4.1",
 ]
+cloud = [
+    "anthropic>=2.9.0",
+]
 
 [dependency-groups]
 dev = [
@@ -97,4 +100,8 @@ ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = ["sklearn", "sklearn.*", "joblib"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["anthropic", "anthropic.*"]  # the optional `cloud` extra
 ignore_missing_imports = true

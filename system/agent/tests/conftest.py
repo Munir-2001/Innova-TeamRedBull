@@ -30,6 +30,16 @@ def _isolated_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     # a real DATA_DIR), every test starts on MACHINE=laptop, so real data stays locked.
     monkeypatch.setenv("MACHINE", "laptop")
     monkeypatch.setenv("LLM_PROVIDER", "fake")
+    # No cloud LLM in tests: an empty value beats whatever .env holds (key, consent, agents).
+    for name in (
+        "ANTHROPIC_API_KEY",
+        "CLOUD_LLM_CONSENT",
+        "CLOUD_LLM_AGENTS",
+        "AGENT_INTAKE_PROVIDER",
+        "AGENT_ANALYSIS_PROVIDER",
+        "AGENT_EMAIL_PROVIDER",
+    ):
+        monkeypatch.setenv(name, "")
     test_url = os.environ.get("TEST_DATABASE_URL")
     if test_url:
         monkeypatch.setenv("DATABASE_URL", test_url)
