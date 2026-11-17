@@ -1,5 +1,6 @@
 import { getT } from "@/lib/i18n/server";
 import type { NavItem } from "@/lib/nav";
+import type { ShellSim } from "@/lib/sim";
 
 import { CommandPalette } from "./command-palette";
 import { GlobalShortcuts } from "./global-shortcuts";
@@ -12,6 +13,7 @@ export async function AppShell({
   nav,
   user,
   today,
+  sim = null,
   meta,
   sidebarCollapsed,
   signOutAction,
@@ -20,6 +22,8 @@ export async function AppShell({
   nav: readonly NavItem[];
   user: { name: string; role: string };
   today: string;
+  /** simulation mode: "today" above is the simulated day */
+  sim?: ShellSim | null;
   meta: { dataStart: string; dataEnd: string; synthetic: boolean; realData?: boolean };
   sidebarCollapsed: boolean;
   signOutAction: () => Promise<void>;
@@ -27,7 +31,7 @@ export async function AppShell({
 }) {
   const t = await getT();
   return (
-    <ShellProvider today={today} {...meta}>
+    <ShellProvider today={today} sim={sim} {...meta}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2">
         {t("app.skip")}
       </a>

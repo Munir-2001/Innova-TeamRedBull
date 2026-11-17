@@ -2,6 +2,7 @@
 
 import {
   CalendarCheckIcon,
+  FlaskConicalIcon,
   LogOutIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
@@ -27,6 +28,7 @@ export const NAV_ICONS: Record<NavKey, LucideIcon> = {
   today: CalendarCheckIcon,
   orders: TriangleAlertIcon,
   customers: TruckIcon,
+  simulation: FlaskConicalIcon,
   settings: SettingsIcon,
 };
 

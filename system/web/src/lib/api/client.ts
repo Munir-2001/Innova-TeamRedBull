@@ -36,6 +36,7 @@ import {
   type PlannerAction,
   type WhatIfInput,
 } from "@/lib/api/events";
+import { SimClock, SimInfo } from "@/lib/api/sim";
 
 const TIMEOUT_MS = 10_000;
 
@@ -133,6 +134,11 @@ export const api = {
   assignments: () => get("/ui/admin/assignments", Assignments),
   setAssignments: (userId: number, body: { suppliers: string[]; buyer_codes: string[] }) =>
     send("PUT", `/ui/admin/assignments/${userId}`, AssignedUser, body),
+  // simulation mode (#51, #54): `{ enabled: false }` unless the agent has SIM_ROOT and SIM_ID
+  sim: () => get("/ui/sim", SimInfo),
+  simClock: () => get("/ui/sim/clock", SimClock),
+  // admin and mrp_controller only (403 otherwise); one appended audit row, nothing else written
+  setSimClock: (day: string, actor: string) => post("/ui/sim/clock", SimClock, { day, actor }),
   eventAssistant: (asOf: string, key: string, mode: ArrivalMode, body: { question: string; what_if?: WhatIfInput; lang?: Locale }) =>
     post(`/ui/events/${enc(key)}/assistant`, AssistantAnswer, body, { as_of: asOf, mode }),
 };

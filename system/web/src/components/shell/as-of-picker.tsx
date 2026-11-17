@@ -22,7 +22,9 @@ function shiftDays(iso: string, days: number): string {
 /** as_of lives in the URL so any replay view can be shared. Default = today. */
 export function AsOfPicker() {
   const t = useT();
-  const { asOf, today, dataStart, dataEnd } = useShell();
+  const { asOf, today, dataStart, dataEnd, sim } = useShell();
+  // in simulation mode "today" is the simulated day: never call it today
+  const todayLabel = sim ? t("sim.clock") : t("asof.today");
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -36,7 +38,7 @@ export function AsOfPicker() {
   }
 
   const presets = [
-    { label: t("asof.today"), value: today },
+    { label: todayLabel, value: today },
     { label: t("asof.weekEarlier"), value: shiftDays(asOf, -7) },
     { label: t("asof.monthEarlier"), value: shiftDays(asOf, -30) },
     { label: t("asof.endOfData"), value: dataEnd },
@@ -54,7 +56,7 @@ export function AsOfPicker() {
         )}
       >
         <CalendarIcon className="size-4 shrink-0 opacity-70" strokeWidth={1.75} aria-hidden />
-        <span className="tabular-nums">{asOf === today ? t("asof.today") : formatDate(asOf)}</span>
+        <span className="tabular-nums">{asOf === today && !sim ? t("asof.today") : formatDate(asOf)}</span>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-auto p-0">
         <div className="flex">

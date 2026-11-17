@@ -39,8 +39,18 @@ describe("roles", () => {
 
 describe("nav", () => {
   it("lists every spec screen for admins and hides settings for others", () => {
-    expect(navFor("admin", makeT("en"))).toHaveLength(NAV_ITEMS.length);
+    expect(navFor("admin", makeT("en"))).toHaveLength(NAV_ITEMS.length - 1);
     expect(navFor("planner", makeT("en")).map((i) => i.href)).not.toContain("/settings");
+  });
+
+  it("lists Simulation only in simulation mode, for admin and mrp_controller", () => {
+    const hrefs = (role: Parameters<typeof navFor>[0], sim: boolean) => navFor(role, makeT("en"), { sim }).map((i) => i.href);
+    expect(hrefs("admin", false)).not.toContain("/simulation");
+    expect(hrefs("admin", true)).toContain("/simulation");
+    expect(hrefs("mrp_controller", true)).toContain("/simulation");
+    expect(hrefs("controller", true)).toContain("/simulation");
+    for (const role of ["buyer", "planner", "sales"] as const) expect(hrefs(role, true)).not.toContain("/simulation");
+    expect(navFor("admin", makeT("en"), { sim: true })).toHaveLength(NAV_ITEMS.length);
   });
 
   it("labels the screens in the UI language", () => {
@@ -66,6 +76,7 @@ describe("titles", () => {
     ["/customers", "Customer deliveries"],
     ["/forbidden", "No access"],
     ["/settings/assignments", "Settings"],
+    ["/simulation", "Simulation"],
     ["/unknown", ""],
   ])("%s -> %s", (path, title) => expect(titleFor(path, makeT("en"))).toBe(title));
 

@@ -8,10 +8,11 @@ import { getT } from "@/lib/i18n/server";
 import { navFor } from "@/lib/nav";
 import { getAsOf } from "@/lib/request-context";
 import { requireUser } from "@/lib/session";
+import { shellSim } from "@/lib/sim";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
-  const { today } = await getAsOf();
+  const { today, sim } = await getAsOf();
   const [meta, cookieStore, t] = await Promise.all([getMeta(), cookies(), getT()]);
 
   async function signOutAction() {
@@ -21,9 +22,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <AppShell
-      nav={navFor(user.role, t)}
+      nav={navFor(user.role, t, { sim: sim !== null })}
       user={{ name: user.name, role: user.role }}
       today={today}
+      sim={sim ? shellSim(sim, user.role) : null}
       meta={{ dataStart: meta.data_start, dataEnd: meta.data_end, synthetic: meta.synthetic, realData: !meta.synthetic && meta.demo_real_data }}
       sidebarCollapsed={cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed"}
       signOutAction={signOutAction}
