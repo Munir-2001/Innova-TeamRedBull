@@ -19,7 +19,9 @@ PyMuPDF (AGPL-3.0) after a comparison of nine libraries (docs/reference/decision
 Cleaning never removes a line that holds order data: an Innova item code, a date in any form
 `steps/shared/dates.py` knows (the recogniser step 02 confirms dates with: dd/mm/yyyy, ISO, month
 names, week numbers, relative dates), a quantity or a PO reference. Within that rule it drops:
-1. terms-and-conditions pages (title in the first lines, no item code or PO reference on the page)
+1. terms-and-conditions pages (title in the first lines, and no line with an item code, a PO
+   reference, a quantity or an explicit date: relative phrases such as "30 giorni" are common in
+   terms and do not keep the page)
 2. page headers / footers repeated on several pages of the same PDF (kept once)
 3. legal, bank, privacy, CONAI and sanctions lines, and contact lines (phone, fax, e-mail, web)
 4. empty lines; runs of 3+ spaces become 2 (the column layout stays readable)
@@ -41,15 +43,17 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
+from datetime import date
 from email.message import Message
 from typing import Literal
 
-from steps.shared.dates import mentions_date
+from steps.shared.dates import explicit_dates, mentions_date
 
 log = logging.getLogger("steps.s01_email_in.attachments")
 
 MAX_PAGES = 60  # above the largest relevant PDF on the real mailbox (56 pages)
 MIN_USABLE = 100  # fewer letters / digits than this: unreadable
+_REF = date(2024, 1, 1)  # any date: a terms page only asks whether a date is written
 
 ITEM = re.compile(r"(?<![A-Z0-9])(?:\d{4})?N\d{6}[A-Z](?![A-Za-z0-9])")
 QTY = re.compile(r"\b\d{1,3}(?:\.\d{3})*,\d{1,3}\b|\b\d+\s?(?:pz|pcs|nr|kg|mt|m)\b", re.I)
@@ -97,12 +101,23 @@ def order_data(line: str) -> bool:
     return bool(ITEM.search(line) or QTY.search(line) or PO_REF.search(line) or mentions_date(line))
 
 
+def _terms_only(text: str) -> bool:
+    """A terms-and-conditions page with no order data on any line (only explicit dates count:
+    terms are full of payment and notice periods)."""
+    head = "\n".join(text.strip().splitlines()[:6])
+    if not TNC_TITLE.search(head):
+        return False
+    return not any(
+        ITEM.search(line) or PO_REF.search(line) or QTY.search(line) or explicit_dates(line, _REF)
+        for line in text.splitlines()
+    )
+
+
 def clean_pages(pages: list[str]) -> str:
     """The cleaning rules of the module docstring; pages are marked `[page N]` when several."""
     kept = []
     for text in pages:
-        head = "\n".join(text.strip().splitlines()[:6])
-        if TNC_TITLE.search(head) and not ITEM.search(text) and not PO_REF.search(text):
+        if _terms_only(text):
             continue
         kept.append([line.rstrip() for line in text.splitlines()])
     on_pages = Counter(s for page in kept for s in {line.strip() for line in page} if s)

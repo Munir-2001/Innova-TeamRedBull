@@ -98,6 +98,29 @@ def test_order_data(line_: str, expected: bool) -> None:
             ["N654321B", "Condizioni generali"],
             [],
         ),
+        # ... or any other order data on one of its lines (#59): a quantity, an explicit date,
+        # a PO reference
+        (
+            ["General terms and conditions\nDelivery 1.200,000 on hold"],
+            ["1.200,000"],
+            [],
+        ),
+        (
+            ["Allgemeine Lieferbedingungen\nLiefertermin 26. November 2025"],
+            ["26. November 2025"],
+            [],
+        ),
+        (
+            ["Condizioni generali di vendita\nVs. ordine 7.037"],
+            ["Vs. ordine 7.037"],
+            [],
+        ),
+        # relative periods and week-like numbers do not keep a terms page
+        (
+            ["Condizioni generali di vendita\n2. Pagamento a 30 giorni\n3. Resa entro 2 settimane"],
+            [],
+            ["Condizioni generali", "30 giorni", "2 settimane"],
+        ),
         # a page header repeated on every page is kept once; repeated order lines all stay
         (
             [
