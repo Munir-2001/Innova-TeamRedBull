@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 from steps.s02_delay_event.llm_v3 import EVENTS
 from steps.shared.nightly.config import (
@@ -45,6 +46,7 @@ def test_defaults_are_silvers_values() -> None:
     assert (sender.min_links, sender.min_share) == (2, 0.6)
     assert (sender.forwarder_min_accounts, sender.forwarder_max_top_share) == (3, 0.5)
     assert sender.forwarder_overrides == () and sender.supplier_overrides == {}
+    assert sender.shared_domains == ()  # no list: nothing changes until the owner fills it
     assert cfg.delay_events == DelayEventsConfig(source="export")
 
 
@@ -58,6 +60,7 @@ def test_a_config_without_the_new_sections_still_loads() -> None:
         {"key": "pattern", "pattern": r"SUPPLIER_(\d{3,5})", "account_suffix_len": 4},
         {"key": "pattern", "pattern": r"(?:TAG|SUP)-([A-Z0-9]+)"},
         {"forwarder_overrides": ["fwd.example"], "supplier_overrides": {"a.example": ["90000001"]}},
+        {"shared_domains": ["mail-provider.example", "group.example"]},
     ],
 )
 def test_valid_sender_sections(sender: dict[str, Any]) -> None:
@@ -138,3 +141,24 @@ def test_the_documented_anonymised_pattern_is_valid() -> None:
         {k.strip(): v.strip().strip("'") for k, v in (c.split(":", 1) for c in commented)}
     )
     assert sender.key == "pattern" and sender.account_suffix_len == 4
+
+
+@pytest.mark.parametrize(
+    ("shared", "extra", "expected"),
+    [
+        ([" Mail-Provider.EXAMPLE "], {}, ("mail-provider.example",)),
+        ([""], {}, "empty entry"),
+        (["  "], {}, "empty entry"),
+        (["mail.example"], {"forwarder_overrides": ["Mail.example"]}, "cannot also be"),
+        (["mail.example"], {"supplier_overrides": {"mail.example": ["90000001"]}}, "cannot also"),
+    ],
+    ids=["normalised", "empty", "blank", "also_forwarder", "also_supplier"],
+)
+def test_shared_domains_validation(
+    shared: list[str], extra: dict[str, Any], expected: tuple[str, ...] | str
+) -> None:
+    if isinstance(expected, tuple):
+        assert SenderConfig(shared_domains=tuple(shared), **extra).shared_domains == expected
+        return
+    with pytest.raises(ValidationError, match=expected):
+        SenderConfig.model_validate({"shared_domains": shared, **extra})

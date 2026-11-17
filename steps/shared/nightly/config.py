@@ -181,6 +181,19 @@ class SenderConfig(_Strict):
         default_factory=dict,
         description="sender key → supplier accounts; wins over the learned map",
     )
+    shared_domains: tuple[str, ...] = Field(
+        default=(),
+        description="sender keys several suppliers write from (a public mail provider, a "
+        "group's common domain): never learned, never answered, like an empty key",
+    )
+
+    @field_validator("shared_domains")
+    @classmethod
+    def _clean_domains(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        cleaned = tuple(d.strip().lower() for d in value)
+        if any(not d for d in cleaned):
+            raise ValueError("shared_domains holds an empty entry")
+        return cleaned
 
     @field_validator("pattern")
     @classmethod
@@ -202,6 +215,12 @@ class SenderConfig(_Strict):
             raise ValueError("sender key pattern needs a pattern")
         if self.key == "domain" and (self.pattern is not None or self.account_suffix_len):
             raise ValueError("pattern and account_suffix_len need sender key pattern")
+        # an override on a shared domain would be silently dead: say so
+        overridden = {
+            k.strip().lower() for k in (*self.forwarder_overrides, *self.supplier_overrides)
+        }
+        if overridden & set(self.shared_domains):
+            raise ValueError("a shared domain cannot also be a forwarder or supplier override")
         return self
 
 
