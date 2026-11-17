@@ -255,6 +255,8 @@ make reload-data                       # the API now serves the new night
 
 What Innova IT installs and grants (read-only views, mailbox `Mail.Read`, backups, reverse proxy): [`docs/reference/deploy/innova-onprem.md`](reference/deploy/innova-onprem.md). Every nightly step in detail: [`docs/reference/nightly.md`](reference/nightly.md).
 
+**Our own stores (optional, off by default).** `stores.root` (mail, readings and run catalog DuckDB files), `originals_registry` (checksums verified before every night) and `extract.readings: v2` are commented out in the example config. To move a machine to them: register the originals, run `make readings-import`, set `stores.root` and `extract.readings: v2`, and only then `delay_events.source: store` with its `reading_key`. Order and details: [`docs/reference/nightly.md`](reference/nightly.md) §3b. Keep `stores.root` outside the repo: the stores hold real mail.
+
 **Tests.** The nightly tests run on generated test fixtures: `system/agent/tests/nightly_helpers.py` builds a fake ERP source (`build_erp_source`: the fixture package behind `V_ERP_*` views in a DuckDB file), a fixture mbox (`write_mbox`) and a tiny model card (`train_card`); `system/agent/tests/test_nightly_runner.py` shows the config they need.
 
 ## 6. Running one step or the engine
