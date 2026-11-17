@@ -1,8 +1,8 @@
 # Shared (steps 1, 2, 3, 8): opens one of our DuckDB stores and brings its schema up to date.
 # Input -> output: a store file + a folder of numbered SQL files -> an open connection, the
 #   applied versions in `schema_versions`, a copy of the file in backups/pre-migration/.
-# Called by: shared/stores/catalog.py, s02_delay_event/readings_store.py,
-#   innova_agent/originals_cli.py.
+# Called by: shared/stores/catalog.py, s01_email_in/mail_store.py,
+#   s02_delay_event/readings_store.py, innova_agent/originals_cli.py.
 """Store files and their schema versions (audit 5, rule 6).
 
 A store's schema lives in numbered files `NNNN_<name>.sql` (0001, 0002, …, no gaps). Each file
