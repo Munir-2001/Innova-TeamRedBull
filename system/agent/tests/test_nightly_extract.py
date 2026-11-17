@@ -17,7 +17,7 @@ from innova_agent.llm.scripted import ScriptedExtractor
 from steps.s01_email_in.mailbox import MailboxError, iter_messages, parse_message
 from steps.s02_delay_event.extract import build_extractor, run_extract
 from steps.s02_delay_event.llm_v3 import ATTACHMENTS, SCHEMA, SYSTEM
-from steps.s02_delay_event.store import ExtractionStore
+from steps.s02_delay_event.store import DDL, RUN_COLUMNS, ExtractionStore
 from steps.shared.llm.provider import FAKE_READING, FakeProvider, OllamaProvider
 from steps.shared.nightly.config import ExtractConfig, MailboxConfig
 from tests.nightly_helpers import (
@@ -487,6 +487,38 @@ def test_an_older_store_gets_the_new_columns(tmp_path: Path) -> None:
     ExtractionStore(store).close()
     cols = {r[0] for r in _rows(store, "DESCRIBE extract_runs")}
     assert {"pdf_truncated", "prompt_chars", "prompt_tokens", "ctx_full"} <= cols
+
+
+NEW_RUN_COLUMNS = ("pdf_truncated", "prompt_chars", "prompt_tokens", "ctx_full")
+
+
+def test_a_store_written_before_the_pdf_columns_opens_and_keeps_its_rows(tmp_path: Path) -> None:
+    """A store of the pre-PDF layout (every old `extract_runs` column, with a reading) opens,
+    gains the four new columns as nulls, keeps its rows and done ids, and opens again unchanged."""
+    store = tmp_path / "old.duckdb"
+    old_ddl = DDL.split("ALTER TABLE")[0]  # the CREATE of the old layout, before the four ALTERs
+    old_columns = [c for c in RUN_COLUMNS if c not in NEW_RUN_COLUMNS]
+    with duckdb.connect(str(store)) as con:
+        con.execute(old_ddl)
+        values = {"run_id": "r1", "message_id": "m-1", "attempt": 1, "status": "ok"}
+        values |= {"model": "fake", "prompt_version": "v3", "truncated": False}
+        cols = ", ".join(values)
+        con.execute(
+            f"INSERT INTO extract_runs ({cols}) VALUES ({', '.join('?' * len(values))})",
+            list(values.values()),
+        )
+        assert {r[0] for r in con.execute("DESCRIBE extract_runs").fetchall()} == {
+            *old_columns,
+            "processed_at",
+        }
+    for _ in range(2):  # the second open finds nothing to add
+        with ExtractionStore(store) as opened:
+            assert opened.done_ids() == {"m-1"}
+        described = [r[0] for r in _rows(store, "DESCRIBE extract_runs")]
+        assert set(described) == {*RUN_COLUMNS, "processed_at"}
+        assert len(described) == len(set(described))
+    rows = _rows(store, f"SELECT model, {', '.join(NEW_RUN_COLUMNS)} FROM extract_runs")
+    assert rows == [("fake", None, None, None, None)]
 
 
 def test_a_store_error_is_recorded_and_retried(
