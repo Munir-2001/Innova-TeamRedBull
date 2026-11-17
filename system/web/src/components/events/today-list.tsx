@@ -28,7 +28,7 @@ import { shortcutsBlocked } from "@/lib/shortcuts";
 import { TONE_CLASS } from "@/lib/state";
 import { cn } from "@/lib/utils";
 
-import { ActionBadge, LinkByHandBadge, SourceBadge } from "./event-badges";
+import { ActionBadge, GroupBadge, LinkByHandBadge, SourceBadge } from "./event-badges";
 
 /** Left edge of a row: the urgency at a glance (the group header names it). */
 const URGENCY_EDGE: Record<Urgency, string> = {
@@ -221,6 +221,7 @@ function TodayRow({ card: c, mode }: { card: EventCard; mode: ArrivalMode }) {
             <span className="sr-only">{`${urgencyLabel(c.urgency, t)} · ${sourceLabel(c.source, t)} · `}</span>
             <span className="font-mono font-medium">{c.order_code}</span>
             <ActionBadge action={c.action} />
+            {c.group ? <GroupBadge group={c.group} /> : null}
             <span className="text-muted-foreground">
               <span className="font-mono">{c.item ?? "—"}</span> · {t("today.supplier")} <span className="font-mono">{c.supplier}</span>
             </span>
