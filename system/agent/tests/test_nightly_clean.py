@@ -60,6 +60,46 @@ def test_explicit_dates_skip_impossible_dates() -> None:
 
 
 @pytest.mark.parametrize(
+    "text",
+    [
+        "may 12 units",  # a month name, then a quantity with its unit
+        "marzo 15 pezzi",
+        "Lieferung Mai 3 Stk",
+        "giugno 20 pz",
+        "luglio 4,5 kg",  # a decimal quantity
+        "aprile 1.200 pcs",
+        "maggio 10 %",
+        "we may 2 weeks late",  # "may" the verb
+        "it may 12 days slip",
+        "the order may 15",
+        "troops march 3",
+        "non arriva mai 5",
+    ],
+)
+def test_a_month_name_before_a_number_is_not_always_a_date(text: str) -> None:
+    assert explicit_dates(text, ED) == set()
+
+
+@pytest.mark.parametrize(
+    ("text", "day"),
+    [
+        ("ships November 26, 2025", date(2025, 11, 26)),
+        ("consegna giugno 30", date(2025, 6, 30)),
+        ("May 12", date(2025, 5, 12)),  # a date cell of its own
+        ("delivery: May 12", date(2025, 5, 12)),
+        ("on May 12", date(2025, 5, 12)),
+        ("ETA may 12th", date(2025, 5, 12)),  # an ordinal
+        ("we confirm may 12, 2026", date(2026, 5, 12)),  # a year
+        ("planned for March 3", date(2025, 3, 3)),
+        ("by may 12,2026", date(2026, 5, 12)),
+        ("July 4 (Friday)", date(2025, 7, 4)),
+    ],
+)
+def test_a_month_name_before_a_day_is_still_a_date(text: str, day: date) -> None:
+    assert day in explicit_dates(text, ED)
+
+
+@pytest.mark.parametrize(
     ("text", "day"),
     [
         ("spediamo oggi", ED),
