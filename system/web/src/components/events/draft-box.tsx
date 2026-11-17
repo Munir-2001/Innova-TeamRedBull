@@ -23,6 +23,7 @@ export function DraftBox({
   drafts,
   defaultLanguage,
   supplierLanguage,
+  routeKey,
   eventKey,
   asOf,
   mode,
@@ -31,6 +32,8 @@ export function DraftBox({
   defaultLanguage: Locale;
   /** the supplier's language from the data (ISO 639-1); null = unknown */
   supplierLanguage?: string | null;
+  routeKey: string;
+  /** the item's stable `event_key` (see DecisionPanel) */
   eventKey: string;
   asOf: string;
   mode: string;
@@ -46,7 +49,7 @@ export function DraftBox({
   }
 
   function log(kind: DraftUse) {
-    void logDraftUse({ key: eventKey, asOf, mode, kind, language }).then((result) => {
+    void logDraftUse({ key: routeKey, eventKey, asOf, mode, kind, language }).then((result) => {
       if (!result.ok) toast.warning(t("draft.notLogged"));
     });
   }

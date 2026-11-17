@@ -280,6 +280,7 @@ def event_decision(
 ) -> DecisionResponse:
     """Record the planner's decision on the item's proposal (audit log only; nothing sent)."""
     item = item_of(run, key)
+    require_same_event(item, body.event_key)
     ctx = ToolContext(data=data, decisions=AuditDecisionLog(session))
     payload = {
         "event_id": item.event_id,
@@ -304,6 +305,16 @@ def event_decision(
         event_key=item.event_key,
         proposal=item.proposal.action,
     )
+
+
+def require_same_event(item: DayItem, event_key: str) -> None:
+    """409 when the route's key now names another event than the one the planner saw.
+
+    Route keys are night row numbers (`announced-<event_id>`); after a new night the same key can
+    be another event, so a decision or draft use posted from an open page would land on it.
+    """
+    if event_key != item.event_key:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the item changed since the page was loaded")
 
 
 MAX_DECISIONS = 200

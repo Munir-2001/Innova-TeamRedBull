@@ -88,12 +88,21 @@ def _get(client: TestClient, path: str, **params: Any) -> Any:
     return response.json()
 
 
+def _event_key(client: TestClient, key: str, as_of: str) -> str:
+    return str(_get(client, f"/ui/events/{key}", as_of=as_of)["event_key"])
+
+
 def _decide(client: TestClient, key: str, as_of: str, action: str = "accept") -> int:
     response = client.post(
         f"/ui/events/{key}/decision",
         headers=HEADERS,
         params={"as_of": as_of},
-        json={"planner_action": action, "reason": "demo", "actor": "planner-test"},
+        json={
+            "planner_action": action,
+            "event_key": _event_key(client, key, as_of),
+            "reason": "demo",
+            "actor": "planner-test",
+        },
     )
     assert response.status_code == 200, response.text
     return int(response.json()["entry_id"])

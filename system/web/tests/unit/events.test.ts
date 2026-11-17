@@ -11,6 +11,7 @@ import {
   customerCode,
   demandSourceLabel,
   decisionError,
+  decisionFailure,
   eventHref,
   counterActive,
   filterByUrgency,
@@ -388,6 +389,14 @@ describe("impact tree", () => {
 });
 
 describe("decision", () => {
+  it("names a stale page (409) apart from a gone item (404) and a failed save", () => {
+    expect(decisionFailure(409, EN)).toBe(EN("decision.changed"));
+    expect(decisionFailure(409, IT)).toBe(IT("decision.changed"));
+    expect(decisionFailure(409, EN)).not.toBe(decisionFailure(404, EN));
+    expect(decisionFailure(404, EN)).toBe(EN("decision.gone"));
+    for (const status of [0, 422, 500, 503]) expect(decisionFailure(status, EN)).toBe(EN("decision.saveFailed"));
+  });
+
   it("accept may go without a reason; edit and reject need one", () => {
     expect(decisionError("accept", "", EN)).toBeNull();
     expect(decisionError("reject", "  ", EN)).toBe("A reason is required to reject");

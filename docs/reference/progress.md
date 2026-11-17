@@ -264,3 +264,4 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - T19 (#53) Order-confirmation check ported (not wired): `confirmation_check.py`, `confirmation_verify.py`, 103 tests.
 - T14 (#51) `innova-agent simulate` / `sim-compare`: deterministic, resumable day files on a private package copy.
 - T17–T18 (#52) Cloud consent guard, `HaikuProvider` (stub-tested, no call made), `agents/` base + factory + Analysis agent.
+- T04: decisions and draft uses carry the item's `event_key`; a stale page gets 409 and logs nothing (API, web, `ui-api-contract.md`). Playwright not run (no browser on this machine).

@@ -169,6 +169,11 @@ class LinksResponse(Out):
 
 class DecisionRequest(Out):
     planner_action: PlannerAction
+    event_key: str = Field(
+        min_length=1,
+        max_length=200,
+        description="the item's `event_key` the planner saw; another key on the route now -> 409",
+    )
     reason: str = Field(default="", max_length=500)
     actor: str = Field(min_length=1, max_length=100)
 

@@ -146,6 +146,7 @@ export const en = {
   "decision.unknownItem": "Unknown item",
   "decision.unknownDecision": "Unknown decision",
   "decision.gone": "This item is not in the day's list any more",
+  "decision.changed": "The data was updated and this item changed: reload the page and check it before deciding",
   "decision.saveFailed": "Could not save — try again",
 
   "assistant.why": "Why this urgency?",
@@ -389,6 +390,7 @@ export const it: AreaMessages<typeof en> = {
   "decision.unknownItem": "Elemento sconosciuto",
   "decision.unknownDecision": "Decisione sconosciuta",
   "decision.gone": "Questo elemento non è più nella lista del giorno",
+  "decision.changed": "I dati sono stati aggiornati e questo elemento è cambiato: ricarica la pagina e controllalo prima di decidere",
   "decision.saveFailed": "Salvataggio non riuscito — riprova",
 
   "assistant.why": "Perché questa urgenza?",

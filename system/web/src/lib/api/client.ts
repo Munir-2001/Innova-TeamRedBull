@@ -118,7 +118,8 @@ export const api = {
   eventDecisions: (asOf: string, key: string) => get(`/ui/events/${enc(key)}/decisions`, DecisionsResponse, { as_of: asOf }),
   // the email's text (#12): only with SHOW_EMAIL_TEXT on (404 otherwise); never logged or exported
   eventEmailText: (asOf: string, key: string) => get(`/ui/events/${enc(key)}/email-text`, EmailText, { as_of: asOf }),
-  eventDecide: (asOf: string, key: string, mode: ArrivalMode, body: { planner_action: PlannerAction; reason: string; actor: string }) =>
+  // `event_key` = the item the page showed: 409 when the route key names another event since a new night
+  eventDecide: (asOf: string, key: string, mode: ArrivalMode, body: { planner_action: PlannerAction; event_key: string; reason: string; actor: string }) =>
     post(`/ui/events/${enc(key)}/decision`, DecisionResponse, body, { as_of: asOf, mode }),
   // demo mode (#12): synthetic package only (409 otherwise)
   demoCases: () => get("/ui/demo-cases", DemoCasesResponse),
@@ -126,7 +127,7 @@ export const api = {
   // supplier draft per language (#12 step 4): drafts only, nothing is ever sent
   eventDraft: (asOf: string, key: string, mode: ArrivalMode, lang: Locale) =>
     get(`/ui/events/${enc(key)}/draft`, SupplierDraft, { as_of: asOf, mode, lang }),
-  eventDraftUse: (asOf: string, key: string, mode: ArrivalMode, body: { kind: "draft_copied" | "draft_opened"; language: Locale; actor: string }) =>
+  eventDraftUse: (asOf: string, key: string, mode: ArrivalMode, body: { kind: "draft_copied" | "draft_opened"; language: Locale; event_key: string; actor: string }) =>
     post(`/ui/events/${enc(key)}/draft-use`, DraftUseResponse, body, { as_of: asOf, mode }),
   // supplier assignments (#12, admin only: the agent checks manage_users)
   assignments: () => get("/ui/admin/assignments", Assignments),

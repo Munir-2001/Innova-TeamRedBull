@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from innova_agent import db
 from innova_agent.api import events as events_api
@@ -391,7 +391,14 @@ def test_api_draft_use_writes_one_audit_row(
 ) -> None:
     item = next(i for i in anchor_run.items if i.source == "announced")
     for kind in ("draft_copied", "draft_opened"):
-        response = _use(client, item.key, kind=kind, language="it", actor="planner-test")
+        response = _use(
+            client,
+            item.key,
+            kind=kind,
+            language="it",
+            actor="planner-test",
+            event_key=item.event_key,
+        )
         assert response.status_code == 200, response.text
         entry = response.json()["entry_id"]
         with db.session_scope() as session:
@@ -400,13 +407,19 @@ def test_api_draft_use_writes_one_audit_row(
             assert row.entity_type == "delay_event" and row.actor == "planner-test"
             assert row.details == {
                 "key": item.key,
+                "event_key": item.event_key,
                 "as_of": ANCHOR,
                 "proposal": item.proposal.action,
                 "language": "it",
             }
-    assert _use(client, item.key, kind="draft_sent", language="it", actor="x").status_code == 422
-    assert _use(client, item.key, kind="draft_copied", language="it", actor="").status_code == 422
-    assert (
-        _use(client, "announced-999999", kind="draft_copied", language="it", actor="x").status_code
-        == 404
-    )
+    ok = {"language": "it", "event_key": item.event_key}
+    assert _use(client, item.key, kind="draft_sent", actor="x", **ok).status_code == 422
+    assert _use(client, item.key, kind="draft_copied", actor="", **ok).status_code == 422
+    assert _use(client, item.key, kind="draft_copied", language="it", actor="x").status_code == 422
+    assert _use(client, "announced-999999", kind="draft_copied", actor="x", **ok).status_code == 404
+    with db.session_scope() as session:
+        before = session.scalar(select(func.count()).select_from(AuditLog))
+    stale = ok | {"event_key": item.event_key + "-other"}
+    assert _use(client, item.key, kind="draft_copied", actor="x", **stale).status_code == 409
+    with db.session_scope() as session:
+        assert session.scalar(select(func.count()).select_from(AuditLog)) == before

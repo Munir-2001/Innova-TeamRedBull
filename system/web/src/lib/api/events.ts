@@ -171,7 +171,8 @@ export const EventDetail = z.object({
   key: z.string(),
   source: Source,
   event_id: z.number().int(),
-  event_key: z.string().optional(),
+  /** stable across nights; posted back with a decision or draft use (409 when the route key moved) */
+  event_key: z.string(),
   as_of: isoDate,
   event: z.object({
     po_line: PoLineRef,
