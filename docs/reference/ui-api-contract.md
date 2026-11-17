@@ -298,7 +298,9 @@ since 16 Nov); the proposal recorded is the item's action.
 key now names another event (a new night renumbered the rows), the agent answers **409** and writes
 no row; the web asks the planner to reload the page.
 Sends nothing and writes nothing else. Unknown key → 404; stale `event_key` → 409; invalid or
-missing body field → 422.
+missing body field → 422. In simulation mode (`SIM_ROOT` and `SIM_ID` set, 17 Nov) the row's
+details also carry `sim_id` (additive; no migration), so a simulated decision is never read as a
+live one.
 
 ### `GET /ui/events/{key}/decisions?as_of&mode`
 `{ as_of, key, event_id, event_key, items: { id, at, actor, planner_action, reason, proposal }[],
@@ -384,7 +386,33 @@ Body `{ kind: "draft_copied" | "draft_opened", language: "it" | "en", event_key:
 `event_key` in the body and the details since 17 Nov, same 409 check as the decision). Called
 by the web when the planner copies the draft or opens it in their mail app (a `mailto:` link with
 subject and body and no recipient: the contract has no supplier address). 404 unknown key; 422
-bad body; 409 stale `event_key`; 503 database unavailable.
+bad body; 409 stale `event_key`; 503 database unavailable. In simulation mode the details also
+carry `sim_id` (17 Nov, as the decision).
+
+### Simulation mode (17 Nov 2026, #51, #54)
+On when the agent settings `SIM_ROOT` (the `innova-agent simulate --root` folder) and `SIM_ID`
+(one simulation under it) are both set; both empty by default. The folder is only read
+(`innova_agent/sim_mode.py`): `sim.json` and `days/<YYYY-MM-DD>.json` (counts). No id, code or
+text. A bad `SIM_ID` (not 8–64 hex characters), a missing or foreign `sim.json`, or one without a
+range → 503 naming the problem.
+
+**`GET /ui/sim`** → `{ enabled: false }` when off; else `{ enabled: true, sim_id, start, end,
+status /* sim.json: running | done */, source /* export | store */, days_total /* calendar days of
+the range */, days_done /* day files */, days: { day, emails, events, announced, predicted, high,
+medium, low, link_by_hand }[] }`, days in order (files of another sim_id or outside the range
+are ignored). Every role.
+
+**`GET /ui/sim/clock`** → `{ enabled: false }` when off; else `{ enabled: true, sim_id, start, end,
+day, entry_id?, set_at? }`. `day` is the simulated day: the latest `audit_log` row with
+`entity_type = "sim"`, `action = "sim_clock_set"`, `entity_id = sim_id` (details `{day}`); no row →
+`start` and no `entry_id`. Every role (the web shows the band to everyone and uses `day` as the
+default `as_of`).
+
+**`POST /ui/sim/clock`** body `{ day: "YYYY-MM-DD", actor: string /* 1..100 */ }` → the clock as
+above. Appends **one** `sim_clock_set` row (never an update or a delete; latest wins); no file is
+written. admin and mrp_controller only (stored role; a legacy `controller` is the same role),
+others 403; no user header = an internal tool, allowed. Off → 404; `day` outside `[start, end]` or
+after the package's `export_date` → 422; database down → 503.
 
 ### `GET /ui/exports/today.{csv|pdf}?as_of&mode&source&urgency&lang`
 ### `GET /ui/exports/decisions.{csv|pdf}?start&end&lang`

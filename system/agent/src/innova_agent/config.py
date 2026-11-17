@@ -136,6 +136,16 @@ class Settings(BaseSettings):
         description="'on': the ship days of a ship date are Italian working days; 'off' (default) "
         "= calendar days, as the reference (parity).",
     )
+    sim_root: str = Field(
+        default="",
+        description="Simulation mode (#51): the `innova-agent simulate --root` folder. With "
+        "SIM_ID set, the app shows that simulation's days and clock (read-only); empty = off.",
+    )
+    sim_id: str = Field(
+        default="",
+        description="Simulation mode: the simulation folder under SIM_ROOT (its sim_id); "
+        "empty = off.",
+    )
     show_email_text: bool = Field(
         default=False,
         description="Show the email text (optional email_bodies table) in the event detail; "

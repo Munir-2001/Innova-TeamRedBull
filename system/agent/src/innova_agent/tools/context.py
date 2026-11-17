@@ -125,19 +125,24 @@ class MemoryDecisionLog:
 
 class AuditDecisionLog:
     """Appends to the append-only `audit_log` table through `audit.record` (flushed, not
-    committed: the caller owns the transaction)."""
+    committed: the caller owns the transaction). With `sim_id` (simulation mode on) every row
+    carries `details.sim_id`: decisions taken in a simulation are never mistaken for live ones."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, sim_id: str | None = None) -> None:
         self._session = session
+        self._sim_id = sim_id
 
     def append(self, entry: DecisionEntry) -> tuple[int, datetime]:
+        details = entry.details()
+        if self._sim_id is not None:
+            details["sim_id"] = self._sim_id
         row = audit.record(
             self._session,
             actor=entry.actor,
             action=DECISION_ACTION,
             entity_type=DECISION_ENTITY,
             entity_id=entry.entity_id,
-            details=entry.details(),
+            details=details,
         )
         return row.id, row.at
 
