@@ -1,7 +1,8 @@
 # Step 2 · Delay event: the readings store: LLM readings keyed by provider, model and prompt.
 # Input -> output: one reading (run row + cleaned lines) or an import batch -> readings.duckdb
 #   tables reading_runs, reading_lines, import_batches; view readings_latest.
-# Called by: innova_agent/originals_cli.py (`stores info`); extract.py later (not wired yet).
+# Called by: innova_agent/originals_cli.py (`stores info`),
+#   innova_agent/nightly/readings_import.py; extract.py later (not wired yet).
 """The readings store (audit 5 §3 `readings`), insert-only, versioned by numbered migrations.
 
 Unlike `store.py` (one reading per message-id, linked to PO lines), a message can be read by
@@ -28,7 +29,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from steps.shared.stores.core import open_store, table_counts
+from steps.shared.stores.core import (
+    MigrationError,
+    load_migrations,
+    open_read_only,
+    open_store,
+    store_version,
+    table_counts,
+)
 
 NAME = "readings"
 MIGRATIONS = Path(__file__).parent / "migrations" / "readings"
@@ -123,6 +131,18 @@ class ReadingsStore:
     def __init__(self, path: Path) -> None:
         self._con = open_store(path, NAME, MIGRATIONS)
 
+    @classmethod
+    def read_only(cls, path: Path) -> "ReadingsStore":
+        """A reader's store: never created or migrated; refused when its schema is behind."""
+        con = open_read_only(path)
+        latest = len(load_migrations(MIGRATIONS))
+        if store_version(con, NAME) != latest:
+            con.close()
+            raise MigrationError(f"readings store is not at schema version {latest}: {path}")
+        store = cls.__new__(cls)
+        store._con = con
+        return store
+
     def close(self) -> None:
         self._con.close()
 
@@ -171,6 +191,14 @@ class ReadingsStore:
 
     def insert_import_batch(self, batch: Row) -> None:
         self._insert("import_batches", BATCH_COLUMNS, [batch])
+
+    def has_import_batch(self, sha256: str, source_run: str) -> bool:
+        """True when this source file (by checksum) and run were already imported."""
+        row = self._con.execute(
+            "SELECT 1 FROM import_batches WHERE sha256 = ? AND source_run = ? LIMIT 1",
+            [sha256, source_run],
+        ).fetchone()
+        return row is not None
 
     def latest(self, key: ReadingKey) -> list[Row]:
         """`readings_latest` for one key: one row per message, ordered by message-id."""
