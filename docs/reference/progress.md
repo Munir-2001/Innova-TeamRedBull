@@ -260,3 +260,7 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - T02 (shared sender domains, empty sender key): built, gate green, but held back: 141 real emails without a sender key move the replay's builder counts (no event changes). Owner decides; see decisions 17 Nov.
 - T05: `EmailInput.pdf_text` (own PDFs only, `own_pdf_text`) feeds the builder's date check; `explicit_pdf` is written as `explicit` in `delay_events` (Part B, B13).
 - T03: rule links collapse whitespace runs after the cut (8,000 whitespace characters now run in well under 2 s); package years computed once per `PackageIndex`; `fix_item`'s catalogue scan memoised. Same links; real replay identical and 120 s → 18 s.
+- T16 (#54) Today shows Late / Confirmed / Open question (counters + row pill, filter in the URL).
+- T19 (#53) Order-confirmation check ported (not wired): `confirmation_check.py`, `confirmation_verify.py`, 103 tests.
+- T14 (#51) `innova-agent simulate` / `sim-compare`: deterministic, resumable day files on a private package copy.
+- T17–T18 (#52) Cloud consent guard, `HaikuProvider` (stub-tested, no call made), `agents/` base + factory + Analysis agent.
