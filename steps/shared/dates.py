@@ -144,3 +144,9 @@ def relative_dates(text: str, ed: date) -> set[date]:
 def mentions_date(text: str) -> bool:
     """Whether `text` writes a date in any form the two functions above understand."""
     return bool(explicit_dates(text, _REF) or relative_dates(text, _REF))
+
+
+def mentions_calendar_date(text: str) -> bool:
+    """A calendar date or a week number: a delivery date. Not the term phrases ("60 giorni",
+    "fine mese", weekdays) every terms-and-conditions page is full of."""
+    return bool(explicit_dates(text, _REF) or WEEK.search(text.lower()))
