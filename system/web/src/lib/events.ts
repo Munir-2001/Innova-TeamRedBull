@@ -1,6 +1,7 @@
 /** Pure helpers for Today and the delay event detail (impact events API, #11/#12). */
 import {
   MODES,
+  PLANNER_GROUPS,
   URGENCIES,
   type ArrivalMode,
   type CustomerLinkSource,
@@ -8,6 +9,7 @@ import {
   type ImpactLink,
   type Localized,
   type PlannerAction,
+  type PlannerGroup,
   type Proposal,
   type Source,
   type Urgency,
@@ -41,6 +43,10 @@ export function plannerActionLabel(action: PlannerAction, t: T): string {
   return t(`plannerAction.${action}`);
 }
 
+export function plannerGroupLabel(group: PlannerGroup, t: T): string {
+  return t(`group.${group}`);
+}
+
 export function modeLabel(mode: ArrivalMode, t: T): string {
   return t(`mode.${mode}`);
 }
@@ -67,6 +73,8 @@ export function localized(text: Localized, t: T): string {
 }
 
 export const URGENCY_TONE: Record<Urgency, Tone> = { High: "late", Medium: "risk", Low: "idle" };
+
+export const GROUP_TONE: Record<PlannerGroup, Tone> = { late: "late", confirmed: "ok", open_question: "wait" };
 
 /** Source badge text: announced is the supplier's date; predicted is always our estimate. */
 export function sourceBadge(card: Pick<EventCard, "source" | "p_late">, t: T): { label: string; detail: string | null } {
@@ -126,7 +134,15 @@ export function customerCode(ca: string | null, cn: string | null, cr: string | 
 // ---------------------------------------------------------------- filters (URL)
 export const SOURCE_FILTERS = ["all", "announced", "predicted"] as const;
 export type SourceFilter = (typeof SOURCE_FILTERS)[number];
-export type TodayFilters = { source: SourceFilter; mode: ArrivalMode; urgency: Urgency[]; linkByHand: boolean };
+export const GROUP_FILTERS = ["all", ...PLANNER_GROUPS] as const;
+export type GroupFilter = (typeof GROUP_FILTERS)[number];
+export type TodayFilters = {
+  source: SourceFilter;
+  mode: ArrivalMode;
+  urgency: Urgency[];
+  linkByHand: boolean;
+  group: GroupFilter;
+};
 
 /** `link=hand`: only the items whose email → PO link needs a planner check. */
 export const LINK_BY_HAND_PARAM = "link";
@@ -141,6 +157,7 @@ function first(value: string | string[] | undefined): string | undefined {
 export function parseTodayFilters(raw: Raw): TodayFilters {
   const source = first(raw.source);
   const mode = first(raw.mode);
+  const group = first(raw.group);
   const urgencyRaw = raw.urgency;
   const urgencyList = Array.isArray(urgencyRaw) ? urgencyRaw : urgencyRaw ? [urgencyRaw] : [];
   return {
@@ -148,6 +165,7 @@ export function parseTodayFilters(raw: Raw): TodayFilters {
     mode: (MODES as readonly string[]).includes(mode ?? "") ? (mode as ArrivalMode) : "announced",
     urgency: URGENCIES.filter((u) => urgencyList.includes(u)),
     linkByHand: first(raw[LINK_BY_HAND_PARAM]) === LINK_BY_HAND_VALUE,
+    group: (GROUP_FILTERS as readonly string[]).includes(group ?? "") ? (group as GroupFilter) : "all",
   };
 }
 
@@ -156,18 +174,26 @@ export function filterByUrgency<T extends { urgency: Urgency }>(items: readonly 
   return urgency.length ? items.filter((i) => urgency.includes(i.urgency)) : [...items];
 }
 
-/** Today's list after the urgency and link-by-hand filters, in the API's ranking. */
-export function filterToday<T extends { urgency: Urgency; link_by_hand: boolean }>(
+/**
+ * Today's list after the urgency, link-by-hand and planner-group filters, in the API's ranking.
+ * An item without a group (an agent older than the groups) only shows under "all": it cannot be
+ * placed in one, and showing it in every group would make the group counts lie.
+ */
+export function filterToday<T extends { urgency: Urgency; link_by_hand: boolean; group?: PlannerGroup }>(
   items: readonly T[],
-  filters: Pick<TodayFilters, "urgency" | "linkByHand">,
+  filters: Pick<TodayFilters, "urgency" | "linkByHand"> & { group?: GroupFilter },
 ): T[] {
-  return filterByUrgency(items, filters.urgency).filter((i) => !filters.linkByHand || i.link_by_hand);
+  const group = filters.group ?? "all";
+  return filterByUrgency(items, filters.urgency).filter(
+    (i) => (!filters.linkByHand || i.link_by_hand) && (group === "all" || i.group === group),
+  );
 }
 
 // ---------------------------------------------------------------- counters as filters
-/** A Today counter that filters the list: source, one urgency, or link by hand. */
+/** A Today counter that filters the list: source, planner group, one urgency, or link by hand. */
 export type TodayCounter =
   | { param: "source"; value: "announced" | "predicted" }
+  | { param: "group"; value: PlannerGroup }
   | { param: "urgency"; value: Urgency }
   | { param: typeof LINK_BY_HAND_PARAM; value: typeof LINK_BY_HAND_VALUE };
 
@@ -177,7 +203,10 @@ export function counterActive(params: Params, c: TodayCounter): boolean {
   return c.param === "urgency" ? params.getAll("urgency").includes(c.value) : params.get(c.param) === c.value;
 }
 
-/** The query after a click: urgencies toggle in and out; source and link toggle on and off. */
+/** The URL params the Today counters set; "Clear filters" removes them together. */
+export const COUNTER_PARAMS = ["source", "group", "urgency", LINK_BY_HAND_PARAM] as const;
+
+/** The query after a click: urgencies toggle in and out; source, group and link toggle on and off. */
 export function toggleCounter(params: Params, c: TodayCounter): URLSearchParams {
   const next = new URLSearchParams(params.toString());
   if (c.param === "urgency") {

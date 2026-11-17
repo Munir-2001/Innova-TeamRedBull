@@ -5,6 +5,7 @@ import {
   anyPlannerActionLabel,
   anyProposalLabel,
   buildImpactTree,
+  COUNTER_PARAMS,
   countNodes,
   confidenceLabel,
   customerCode,
@@ -14,6 +15,8 @@ import {
   counterActive,
   filterByUrgency,
   filterToday,
+  GROUP_TONE,
+  plannerGroupLabel,
   toggleCounter,
   groupByUrgency,
   groupHeader,
@@ -169,7 +172,7 @@ describe("number formatting", () => {
 
 describe("filters", () => {
   it("defaults to all sources, announced mode, every urgency", () => {
-    expect(parseTodayFilters({})).toEqual({ source: "all", mode: "announced", urgency: [], linkByHand: false });
+    expect(parseTodayFilters({})).toEqual({ source: "all", mode: "announced", urgency: [], linkByHand: false, group: "all" });
   });
 
   it("reads valid values and drops the rest", () => {
@@ -178,12 +181,14 @@ describe("filters", () => {
       mode: "with_slip",
       urgency: ["High", "Low"],
       linkByHand: false,
+      group: "all",
     });
     expect(parseTodayFilters({ source: ["announced"], mode: "bogus", urgency: "Medium" })).toEqual({
       source: "announced",
       mode: "announced",
       urgency: ["Medium"],
       linkByHand: false,
+      group: "all",
     });
     expect(parseTodayFilters({ source: "nope" }).source).toBe("all");
     expect(parseTodayFilters({ link: "hand" }).linkByHand).toBe(true);
@@ -222,6 +227,70 @@ describe("filters", () => {
     expect(toggleCounter(onlyAnnounced, announced).has("source")).toBe(false);
     expect(toggleCounter(onlyAnnounced, { param: "source", value: "predicted" }).get("source")).toBe("predicted");
     expect(counterActive(toggleCounter(empty, hand), hand)).toBe(true);
+  });
+
+  it.each([
+    [{}, "all"],
+    [{ group: "late" }, "late"],
+    [{ group: "confirmed" }, "confirmed"],
+    [{ group: "open_question" }, "open_question"],
+    [{ group: ["confirmed", "late"] }, "confirmed"],
+    [{ group: "all" }, "all"],
+    [{ group: "Late" }, "all"],
+    [{ group: "solicitation" }, "all"],
+  ] as [Record<string, string | string[]>, string][])("reads the planner group %j as %s", (raw, expected) => {
+    expect(parseTodayFilters(raw).group).toBe(expected);
+  });
+
+  const GROUPED = [
+    { k: 1, urgency: "High" as const, link_by_hand: false, group: "late" as const },
+    { k: 2, urgency: "Low" as const, link_by_hand: false, group: "confirmed" as const },
+    { k: 3, urgency: "Medium" as const, link_by_hand: true, group: "open_question" as const },
+    { k: 4, urgency: "High" as const, link_by_hand: true, group: "late" as const },
+    { k: 5, urgency: "Low" as const, link_by_hand: false },
+  ];
+
+  it.each([
+    ["all", [], false, [1, 2, 3, 4, 5]],
+    ["late", [], false, [1, 4]],
+    ["confirmed", [], false, [2]],
+    ["open_question", [], false, [3]],
+    ["late", [], true, [4]],
+    ["late", ["Low"], false, []],
+    ["confirmed", ["Low"], false, [2]],
+    ["all", ["Low"], false, [2, 5]],
+  ] as const)("group %s, urgency %j, link by hand %s keeps %j in the ranking", (group, urgency, linkByHand, keys) => {
+    expect(filterToday(GROUPED, { group, urgency: [...urgency], linkByHand }).map((i) => i.k)).toEqual(keys);
+  });
+
+  it("without a group filter, filterToday behaves as before (default all)", () => {
+    expect(filterToday(GROUPED, { urgency: [], linkByHand: false })).toEqual(GROUPED);
+  });
+
+  it.each([
+    ["", { param: "group", value: "late" }, "group=late"],
+    ["group=late", { param: "group", value: "late" }, ""],
+    ["group=late", { param: "group", value: "confirmed" }, "group=confirmed"],
+    ["group=confirmed&urgency=High", { param: "group", value: "open_question" }, "group=open_question&urgency=High"],
+  ] as const)("group counter on %j toggles %j to %j", (query, counter, expected) => {
+    const params = new URLSearchParams(query);
+    const next = toggleCounter(params, counter);
+    expect(next.toString()).toBe(expected);
+    expect(counterActive(next, counter)).toBe(expected.includes(`group=${counter.value}`));
+  });
+
+  it("Clear filters removes the group with the other counter params", () => {
+    expect(COUNTER_PARAMS).toEqual(["source", "group", "urgency", "link"]);
+  });
+
+  it.each([
+    ["late", "Late", "In ritardo", "late"],
+    ["confirmed", "Confirmed", "Confermato", "ok"],
+    ["open_question", "Open question", "Domanda aperta", "wait"],
+  ] as const)("labels the planner group %s in both languages", (group, en, itText, tone) => {
+    expect(plannerGroupLabel(group, EN)).toBe(en);
+    expect(plannerGroupLabel(group, IT)).toBe(itText);
+    expect(GROUP_TONE[group]).toBe(tone);
   });
 
   it("urgency filter keeps the API ranking", () => {
@@ -349,5 +418,35 @@ describe("schemas", () => {
     });
     expect(page.items).toHaveLength(1);
     expect(() => EventCard.parse({ ...CARD, action: "send" })).toThrow();
+  });
+
+  it.each([
+    ["absent (older agent)", {}, undefined],
+    ["late", { group: "late" }, "late"],
+    ["confirmed", { group: "confirmed" }, "confirmed"],
+    ["open_question", { group: "open_question" }, "open_question"],
+  ] as const)("a card's group: %s", (_name, over, expected) => {
+    expect(EventCard.parse({ ...CARD, ...over }).group).toBe(expected);
+  });
+
+  it("refuses an unknown group", () => {
+    expect(() => EventCard.parse({ ...CARD, group: "solicitation" })).toThrow();
+  });
+
+  it("reads by_group when the agent sends it, and parses without it", () => {
+    const summary = {
+      as_of: "2025-06-16",
+      announced: 5,
+      predicted: 40,
+      link_by_hand: 0,
+      by_urgency: { High: 26, Medium: 3, Low: 16 },
+      by_proposal: { accept: 16 },
+      risk_scoring_date: "2025-06-16",
+      risk_selection: "top_k=50",
+    };
+    const base = { as_of: "2025-06-16", mode: "announced", items: [] };
+    expect(EventsResponse.parse({ ...base, summary }).summary.by_group).toBeUndefined();
+    const byGroup = { late: 41, confirmed: 3, open_question: 1 };
+    expect(EventsResponse.parse({ ...base, summary: { ...summary, by_group: byGroup } }).summary.by_group).toEqual(byGroup);
   });
 });
