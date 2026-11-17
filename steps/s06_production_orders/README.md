@@ -228,7 +228,7 @@ make impact-run
 ## Tests
 
 - Expected counts (events hitting production, production-order flag): see the [numbers register](../../docs/evidence/numbers-register-2026-11-03.md) (coming from silver).
-- On synthetic data (fan-out, shared BOM, climb, as-built vs BOM demand):
+- On generated test fixtures (fan-out, shared BOM, climb, as-built vs BOM demand):
 
 ```bash
 cd system/agent && uv run pytest tests/test_reference_links.py tests/test_reference_cases.py tests/test_reference_prodlt.py

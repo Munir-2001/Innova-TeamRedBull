@@ -11,7 +11,7 @@ worth. Code: `system/agent/src/innova_agent/evidence/`.
 Each command writes `O/<name>.md` and `O/<name>.csv`. The csv is long:
 `section, group, metric, value, n, ci_low, ci_high`. Groups are labels chosen by the code
 (sources, rules, save rates), values are counts, shares, quantiles, hours and euros. **Never a
-code, an account, a name or a row.** The commands refuse an `--out` inside `--data-dir`. On a real
+code, an account, a name or a row.** The commands refuse an `--out` inside `--data-dir`. On the live
 package (manifest `synthetic: false`) they print a note: only these aggregates may be shared.
 
 ## Definitions
@@ -113,6 +113,6 @@ uv run innova-agent evidence value    --data-dir "$DATA_DIR" --out "$OUT" --from
 
 Only the `.md` / `.csv` files in `$OUT` come back to this laptop.
 
-Runtime: on the synthetic package a full-year replay (261 days) takes about a minute; on the real
+Runtime: on the generated test fixtures a full-year replay (261 days) takes about a minute; on the real
 package expect it to scale with the number of events and risk lines. Use `--step-days 5` for a
 first look.

@@ -45,11 +45,11 @@ CASE = "fan_out"
 MARGIN_T2: MarginT2 = "median"  # the app's default (MARGIN_T2 in .env.example)
 NONE = "—"
 INTRO = (
-    "How it works in 5 minutes: one synthetic delay email, followed through every hop, with "
-    "the real intermediate data the code produces at each one. Every code and date is "
-    "invented (the synthetic *fan-out* case: 1 supplier → 3 components → 4 production "
-    "orders → 4 customers). On the silver Mac, `make trace EVENT=<key>` prints the same "
-    "page for a real event to the terminal only.\n"
+    "How it works in 5 minutes: one delay email of the generated test fixtures, followed "
+    "through every hop, with the real intermediate data the code produces at each one. Every "
+    "code and date is invented (the fixtures' *fan-out* case: 1 supplier → 3 components → 4 "
+    "production orders → 4 customers). On the live package, `make trace EVENT=<key>` prints "
+    "the same page for a real event to the terminal only.\n"
 )
 SCREENSHOTS = ("today-light.png", "delay-event-light.png")
 DELAY_COLUMNS = (
@@ -236,7 +236,7 @@ def render(t: Trace) -> str:
             _code("steps/s01_email_in/mailbox.py", "iter_messages"),
         )
         parts.append(
-            "The synthetic package has no email text, so the trace writes one from the "
+            "The test fixtures have no email text, so the trace writes one from the "
             "package's delay facts:\n\n" + _email_text(t)
         )
         h("Box 2 · Delay event: the LLM reads it (extraction JSON)",
@@ -307,7 +307,7 @@ def render(t: Trace) -> str:
     h("Box 8 · Supplier score", _code(A + "tools/supplier_history.py", "run"))
     sup = first.supplier
     parts.append(
-        "The urgency's Medium rule reads it; the synthetic fan-out supplier has no line "
+        "The urgency's Medium rule reads it; the fixtures' fan-out supplier has no line "
         "received before the email day, so its score is empty.\n\n"
         + _table(
             (
@@ -346,7 +346,7 @@ def render(t: Trace) -> str:
         "[event detail](../system/web/src/app/%28app%29/events/%5Bkey%5D/page.tsx)",
     )
     parts.append(
-        "Screenshots (synthetic data, `make screenshots`): "
+        "Screenshots (test fixtures, `make screenshots`): "
         + ", ".join(f"[{n}](screenshots/presentation/{n})" for n in SCREENSHOTS)
         + ". The planner accepts, edits or rejects; the decision goes to the append-only "
         "audit log (" + _code(A + "tools/log_decision.py", "run") + "). Nothing is sent.\n"

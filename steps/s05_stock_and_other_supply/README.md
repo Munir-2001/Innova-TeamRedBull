@@ -127,7 +127,7 @@ make impact-run
 ## Tests
 
 - Expected numbers with and without stock: see the [numbers register](../../docs/evidence/numbers-register-2026-11-03.md) (coming from silver).
-- On synthetic data:
+- On generated test fixtures:
 
 ```bash
 cd system/agent && uv run pytest tests/test_reference_allocate.py tests/test_reference_impact.py tests/test_reference_open_qty.py tests/test_tools_read.py

@@ -77,16 +77,24 @@ class Report:
     allowed: bool
 
 
-def _verdict(settings: Settings, exists: bool, markers: tuple[Marker, ...]) -> tuple[bool, str]:
+def _verdict(
+    settings: Settings, data_dir: Path, exists: bool, markers: tuple[Marker, ...]
+) -> tuple[bool, str]:
     machine = settings.machine
     if not exists:
         return False, f"{NO} DATA_DIR does not exist: nothing to open"
     present = [m for m in markers if m.present]
     if not present:
         return False, f"{NO} DATA_DIR holds no contract package and no analytics store"
-    if all(allows(machine, m.synthetic) for m in present):
+    if all(allows(machine, m.synthetic, data_dir) for m in present):
         kinds = sorted({m.kind for m in present})
         return True, f"{OK} allowed: MACHINE={machine} may open {' + '.join(kinds)} data"
+    if machine == "local":
+        return False, (
+            f"{NO} refused: MACHINE=local opens real data only under REAL_DATA_ROOT "
+            f"({Path(settings.real_data_root).expanduser()}) and outside the repo; DATA_DIR "
+            "resolves elsewhere."
+        )
     return False, (
         f"{NO} refused: MACHINE={machine} may only open synthetic data and DATA_DIR holds real "
         "data. Point DATA_DIR at the synthetic folder, or set MACHINE=silver on the silver Mac."
@@ -118,5 +126,7 @@ def describe(settings: Settings) -> Report:
         f"WORKDAYS         {settings.workdays}",
         f"SHOW_EMAIL_TEXT  {str(settings.show_email_text).lower()}",
     ]
-    allowed, verdict = _verdict(settings, exists, (package, store))
+    if settings.machine == "local":
+        lines.append(f"REAL_DATA_ROOT   {Path(settings.real_data_root).expanduser()}")
+    allowed, verdict = _verdict(settings, data_dir, exists, (package, store))
     return Report(lines=(*lines, verdict), allowed=allowed)

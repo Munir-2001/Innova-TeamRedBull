@@ -7,8 +7,8 @@
    - need date = production `d_original` − 1
    - actions + urgency H/M/L
    - Phase 0 margin = reference slack, with **no T terms**; the T terms come after parity as a separate step
-3. **ContractData only.** `RealPathsData` is dropped. Silver exports its real data in the contract format on silver; real data never comes to this laptop.
-4. **T terms** are computed on silver and shipped as a small contract table. Add its shape to the contract and a synthetic version to the generator; the app only reads it.
+3. **ContractData only.** `RealPathsData` is dropped. Silver exports its real data in the contract format; the app reads that live package from the local files under `DATA_DIR`.
+4. **T terms** are computed on silver and shipped as a small contract table. Add its shape to the contract and a test fixture version to the generator; the app only reads it.
 5. **Assistant chat is in scope, not a stretch goal.** The rule-based "why / what if / which customers" panel and the LLM loop (max 6 tool calls, number validator, fallback) are built in the week of 23–28 Nov with the dashboard. If time runs short, cut the LLM loop, never the panel.
 6. **Replay:** Cyberplan pegging dated before the email is preferred over as-built links (no hindsight).
 7. **New tool `run_daily_triage(as_of)`** runs the fixed pipeline, so the assistant can start the day itself. Inside it the steps stay fixed code.
@@ -53,10 +53,10 @@ Tests use a scripted fake model. The only real-model check (qwen2.5:14b tool cal
 ```
 
 **Data access.** The `ChainData` protocol is the only way into the data: one method per question (see the tool specs). It has two implementations, chosen by the `DATA_ADAPTER` setting:
-- `ContractData` (`contract`): reads `$DATA_DIR/contract/` through `contract.reader.open_contract`. It serves the synthetic data here, and the real data too if silver exports the package (preferred: one code path).
+- `ContractData` (`contract`): reads `$DATA_DIR/contract/` through `contract.reader.open_contract`. It serves the live package silver exports, and the generated test fixtures in the tests (one code path).
 - `RealPathsData` (`real_paths`): reads silver's native files (`innova_analytics.duckdb`, `model/delay_events.duckdb`, `*_clean.parquet`) from paths in a git-ignored `.env.local`.
 
-Both normalise codes with `upper(trim())`, and both are opened read-only. The same tests run against both, through a shared contract test suite. On this laptop the real adapter is tested against a synthetic folder laid out like silver's.
+Both normalise codes with `upper(trim())`, and both are opened read-only. The same tests run against both, through a shared contract test suite. In the tests the real adapter runs against a generated folder laid out like silver's.
 
 **Triage and impact are fixed code, not agent decisions.** They are deterministic pipelines that call the same tool functions in a fixed order. The LLM appears there only where it already does: extraction (on silver) and draft wording behind the provider, with the facts check. LLM-driven tool choice exists only in the assistant chat.
 
@@ -95,7 +95,7 @@ The reference engine is ported and passes its table-driven tests before any tool
 CLAUDE.md will be updated to the 30 Oct version once you confirm.
 
 **Tests:**
-- One table-driven case per rule, using the named synthetic cases already in the generator:
+- One table-driven case per rule, using the named test fixture cases already in the generator:
   - fan-out, stock covered / short / unknown, partial split
   - ship vs arrival, forwarder ETA, order-level event, two POs for one item
   - shared / phantom BOM, BOM version, unit mismatch, BOM-only customer line
@@ -183,7 +183,7 @@ system/agent/src/innova_agent/
 system/agent/tests/
   test_reference_*.py (table-driven), test_tools_*.py, test_pipeline.py,
   test_assistant_loop.py (scripted fake model), test_adapters_contract.py
-system/evals/assistant_tools.jsonl, system/evals/delay_cases.jsonl (20 synthetic cases)
+system/evals/assistant_tools.jsonl, system/evals/delay_cases.jsonl (20 test fixture cases)
 ```
 
 ## 7. Prompts (assistant only)
@@ -198,7 +198,7 @@ system/evals/assistant_tools.jsonl, system/evals/delay_cases.jsonl (20 synthetic
 
 ## 8. Tests
 
-- **20 synthetic delay cases** (`system/evals/delay_cases.jsonl`). The 15 named cases from the generator plus 5 new ones:
+- **20 test fixture delay cases** (`system/evals/delay_cases.jsonl`). The 15 named cases from the generator plus 5 new ones:
   - a no-demand case
   - a High case with no cover
   - a Medium case with a poor supplier score
@@ -211,7 +211,7 @@ system/evals/assistant_tools.jsonl, system/evals/delay_cases.jsonl (20 synthetic
   - right tool → the numbers equal the tool output
   - wrong tool or malformed JSON or step limit → fallback, with the same numbers
   - a number not in any tool output → rejected
-- **Adapters:** one shared test suite runs on `ContractData` and on `RealPathsData` over a synthetic silver-layout folder.
+- **Adapters:** one shared test suite runs on `ContractData` and on `RealPathsData` over a generated silver-layout folder.
 - `make test` stays green. Real-model checks are marked "run on silver".
 
 ## 9. Effort against the calendar (today 30 Oct, freeze 4 Dec)

@@ -215,7 +215,7 @@ The make target uses the reference slack (T2 off, parity). The app reads the `MA
 ## Tests
 
 - Expected numbers (customer lines reached, backtest, evidence without hindsight): see the [numbers register](../../docs/evidence/numbers-register-2026-11-03.md) (coming from silver).
-- On synthetic data (pegging before vs after as_of, as-built vs BOM, T2):
+- On generated test fixtures (pegging before vs after as_of, as-built vs BOM, T2):
 
 ```bash
 cd system/agent && uv run pytest tests/test_reference_links.py tests/test_reference_margin.py tests/test_reference_run.py

@@ -220,6 +220,26 @@ def test_unsure_and_blank_excluded_and_counted() -> None:
     assert _value(recs, "delay_detection.llm_v3_event_type", "all", "precision") is None
 
 
+def test_scores_are_split_by_prompt_version() -> None:
+    """A pilot's v3 and v3pdf readings are read apart, never only mixed."""
+    rows = [
+        _row("X1", "A", "delay_notice", "Y"),
+        _row("X2", "A", "other", "Y"),
+        _row("X3", "A", "delay_notice", "Y"),
+    ]
+    rows = [
+        LabelRow(r.sample_id, r.part, {**r.key, "prompt_version": v}, r.human, r.reviewer)
+        for r, v in zip(rows, ("v3", "v3", "v3pdf"), strict=True)
+    ]
+    recs = score(_sample(rows))
+    sec = "delay_detection.llm_event_type"
+    assert _value(recs, sec, "all", "recall") == pytest.approx(2 / 3)
+    assert _value(recs, sec, "prompt_version=v3", "recall") == pytest.approx(1 / 2)
+    assert _value(recs, sec, "prompt_version=v3pdf", "recall") == 1
+    assert find(recs, "extraction", "new_date|prompt_version=v3pdf", "accuracy") is not None
+    assert find(score(_sample(rows[:0])), sec, "prompt_version=v3", "recall") is None
+
+
 # --- end to end on the synthetic sheets ---------------------------------------------
 
 

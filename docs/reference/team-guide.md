@@ -31,7 +31,7 @@ These run on the silver Mac today; at Innova they become one scheduled job (`mak
 | **3. Score** | Open PO lines in the package; the risk model files (xgboost + calibrator + model card) | `steps/s08_supplier_score/score.py`, `features.py` | The `risk_scores` table: p_late, expected slip and top reasons per open line, every Monday | `make nightly` |
 | **4. Check** | The new package | `steps/shared/contract/schema.py`, `reader.py` | Pass or fail. Only a passing package becomes `current`; otherwise yesterday's stays | `make contract-check` |
 
-**The contract package** is the only thing the app reads. It has the same format with real data (silver) or synthetic data (`make seed-synthetic`). Its tables:
+**The contract package** is the only thing the app reads. It has the same format with the live data (under `DATA_DIR`) or the generated test fixtures (`make seed-synthetic`). Its tables:
 
 | Group | Tables |
 |---|---|

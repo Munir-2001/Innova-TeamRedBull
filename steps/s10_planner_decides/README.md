@@ -95,7 +95,7 @@ Then open the web app on the port it prints and log in (first time: `make create
 ## Tests
 
 - Expected speed and assistant results: see the [numbers register](../../docs/evidence/numbers-register-2026-11-03.md) (coming from silver).
-- On synthetic data, agent side and screens:
+- On generated test fixtures, agent side and screens:
 
 ```bash
 cd system/agent && uv run pytest tests/test_api_events.py tests/test_assistant.py tests/test_tools_draft_log.py tests/test_exports.py
