@@ -9,10 +9,10 @@ inputs:
 - 'Read-only ERP and Cyberplan views: `po_lines`, `production_orders`, `production_components`, `customer_lines`,
   `prod_to_customer`, `mrp_pegging`, `mrp_moves`, `bom_header`, `bom_line`, `item_master`, `supplier_item_leadtimes`,
   `delay_events` (still from silver''s build, see section 7), optional `stock_projection`, `time_terms`'
-- The purchasing mailbox, as an `.mbox` file or a maildir folder
+- The purchasing mailbox, as an `.mbox` file or a maildir folder, with the emails' PDF attachments
 outputs:
 - A new contract package with the same tables, checked before it becomes `current` (step 03)
-- The list of new emails (not read yet, not from Innova, sent by as_of) handed to step 02
+- The list of new emails (not read yet, not from Innova, sent by as_of), with the cleaned text of their PDF attachments, handed to step 02
 entries:
 - order: 1
   description: The nightly job runs its steps in order (export, extract, score, analytics) and keeps yesterday's
@@ -59,3 +59,24 @@ entries:
   symbol: _select
   test: system/agent/tests/test_nightly_extract.py::test_since_limit_and_system_prompt_file
   produces: emails to read
+- order: 8
+  description: 'With `extract.read_pdfs` on, PDF attachments are read from their text layer (pdfplumber),
+    page by page, only for the emails step 02 reads that night and the earlier messages of their
+    threads. PDFs inside a forwarded email are marked as context.'
+  path: steps/s01_email_in/attachments.py
+  symbol: pdf_attachments
+  test: system/agent/tests/test_attachments.py::test_parse_message_reads_pdfs_only_when_asked
+- order: 9
+  description: 'The only filter is a page limit (60 pages, above the largest relevant PDF of the real
+    mailbox); a PDF without usable text is marked unreadable, never guessed.'
+  path: steps/s01_email_in/attachments.py
+  symbol: read_pdf
+  test: system/agent/tests/test_attachments.py::test_read_pdf_status
+- order: 10
+  description: 'Cleaning drops terms-and-conditions pages, repeated page headers, legal, bank and contact
+    lines, but never a line with an item code, a date (any form of steps/shared/dates.py, the
+    recogniser step 02 uses), a quantity or a PO reference.'
+  path: steps/s01_email_in/attachments.py
+  symbol: clean_pages
+  test: system/agent/tests/test_attachments.py::test_clean_pages
+  produces: cleaned PDF text per email

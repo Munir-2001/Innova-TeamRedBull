@@ -20,6 +20,7 @@ dependencies = [
     "openpyxl>=3.1.5",
     "pyyaml>=6.0",
     "fpdf2>=2.9.0",
+    "pdfplumber>=0.11,<0.12",  # PDF text layer; MIT (PyMuPDF is AGPL), see decisions 14 Nov
 ]
 
 [project.scripts]
