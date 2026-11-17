@@ -16,6 +16,13 @@ the body (`explicit`) or the email's own PDFs (`explicit_pdf`), never against co
 is then read twice: once without PDFs, then the PDFs of the selected emails and their context. One
 email = one transaction. A failure is stored with a reason code and retried on the next run up
 to `max_attempts`. Bodies, subjects and senders never go to logs or error codes: counts only.
+
+With `extract.readings: v2` the step writes our own stores under `stores.root` instead of the
+extraction store: every parsed message dated on or before `as_of` (or undated) goes into the mail
+store (first copy wins; with `read_pdfs` after the PDF pass, so a read email keeps its own PDF
+text; later mail waits for its night), and each reading into the readings store under the key
+(provider, model, v3 | v3pdf) with `message_id` = the mail store's `email_id`. "Already read" is
+per key. The link columns and candidates are not stored there: the `events` step links.
 """
 
 import json
@@ -26,11 +33,12 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from pydantic import ValidationError
 
 from steps.s01_email_in.attachments import PdfText, own_pdf_text, relevance
+from steps.s01_email_in.mail_store import MailStore, email_id_for, normal_message_id, thread_key
 from steps.s01_email_in.mailbox import MailMessage, iter_messages
 from steps.s02_delay_event.clean import CleanLine, clean_date, clean_line
 from steps.s02_delay_event.llm_v3 import (
@@ -47,6 +55,7 @@ from steps.s02_delay_event.llm_v3 import (
     system_prompt,
     user_prompt,
 )
+from steps.s02_delay_event.readings_store import LINE_COLUMNS, ReadingKey, ReadingsStore
 from steps.s02_delay_event.store import ExtractionStore, Row
 from steps.s03_po_line.link import PackageIndex, candidates, qty_scope
 from steps.shared.contract import schema as cs
@@ -82,6 +91,91 @@ def build_extractor(cfg: ExtractConfig) -> JsonExtractor:
     if cfg.provider == "ollama":
         return OllamaProvider(cfg.ollama_url, cfg.model, cfg.timeout_s, num_ctx=cfg.context_window)
     return FakeProvider()
+
+
+def reading_key(cfg: ExtractConfig) -> ReadingKey:
+    """The key the nightly's own readings are stored under (`readings: v2`)."""
+    return ReadingKey(
+        cfg.provider, cfg.model, PROMPT_VERSION_PDF if cfg.read_pdfs else PROMPT_VERSION
+    )
+
+
+class _Store(Protocol):
+    """Where readings go: the extraction store (legacy) or `_ReadingsSink` (v2)."""
+
+    def done_ids(self) -> set[str]: ...
+    def attempts(self) -> dict[str, int]: ...
+    def insert_reading(self, run: Row, lines: list[Row], candidates: list[Row]) -> None: ...
+    def insert_failure(self, run: Row) -> None: ...
+    def counts(self) -> dict[str, int]: ...
+
+
+class _ReadingsSink:
+    """The readings store behind the extraction store's methods (`readings: v2`): rows keyed
+    by the mail store's `email_id` and the reading key; message-ids in, message-ids out."""
+
+    def __init__(
+        self, readings: ReadingsStore, key: ReadingKey, ids: dict[str, str], run_id: str
+    ) -> None:
+        self._readings, self._key, self._ids, self._run_id = readings, key, ids, run_id
+
+    def done_ids(self) -> set[str]:
+        done = self._readings.done_ids(self._key)
+        return {mid for mid, eid in self._ids.items() if eid in done}
+
+    def attempts(self) -> dict[str, int]:
+        tried = self._readings.attempts(self._key)
+        return {mid: tried[eid] for mid, eid in self._ids.items() if eid in tried}
+
+    def _keyed(self, run: Row) -> Row:
+        return {
+            **run,
+            "run_id": self._run_id,
+            "message_id": self._ids[run["message_id"]],
+            "provider": self._key.provider,
+            "model": self._key.model,
+            "prompt_version": self._key.prompt_version,
+            "thread_id": thread_key(run["thread_id"]),
+        }
+
+    def insert_reading(self, run: Row, lines: list[Row], candidates: list[Row]) -> None:
+        keyed = self._keyed(run)
+        ids = {c: keyed[c] for c in ("run_id", "message_id", "provider", "model")}
+        ids |= {"prompt_version": keyed["prompt_version"], "attempt": keyed["attempt"]}
+        # the cleaned item as the model gave it, not the catalogue-fixed one: fixing is linking
+        rows = [
+            {**{c: line.get(c) for c in LINE_COLUMNS}, **ids, "item": line["item_raw"]}
+            for line in lines
+        ]
+        self._readings.insert_reading(keyed, rows)
+
+    def insert_failure(self, run: Row) -> None:
+        self._readings.insert_failure(self._keyed(run))
+
+    def counts(self) -> dict[str, int]:
+        return self._readings.counts()
+
+
+def _email_ids(mail: MailStore, messages: list[MailMessage]) -> dict[str, str]:
+    """Message-id -> `email_id`: the stored first copy's (imported mail keeps the export's id),
+    else the id `MailStore.add` gives new mail."""
+    stored = mail.email_ids()
+    return {
+        m.message_id: stored.get(normal_message_id(m.message_id)) or email_id_for(m.message_id)
+        for m in messages
+    }
+
+
+def _add_mail(
+    mail: MailStore, messages: list[MailMessage], as_of: date, run_id: str, counts: Counter[str]
+) -> None:
+    for msg in messages:
+        if msg.sent_date is not None and msg.sent_date > as_of:
+            counts["mail_deferred_after_as_of"] += 1  # stored on its night, with its PDFs
+        elif mail.add(msg, run_id) is None:
+            counts["mail_known"] += 1
+        else:
+            counts["mail_added"] += 1
 
 
 def _unique(messages: Iterable[MailMessage]) -> list[MailMessage]:
@@ -319,7 +413,7 @@ def _read(job: _Job, msg: MailMessage, run: Row) -> tuple[Row, list[Row], list[R
 
 
 def _select(
-    messages: list[MailMessage], cfg: ExtractConfig, store: ExtractionStore, as_of: date
+    messages: list[MailMessage], cfg: ExtractConfig, store: _Store, as_of: date
 ) -> tuple[list[MailMessage], Counter[str]]:
     done, attempts = store.done_ids(), store.attempts()
     own = frozenset(d.lower() for d in cfg.own_domains)
@@ -350,8 +444,12 @@ def run_extract(
     package_dir: Path | None,
     as_of: date,
     provider: JsonExtractor,
+    stores_root: Path | None = None,
+    run_id: str | None = None,
 ) -> ExtractResult:
-    """Read every new email of the mailbox; resumable (done message-ids are skipped)."""
+    """Read every new email of the mailbox; resumable (done message-ids are skipped).
+
+    `stores_root` and `run_id` (the night's) are used with `readings: v2` only."""
     base = cfg.system_prompt_file.read_text("utf-8") if cfg.system_prompt_file else None
     system = system_prompt(base) if cfg.read_pdfs else (base if base is not None else SYSTEM)
     version = PROMPT_VERSION_PDF if cfg.read_pdfs else PROMPT_VERSION
@@ -363,43 +461,73 @@ def run_extract(
     has_package = package_dir is not None and (package_dir / cs.CONTRACT_DIR).is_dir()
     index = PackageIndex.load(package_dir) if package_dir and has_package else PackageIndex.empty()
     counts: Counter[str] = Counter(messages=len(messages))
-    with ExtractionStore(store_path) as store:
-        todo, skipped = _select(messages, cfg, store, as_of)
-        counts.update(skipped)
-        if cfg.read_pdfs:
-            started = time.monotonic()
-            messages = _with_pdfs(cfg, messages, todo)  # pass 2: PDFs of todo + their context
-            log.info("mailbox pass 2 (PDFs): %.1f s", time.monotonic() - started)
-            by_id = {m.message_id: m for m in messages}
-            todo = [by_id[m.message_id] for m in todo]
-            counts.update(f"pdf_{p.status}" for m in todo for p in m.attachments)
-            counts.update(f"pdf_{p.origin}" for m in todo for p in m.attachments)
-        if todo:
-            _require_up(provider)
-        job = _Job(cfg, provider, system, version, index, _threads(messages), own)
-        attempts = store.attempts()
-        down: list[_Failure] = []  # provider failures in a row, not stored yet
-        for msg in todo:
-            failure = _read_and_store(job, store, msg, attempts.get(msg.message_id, 0) + 1, counts)
-            if failure is None:
-                _store_failures(store, down, counts)
-                down = []
-                continue
-            down.append(failure)
-            if len(down) >= cfg.provider_down_after:
-                raise ExtractError(
-                    f"provider {provider.model} failed on {len(down)} emails in a row "
-                    f"({counts['read_ok']} read before); those emails stay new for the next run"
-                )
-        if down and len(down) == len(todo):
-            raise ExtractError(
-                f"provider {provider.model} failed on every email of the run ({len(down)})"
-            )
-        _store_failures(store, down, counts)
-        counts.update({f"store_{k}": v for k, v in store.counts().items()})
+    job = _Job(cfg, provider, system, version, index, {}, own)
+    if cfg.readings == "v2":
+        if stores_root is None:
+            raise ExtractError("extract.readings v2 needs stores.root")
+        night = run_id or cfg.run_id
+        with (
+            MailStore(stores_root / "mail.duckdb") as mail,
+            ReadingsStore(stores_root / "readings.duckdb") as readings,
+        ):
+            sink = _ReadingsSink(readings, reading_key(cfg), _email_ids(mail, messages), night)
+            _extract(job, sink, messages, as_of, counts, mail=mail, night=night)
+            counts.update({f"mail_store_{k}": v for k, v in mail.counts().items()})
+    else:
+        with ExtractionStore(store_path) as store:
+            _extract(job, store, messages, as_of, counts)
     counts["package_linked"] = int(has_package)
     log.info("extract done", extra={"counts": dict(counts)})
     return ExtractResult(counts=dict(counts))
+
+
+def _extract(
+    job: _Job,
+    store: _Store,
+    messages: list[MailMessage],
+    as_of: date,
+    counts: Counter[str],
+    *,
+    mail: MailStore | None = None,
+    night: str = "",
+) -> None:
+    """Select, read and store tonight's emails (`job.threads` is filled here)."""
+    cfg, provider = job.cfg, job.provider
+    todo, skipped = _select(messages, cfg, store, as_of)
+    counts.update(skipped)
+    if cfg.read_pdfs:
+        started = time.monotonic()
+        messages = _with_pdfs(cfg, messages, todo)  # pass 2: PDFs of todo + their context
+        log.info("mailbox pass 2 (PDFs): %.1f s", time.monotonic() - started)
+        by_id = {m.message_id: m for m in messages}
+        todo = [by_id[m.message_id] for m in todo]
+        counts.update(f"pdf_{p.status}" for m in todo for p in m.attachments)
+        counts.update(f"pdf_{p.origin}" for m in todo for p in m.attachments)
+    if mail is not None:
+        _add_mail(mail, messages, as_of, night, counts)
+    if todo:
+        _require_up(provider)
+    job = replace(job, threads=_threads(messages))
+    attempts = store.attempts()
+    down: list[_Failure] = []  # provider failures in a row, not stored yet
+    for msg in todo:
+        failure = _read_and_store(job, store, msg, attempts.get(msg.message_id, 0) + 1, counts)
+        if failure is None:
+            _store_failures(store, down, counts)
+            down = []
+            continue
+        down.append(failure)
+        if len(down) >= cfg.provider_down_after:
+            raise ExtractError(
+                f"provider {provider.model} failed on {len(down)} emails in a row "
+                f"({counts['read_ok']} read before); those emails stay new for the next run"
+            )
+    if down and len(down) == len(todo):
+        raise ExtractError(
+            f"provider {provider.model} failed on every email of the run ({len(down)})"
+        )
+    _store_failures(store, down, counts)
+    counts.update({f"store_{k}": v for k, v in store.counts().items()})
 
 
 @dataclass(frozen=True)
@@ -425,13 +553,13 @@ def _require_up(provider: JsonExtractor) -> None:
         )
 
 
-def _store_failures(store: ExtractionStore, failures: list[_Failure], counts: Counter[str]) -> None:
+def _store_failures(store: _Store, failures: list[_Failure], counts: Counter[str]) -> None:
     for f in failures:
         _fail(store, f.run, f.reason, f.started, counts)
 
 
 def _read_and_store(
-    job: _Job, store: ExtractionStore, msg: MailMessage, attempt: int, counts: Counter[str]
+    job: _Job, store: _Store, msg: MailMessage, attempt: int, counts: Counter[str]
 ) -> _Failure | None:
     """Read and store one email. A provider error is returned, not stored: the caller decides
     whether the provider is down (nothing stored) or this email failed (stored as today)."""
@@ -464,9 +592,7 @@ def _read_and_store(
     return None
 
 
-def _fail(
-    store: ExtractionStore, run: Row, reason: str, started: float, counts: Counter[str]
-) -> None:
+def _fail(store: _Store, run: Row, reason: str, started: float, counts: Counter[str]) -> None:
     store.insert_failure(
         {**run, "status": "failed", "error": reason, "seconds": time.monotonic() - started}
     )

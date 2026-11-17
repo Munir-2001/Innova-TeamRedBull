@@ -18,8 +18,9 @@ The store-backed reader is `store_inputs.StoreEventInputs` (S8): the mail store 
 metadata (sender key, sender domain, thread, In-Reply-To, send time, own-PDF text), the readings
 store the reading and its stored line numbers (`EmailInput.line_nos`: without them the builder
 numbers lines 1..n by position, and a stored [1, 3, 4] would give other event keys than the
-export, decisions 16 Nov). TODO(S8): the nightly CLI does not build it yet; until it does,
-`source: store` fails the night loudly instead of writing an empty table.
+export, decisions 16 Nov). The nightly CLI builds it over `stores.root`
+(`LazyStoreEventInputs`); a run without a reader fails the night loudly instead of writing an
+empty table.
 
 Counts only: the step returns and logs numbers, never ids, codes, dates or text.
 """
@@ -79,8 +80,8 @@ def write_delay_events(
     """Rebuild `delay_events` into `package` from `inputs`; return counts only."""
     if inputs is None:
         raise EventsError(
-            "delay_events.source is store but no store reader exists yet (plan S8): "
-            "set delay_events.source: export"
+            "delay_events.source is store but no store reader was passed "
+            "(innova-agent nightly builds it from stores.root)"
         )
     if extract_cfg is None:
         raise EventsError("delay_events.source store needs the extract section (linking, sender)")

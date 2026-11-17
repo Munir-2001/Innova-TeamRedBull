@@ -2,7 +2,8 @@
 #   their reading from the readings store, as of a date.
 # Input -> output: mail.duckdb + readings.duckdb + a reading key (provider, model, prompt) + as_of
 #   -> one EmailInput per email sent on or before as_of, in send order, read or not.
-# Called by: innova_agent/nightly/simulate.py (`--source store`); the nightly runner later.
+# Called by: innova_agent/nightly/simulate.py (`--source store`), innova_agent/nightly/cli.py
+#   (`delay_events.source: store`).
 """`StoreEventInputs`: the `EventInputs` of `package_events.py` over our own stores (plan S8).
 
 Per email sent on or before `as_of` (its Rome date, `messages.sent_date`), in send order:
@@ -26,6 +27,7 @@ import json
 from collections import Counter
 from collections.abc import Sequence
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
@@ -34,6 +36,8 @@ from steps.s01_email_in.mail_store import MailStore
 from steps.s02_delay_event.llm_v3 import V3Reading
 from steps.s02_delay_event.readings_store import ReadingKey, ReadingsStore
 from steps.s03_po_line.delay_events import EmailInput
+from steps.s03_po_line.package_events import EventsError
+from steps.shared.stores.core import MigrationError
 
 Row = dict[str, Any]
 
@@ -150,3 +154,49 @@ class StoreEventInputs:
         counts["emails_without_date"] = self._mail.undated()
         self.counts = counts
         return out
+
+
+class LazyStoreEventInputs:
+    """`StoreEventInputs` over two store files, opened read-only at the first `emails` call.
+
+    The nightly's `extract` (`readings: v2`) writes the same files earlier in the same process,
+    and DuckDB refuses a read-only connection while a read-write one is open; on the first night
+    the files do not exist yet. Opening at the `events` step avoids both. Close it when the
+    night ends."""
+
+    def __init__(self, mail_path: Path, readings_path: Path, key: ReadingKey) -> None:
+        self._paths = {"mail": mail_path, "readings": readings_path}
+        self._key = key
+        self._mail: MailStore | None = None
+        self._readings: ReadingsStore | None = None
+        self._inner: StoreEventInputs | None = None
+
+    @property
+    def counts(self) -> Counter[str]:
+        return self._inner.counts if self._inner is not None else Counter()
+
+    def emails(self, as_of: date) -> list[EmailInput]:
+        if self._inner is None:
+            for name, path in self._paths.items():
+                if not path.is_file():
+                    raise EventsError(
+                        f"no {name} store under stores.root: run extract with readings v2 "
+                        "(or readings-import) first"
+                    )
+            try:
+                self._mail = MailStore.read_only(self._paths["mail"])
+                self._readings = ReadingsStore.read_only(self._paths["readings"])
+            except MigrationError:
+                self.close()
+                raise EventsError(
+                    "a store's schema is behind the code; open it read-write first"
+                ) from None
+            self._inner = StoreEventInputs(self._mail, self._readings, self._key)
+        return self._inner.emails(as_of)
+
+    def close(self) -> None:
+        for store in (self._mail, self._readings):
+            if store is not None:
+                store.close()
+        self._mail = self._readings = None
+        self._inner = None

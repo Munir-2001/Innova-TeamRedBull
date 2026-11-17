@@ -2,7 +2,7 @@
 # Input -> output: parsed messages (MailMessage) of a run -> mail.duckdb tables messages,
 #   message_ids, message_text, attachment_text; reads for the store-backed events reader.
 # Called by: s03_po_line/store_inputs.py, innova_agent/originals_cli.py (`stores info`),
-#   innova_agent/nightly/readings_import.py; the nightly ingest later (not wired yet).
+#   innova_agent/nightly/readings_import.py, s02_delay_event/extract.py (readings: v2).
 """The mail store (audit 5 §3 `mail`, plan S8), insert-only, versioned by numbered migrations.
 
 - `messages`: one row per email: `email_id` (our key, the one in the event key), the normalised
@@ -226,6 +226,14 @@ class MailStore:
             "SELECT message_id, arg_min(email_id, seq) FROM messages "
             "WHERE sent_date <= ? AND message_id <> '' GROUP BY message_id",
             [as_of],
+        ).fetchall()
+        return {r[0]: r[1] for r in rows}
+
+    def email_ids(self) -> dict[str, str]:
+        """Message-ID -> the `email_id` of its first stored copy, over all stored mail."""
+        rows = self._con.execute(
+            "SELECT message_id, arg_min(email_id, seq) FROM messages "
+            "WHERE message_id <> '' GROUP BY message_id"
         ).fetchall()
         return {r[0]: r[1] for r in rows}
 

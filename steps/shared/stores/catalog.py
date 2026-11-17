@@ -1,7 +1,7 @@
 # Shared (steps 1, 2, 3, 8): the run catalog: which run read which files and what it produced.
 # Input -> output: a run's lineage (as_of, commit, config hash, step counts, input checksums)
 #   -> catalog.duckdb tables runs, run_steps, run_inputs.
-# Called by: innova_agent/originals_cli.py (`stores info`); the nightly runner later (not wired).
+# Called by: innova_agent/originals_cli.py (`stores info`), innova_agent/nightly/runner.py.
 """The catalog store (audit 5, rules 3 and 5), insert-only.
 
 - `runs`: one row per finished run, written once at the end with its final `status` (ok |

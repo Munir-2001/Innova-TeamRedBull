@@ -14,6 +14,8 @@ Layout under `output_root`:
                                    the app's analytics store, derived from contract/ (analytics.py)
     current -> packages/<run_id>   DATA_DIR of the app (a relative symlink)
     extraction/extract.duckdb      the insert-only extraction store
+    <stores.root>/*.duckdb         mail, readings (extract.readings v2) and the run catalog,
+                                   only when stores.root is set
     logs/nightly.jsonl             one JSON line per step: status, seconds, counts
 
 The night's package is built in a new folder: by the export, or as a copy of `current` when only
@@ -22,12 +24,14 @@ yesterday's package. Otherwise the package is checked and `current` is replaced 
 of a fresh symlink (atomic on POSIX). Old packages beyond `keep_packages` are removed.
 """
 
+import hashlib
 import json
 import logging
 import os
 import shutil
 import time
 import uuid
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
@@ -57,9 +61,17 @@ from steps.shared.contract.reader import ContractError, check_package
 from steps.shared.llm.provider import JsonExtractor
 from steps.shared.nightly.analytics import build_store
 from steps.shared.nightly.config import NightlyConfig, NightlyConfigError, ScoreConfig
+from steps.shared.stores import originals
+from steps.shared.stores.catalog import CatalogStore
 from steps.shared.stores.lock import LOCK_FILE, RunLockedError, exclusive
 
 log = logging.getLogger("innova_agent.nightly")
+
+
+class OriginalsError(RuntimeError):
+    """An original is missing or changed, or the registry cannot be read. The message holds
+    counts and kinds only, never a path or checksum."""
+
 
 # Errors whose message holds only names and counts (safe to log); any other error is logged by
 # its class name only, since database and parser messages can quote data values.
@@ -74,6 +86,7 @@ SAFE_ERRORS = (
     EventsError,
     ExtractError,
     RunLockedError,
+    OriginalsError,
 )
 
 
@@ -89,6 +102,7 @@ class RunOutcome:
     failed_step: str | None = None
     error: str | None = None
     steps: dict[str, dict[str, Any]] = field(default_factory=dict)
+    catalog_error: str | None = None
 
 
 class StepLog:
@@ -115,6 +129,83 @@ def describe_error(exc: BaseException) -> str:
     if isinstance(exc, (*SAFE_ERRORS, NightlyError)):
         return f"{type(exc).__name__}: {exc}"
     return f"{type(exc).__name__} (details withheld)"
+
+
+def verify_originals(registry: Path) -> list[dict[str, Any]]:
+    """The registry's entries when every original is present and unchanged; else OriginalsError.
+    A configured registry that does not exist fails too: a typo must not switch the check off."""
+    if not registry.is_file():
+        raise OriginalsError("originals_registry is set but the file does not exist")
+    try:
+        problems = originals.verify(registry)
+        entries = originals.load(registry)
+    except (originals.RegistryError, OSError, KeyError, TypeError):
+        raise OriginalsError("originals registry cannot be read") from None
+    if problems:
+        kinds = Counter(f"{p.kind}_{p.detail}" if p.detail else p.kind for p in problems)
+        found = ", ".join(f"{k} {v}" for k, v in sorted(kinds.items()))
+        raise OriginalsError(f"{len(problems)} of {len(entries)} originals changed: {found}")
+    return entries
+
+
+class RunCatalog:
+    """Records the night in `catalog.duckdb` (`stores.root`): a row per step as it ends, the
+    verified originals, the run row at the end. A write that fails is logged by class name and
+    never raised: the night's own outcome and error stand. After one failure it stops writing,
+    so the catalog lacks the run's row (`runs_ok` ignores it) rather than holding half of it."""
+
+    def __init__(self, path: Path | None, run_id: str, journal: "StepLog") -> None:
+        self.path, self.run_id, self.journal = path, run_id, journal
+        self.error: str | None = None
+
+    def _write(self, action: Callable[[CatalogStore], None]) -> None:
+        if self.path is None or self.error is not None:
+            return
+        try:
+            with CatalogStore(self.path) as catalog:
+                action(catalog)
+        except Exception as exc:
+            self.error = describe_error(exc)
+            self.journal.write("catalog", "failed", error=self.error)
+
+    def step(self, name: str, status: str, counts: dict[str, Any], seconds: float) -> None:
+        self._write(
+            lambda c: c.insert_step(
+                self.run_id, name, status=status, counts=counts, seconds=seconds
+            )
+        )
+
+    def inputs(self, entries: list[dict[str, Any]]) -> None:
+        self._write(lambda c: c.insert_inputs(self.run_id, entries))
+
+    def run(
+        self, cfg: NightlyConfig, outcome: "RunOutcome", as_of: date, started: datetime
+    ) -> None:
+        through = (outcome.steps.get("package") or {}).get("data_through")
+        self._write(
+            lambda c: c.insert_run(
+                self.run_id,
+                kind="nightly",
+                status="ok" if outcome.ok else "failed",
+                as_of=as_of,
+                data_through=date.fromisoformat(through) if isinstance(through, str) else None,
+                git_commit=_git_commit(),
+                config_hash=config_hash(cfg),
+                started_at=started.replace(tzinfo=None),
+                finished_at=datetime.now(UTC).replace(tzinfo=None),
+            )
+        )
+
+
+def config_hash(cfg: NightlyConfig) -> str:
+    """sha256 of the validated config (paths resolved), not of the file's text."""
+    return hashlib.sha256(cfg.model_dump_json().encode("utf-8")).hexdigest()
+
+
+def _git_commit() -> str:
+    from innova_agent.nightly.link_replay import _commit  # one git helper for both jobs
+
+    return _commit()
 
 
 def _require_sections(cfg: NightlyConfig, steps: tuple[str, ...]) -> None:
@@ -209,8 +300,13 @@ def run_nightly(
 
     One run at a time: the run holds `<output_root>/.lock` (`steps/shared/stores/lock.py`) from
     before its first write to its end; a second run is refused (`RunLockedError`) and writes
-    nothing. `events_reader` feeds the `events` step (`delay_events.source: store`). Without one
-    that step fails the night: the store-backed reader comes with plan S8."""
+    nothing. `events_reader` feeds the `events` step (`delay_events.source: store`; the CLI
+    builds it over the stores, `store_inputs.LazyStoreEventInputs`); without one that step fails
+    the night.
+
+    With `originals_registry` the originals are verified first, after the lock and before any
+    read; a missing or changed file fails the night (`current` kept). With `stores.root` the
+    night is recorded in `catalog.duckdb` (`RunCatalog`)."""
     _require_sections(cfg, steps)
     with exclusive(cfg.output_root / LOCK_FILE):
         return _run_locked(cfg, steps, as_of, extractor, events_reader)
@@ -226,11 +322,8 @@ def _run_locked(
     run_id = f"{as_of.isoformat()}_{datetime.now(UTC):%H%M%S}_{uuid.uuid4().hex[:6]}"
     outcome = RunOutcome(run_id=run_id, ok=False)
     journal = StepLog(cfg.log_path, run_id, as_of)
-    previous = current_package(cfg)
-    require_machine(cfg, steps, previous)
-    require_real_provider(cfg, steps, previous, extractor)
-    builds = "export" in steps or "score" in steps
-    package = cfg.packages_dir / run_id if builds else None
+    catalog = RunCatalog(cfg.stores.catalog, run_id, journal)
+    started_at = datetime.now(UTC)
     started = time.monotonic()
 
     def step(name: str, action: Callable[[], dict[str, Any]]) -> None:
@@ -238,14 +331,51 @@ def _run_locked(
         try:
             counts = action()
         except Exception as exc:
-            journal.write(
-                name, "failed", seconds=round(time.monotonic() - t0, 3), error=describe_error(exc)
-            )
+            seconds = round(time.monotonic() - t0, 3)
+            journal.write(name, "failed", seconds=seconds, error=describe_error(exc))
+            catalog.step(name, "failed", {}, seconds)
             outcome.failed_step, outcome.error = name, describe_error(exc)
             raise
+        seconds = round(time.monotonic() - t0, 3)
         outcome.steps[name] = counts
-        journal.write(name, "ok", seconds=round(time.monotonic() - t0, 3), counts=counts)
+        journal.write(name, "ok", seconds=seconds, counts=counts)
+        catalog.step(name, "ok", counts, seconds)
         log.info("nightly step done", extra={"step": name, "counts": counts})
+
+    def failed() -> RunOutcome:
+        journal.write(
+            "run",
+            "failed",
+            seconds=round(time.monotonic() - started, 3),
+            failed_step=outcome.failed_step,
+        )
+        catalog.run(cfg, outcome, as_of, started_at)
+        outcome.catalog_error = catalog.error
+        return outcome
+
+    # the originals first, before anything is read: a changed original fails the night
+    registry = cfg.originals_registry
+    if registry is not None:
+        entries: list[dict[str, Any]] = []
+
+        def check() -> dict[str, Any]:
+            entries.extend(verify_originals(registry))
+            return {"originals": len(entries)}
+
+        try:
+            step("originals", check)
+        except Exception:
+            return failed()
+        catalog.inputs(entries)
+    try:
+        previous = current_package(cfg)
+        require_machine(cfg, steps, previous)
+        require_real_provider(cfg, steps, previous, extractor)
+    except Exception:
+        catalog.run(cfg, outcome, as_of, started_at)  # a refusal is recorded as failed
+        raise
+    builds = "export" in steps or "score" in steps
+    package = cfg.packages_dir / run_id if builds else None
 
     try:
         if package is not None:
@@ -263,6 +393,8 @@ def _run_locked(
                         package_dir=linked,
                         as_of=as_of,
                         provider=provider,
+                        stores_root=cfg.stores.root,
+                        run_id=run_id,
                     ).counts
                 ),
             )
@@ -281,13 +413,7 @@ def _run_locked(
     except Exception:
         if package is not None:
             shutil.rmtree(package, ignore_errors=True)
-        journal.write(
-            "run",
-            "failed",
-            seconds=round(time.monotonic() - started, 3),
-            failed_step=outcome.failed_step,
-        )
-        return outcome
+        return failed()
     outcome.ok, outcome.package = True, package
     journal.write(
         "run",
@@ -295,6 +421,8 @@ def _run_locked(
         seconds=round(time.monotonic() - started, 3),
         package=package.name if package else None,
     )
+    catalog.run(cfg, outcome, as_of, started_at)
+    outcome.catalog_error = catalog.error
     return outcome
 
 
