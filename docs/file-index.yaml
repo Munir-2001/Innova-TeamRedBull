@@ -151,7 +151,7 @@ overrides:
   system/agent/scripts/step_docs.py: {home: run-and-deploy, role: "make step-docs: walkthrough tables, file index and system map from the code; --check fails on drift"}
   system/agent/scripts/trace.py: {home: run-and-deploy, role: "make trace: one test-fixture email through every hop -> docs/follow-one-email.md; EVENT=<key> prints to stdout only"}
   system/agent/scripts/try_pdf_extractor.py: {home: run-and-deploy, role: "Manual check of the Anthropic PDF reader on one PDF (needs ANTHROPIC_API_KEY; never run by tests or make)"}
-  system/agent/scripts/try_confirmation_reader.py: {home: run-and-deploy, role: "Manual check of the confirmation reader on one email's PDFs (needs ANTHROPIC_API_KEY; never run by tests or make)"}
+  system/agent/scripts/try_confirmation_reader.py: {home: run-and-deploy, role: "Manual check of the confirmation reader on one email's PDFs, with --repeat N for a stability check (needs ANTHROPIC_API_KEY; never run by tests or make)"}
   system/agent/tests/test_step_docs.py: {home: run-and-deploy, role: "step pages, file index and system map equal a fresh generation; one home per file; every module reachable"}
   system/agent/tests/test_trace_doc.py: {home: run-and-deploy, role: "follow-one-email equals a fresh trace; every function it names exists"}
   .github/workflows/docs-check.yml: {home: run-and-deploy, role: "GitHub Actions: the docs checks (step-docs, trace) and the real-data guard, no Docker"}
@@ -192,9 +192,9 @@ overrides:
   steps/shared/llm/anthropic.py: {home: shared-plumbing, role: "Order confirmations (not wired yet): PDF reader on the Anthropic API, off by default, and its fake"}
   steps/confirmations/README.md: {home: docs-and-results, role: "Order confirmations: what the reader does, what it does not do yet, how to try it"}
   steps/confirmations/schema.py: {role: "Order confirmations: the reading Haiku returns (values as text) and the forced tool's JSON schema"}
-  steps/confirmations/prompt.py: {role: "Order confirmations: prompt conf-v2 (system instructions and user text)"}
-  steps/confirmations/normalize.py: {role: "Order confirmations: numbers, dates, order references, units, Innova item shape and date kind from the label"}
-  steps/confirmations/read.py: {role: "Order confirmations: choose the PDFs, call the extractor, validate and normalize the reading"}
+  steps/confirmations/prompt.py: {role: "Order confirmations: prompt conf-v3 (system instructions and user text)"}
+  steps/confirmations/normalize.py: {role: "Order confirmations: numbers, dates, order references, reference labels (customer / supplier), units, Innova item shape and date kind from the label"}
+  steps/confirmations/read.py: {role: "Order confirmations: choose the PDFs, call the extractor, validate and normalize the reading, choose Innova's order reference by label"}
   system/agent/src/innova_agent/llm/scripted.py: {role: "Providers that replay a script, for tests and evals without an LLM"}
   system/agent/src/innova_agent/labels/__init__.py: {home: shared-plumbing, role: "Package marker"}
   system/agent/src/innova_agent/labels/cli.py: {role: "The innova-agent label-score command"}
@@ -643,6 +643,7 @@ tests:
   system/agent/tests/test_confirmations_normalize.py: steps/confirmations/normalize.py
   system/agent/tests/test_confirmations_select.py: steps/confirmations/read.py
   system/agent/tests/test_confirmations_read.py: steps/confirmations/read.py
+  system/agent/tests/test_confirmations_try_script.py: system/agent/scripts/try_confirmation_reader.py
   system/agent/tests/test_anthropic_guard.py: system/agent/tests/conftest.py
   system/agent/tests/test_label_score.py: steps/s02_delay_event/labels/score.py
   system/agent/tests/test_tools_read.py: system/agent/src/innova_agent/tools/read_email.py

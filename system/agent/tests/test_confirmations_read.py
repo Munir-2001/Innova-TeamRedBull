@@ -22,9 +22,11 @@ from steps.confirmations.schema import (
     DOCUMENT_SCHEMA,
     LINE_FIELDS,
     LINE_SCHEMA,
+    ORDER_REF_SCHEMA,
     READING_SCHEMA,
     RawDocument,
     RawLine,
+    RawOrderRef,
 )
 from steps.shared.llm.anthropic import FakePdfExtractor, PdfExtractionError
 
@@ -152,12 +154,13 @@ def _read(answer: dict[str, Any] | str) -> ConfirmationReading:
 
 def test_layout_a_italian_two_pages() -> None:
     reading = _read(LAYOUT_A)
-    assert reading.status == "ok" and reading.prompt_version == PROMPT_VERSION == "conf-v2"
+    assert reading.status == "ok" and reading.prompt_version == PROMPT_VERSION == "conf-v3"
     assert reading.n_pdfs == 2 and reading.model == "fake" and reading.error_fields == []
     (doc,) = reading.documents
     assert doc.number_style == "it"
-    (ref,) = doc.order_refs
+    (ref,) = doc.order_refs  # conf-v2 shape (a plain string): label None
     assert (ref.number, ref.series, ref.order_date, ref.year) == ("8901", "", None, None)
+    assert ref.label is None and (doc.order_ref, doc.order_ref_source) == (ref, "only_one")
     assert doc.doc_date.value == date(2025, 11, 18)
     first, merged, no_date = doc.lines
     # a) swapped codes are put back
@@ -224,6 +227,7 @@ def test_layout_c_italian_vs_riferimento() -> None:
     first, second = doc.order_refs
     assert (first.number, first.order_date, first.year) == ("8955", date(2025, 11, 5), None)
     assert (second.number, second.series, second.year) == ("8956", "", 2025)
+    assert (doc.order_ref, doc.order_ref_source) == (None, "ambiguous")  # two, no labels
     (line,) = doc.lines
     assert line.innova_item == "N999003A" and line.item_fix is None
     assert line.quantity.value == Decimal("100.00") and line.unit == "NR"
@@ -259,6 +263,10 @@ def test_date_kind_falls_back_to_the_model(
         (None, "N999001A", ("N999001A", None, "swapped")),
         ("N999001A", "N999002A", ("N999001A", "N999002A", None)),  # both look Innova: kept
         ("AB-77", "CD-88", ("AB-77", "CD-88", "no_innova_code")),
+        # the supplier's code copied into both fields: no Innova code
+        ("XQ-5521", "XQ-5521", (None, "XQ-5521", "no_innova_code")),
+        (" xq-5521 ", "XQ-5521", (None, "XQ-5521", "no_innova_code")),
+        ("XQ5521", None, ("XQ5521", None, "no_innova_code")),
         (None, None, (None, None, "no_innova_code")),
     ],
 )
@@ -433,9 +441,11 @@ def test_request_sends_neutral_names_and_only_the_email_date() -> None:
     assert reading.tokens == (321, 45) and reading.model == "recording"
 
 
-def test_prompt_v2_rules() -> None:
+def test_prompt_v3_rules() -> None:
     for rule in ("N + 6 digits + 1 letter", "date_kind: ship", "requested_date_text", "null only"):
         assert rule in SYSTEM
+    assert "Report EVERY reference number in the header with its label" in SYSTEM
+    assert "do not choose, report them all" in SYSTEM
     described = json.dumps(LINE_SCHEMA)
     assert "3-digit suffix" in described and "confirmed / requested" in described
 
@@ -463,3 +473,78 @@ def test_schema_matches_the_models() -> None:
     assert set(RawLine.model_fields) == {*LINE_FIELDS, "coerced"}
     assert set(DOCUMENT_SCHEMA["properties"]) == set(DOCUMENT_FIELDS)
     assert set(RawDocument.model_fields) == {*DOCUMENT_FIELDS, "coerced"}
+    refs = DOCUMENT_SCHEMA["properties"]["innova_order_refs"]["items"]
+    assert refs is ORDER_REF_SCHEMA and set(refs["required"]) == {"text", "label"}
+    assert set(RawOrderRef.model_fields) == {"text", "label"}
+
+
+# D) conf-v3: the header holds several references with their labels; the supplier's own code
+#    ("letters + digits") next to Innova's order. The code chooses by label.
+LAYOUT_D = {
+    "documents": [
+        _doc(
+            [_line(supplier_item="KV-3310", innova_item="KV-3310", quantity_text="40")],
+            innova_order_refs=[
+                {"text": "KVR418273", "label": "Codice cliente"},
+                {"text": "OF 2025/0912", "label": "Offerta"},
+                {"text": "7342 del 03/11/2025", "label": "Vs. riferimento"},
+            ],
+        )
+    ]
+}
+
+
+def test_layout_d_reference_chosen_by_label() -> None:
+    (doc,) = _read(LAYOUT_D).documents
+    code, offer, ours = doc.order_refs
+    assert (code.label, code.number, code.flag) == ("Codice cliente", None, "unparsed")
+    assert (offer.label, offer.number, offer.year) == ("Offerta", "0912", 2025)
+    assert doc.order_ref == ours and doc.order_ref_source == "label"
+    assert (ours.number, ours.order_date) == ("7342", date(2025, 11, 3))
+    (line,) = doc.lines
+    assert (line.innova_item, line.supplier_item, line.item_fix) == (
+        None,
+        "KV-3310",
+        "no_innova_code",
+    )
+
+
+def _ref(text: Any, label: str | None = None) -> dict[str, Any]:
+    return {"text": text, "label": label}
+
+
+@pytest.mark.parametrize(
+    ("refs", "number", "source"),
+    [
+        ([], None, "none"),
+        (["7342"], "7342", "only_one"),  # conf-v2 shape
+        ([_ref("7342")], "7342", "only_one"),
+        ([_ref("7342", "Vs. riferimento")], "7342", "label"),
+        ([_ref("7342", "Vs. Ordine N.")], "7342", "label"),
+        ([_ref("7342", "Your order"), _ref("5521", "Our ref.")], "7342", "label"),
+        ([_ref("7342", "Riferimenti"), _ref("2025/0912", "Offerta")], "7342", "label"),
+        ([_ref("7342", "PO"), _ref("6610", "Documento")], "7342", "label"),
+        ([_ref("2025/7342", "Order No."), _ref("7342", "Your ref.")], "7342", "label"),  # same
+        ([_ref("7342", "Vs. rif."), _ref("7343", "Vs. ordine")], None, "ambiguous"),
+        ([_ref("7342"), _ref("6610")], None, "ambiguous"),
+        ([_ref("7342"), _ref("6610", "Ns. conferma")], "7342", "only_one"),  # supplier dropped
+        ([_ref("6610", "Offerta"), _ref("5521", "Preventivo")], None, "none"),
+        ([_ref("KVR418273", "Vs. riferimento")], None, "none"),  # unreadable: not chosen
+        ([_ref("KVR418273"), _ref("7342")], "7342", "only_one"),
+        ([_ref("7342", "Commessa")], None, "ambiguous"),  # unknown label: to check
+        ([_ref("7342", "Posizione")], None, "ambiguous"),  # "po" is a whole word only
+        ([_ref("7342", "Vs. ordine / Ns. offerta")], None, "ambiguous"),  # both kinds: says nothing
+        ([_ref(None, "Vs. ordine"), _ref("  "), _ref("7342")], "7342", "only_one"),  # empty skipped
+        ([_ref(7342, "Your order")], "7342", "label"),  # JSON number
+    ],
+)
+def test_order_ref_choice(refs: list[Any], number: str | None, source: str) -> None:
+    (doc,) = _read({"documents": [_doc([], innova_order_refs=refs)]}).documents
+    chosen = doc.order_ref.number if doc.order_ref else None
+    assert (chosen, doc.order_ref_source) == (number, source)
+
+
+def test_order_ref_number_in_the_new_shape_is_recorded() -> None:
+    (doc,) = _read({"documents": [_doc([], innova_order_refs=[_ref(7342, "PO")])]}).documents
+    assert doc.coerced == {"innova_order_refs": "from_number"}
+    assert (doc.order_refs[0].text, doc.order_refs[0].label) == ("7342", "PO")

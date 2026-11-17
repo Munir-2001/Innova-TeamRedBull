@@ -4,7 +4,7 @@ Nothing is stored here (step 3). Wrong answers from the model never raise: they 
 """
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Literal
@@ -23,6 +23,7 @@ from steps.confirmations.normalize import (
     parse_date,
     parse_number,
     parse_order_ref,
+    ref_label_kind,
 )
 from steps.confirmations.prompt import PROMPT_VERSION, SYSTEM, user_text
 from steps.confirmations.schema import (
@@ -31,6 +32,7 @@ from steps.confirmations.schema import (
     DocType,
     RawDocument,
     RawLine,
+    RawOrderRef,
     RawReading,
 )
 from steps.s01_email_in.attachments import PdfText, relevance
@@ -39,6 +41,9 @@ from steps.shared.llm.anthropic import PdfExtractionError, PdfJsonExtractor
 
 Status = Literal["ok", "invalid_json", "schema_error", "extractor_error", "no_pdf"]
 ItemFix = Literal["swapped", "no_innova_code"]
+# label = one readable reference with a customer label; only_one = no labels, one readable
+# reference; ambiguous = more than one candidate; none = no readable candidate
+OrderRefSource = Literal["label", "only_one", "ambiguous", "none"]
 MAX_PDFS = 3
 NUMBER_FIELDS = ("quantity_text", "unit_price_text", "discount_text", "line_amount_text")
 
@@ -57,6 +62,7 @@ class DateValue(BaseModel):
 
 class OrderRef(BaseModel):
     text: str
+    label: str | None = None
     number: str | None
     series: str | None
     order_date: date | None
@@ -89,7 +95,9 @@ class ConfirmationDocument(BaseModel):
     supplier_doc_number: str | None
     doc_date: DateValue
     revision_text: str | None
-    order_refs: list[OrderRef]
+    order_refs: list[OrderRef]  # every header reference, with its label
+    order_ref: OrderRef | None  # Innova's order, chosen in code (`choose_order_ref`)
+    order_ref_source: OrderRefSource
     currency_text: str | None
     number_style: Style | None
     lines: list[ConfirmationLine]
@@ -125,20 +133,60 @@ def select_pdfs(
     return [(pdf.filename, data[pdf.filename]) for _, pdf in keep[:max_pdfs]]
 
 
-def _order_ref(text: str) -> OrderRef:
+def _order_ref(text: str, label: str | None = None) -> OrderRef:
     parsed = parse_order_ref(text)
     if parsed is None:
         return OrderRef(
-            text=text, number=None, series=None, order_date=None, year=None, flag="unparsed"
+            text=text,
+            label=label,
+            number=None,
+            series=None,
+            order_date=None,
+            year=None,
+            flag="unparsed",
         )
     return OrderRef(
         text=text,
+        label=label,
         number=parsed.number,
         series=parsed.series,
         order_date=parsed.order_date,
         year=parsed.year,
         flag="ok",
     )
+
+
+def choose_order_ref(refs: Sequence[OrderRef]) -> tuple[OrderRef | None, OrderRefSource]:
+    """Innova's order among the header references, by label (`normalize.ref_label_kind`).
+
+    Readable references with a supplier label are dropped. One readable reference with a customer
+    label: that one ("label"). No customer label and one readable reference left, written without
+    a label: that one ("only_one"). Otherwise none: "ambiguous" when candidates remain, "none"
+    when nothing readable is left. The same number written twice counts once."""
+    readable = [r for r in refs if r.number is not None]
+    kinds = [ref_label_kind(r.label) for r in readable]
+    customer = _distinct(r for r, k in zip(readable, kinds, strict=True) if k == "customer")
+    if customer:
+        return (customer[0], "label") if len(customer) == 1 else (None, "ambiguous")
+    left = [r for r, k in zip(readable, kinds, strict=True) if k != "supplier"]
+    if not left:
+        return None, "none"
+    distinct = _distinct(left)
+    if len(distinct) == 1 and all(not (r.label or "").strip() for r in left):
+        return distinct[0], "only_one"
+    return None, "ambiguous"
+
+
+def _distinct(refs: Iterable[OrderRef]) -> list[OrderRef]:
+    """First of each (number, series)."""
+    seen: dict[tuple[str | None, str | None], OrderRef] = {}
+    for ref in refs:
+        seen.setdefault((ref.number, ref.series), ref)
+    return list(seen.values())
+
+
+def _header_refs(raw: Sequence[RawOrderRef]) -> list[OrderRef]:
+    return [_order_ref(r.text, r.label) for r in raw if r.text and r.text.strip()]
 
 
 def _number(text: str | None, style: Style | None, from_number: bool) -> NumberValue:
@@ -170,6 +218,8 @@ def _items(
         return innova, supplier, None
     if is_innova_item(supplier):
         return supplier, innova, "swapped"
+    if innova and supplier and innova.upper() == supplier.upper():
+        innova = None  # the supplier's code copied into both fields: there is no Innova code
     return innova, supplier, "no_innova_code"
 
 
@@ -209,6 +259,8 @@ def _document(raw: RawDocument, email_date: date) -> ConfirmationDocument:
     style = number_style(  # JSON numbers say nothing about the document's style
         getattr(line, f) for line in raw.lines for f in NUMBER_FIELDS if f not in line.coerced
     )
+    refs = _header_refs(raw.innova_order_refs)
+    chosen, source = choose_order_ref(refs)
     return ConfirmationDocument(
         doc_type=raw.doc_type,
         supplier_doc_number=raw.supplier_doc_number,
@@ -218,7 +270,9 @@ def _document(raw: RawDocument, email_date: date) -> ConfirmationDocument:
             raw.coerced.get("supplier_doc_date_text") == "from_number",
         ),
         revision_text=raw.revision_text,
-        order_refs=[_order_ref(r) for r in raw.innova_order_refs],
+        order_refs=refs,
+        order_ref=chosen,
+        order_ref_source=source,
         currency_text=raw.currency_text,
         number_style=style,
         lines=[_line(line, style, email_date) for line in raw.lines],

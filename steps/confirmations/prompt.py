@@ -2,7 +2,7 @@
 
 from datetime import date
 
-PROMPT_VERSION = "conf-v2"
+PROMPT_VERSION = "conf-v3"
 
 SYSTEM = """\
 You read documents that suppliers send to Innova, an Italian manufacturer, about Innova's \
@@ -26,6 +26,10 @@ is when goods arrive at Innova (consegna, delivery, arrivo); otherwise unknown.
 - If a line shows two dates (e.g. a header like 'Dt.Cons / Conf. Rich.' or 'confirmed / \
 requested'), put the supplier's confirmed date in date_text and the date requested by Innova in \
 requested_date_text.
+- Report EVERY reference number in the header with its label, including the supplier's own \
+numbers (offer, document, customer code). Innova's purchase-order number is the one labelled as \
+the customer's order or reference (e.g. 'Vs. riferimento', 'Vs. ordine', 'Your order'); do not \
+choose, report them all. The label goes in `label` exactly as written, null if there is none.
 - Report every value that is visible on the line; use null only when it is really absent or \
 cannot be read. Never guess.
 """

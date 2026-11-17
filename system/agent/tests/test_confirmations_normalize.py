@@ -15,6 +15,7 @@ from steps.confirmations.normalize import (
     parse_date,
     parse_number,
     parse_order_ref,
+    ref_label_kind,
 )
 
 EMAIL_DATE = date(2025, 11, 20)
@@ -104,6 +105,13 @@ def test_parse_date(text: str | None, value: date | None, flag: str) -> None:
         ("8036 / 2026", ("8036", "", None, 2026)),
         ("O 2025/8036 del 14/11/2025", ("8036", "", date(2025, 11, 14), 2025)),
         ("1999/8036", None),  # not a year we accept, not a letter series
+        # step 2c: letters glued before the number = a supplier code, not a reference
+        ("KVR418273", None),
+        ("XY55120", None),
+        ("KVR418273 del 14/11/2025", None),
+        ("473 / C", ("473", "C", None, None)),
+        ("Ord. n. 8036", ("8036", "", None, None)),
+        ("Rif. 7342", ("7342", "", None, None)),
         ("abc", None),
         ("", None),
         (None, None),
@@ -178,3 +186,28 @@ def test_is_innova_item(text: str | None, innova: bool) -> None:
 )
 def test_date_kind_from_label(label: str | None, kind: DateKind | None) -> None:
     assert date_kind_from_label(label) == kind
+
+
+@pytest.mark.parametrize(
+    ("label", "kind"),
+    [
+        ("Vs. riferimento", "customer"),
+        ("VS RIF.", "customer"),
+        ("Vostro ordine n.", "customer"),
+        ("Riferimenti", "customer"),
+        ("Your ref.", "customer"),  # not "our ref"
+        ("P.O. / PO", "customer"),
+        ("Customer order", "customer"),
+        ("Offerta", "supplier"),
+        ("Our ref.", "supplier"),
+        ("Ns. conferma", "supplier"),
+        ("Codice cliente", "supplier"),
+        ("Posizione", None),  # "po" only as a whole word
+        ("Vs. ordine / Ns. offerta", None),  # both
+        ("Commessa", None),
+        ("  ", None),
+        (None, None),
+    ],
+)
+def test_ref_label_kind(label: str | None, kind: str | None) -> None:
+    assert ref_label_kind(label) == kind
