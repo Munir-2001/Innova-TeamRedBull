@@ -276,3 +276,6 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - Stores wired into the nightly, all off by default: `stores.root` (run catalog, mail + readings stores), `originals_registry` verified first, `extract.readings: v2`, `source: store` through the CLI's lazy store reader; a default night is unchanged byte for byte.
 - T15 (#51, #54) Simulation mode in the app: clock as audit row, stepper + Time pass, amber band, /simulation page; off unless SIM_ROOT and SIM_ID are set.
 - T20: docs for the live pipeline with PDF attachments after #46 (step 01/02 pages, nightly.md, setup.md, email-pipeline-note.md), `CONTRIBUTING.md`: PRs against `dev`, GitHub as the single source of truth (#17); `docs/overnight-report.md`.
+- B1 (#52) One `agent_run` audit row per assistant answer (rules or model path; names, counts, trace hashes, `sim_id`; no text); the answer survives a database that is down.
+- B2 (#52) Email agent around `draft_supplier_email` (`AGENT_EMAIL_PROVIDER`, template fallback); same drafts while the setting is empty; one `agent_run` row per generated draft.
+- B3 (#51) Event page: decisions recorded in a simulation say so (it/en); `events-meta.sim_id`.

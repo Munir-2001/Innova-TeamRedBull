@@ -4,7 +4,7 @@ Branch `unsupervised-build`, built on `origin/dev` (725ab61). 35 code commits up
 
 ## Final checks
 
-- Agent: **2,420** pytest tests pass. Web: **404** vitest tests pass. Lint (ruff, mypy, ESLint, tsc), step docs, trace doc and the real-data guard are green.
+- Agent: **2,437** pytest tests pass (2,420 before B1–B3), 1 skipped. Web: **408** vitest tests pass (404 before). Lint (ruff, mypy, ESLint, tsc), step docs, trace doc and the real-data guard are green.
 - Engine **PARITY** (`announced` and `risk`) after every integration.
 - Live link replay (counts only): **1,136 events, 716 on silver's PO line**, unchanged by tonight's changes. T01 adds one comparison row (`item`: 562 of 754 joined rows agree).
 - **Playwright not run:** no browser on this machine and no network to download one.
@@ -34,7 +34,11 @@ Branch `unsupervised-build`, built on `origin/dev` (725ab61). 35 code commits up
 | T17 | Done | `faca323` | Cloud consent guard; `HaikuProvider` with a stub client (no call made) |
 | T18 | Done | `a6570fb` | `BaseAgent`, provider factory, Analysis agent; assistant unchanged while the new settings are empty |
 | T19 | Done | `ea3bb41` `f26b19e` `1def889` | Order-confirmation check ported (not wired), `confirmation-check` command |
-| T20 | Done | this commit | Docs for PDFs after #46, `email-pipeline-note.md` §6–§8, `CONTRIBUTING.md` rule (#17), this report |
+| T20 | Done | `aa5c3ab` | Docs for PDFs after #46, `email-pipeline-note.md` §6–§8, `CONTRIBUTING.md` rule (#17), this report |
+| B1 | Done | `b403f66` | One `agent_run` audit row per assistant answer (names, counts, trace hashes, `sim_id`; no text); the answer survives a database that is down (#52) |
+| B2 | Done | `397d70e` | Email agent around the draft tool (`AGENT_EMAIL_PROVIDER`, template fallback); same drafts while empty; one `agent_run` row per generated draft (#52) |
+| B3 | Done | `d2d52b2` | Event page: "Recorded in simulation …" (it/en) on simulated decisions; `events-meta.sim_id` (#51) |
+| B4 | Done | this commit | Contract, decisions, progress and this report for B1–B3 |
 
 ## Decisions and assumptions
 
@@ -49,6 +53,7 @@ All in [`docs/reference/decisions.md`](reference/decisions.md), entries dated 20
 - One nightly at a time; Rome date (T08). `export_date` follows the data (T09).
 - Storage foundations, S8, readings import (T10–T13); the nightly wired to the stores, off by default.
 - Simulation mode in the app (T15).
+- Agent audit rows, Email agent, simulated decisions on the event page (B1–B3).
 
 Progress notes: [`docs/reference/progress.md`](reference/progress.md), "Overnight build (17 Nov 2026)".
 
@@ -67,6 +72,7 @@ Progress notes: [`docs/reference/progress.md`](reference/progress.md), "Overnigh
 4. Add the new settings to `.env.example`: `ANTHROPIC_API_KEY`, `HAIKU_MODEL`, `AGENT_*_PROVIDER`, `CLOUD_LLM_CONSENT`, `CLOUD_LLM_AGENTS`, `SIM_ROOT`, `SIM_ID`. All off or empty by default.
 5. On the data machine: register the real originals (`innova-agent originals register`), then `make readings-import` with `DRY_RUN=1` first (`docs/reference/nightly.md` §3b).
 6. Open a PR from `unsupervised-build` to `dev`.
+7. B1–B2: every assistant answer and every draft fetch now writes an `agent_run` row (the event page fetches both draft languages: two rows per view). Check that volume is acceptable; an error escaping the model loop now gives the rules answer instead of a 500.
 
 ## GitHub issues
 
@@ -74,8 +80,8 @@ Progress notes: [`docs/reference/progress.md`](reference/progress.md), "Overnigh
 |---|---|---|
 | #49 | T01, T02a, T03, T04, T05, T07, T08, T09, T12, T13 | T02 empty-key half; the real import; `source: store`; three unattended nights |
 | #50 | T10, T11, store wiring (off by default) | `links` store, backups, retention, a real night on the stores, audit-5 owner decisions |
-| #51 | T14, T15 | The full 2025 run on live data; compare view |
-| #52 | T17, T18 | Any real call; Email and Intake agents; evals on live events |
+| #51 | T14, T15, B3 | The full 2025 run on live data; compare view |
+| #52 | T17, T18, B1, B2 | Any real call; Intake agent; evals on live events |
 | #53 | T19 (port and command, not wired) | Prompt mode, PO adapter (is `price` net?), live run, UI list. Tell Jacopo |
 | #54 | T16, T15 band | Confirmations list and event page, after the planner session (Fri 20) and #53 |
 | #55 | T09 | Private export config; request to Innova IT |

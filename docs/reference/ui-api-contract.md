@@ -235,12 +235,14 @@ out when the link has no customer slack.
 ### `GET /ui/events-meta`
 `{ export_date, synthetic: boolean /* true only on the test fixtures */, demo_available: boolean /* DEMO_REAL_DATA, or the test fixtures */,
 show_email_text: boolean /* SHOW_EMAIL_TEXT and an email_bodies table */,
-tables: string[], risk: { scored_by, selection }, data_through: string | null, last_complete_day: string }` — the
+tables: string[], risk: { scored_by, selection }, data_through: string | null, last_complete_day: string,
+sim_id: string | null /* simulation mode on: the configured simulation's id */ }` — the
 as_of picker is bounded by `export_date` and today. Added 17 Nov (additive): `data_through` = the
 export's latest order / receipt / completion / shipment date (manifest; null on packages without
 it), `last_complete_day` = the day before the nightly's run while the data is fresh, else the
 data's end; `export_date` on packages without `run_date`. Today's default day does not use it:
-an empty day after it only shows a link to it.
+an empty day after it only shows a link to it. `sim_id` (17 Nov, #51, additive): the simulation's
+id while simulation mode is on (`SIM_ROOT` and `SIM_ID` set), else null.
 
 ### `GET /ui/events?as_of&source=all|announced|predicted&group=all|late|confirmed|open_question&mode=announced|with_slip&limit=200`
 `{ as_of, mode, summary: RunSummary, items: EventCard[] }`, in the run's ranking (`limit` ≤ 1000;
@@ -300,7 +302,9 @@ no row; the web asks the planner to reload the page.
 Sends nothing and writes nothing else. Unknown key → 404; stale `event_key` → 409; invalid or
 missing body field → 422. In simulation mode (`SIM_ROOT` and `SIM_ID` set, 17 Nov) the row's
 details also carry `sim_id` (additive; no migration), so a simulated decision is never read as a
-live one.
+live one. `GET .../decisions` returns it on each entry (`sim_id: string | null`, 17 Nov, #51); the
+event page's decision log then says "Recorded in simulation <first 6 characters>" /
+"Registrata nella simulazione …".
 
 ### `GET /ui/events/{key}/decisions?as_of&mode`
 `{ as_of, key, event_id, event_key, items: { id, at, actor, planner_action, reason, proposal }[],
@@ -374,6 +378,18 @@ Every number-bearing token of subject and body must pass the assistant's numbers
 (`assistant/validate.py`) against those outputs, else the draft is refused. A link-by-hand item
 is always refused. There is no send endpoint.
 
+**Email agent and audit row (17 Nov, #52).** The tool runs through the Email agent
+(`agents/email.py`): provider `AGENT_EMAIL_PROVIDER`, else `LLM_PROVIDER` (empty = the draft is
+the same as before). A cloud provider the guard refuses, or an error outside the tool, gives the
+plain template (`source: "template"`, `fallback_reason` `cloud_refused` / `agent_error`). Each
+agent run appends one `audit_log` row: `action = "agent_run"`, `entity_type = "event"`,
+`entity_id` = the item's `event_key`, actor `agent`, details `{agent: "email", provider, model,
+cloud, consent, source, fallback_reason, tools_called, calls, input_tokens, output_tokens,
+duration_ms, traces: {tool, input_hash, output_hash, ok}[], language, drafted, refused_reason}`
+plus `sim_id` in simulation mode. Never the subject or body. The web asks for both languages, so
+one page view writes two rows. A link-by-hand item runs no agent and writes no row. A database
+that is down costs the row, not the draft (logged by name only).
+
 **Default language (3 Nov, #12).** The web opens the draft in the supplier's language when it is
 `it` or `en`, in English for another known language (`de`, `fr`, `es`), else (unknown) in the UI
 language; the draft box shows "lingua fornitore: EN" / "supplier language: EN" ("non nota" /
@@ -446,8 +462,13 @@ attachment`, `Cache-Control: no-store`.
 The assistant panel of the event detail (docs/reference/agent-plan.md §4 flow 3), **rule-based by
 default**: a keyword router (English and Italian) picks the kind, the tools run through the
 registry, a template renders the answer, and a validator checks that every number of the text
-comes from a tool output. Read-only: nothing is written, nothing is sent; the only log is the
-registry's tool traces (hashes).
+comes from a tool output. Nothing is sent. Each answer appends one `audit_log` row (17 Nov,
+#52): `action = "agent_run"`, `entity_type = "event"`, `entity_id` = the item's `event_key`, actor
+= the body's `actor` (else `agent`), details `{agent: "analysis", provider ("none" on the rules
+path), model, cloud, consent, source, fallback_reason, tools_called, calls, input_tokens,
+output_tokens, duration_ms, traces: {tool, input_hash, output_hash, ok}[]}` plus `sim_id` in
+simulation mode. Never the question or the answer. A database that is down costs the row, not the
+answer (logged by name only).
 
 **Model loop (optional).** With `ASSISTANT_MODE=llm` **and** `LLM_PROVIDER=ollama` (default
 `ASSISTANT_MODE=rules`: no LLM runs), the model answers instead (`assistant/llm_loop.py`): it sees
@@ -457,7 +478,7 @@ registry; its text must pass the same numbers check over all its tool outputs an
 outputs. Any failure returns the rule-based answer with `fallback_reason`. A body with `what_if`
 always takes the rules. Real qwen2.5:14b check: run on silver when GPU free.
 
-Body `{ question: string /* 1..500, trimmed */, what_if?: { date: "YYYY-MM-DD", qty?: number /* > 0 */, fraction?: number /* (0, 1] */ }, lang?: "it" | "en" }`
+Body `{ question: string /* 1..500, trimmed */, what_if?: { date: "YYYY-MM-DD", qty?: number /* > 0 */, fraction?: number /* (0, 1] */ }, lang?: "it" | "en", actor?: string /* 1..200, the audit row's actor; 17 Nov */ }`
 (`qty` and `fraction` not both). `what_if` forces the kind `what_if` and overrides the date and
 share read from the question. `lang` (added 3 Nov 2026) is the web's UI language: the answer's
 language when the question's words are ambiguous (as many Italian as English marker words, e.g. a
