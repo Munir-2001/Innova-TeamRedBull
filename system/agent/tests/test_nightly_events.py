@@ -45,6 +45,7 @@ AS_OF = date(2025, 6, 16)
 SUBJECT = "Ritardo consegna"
 SUPPLIER = "supplier.example.test"
 EMAIL_ID = "synthetic-email-0001"
+STORE_KEY = {"provider": "fake", "model": "fake-model", "prompt_version": "v3"}
 
 
 @pytest.fixture(scope="module")
@@ -75,7 +76,9 @@ def _config(tmp_path: Path, source: Path, *, store: bool, skip_events: bool = Fa
         },
     }
     if store:
-        raw["delay_events"] = {"source": "store"}
+        raw["extract"]["readings"] = "v2"
+        raw["stores"] = {"root": "stores"}
+        raw["delay_events"] = {"source": "store", "reading_key": STORE_KEY}
     path = tmp_path / "nightly.yaml"
     path.write_text(yaml.safe_dump(raw), encoding="utf-8")
     return path

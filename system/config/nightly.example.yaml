@@ -8,6 +8,15 @@ output_root: /srv/innova/data
 # log_file: /srv/innova/data/logs/nightly.jsonl   # default: <output_root>/logs/nightly.jsonl
 keep_packages: 7
 
+# Our own stores (docs/reference/nightly.md, "Stores"); all off when unset, the night is then
+# exactly as before. root holds mail.duckdb, readings.duckdb and catalog.duckdb; with a root
+# every night is recorded in catalog.duckdb.
+# stores:
+#   root: /srv/innova/stores
+# Checksums of the originals (innova-agent originals register); verified before every night,
+# a missing or changed file fails the night and keeps `current`.
+# originals_registry: /srv/innova/originals/REGISTRY.json
+
 export:
   source:
     # SQLAlchemy URL of the READ-ONLY source. Supported read-only switches: postgresql,
@@ -58,6 +67,8 @@ extract:
   # read_pdfs: false      # prompt v3pdf: read the PDF attachments (on after the pilot is scored)
   # pdf_max_pages: 60     # PDF attachments with more pages are not read (catalogues)
   # num_ctx: 16384        # Ollama context window (tokens); default 6144 body only, 16384 with read_pdfs
+  # readings: legacy      # legacy = extraction/extract.duckdb; v2 = mail + readings stores
+  #                       #   under stores.root (needs stores.root)
   # Email line -> PO line linking. Defaults are silver's measured values; omit to keep them.
   linking:
     candidate_window_days: 30
@@ -87,8 +98,11 @@ extract:
 
 # Where the package's delay_events come from: export (silver's table, the tables entry above)
 # or store (the app's own linking, from the extraction store; switch only after link-replay).
+# source: store needs extract.readings: v2, stores.root and the reading key of the readings to
+# link (e.g. the imported ones, or the nightly's own: provider/model of extract, prompt v3|v3pdf).
 delay_events:
   source: export
+  # reading_key: {provider: ollama, model: qwen2.5:14b, prompt_version: v3}
 
 score:
   model_card: <path/to/risk_v2/card.json>   # see docs/reference/nightly.md, "Model card"

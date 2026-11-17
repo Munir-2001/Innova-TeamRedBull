@@ -640,6 +640,7 @@ tests:
   system/agent/tests/test_mail_store.py: steps/s01_email_in/mail_store.py
   system/agent/tests/test_store_inputs.py: steps/s03_po_line/store_inputs.py
   system/agent/tests/test_readings_import.py: system/agent/src/innova_agent/nightly/readings_import.py
+  system/agent/tests/test_nightly_stores.py: system/agent/src/innova_agent/nightly/runner.py
   system/agent/tests/test_confirmation_cli.py: system/agent/src/innova_agent/confirmation_cli.py
   system/agent/tests/test_confirmation_check.py: steps/s03_po_line/confirmation_check.py
   system/agent/tests/test_confirmation_verify.py: steps/s02_delay_event/confirmation_verify.py
