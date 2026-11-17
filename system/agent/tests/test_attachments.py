@@ -98,6 +98,37 @@ def test_order_data(line_: str, expected: bool) -> None:
             ["N654321B", "Condizioni generali"],
             [],
         ),
+        # ... and so is one with a date, a week number or a quantity and no item (review #46, 5)
+        (
+            ["Conferma", "Condizioni generali di vendita\nConsegna prevista: 15/12/2025"],
+            ["Consegna prevista: 15/12/2025"],
+            [],
+        ),
+        (
+            ["Conferma", "Allgemeine Lieferbedingungen\nLiefertermin KW 50"],
+            ["Liefertermin KW 50"],
+            [],
+        ),
+        (
+            ["Conferma", "Terms and conditions\nShipped 1.200,000 total"],
+            ["Shipped 1.200,000 total"],
+            [],
+        ),
+        (
+            ["Conferma", "General terms\nDelivery on May 12, 2026"],
+            ["Delivery on May 12, 2026"],
+            [],
+        ),
+        # payment and notice terms are not order dates: such a page still goes
+        (
+            [
+                "N123456A   PZ 10,000   25/03/2025",
+                "CONDIZIONI GENERALI DI VENDITA\nPagamento a 60 giorni fine mese\n"
+                "Reclami entro 8 giorni, dal lunedì al venerdì",
+            ],
+            ["N123456A"],
+            ["CONDIZIONI GENERALI", "Pagamento", "Reclami"],
+        ),
         # a page header repeated on every page is kept once; repeated order lines all stay
         (
             [
