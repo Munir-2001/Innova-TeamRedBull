@@ -139,6 +139,6 @@ export const api = {
   simClock: () => get("/ui/sim/clock", SimClock),
   // admin and mrp_controller only (403 otherwise); one appended audit row, nothing else written
   setSimClock: (day: string, actor: string) => post("/ui/sim/clock", SimClock, { day, actor }),
-  eventAssistant: (asOf: string, key: string, mode: ArrivalMode, body: { question: string; what_if?: WhatIfInput; lang?: Locale }) =>
+  eventAssistant: (asOf: string, key: string, mode: ArrivalMode, body: { question: string; what_if?: WhatIfInput; lang?: Locale; actor?: string }) =>
     post(`/ui/events/${enc(key)}/assistant`, AssistantAnswer, body, { as_of: asOf, mode }),
 };

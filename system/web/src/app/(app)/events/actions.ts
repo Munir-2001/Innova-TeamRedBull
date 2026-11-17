@@ -66,7 +66,8 @@ export type AssistantResult = { ok: true; answer: AssistantAnswer } | { ok: fals
 
 /**
  * Ask the assistant about one item: the agent routes the question to its tools and answers from
- * their outputs (internal token added here, server-side). Read-only: nothing is sent or logged.
+ * their outputs (internal token added here, server-side). Nothing is sent; the agent appends one
+ * `agent_run` audit row per answer (counts and names, never the question or the answer).
  */
 export async function askAssistant(input: {
   key: string;
@@ -77,7 +78,7 @@ export async function askAssistant(input: {
   /** The UI language: the answer's language when the question's is ambiguous. */
   lang?: Locale;
 }): Promise<AssistantResult> {
-  await requireAccess("/events");
+  const user = await requireAccess("/events");
   const t = await getT();
   if (!isEventKey(input.key)) return { ok: false, error: t("decision.unknownItem") };
   const invalid = questionError(input.question, t);
@@ -91,6 +92,7 @@ export async function askAssistant(input: {
       question: input.question.trim(),
       ...(whatIf?.success ? { what_if: whatIf.data } : {}),
       lang: isLocale(input.lang) ? input.lang : t.locale,
+      actor: user.email,
     });
     return { ok: true, answer };
   } catch (error) {
