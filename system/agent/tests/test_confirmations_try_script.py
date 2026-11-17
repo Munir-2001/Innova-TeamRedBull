@@ -1,0 +1,134 @@
+"""scripts/try_confirmation_reader.py --repeat with a fake extractor that changes its answer.
+
+No network and no key: the fake is passed in. All values are invented; the stability report
+must name fields and line numbers only, never a value.
+"""
+
+import importlib.util
+import json
+from collections.abc import Sequence
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "try_confirmation_reader.py"
+
+
+def _script() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("try_confirmation_reader", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _answer(ref: str, qty: str, second_line: bool = True) -> str:
+    line = {"supplier_item": "ZT-4410", "quantity_text": qty, "date_text": "09/12/2025"}
+    lines = [line, {"supplier_item": "ZT-4411", "quantity_text": "5"}] if second_line else [line]
+    doc = {
+        "doc_type": "order_confirmation",
+        "supplier_doc_number": "CF-6620",
+        "innova_order_refs": [{"text": ref, "label": "Vs. ordine"}],
+        "lines": lines,
+    }
+    return json.dumps({"documents": [doc]})
+
+
+class _Changing:
+    """A different answer at each call (cycling)."""
+
+    model = "changing"
+
+    def __init__(self, answers: Sequence[str]) -> None:
+        self.answers, self.calls = list(answers), 0
+        self.last_tokens = (100, 20)
+
+    def extract_json_pdfs(self, *args: Any) -> str:
+        answer = self.answers[self.calls % len(self.answers)]
+        self.calls += 1
+        return answer
+
+
+@pytest.fixture
+def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    module = _script()
+    pdf = tmp_path / "conf.pdf"
+    pdf.write_bytes(b"%PDF-1.4 synthetic")
+    monkeypatch.setattr(module, "select_pdfs", lambda texts, data, n: list(data.items()))
+
+    def _run(extractor: _Changing, *flags: str) -> int:
+        code: int = module.main(["--email-date", "2025-11-20", *flags, str(pdf)], extractor)
+        return code
+
+    return _run
+
+
+def test_repeat_reports_which_fields_change(run: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    extractor = _Changing(
+        [_answer("7342", "12"), _answer("7342", "120"), _answer("6015", "12", second_line=False)]
+    )
+    assert run(extractor, "--repeat", "3") == 0
+    assert extractor.calls == 3
+    out, err = capsys.readouterr()
+    first = json.loads(out)  # stdout: the first reading only
+    assert first["documents"][0]["order_ref"]["number"] == "7342"
+    assert first["documents"][0]["lines"][0]["quantity"]["value"] == "12"
+    rows = err.splitlines()
+    for row in (
+        "stability over 3 readings:",
+        "status: same",
+        "documents count: same",
+        "doc 1 order_ref: DIFFERENT",
+        "doc 1 order_ref_source: same",
+        "doc 1 supplier_doc_number: same",
+        "doc 1 lines count: DIFFERENT",
+        "doc 1 line 1 quantity: DIFFERENT",
+        "doc 1 line 1 supplier_item: same",
+        "doc 1 line 1 date: same",
+        "doc 1 line 2: not in every reading",
+        "tokens (reading 3): input=100 output=20",
+    ):
+        assert row in rows
+    for value in ("7342", "6015", "ZT-44", "CF-6620", "120", "2025-12-09"):
+        assert value not in err  # never a value on stderr
+
+
+def test_same_answers_are_all_same(run: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(_Changing([_answer("7342", "12")]), "--repeat", "2") == 0
+    err = capsys.readouterr().err
+    assert "DIFFERENT" not in err and "not in every reading" not in err
+    assert "doc 1 line 2 date_kind: same" in err
+
+
+def test_default_reads_once_without_report(run: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    extractor = _Changing([_answer("7342", "12")])
+    assert run(extractor) == 0
+    assert extractor.calls == 1 and "stability" not in capsys.readouterr().err
+
+
+def test_a_failed_reading_fails_the_run(run: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(_Changing([_answer("7342", "12"), "not json"]), "--repeat", "2") == 1
+    assert "status: DIFFERENT" in capsys.readouterr().err
+
+
+def test_documents_missing_in_a_reading(run: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    empty = json.dumps({"documents": []})
+    assert run(_Changing([_answer("7342", "12"), empty]), "--repeat", "2") == 0
+    err = capsys.readouterr().err
+    assert "documents count: DIFFERENT" in err and "doc 1: not in every reading" in err
+
+
+@pytest.mark.parametrize("value", ["0", "6", "-1"])
+def test_repeat_is_bounded(value: str) -> None:
+    with pytest.raises(SystemExit):
+        _script().parse_args(["--repeat", value, "x.pdf"])
+
+
+def test_without_a_key_nothing_is_called(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    assert _script().main(["x.pdf"]) == 2
+    assert "not set" in capsys.readouterr().err

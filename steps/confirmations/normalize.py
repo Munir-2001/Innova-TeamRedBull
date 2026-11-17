@@ -25,9 +25,10 @@ _NUMBER = re.compile(r"-?\d[\d.,]*")
 _DIGIT_SPACE = re.compile(r"(?<=\d)\s+(?=\d)")
 _DECORATION = re.compile(r"(?i)€|eur|usd|\$|%")
 _YEAR = r"(20\d{2})"
-_REF_YEAR_FIRST = re.compile(rf"(?<![\d/]){_YEAR}\s*/\s*(\d{{2,10}})(?![\w/])")
-_REF_YEAR_LAST = re.compile(rf"(?<![\d/])(\d{{2,10}})\s*/\s*{_YEAR}(?![\w/])")
-_REF_SERIES = re.compile(r"(?<![\d/])(\d{2,10})(?:\s*/\s*([A-Za-z]{1,3}))?(?![\w/])")
+# A number glued to letters before it ("AB12345") is a supplier code, not an order reference
+_REF_YEAR_FIRST = re.compile(rf"(?<![\w/]){_YEAR}\s*/\s*(\d{{2,10}})(?![\w/])")
+_REF_YEAR_LAST = re.compile(rf"(?<![\w/])(\d{{2,10}})\s*/\s*{_YEAR}(?![\w/])")
+_REF_SERIES = re.compile(r"(?<![\w/])(\d{2,10})(?:\s*/\s*([A-Za-z]{1,3}))?(?![\w/])")
 
 INNOVA_ITEM = re.compile(r"^(?:\d{4})?N\d{6}[A-Z](?:\d{3})?$")
 
@@ -38,6 +39,38 @@ DATE_LABEL_WORDS: dict[DateKind, tuple[str, ...]] = {
     "ship": ("evas", "sped", "dispatch", "ship", "versand", "partenza"),
     "delivery": ("cons", "deliver", "arriv", "liefer", "resa"),
 }
+
+
+# Labels written next to a header reference (lower case). The customer's (Innova's) order: kept;
+# the supplier's own numbers: dropped. Entries match at the start of a word and may continue
+# ("vs. rif" -> "Vs. riferimento"); entries of two letters or fewer ("po") must be a whole word.
+CUSTOMER_REF_LABELS = (
+    "vs. rif",
+    "vs rif",
+    "vostro rif",
+    "vs. ordine",
+    "vs ordine",
+    "vostro ordine",
+    "riferimenti",
+    "rif. ordine",
+    "your order",
+    "your ref",
+    "customer order",
+    "order no",
+    "po",
+)
+SUPPLIER_REF_LABELS = (
+    "offerta",
+    "offer",
+    "preventivo",
+    "nostro",
+    "ns.",
+    "our ref",
+    "documento",
+    "codice cliente",
+    "customer code",
+)
+RefLabelKind = Literal["customer", "supplier"]
 
 
 class OrderRefParts(NamedTuple):
@@ -123,7 +156,8 @@ def parse_order_ref(text: str | None) -> OrderRefParts | None:
     """Number, series, date and year as written:
     "473/C from 27.10.2025" -> 473, C, 2025-10-27; "O 2025/8036" or "8036/2025" -> 8036, year 2025.
     Next to "/", four digits from 2000 to 2099 are the year, 1-3 letters the series. The date is
-    kept only when exactly one full date is written. Not checked against the ERP here."""
+    kept only when exactly one full date is written. A number with letters glued before it
+    ("AB12345") is not a reference. Not checked against the ERP here."""
     if text is None:
         return None
     without_dates = NUMERIC.sub(" ", text)
@@ -136,6 +170,23 @@ def parse_order_ref(text: str | None) -> OrderRefParts | None:
     if match := _REF_SERIES.search(without_dates):
         return OrderRefParts(match.group(1), (match.group(2) or "").upper(), when, None)
     return None
+
+
+def _label_has(label: str, entry: str) -> bool:
+    end = r"(?![a-z0-9])" if len(entry) <= 2 else ""
+    return re.search(rf"(?<![a-z0-9]){re.escape(entry)}{end}", label) is not None
+
+
+def ref_label_kind(label: str | None) -> RefLabelKind | None:
+    """customer / supplier when the label names exactly one of the two; else None."""
+    if not label or not label.strip():
+        return None
+    low = " ".join(label.lower().split())
+    customer = any(_label_has(low, e) for e in CUSTOMER_REF_LABELS)
+    supplier = any(_label_has(low, e) for e in SUPPLIER_REF_LABELS)
+    if customer == supplier:
+        return None
+    return "customer" if customer else "supplier"
 
 
 def normalize_unit(text: str | None) -> str | None:

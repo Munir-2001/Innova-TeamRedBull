@@ -6,6 +6,8 @@ No field holds names, emails, phone numbers or signatures.
 Tolerance: a JSON number in a text field becomes its `str()`, and a value outside the enum of
 `doc_type` / `date_kind` becomes "other" / "unknown". Both are recorded in `coerced`
 (field -> "from_number" | "out_of_enum"), which is ours, not part of the model's schema.
+An `innova_order_refs` item in the conf-v2 shape (a plain string or number) becomes
+`{text, label: null}`.
 """
 
 from typing import Any, Literal, get_args
@@ -92,6 +94,19 @@ class RawLine(BaseModel):
         return _coerce(data, text, {"date_kind": (get_args(DateKind), "unknown")})
 
 
+def _is_number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+class RawOrderRef(BaseModel):
+    """One reference number of the header with the label written next to it."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    text: str | None = None
+    label: str | None = None
+
+
 class RawDocument(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -99,7 +114,7 @@ class RawDocument(BaseModel):
     supplier_doc_number: str | None = None
     supplier_doc_date_text: str | None = None
     revision_text: str | None = None
-    innova_order_refs: list[str] = []
+    innova_order_refs: list[RawOrderRef] = []
     currency_text: str | None = None
     lines: list[RawLine] = []
     coerced: dict[str, str] = {}
@@ -110,12 +125,17 @@ class RawDocument(BaseModel):
         text = ("supplier_doc_number", "supplier_doc_date_text", "revision_text", "currency_text")
         out = _coerce(data, text, {"doc_type": (get_args(DocType), "other")})
         if isinstance(out, dict) and isinstance(out.get("innova_order_refs"), list):
-            refs = out["innova_order_refs"]
-            if any(isinstance(r, int | float) and not isinstance(r, bool) for r in refs):
-                out["innova_order_refs"] = [
-                    str(r) if isinstance(r, int | float) and not isinstance(r, bool) else r
-                    for r in refs
-                ]
+            refs, from_number = [], False
+            for ref in out["innova_order_refs"]:
+                if isinstance(ref, dict) and _is_number(ref.get("text")):
+                    ref, from_number = ref | {"text": str(ref["text"])}, True
+                elif _is_number(ref):  # conf-v2 shape, as a number
+                    ref, from_number = {"text": str(ref), "label": None}, True
+                elif isinstance(ref, str):  # conf-v2 shape
+                    ref = {"text": ref, "label": None}
+                refs.append(ref)
+            out["innova_order_refs"] = refs
+            if from_number:
                 out["coerced"]["innova_order_refs"] = "from_number"
         return out
 
@@ -167,6 +187,19 @@ LINE_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
+ORDER_REF_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "text": _text("The reference number, as written (with its date if written with it)"),
+        "label": _text(
+            "The label written next to it, exactly as written (e.g. 'Vs. riferimento', "
+            "'Vs. ordine', 'Your order', 'Offerta'); null if there is none"
+        ),
+    },
+    "required": ["text", "label"],
+    "additionalProperties": False,
+}
+
 DOCUMENT_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -179,8 +212,9 @@ DOCUMENT_SCHEMA: dict[str, Any] = {
         "revision_text": _text("Revision or version of the document, as written"),
         "innova_order_refs": {
             "type": "array",
-            "items": {"type": "string"},
-            "description": "References to Innova's purchase orders, as written",
+            "items": ORDER_REF_SCHEMA,
+            "description": "EVERY reference number in the header with its label, including the "
+            "supplier's own numbers (offer, document, customer code)",
         },
         "currency_text": _text("Currency, as written"),
         "lines": {"type": "array", "items": LINE_SCHEMA},
