@@ -5,7 +5,10 @@
 `email_llm_v3.duckdb`: rows are never updated or deleted).
 
 - `extract_runs`: one row per attempt (`status` ok | failed, `error` = a reason code, never text
-  from the email). Primary key (message_id, attempt).
+  from the email). Primary key (message_id, attempt). `truncated` = the body was cut,
+  `pdf_truncated` = a PDF was cut; `prompt_chars` / `prompt_tokens` = the prompt's size (tokens as
+  Ollama counts them), `ctx_full` = prompt + answer reached `num_ctx` (Ollama may have cut it).
+  Columns added later are added to an older store on open.
 - `extract_lines`: one row per extracted line of a successful reading, cleaned and linked
   (the delay-event candidates). Primary key (message_id, line_no).
 - `link_candidates`: every candidate PO line per extracted line, rank 1 = the pick. Primary key
@@ -32,6 +35,10 @@ CREATE TABLE IF NOT EXISTS extract_runs (
   confidence TEXT, n_lines INTEGER, dates_nulled INTEGER, n_candidates INTEGER, raw_json TEXT,
   seconds DOUBLE, processed_at TIMESTAMP DEFAULT current_timestamp,
   PRIMARY KEY (message_id, attempt));
+ALTER TABLE extract_runs ADD COLUMN IF NOT EXISTS pdf_truncated BOOLEAN;
+ALTER TABLE extract_runs ADD COLUMN IF NOT EXISTS prompt_chars INTEGER;
+ALTER TABLE extract_runs ADD COLUMN IF NOT EXISTS prompt_tokens INTEGER;
+ALTER TABLE extract_runs ADD COLUMN IF NOT EXISTS ctx_full BOOLEAN;
 CREATE TABLE IF NOT EXISTS extract_lines (
   run_id TEXT NOT NULL, message_id TEXT NOT NULL, line_no INTEGER NOT NULL, sent_date DATE,
   event_type TEXT, sender_role TEXT, reason_category TEXT, affects_delivery BOOLEAN,
@@ -65,6 +72,10 @@ RUN_COLUMNS = [
     "sent_date",
     "thread_id",
     "truncated",
+    "pdf_truncated",
+    "prompt_chars",
+    "prompt_tokens",
+    "ctx_full",
     "event_type",
     "sender_role",
     "affects_delivery",

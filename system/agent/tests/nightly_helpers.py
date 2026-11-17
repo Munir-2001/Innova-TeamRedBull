@@ -65,6 +65,8 @@ class FakeMail:
     sent: datetime
     in_reply_to: str | None = None
     html: bool = False
+    pdfs: tuple[tuple[str, bytes], ...] = ()  # (file name, PDF bytes) attachments
+    forwarded_pdfs: tuple[tuple[str, bytes], ...] = ()  # PDFs inside an attached (forwarded) email
 
 
 def mail_bytes(mail: FakeMail) -> bytes:
@@ -85,7 +87,52 @@ def mail_bytes(mail: FakeMail) -> bytes:
         )
     else:
         msg.set_content(mail.body)
+    for name, data in mail.pdfs:
+        msg.add_attachment(data, maintype="application", subtype="pdf", filename=name)
+    if mail.forwarded_pdfs:
+        inner = EmailMessage()
+        inner["Subject"] = "forwarded"
+        inner.set_content("the original email")
+        for name, data in mail.forwarded_pdfs:
+            inner.add_attachment(data, maintype="application", subtype="pdf", filename=name)
+        msg.add_attachment(inner)  # message/rfc822
     return msg.as_bytes()
+
+
+def make_pdf(pages: list[str]) -> bytes:
+    """A minimal synthetic PDF with a text layer, one string per page (lines split on newlines),
+    in Helvetica. Written by hand, so the tests need no PDF-writing library."""
+
+    def esc(line: str) -> str:
+        return line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+    n = len(pages)
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [%s] /Count %d >>"
+        % (b" ".join(b"%d 0 R" % (4 + 2 * k) for k in range(n)), n),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    ]
+    for k, text in enumerate(pages):
+        shown = "".join(f"({esc(line)}) Tj T* " for line in text.splitlines())
+        stream = f"BT /F1 7 Tf 9 TL 20 800 Td {shown}ET".encode("cp1252")
+        objects.append(
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 842] "
+            b"/Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>" % (5 + 2 * k)
+        )
+        objects.append(b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream))
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1,
+        xref,
+    )
+    return bytes(out)
 
 
 def write_mbox(path: Path, mails: list[FakeMail]) -> Path:
@@ -114,15 +161,17 @@ class OpenLine:
 
 
 def open_po_line(data_dir: Path, sent: date) -> OpenLine:
-    """One PO line open at `sent` (ordered at least a week before, not received yet)."""
-    row = duckdb.execute(
-        "SELECT a, s, n, r, item, qty, d_original, supplier FROM read_parquet(?) "
-        "WHERE d_order <= ? AND (d_received IS NULL OR d_received >= ?) "
-        "ORDER BY d_order, a, n, r LIMIT 1",
-        [str(data_dir / cs.CONTRACT_DIR / cs.PO_LINES.file), sent - timedelta(days=7), sent],
-    ).fetchone()
-    assert row is not None
-    return OpenLine(*row)
+    """One PO line open at `sent` (ordered at least a week before, not received yet).
+    Own connection: a half-read result left on duckdb's default connection blocks later tests."""
+    with duckdb.connect() as con:
+        rows = con.execute(
+            "SELECT a, s, n, r, item, qty, d_original, supplier FROM read_parquet(?) "
+            "WHERE d_order <= ? AND (d_received IS NULL OR d_received >= ?) "
+            "ORDER BY d_order, a, n, r LIMIT 1",
+            [str(data_dir / cs.CONTRACT_DIR / cs.PO_LINES.file), sent - timedelta(days=7), sent],
+        ).fetchall()
+    assert rows
+    return OpenLine(*rows[0])
 
 
 def line(**fields: Any) -> dict[str, Any]:

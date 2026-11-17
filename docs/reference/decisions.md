@@ -719,3 +719,47 @@ No `innova-agent` command or `make` target changed.
 
 ## 2026-11-11 — Rebase of the cleanup and workdays/value work on PR #41
 - Question: #41 adds the `analytics` step to the nightly runner (`steps/shared/nightly/runner.py`), which the cleanup moved to `innova_agent/nightly/runner.py`. Choice: the moved runner keeps the step as #41 wrote it (export -> extract -> score -> analytics, then the switch); `steps/shared/nightly/analytics.py` stays where #41 put it, next to the nightly config, since steps 1, 2 and 8 and the runner read from there. #41's `data_shell.py` now imports `sqlguard` from its new home, `steps/s01_email_in/sqlguard.py`. Why: keep #41's behaviour unchanged and only follow the moves.
+
+## 2026-11-12 — PDF attachments in the nightly extraction (steps 01–02)
+- **Question.** Supplier order confirmations put the confirmed date per line in the PDF; the body-only extraction missed those delays. How to read them? Details and numbers: `docs/reference/pdf-attachments-report.md`.
+- **Choice: the PDF's text layer (PyMuPDF), not OCR.** 14,745 of 14,748 real PDFs have one; it is exact and ~18,000× faster than OCR. PDFs without usable text are marked `unreadable`.
+- **The only filter is the number of pages** (`extract.pdf_max_pages`, default 60, above the largest relevant PDF, 56 pages). **No filter on document type, ERP links or a classifier:** those were tested, but their relevance label was rule-derived, so no drop could be shown to be safe.
+- **Cleaning** never removes a line with an item code, a date, a quantity or a PO reference. Real mailbox: 0 item codes and 0 PO references lost.
+- **Two passes over the mailbox in step 02:** first without PDFs to select the emails; then the PDFs of those emails and their thread context only.
+- **Prompt v3pdf:** v3 schema unchanged; the email's PDFs follow the body; earlier thread messages show up to 2 PDFs as context.
+- **The date / quantity check** searches the body and the email's own PDFs, never the context.
+- **Dependency:** `pymupdf` (AGPL-3.0 or commercial; to confirm with Innova for an internal tool).
+- **Test fix:** `tests/nightly_helpers.open_po_line` left a half-read result on duckdb's shared default connection. DuckDB 2.0 then refused later `duckdb.sql` calls, and 5 importer tests failed depending on test order. It now uses its own connection.
+
+## 2026-11-14 — Review of #46 (PDF attachments): fixes
+- **PDFs off by default.** `extract.read_pdfs: false` keeps prompt v3 (body only) as the nightly default. Switch to v3pdf only after the 200-email pilot is scored on the hand-labelled set (#4/#21), with the numbers in the PR. Why: no LLM run with PDFs has been made yet.
+- **Context window.** Ollama cuts a prompt longer than `num_ctx` without an error, and silver's 6,144 was smaller than the worst v3pdf prompt. `extract.num_ctx` (default 16,384) is now sent; the budgets were cut so the worst prompt (~42k chars, ~14k tokens at 3 chars a token) fits with ~2k left for the answer: all PDFs 30k → 24k chars, a context PDF 3k → 1.5k. Every run row stores `prompt_chars`, Ollama's `prompt_tokens` and `ctx_full` (prompt + answer reached `num_ctx`). A cloud model (e.g. Haiku) is not an option under the on-prem rule without Innova's consent.
+- **PyMuPDF pinned to 1.x** (`>=1.24.10,<2`): 2.0 pulls onnxruntime, networkx and its layout models (~190 MB) that the text layer does not use. Imported only when a PDF is read. The licence (AGPL-3.0 or commercial) is still open with Innova; the library sits behind `read_pdf` only, so `pypdf` (BSD) or `pdfminer.six` (MIT) can replace it after a comparison on the 40-PDF accuracy set (silver).
+- **One date recogniser** (`steps/shared/dates.py`) for the PDF cleaning (step 01) and the date check (step 02): dd/mm/yyyy, ISO, month names (IT/EN/DE/FR), week numbers, relative dates. Before, the cleaning knew only dd/mm/yyyy and could drop "settimana 48 … e-mail", "KW 48 … Tel." or "2025-11-26, contact …@…". The earlier "0.33% of dates lost" counted only dates the old rule recognised: to re-measure on silver.
+- **Forwarded PDFs are context.** A PDF inside an attached email (`message/rfc822`) is `origin=forwarded`: shown with "(in a forwarded email, context only)", never used to confirm a date or a quantity.
+- **`explicit_pdf`.** A new date found only in the email's own PDFs is `explicit_pdf`, not `explicit` (a confirmation lists every line's dates, the old ones too). Still counted as confirmed; the pilot measures its precision apart.
+- **Attachment budget.** The email's own PDFs come first, most relevant first (confirmation, DDT, delivery note, packing list before drawings, price lists, catalogues), and share the 24k chars max-min fairly: a long first PDF can no longer push the confirmation out.
+- **Visibility.** Run counts `pdf_<status>` and `pdf_own` / `pdf_forwarded`; a PDF read error logs the exception class (never the file name); both mailbox passes log their time. `truncated` again means the body only; `pdf_truncated` is new.
+- **Label-score** splits every section by the key's optional `prompt_version` column, so v3 and v3pdf numbers are read apart.
+- **Assumptions, to confirm with Innova** (business questions 1–2 of the review; they stay in the prompt until answered):
+  - (a) when the email body and its PDF give different dates, the body's date is the promise (the body is newer);
+  - (b) dates on Innova's own purchase order sent back by the supplier are never a new date (they are what Innova asked for).
+  - To check in the pilot: the labelled set must hold a few emails of each kind, to see whether the LLM follows both rules.
+
+## 2026-11-14 — pdfplumber replaces PyMuPDF for the PDF text layer
+- **Question.** PyMuPDF is AGPL-3.0 or paid. Is there a permissive library that reads supplier PDFs as well?
+- **Choice: pdfplumber (MIT, on pdfminer.six).** It was the only one of nine candidates that matched PyMuPDF on every check:
+  - all values found;
+  - table rows kept on one line: 100% on 535 synthetic rows and on the local sample.
+- **The others:**
+  - pypdfium2, pdftext, pypdf and Tika keep 22–85% of the rows together, and as few as 37% on the local sample;
+  - pdfminer.six keeps none;
+  - pypdf in layout mode reaches 90%, but it failed on one PDF generator.
+  - Numbers and method: `docs/reference/pdf-attachments-report.md` §8.
+- **Why rows matter:** a row split across lines leaves the LLM to guess which date belongs to which item.
+- **Cost:** about 3× slower (49 vs 16 ms a page on the laptop). Fine for a nightly run that reads only that day's emails.
+- **Tests:** synthetic PDFs are now written by hand in `tests/nightly_helpers.make_pdf`, so no PDF-writing library is needed.
+- **Open:**
+  - confirm on silver's 40-PDF accuracy set;
+  - re-run the cleaning numbers there.
+  - This supersedes the PyMuPDF choice of 12 Nov and the 1.x pin above.

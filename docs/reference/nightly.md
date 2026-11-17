@@ -102,7 +102,7 @@ Email ids are the contract's numeric ids; a non-numeric id gets 10^12 + its rank
 **Per email** (silver's `llm_v3.py`, then `build_delay_events.py`):
 1. **User prompt.** Email date and weekday, subject, up to 2 earlier thread messages (most recent first, 800 characters, "from Innova" when the sender's domain is in `own_domains`), and the cut body (quoted history dropped, 6,000 characters, `truncated` flag).
 2. **One `extract_json` call** with the v3 JSON schema, through a third protocol in `llm/provider.py`, `JsonExtractor`:
-   - `OllamaProvider` posts `/api/chat` with `format` = the schema, temperature 0, `num_ctx` 6144 and `keep_alive` 1h, as silver's `ask()` does.
+   - `OllamaProvider` posts `/api/chat` with `format` = the schema, temperature 0, `num_ctx` from `extract.num_ctx` (default 16,384; silver's `ask()` used 6,144, too small with PDFs) and `keep_alive` 1h, as silver's `ask()` does. Ollama's token counts are stored per email (`prompt_tokens`, `ctx_full`).
    - `FakeProvider` returns a valid reading with no facts.
    - `ScriptedExtractor` (`llm/scripted.py`) replays a script in tests.
 3. **Validation.** The output is validated by the pydantic `V3Reading`. A failure is recorded with the field names, never the values.
