@@ -11,11 +11,11 @@ import { ExportMenu } from "@/components/events/export-menu";
 import { TodayList } from "@/components/events/today-list";
 import { FilterChips, type ChipDef } from "@/components/table/filter-chips";
 import { AgentError, api } from "@/lib/api/client";
-import type { DemoCasesResponse } from "@/lib/api/events";
+import { PLANNER_GROUPS, type DemoCasesResponse } from "@/lib/api/events";
 import { withAsOf } from "@/lib/asof";
 import { formatDate, formatGreetingDate } from "@/lib/format";
 import { canResetDemo, demoTodayHref, inWindow, isDemoParam, replayWindow } from "@/lib/demo";
-import { filterToday, modeLabel, parseTodayFilters, sourceLabel, urgencyLabel } from "@/lib/events";
+import { filterToday, GROUP_TONE, modeLabel, parseTodayFilters, plannerGroupLabel, sourceLabel, urgencyLabel } from "@/lib/events";
 import { getT } from "@/lib/i18n/server";
 import type { T } from "@/lib/i18n/translate";
 import { getAsOf } from "@/lib/request-context";
@@ -139,6 +139,16 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
         </p>
       ) : null}
       <TodayCounters
+        groups={
+          s.by_group
+            ? PLANNER_GROUPS.map((g) => ({
+                counter: { param: "group", value: g } as const,
+                label: plannerGroupLabel(g, t),
+                value: s.by_group?.[g] ?? 0,
+                tone: GROUP_TONE[g],
+              }))
+            : []
+        }
         counters={[
           { counter: { param: "source", value: "announced" }, label: sourceLabel("announced", t), value: s.announced },
           { counter: { param: "source", value: "predicted" }, label: sourceLabel("predicted", t), value: s.predicted },
@@ -171,7 +181,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
           </span>
         </div>
         {items.length ? (
-          <TodayList items={items} mode={filters.mode} source={filters.source} filtered={filters.urgency.length > 0 || filters.linkByHand} />
+          <TodayList items={items} mode={filters.mode} source={filters.source} filtered={filters.urgency.length > 0 || filters.linkByHand || filters.group !== "all"} />
         ) : (
           <EmptyState
             icon={<InboxIcon className="size-4" />}

@@ -38,6 +38,10 @@ export const en = {
   "source.predicted": "Predicted",
   "source.pLate": "Late probability {p}",
 
+  "group.late": "Late",
+  "group.confirmed": "Confirmed",
+  "group.open_question": "Open question",
+
   "confidence.high": "high",
   "confidence.medium": "medium",
   "confidence.low": "low",
@@ -120,6 +124,10 @@ export const it: AreaMessages<typeof en> = {
   "source.announced": "Annunciato",
   "source.predicted": "Previsto",
   "source.pLate": "Probabilità di ritardo {p}",
+
+  "group.late": "In ritardo",
+  "group.confirmed": "Confermato",
+  "group.open_question": "Domanda aperta",
 
   "confidence.high": "alta",
   "confidence.medium": "media",
