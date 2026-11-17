@@ -1,0 +1,60 @@
+# Synthetic codes the repo may carry (read by check_no_real_data.py, the real-data guard).
+#
+# An 8-digit number or an order code (O/H/R + year + 8 digits) in a tracked file must be listed
+# here, unless it is a calendar date (YYYYMMDD) or one repeated digit (a format placeholder).
+# Add a code only when it is invented (a fixture, a test, a doc example) and say where it lives.
+# Never add a code taken from real data: change the fixture to an invented value instead.
+# Decision: docs/reference/decisions.md, "Real data on this laptop" (11 Nov 2026).
+
+# --- supplier accounts of the synthetic generator (system/agent/src/innova_agent/fixtures) ---
+19010001  # internal production account (fixtures/export.py, chain_world.py, chain_scale.py)
+19010095  # catalog.py
+19010218  # catalog.py
+19010412  # catalog.py (shares the last 4 digits with 19020412 on purpose)
+19010733  # catalog.py
+19010877  # catalog.py
+19010956  # catalog.py
+19011120  # catalog.py
+19011288  # catalog.py
+19011452  # catalog.py
+19011563  # catalog.py
+19013047  # the documented do-not-chase intermediary (config.py, rules.json, catalog.py; decisions 29 Oct)
+19019374  # catalog.py
+19019640  # catalog.py
+19019901  # catalog.py
+19020157  # catalog.py
+19020389  # catalog.py
+19020412  # catalog.py
+19020623  # catalog.py
+19020744  # catalog.py
+19060031  # catalog.py
+20000001  # chain_scale.py: subcontractor account of the real-scale generator
+
+# --- invented accounts in tests and web fixtures ---
+10000001  # tests/test_tools_impact.py
+12345678  # tests/test_scoping.py
+19010002  # tests/test_export_results.py, test_planners.py
+19010017  # web src/lib/fixtures.ts, unit tests
+19020001  # tests/test_export_results.py
+19020045  # web src/lib/fixtures.ts, unit tests
+19030001  # web unit test asof-state-shortcuts
+21001010  # tests/test_reference_impact.py
+21001020  # tests/test_reference_impact.py
+21001099  # tests/test_reference_impact.py
+90000001  # synthetic chain world, quoted in the generated step pages
+90000002  # synthetic chain world, quoted in the generated step pages
+99990001  # tests/test_reference_compare.py
+00006485  # tests/test_drafting.py: order number in a draft template
+
+# --- not an account ---
+31536000  # seconds in a year (cookie max-age in the web sidebar)
+
+# --- order codes (synthetic production, purchase and customer orders) ---
+H202500000001  # web unit tests
+H202500020364  # docs/follow-one-email.md (make trace, synthetic), ui-api-contract.md
+O202500000412  # web src/lib/fixtures.ts
+O202500001370  # docs/follow-one-email.md, web unit tests
+O202500006485  # tests/readmodel_helpers.py; the data dictionary's format example
+O202600001234  # tests/test_label_score.py
+R202500000500  # tests/test_reason_line.py
+R202500005361  # web unit test events

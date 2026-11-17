@@ -22,6 +22,7 @@ First time here? [docs/setup.md](docs/setup.md) gets you from a fresh clone to a
 ## The flow
 
 ```bash
+make hooks                                  # once per clone: the real-data guard before every commit
 git switch main && git pull                 # start from the latest main
 git switch -c fix/short-name                # your branch
 # ... work, commit (conventional commits: feat: / fix: / docs: ...)
@@ -37,6 +38,7 @@ gh pr create --base main                    # say what and why; link the issue (
 ## Rules that never bend
 
 - **Live data stays out of git.** The app reads Innova's live data only from local files under `DATA_DIR`. No real Innova data, names, emails or item codes in code, tests, fixtures, logs or commit messages; tests use generated test fixtures. The only exception is the aggregates pack in `results/`, kept by team decision (3 Nov).
+- **The real-data guard.** Run `make hooks` once per clone: the pre-commit hook runs `system/agent/scripts/check_no_real_data.py` on the staged files, and CI runs it on the whole tree (`make guard` does the same locally). An invented code it flags goes in `system/agent/scripts/synthetic_codes.txt`; a real one is replaced by an invented value.
 - **The tool only advises.** Never write to the ERP or Cyberplan; never send email without a human click.
 - **Decisions are deterministic code with tests.** The LLM only extracts and drafts, behind the provider interface; tests use the fake provider.
 - **Every engine function takes `as_of`** and reads nothing known after it.

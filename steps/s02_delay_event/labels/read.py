@@ -27,6 +27,9 @@ READ_ONLY_COLUMNS: tuple[str, ...] = (
     "linked_po_lines",
     "in_delay_events",
 )
+# optional key columns: `prompt_version` of the reading in the llm_* columns (v3, v3pdf), so the
+# scores of two prompts are never mixed
+KEY_EXTRA_COLUMNS: tuple[str, ...] = ("prompt_version",)
 HUMAN_COLUMNS: tuple[str, ...] = (
     "H_is_delay",
     "H_event_type",
@@ -147,7 +150,7 @@ def build_row(part: int, cells: dict[str, str], key_row: dict[str, str]) -> Labe
     return LabelRow(
         sample_id=key_row[SAMPLE_ID],
         part=part,
-        key={c: key_row.get(c, "") for c in READ_ONLY_COLUMNS},
+        key={c: key_row.get(c, "") for c in (*READ_ONLY_COLUMNS, *KEY_EXTRA_COLUMNS)},
         human={c: cells.get(c, "") for c in HUMAN_COLUMNS},
         reviewer=cells.get(REVIEWER_COLUMN, ""),
     )

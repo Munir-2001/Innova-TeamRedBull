@@ -1,5 +1,5 @@
-# The docs checks only: step pages, file index, system map, follow-one-email.
-# No Docker, no database, no data: they read the repo and run the test fixture generator.
+# The docs checks (step pages, file index, system map, follow-one-email) and the real-data guard.
+# No Docker, no database, no real data: they read the repo and run the test fixture generator.
 name: docs-check
 
 on:
@@ -29,3 +29,27 @@ jobs:
         env:
           MACHINE: laptop
         run: uv run python scripts/trace.py --check
+
+  # Real-data guard (CLAUDE.md "Machines"): CI never sees real data. Fails on data files, /Users/
+  # paths, account numbers, order codes, non-example emails and FORNITORE_/CLIENTE_ tokens in any
+  # tracked file of the PR. Prints file and line only, never a value. Synthetic only, no Docker.
+  real-data-guard:
+    runs-on: ubuntu-latest
+    env:
+      MACHINE: laptop
+      LLM_PROVIDER: fake
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - name: Guard over every tracked file
+        run: python3 system/agent/scripts/check_no_real_data.py --all
+      - name: Install the agent
+        working-directory: system/agent
+        run: uv sync --frozen
+      - name: Guard, profile and machine-lock tests (synthetic)
+        working-directory: system/agent
+        run: >-
+          uv run pytest --no-cov -q tests/test_real_data_guard.py tests/test_profile_env.py
+          tests/test_machine_lock.py

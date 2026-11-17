@@ -235,7 +235,7 @@ make reload-data                       # the API now serves the new night
 ```
 
 - **Linux (cron):** `crontab -e`, then `0 2 * * * $HOME/innova/innova-nightly.sh >> $HOME/innova/logs/cron.log 2>&1`
-- **macOS (launchd):** save as `~/Library/LaunchAgents/com.innova.nightly.plist`, then `launchctl load ~/Library/LaunchAgents/com.innova.nightly.plist`:
+- **macOS (launchd):** save as `~/Library/LaunchAgents/com.innova.nightly.plist`, then `launchctl load ~/Library/LaunchAgents/com.innova.nightly.plist` (replace `&lt;you&gt;` with your macOS user name; launchd does not expand `~` or `$HOME`):
 
   ```xml
   <?xml version="1.0" encoding="UTF-8"?>
@@ -244,11 +244,11 @@ make reload-data                       # the API now serves the new night
   <dict>
     <key>Label</key><string>com.innova.nightly</string>
     <key>ProgramArguments</key>
-    <array><string>/Users/YOU/innova/innova-nightly.sh</string></array>
+    <array><string>/Users/&lt;you&gt;/innova/innova-nightly.sh</string></array>
     <key>StartCalendarInterval</key>
     <dict><key>Hour</key><integer>2</integer><key>Minute</key><integer>0</integer></dict>
-    <key>StandardOutPath</key><string>/Users/YOU/innova/logs/launchd.out</string>
-    <key>StandardErrorPath</key><string>/Users/YOU/innova/logs/launchd.err</string>
+    <key>StandardOutPath</key><string>/Users/&lt;you&gt;/innova/logs/launchd.out</string>
+    <key>StandardErrorPath</key><string>/Users/&lt;you&gt;/innova/logs/launchd.err</string>
   </dict>
   </plist>
   ```

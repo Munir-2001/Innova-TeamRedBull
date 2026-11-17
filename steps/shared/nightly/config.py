@@ -93,6 +93,16 @@ class ExtractConfig(_Strict):
     system_prompt_file: Path | None = Field(
         default=None, description="replace the built-in v3 system prompt (silver's exact text)"
     )
+    pdf_max_pages: int = Field(
+        default=60, ge=1, description="PDF attachments with more pages are not read (catalogues)"
+    )
+    read_pdfs: bool = Field(
+        default=False,
+        description="prompt v3pdf: read the emails' PDF attachments (on after the pilot is scored)",
+    )
+    num_ctx: int = Field(
+        default=16384, ge=2048, description="Ollama context window (tokens) of the extraction call"
+    )
 
 
 class ScoreConfig(_Strict):
