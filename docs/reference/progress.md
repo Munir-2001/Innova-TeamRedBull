@@ -267,3 +267,4 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - T04: decisions and draft uses carry the item's `event_key`; a stale page gets 409 and logs nothing (API, web, `ui-api-contract.md`). Playwright not run (no browser on this machine).
 - T06 (#59): month-first dates English only and not before a unit word; terms pages kept when any line has order data; `num_ctx` 6,144 (v3) / 16,384 (v3pdf) unless set; old-store migration test. Real replay identical (1,136 events, 716 on silver's PO line).
 - T07: a night with `extract` on the fake provider is refused on data not marked synthetic; the extract step asks `status()` first and fails (storing nothing for those emails, `current` kept) after 3 provider errors in a row or when every email fails.
+- T08: one nightly at a time (flock on `<output_root>/.lock`, a second run refused with exit 2 and nothing written); the nightly's default day is today in Rome.
