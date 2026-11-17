@@ -235,8 +235,12 @@ out when the link has no customer slack.
 ### `GET /ui/events-meta`
 `{ export_date, synthetic: boolean /* true only on the test fixtures */, demo_available: boolean /* DEMO_REAL_DATA, or the test fixtures */,
 show_email_text: boolean /* SHOW_EMAIL_TEXT and an email_bodies table */,
-tables: string[], risk: { scored_by, selection } }` — the
-as_of picker is bounded by `export_date` and today.
+tables: string[], risk: { scored_by, selection }, data_through: string | null, last_complete_day: string }` — the
+as_of picker is bounded by `export_date` and today. Added 17 Nov (additive): `data_through` = the
+export's latest order / receipt / completion / shipment date (manifest; null on packages without
+it), `last_complete_day` = the day before the nightly's run while the data is fresh, else the
+data's end; `export_date` on packages without `run_date`. Today's default day does not use it:
+an empty day after it only shows a link to it.
 
 ### `GET /ui/events?as_of&source=all|announced|predicted&group=all|late|confirmed|open_question&mode=announced|with_slip&limit=200`
 `{ as_of, mode, summary: RunSummary, items: EventCard[] }`, in the run's ranking (`limit` ≤ 1000;

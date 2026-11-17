@@ -21,7 +21,7 @@ output-equality tests compare the two.
 from bisect import bisect_left
 from collections import OrderedDict, defaultdict
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -119,6 +119,25 @@ class ContractData:
     @property
     def export_date(self) -> date:
         return date.fromisoformat(str(self._package.manifest["export_date"]))
+
+    def _manifest_day(self, field: str) -> date | None:
+        value = self._package.manifest.get(field)
+        return date.fromisoformat(str(value)) if value else None
+
+    @property
+    def data_through(self) -> date | None:
+        """The latest business date of the export (nightly packages since 17 Nov 2026)."""
+        return self._manifest_day("data_through")
+
+    @property
+    def last_complete_day(self) -> date:
+        """The last day the package holds in full: the day before the run while the export is
+        fresh, the data's end when it is not (`export_date` then equals it). A package without
+        `run_date` (older nightlies, fixtures, silver's exports): `export_date`."""
+        run = self._manifest_day("run_date")
+        if run is None:
+            return self.export_date
+        return min(self.export_date, run - timedelta(days=1))
 
     @property
     def config(self) -> EngineConfig:

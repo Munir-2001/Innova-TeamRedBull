@@ -183,6 +183,8 @@ def events_meta(data: DataDep, settings: Annotated[Settings, Depends(get_setting
     options = PipelineOptions.from_settings(settings)
     return EventsMeta(
         export_date=data.export_date,
+        data_through=data.data_through,
+        last_complete_day=data.last_complete_day,
         synthetic=data.synthetic,
         demo_available=data.synthetic or settings.demo_real_data,
         show_email_text=settings.show_email_text and "email_bodies" in data.tables,

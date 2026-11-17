@@ -305,7 +305,16 @@ def _prepare(
         from_store = cfg.delay_events.source == "store"
         result = run_export(cfg.export, package, as_of, events_from_store=from_store)
         carried = _carry_risk_scores(previous, package)
-        return {**result.counts, "orphan_warnings": len(result.warnings), "risk_carried": carried}
+        dates = {
+            "export_date": result.export_date.isoformat() if result.export_date else None,
+            "data_through": result.data_through.isoformat() if result.data_through else None,
+        }
+        return {
+            **result.counts,
+            "orphan_warnings": len(result.warnings),
+            "risk_carried": carried,
+            **dates,
+        }
     if previous is None:
         raise NightlyError("no current package to score: run the export step first")
     copy_package(previous, package)

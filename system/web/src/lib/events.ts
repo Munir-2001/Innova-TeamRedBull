@@ -258,6 +258,14 @@ export function isEventKey(key: string): boolean {
   return /^(announced|predicted)-\d{1,12}$/.test(key);
 }
 
+/**
+ * The last complete day to offer on an empty Today (a link, not a new default day): only when the
+ * day shows nothing at all and lies after the package's last complete day.
+ */
+export function lastCompleteDay(total: number, asOf: string, lastComplete: string | undefined): string | null {
+  return !total && lastComplete && lastComplete < asOf ? lastComplete : null;
+}
+
 /** Query string for an event detail link that keeps the mode (as_of is added by withAsOf). */
 export function eventHref(key: string, mode: ArrivalMode): string {
   return mode === "announced" ? `/events/${key}` : `/events/${key}?mode=${mode}`;

@@ -3,6 +3,7 @@
 import json
 import shutil
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 
 import pyarrow as pa
@@ -15,6 +16,7 @@ from innova_agent.fixtures.chain_writer import CASES_FILE, write_contract
 from innova_agent.fixtures.writer import RealDataGuardError
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import ContractError, check_package, open_contract
+from steps.shared.data.contract_data import ContractData
 
 
 @pytest.fixture(scope="module")
@@ -263,3 +265,48 @@ def test_bom_line_key_needs_md_riga(copy: Path) -> None:
     with pytest.raises(ContractError) as err:
         check_package(copy)
     assert any(p.startswith("bom_line: ") and "duplicated keys" in p for p in err.value.problems)
+
+
+@pytest.mark.parametrize(
+    ("changes", "problem"),
+    [
+        ({}, None),  # an old manifest, without run_date / data_through, still opens
+        ({"run_date": "2026-11-17", "data_through": "2025-12-31"}, None),
+        ({"run_date": "2026-11-17", "data_through": None}, None),
+        ({"run_date": "17/11/2026"}, "run_date must be an ISO date"),
+        ({"data_through": "2099-01-01"}, "data_through is after export_date"),
+    ],
+)
+def test_manifest_run_date_and_data_through(
+    copy: Path, changes: dict[str, object], problem: str | None
+) -> None:
+    _manifest(copy, **changes)
+    if problem is None:
+        check_package(copy)
+        return
+    with pytest.raises(ContractError, match=problem):
+        check_package(copy)
+
+
+@pytest.mark.parametrize(
+    ("changes", "through", "last_complete"),
+    [
+        ({}, None, "export"),  # no run_date: export_date
+        # fresh: export_date = run_date, the last complete day is the day before the run
+        ({"export_date": "2025-12-31", "run_date": "2025-12-31", "data_through": "2025-12-30"},
+         "2025-12-30", "2025-12-30"),
+        # stale: export_date = data_through, which is the last complete day
+        ({"export_date": "2025-12-20", "run_date": "2026-11-17", "data_through": "2025-12-20"},
+         "2025-12-20", "2025-12-20"),
+    ],
+)  # fmt: skip
+def test_contract_data_says_how_far_the_data_reaches(
+    copy: Path, changes: dict[str, object], through: str | None, last_complete: str
+) -> None:
+    _manifest(copy, **changes)
+    with ContractData(copy) as data:
+        assert data.data_through == (date.fromisoformat(through) if through else None)
+        expected = (
+            data.export_date if last_complete == "export" else date.fromisoformat(last_complete)
+        )
+        assert data.last_complete_day == expected

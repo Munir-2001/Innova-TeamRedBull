@@ -15,7 +15,7 @@ import { PLANNER_GROUPS, type DemoCasesResponse } from "@/lib/api/events";
 import { withAsOf } from "@/lib/asof";
 import { formatDate, formatGreetingDate } from "@/lib/format";
 import { canResetDemo, demoTodayHref, inWindow, isDemoParam, replayWindow } from "@/lib/demo";
-import { filterToday, GROUP_TONE, modeLabel, parseTodayFilters, plannerGroupLabel, sourceLabel, urgencyLabel } from "@/lib/events";
+import { filterToday, GROUP_TONE, lastCompleteDay, modeLabel, parseTodayFilters, plannerGroupLabel, sourceLabel, urgencyLabel } from "@/lib/events";
 import { getT } from "@/lib/i18n/server";
 import type { T } from "@/lib/i18n/translate";
 import { getAsOf } from "@/lib/request-context";
@@ -106,6 +106,7 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
   const items = filterToday(data.items, filters);
   const s = data.summary;
   const total = s.announced + s.predicted;
+  const lastComplete = lastCompleteDay(total, asOf, meta.last_complete_day);
 
   return (
     <div className="flex flex-col gap-5">
@@ -187,7 +188,14 @@ export default async function TodayPage({ searchParams }: PageProps<"/">) {
             icon={<InboxIcon className="size-4" />}
             title={total ? t("today.noMatch") : t("today.nothing")}
             description={total ? undefined : t("today.nothingHint")}
-          />
+            className="gap-3"
+          >
+            {lastComplete ? (
+              <Link href={withAsOf("/", lastComplete, today)} className="text-sm font-medium underline underline-offset-4">
+                {t("today.view", { date: formatDate(lastComplete) })}
+              </Link>
+            ) : null}
+          </EmptyState>
         )}
       </section>
     </div>

@@ -17,6 +17,7 @@ export:
     password_env: ERP_READONLY_PASSWORD   # the password is read from this env variable
     trust_readonly_login: false
   synthetic: false
+  # fresh_within_days: 7  # data ending further behind as_of: export_date = the data's last day
   # One entry per contract table (docs/reference/contract_v3_schema.md): `view` (SELECT * FROM view) or
   # `sql` (one SELECT/WITH statement). Columns must carry the contract names; extra columns
   # are ignored. stock_projection and risk_scores are optional.
