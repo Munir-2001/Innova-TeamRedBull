@@ -41,6 +41,9 @@ class AssistantRequest(Strict):
         default=None,
         description="UI language: the answer's language when the question's is ambiguous",
     )
+    actor: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = Field(
+        default=None, description="who asked (the audit row's actor); none = `agent`"
+    )
 
 
 class ToolCall(Strict):

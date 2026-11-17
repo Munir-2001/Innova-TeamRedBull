@@ -14,13 +14,13 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from innova_agent.agents.base import AgentAudit, AgentSpec, BaseAgent, Clock, Source
+from innova_agent.agents.base import AgentAudit, AgentResult, AgentSpec, BaseAgent, Clock, Source
 from innova_agent.assistant.answer import answer
 from innova_agent.assistant.llm_loop import READ_ONLY_TOOLS, LoopLimits, run_llm
 from innova_agent.assistant.models import AssistantAnswer
 from innova_agent.assistant.router import Language
 from innova_agent.pipeline.models import DayItem
-from innova_agent.tools.context import ToolContext
+from innova_agent.tools.context import ToolContext, ToolTrace
 from steps.shared.llm.provider import ChatProvider
 
 Guard = Callable[[], AbstractContextManager[Any]]
@@ -75,5 +75,34 @@ class AnalysisAgent(BaseAgent[AnalysisInput, AssistantAnswer]):
     def _describe(self, out: AssistantAnswer) -> tuple[Source, str | None, tuple[str, ...]]:
         return out.source, out.fallback_reason, tuple(c.name for c in out.tools_called)
 
+    def _traces(self, inp: AnalysisInput) -> tuple[ToolTrace, ...]:
+        return tuple(inp.ctx.traces)
+
     def entity_id(self, inp: AnalysisInput) -> str:
-        return inp.item.key
+        return inp.item.event_key
+
+
+RULES_PROVIDER = "none"  # the rules answer: no provider, no model
+
+
+def rules_result(
+    out: AssistantAnswer, traces: tuple[ToolTrace, ...], duration_ms: int
+) -> AgentResult[AssistantAnswer]:
+    """The bookkeeping of a rules answer (no model asked: `ASSISTANT_MODE=rules`, no provider, or
+    an explicit what-if), so the panel writes the same one audit row on either path."""
+    return AgentResult(
+        agent="analysis",
+        output=out,
+        source=out.source,
+        fallback_reason=out.fallback_reason,
+        provider=RULES_PROVIDER,
+        model=RULES_PROVIDER,
+        cloud=False,
+        consent=None,
+        tools_called=tuple(c.name for c in out.tools_called),
+        calls=0,
+        input_tokens=0,
+        output_tokens=0,
+        duration_ms=duration_ms,
+        traces=traces,
+    )

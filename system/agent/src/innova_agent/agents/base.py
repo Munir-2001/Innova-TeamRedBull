@@ -12,12 +12,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from innova_agent import audit
 from innova_agent.assistant.llm_loop import LoopLimits, model_tools
 from innova_agent.machine import AgentName
 from innova_agent.tools import registry
+from innova_agent.tools.context import ToolTrace
 from steps.shared.llm.haiku import HaikuProvider, ProviderUsage
 
 log = logging.getLogger(__name__)
@@ -65,9 +67,11 @@ class AgentResult[Out]:
     input_tokens: int
     output_tokens: int
     duration_ms: int
+    traces: tuple[ToolTrace, ...] = ()
 
     def audit_details(self) -> dict[str, Any]:
-        """The `audit_log.details` of this run: everything but the output."""
+        """The `audit_log.details` of this run: everything but the output. Tool calls by their
+        input and output hashes only."""
         return {
             "agent": self.agent,
             "provider": self.provider,
@@ -81,6 +85,15 @@ class AgentResult[Out]:
             "input_tokens": self.input_tokens,
             "output_tokens": self.output_tokens,
             "duration_ms": self.duration_ms,
+            "traces": [
+                {
+                    "tool": t.tool,
+                    "input_hash": t.input_hash,
+                    "output_hash": t.output_hash,
+                    "ok": t.ok,
+                }
+                for t in self.traces
+            ],
         }
 
 
@@ -98,22 +111,46 @@ class MemoryAgentAudit:
         self.rows.append((entity_id, result.audit_details()))
 
 
+AGENT_RUN_ACTION = "agent_run"
+AGENT_RUN_ENTITY = "event"
+AGENT_ACTOR = "agent"  # the actor of a run no named user asked for
+
+
 @dataclass
 class DbAgentAudit:
-    """One append-only `audit_log` row per run: action `agent_run`, entity the event key."""
+    """One append-only `audit_log` row per run: action `agent_run`, entity the event key. With
+    `sim_id` (simulation mode on) the row carries `details.sim_id`, like decisions."""
 
     session: Session
     actor: str
+    sim_id: str | None = None
 
     def record(self, result: AgentResult[Any], entity_id: str) -> None:
+        details = result.audit_details()
+        if self.sim_id is not None:
+            details["sim_id"] = self.sim_id
         audit.record(
             self.session,
             actor=self.actor,
-            action="agent_run",
-            entity_type="event",
+            action=AGENT_RUN_ACTION,
+            entity_type=AGENT_RUN_ENTITY,
             entity_id=entity_id,
-            details=result.audit_details(),
+            details=details,
         )
+
+    def record_or_log(self, result: AgentResult[Any], entity_id: str) -> bool:
+        """`record`, but a database failure is logged (names only) and rolled back instead of
+        raised: the planner still gets the answer or draft the row describes."""
+        try:
+            self.record(result, entity_id)
+        except SQLAlchemyError as exc:
+            self.session.rollback()
+            log.warning(
+                "agent run not audited",
+                extra={"agent": result.agent, "error": type(exc).__name__},
+            )
+            return False
+        return True
 
 
 def _usage(provider: object) -> ProviderUsage:
@@ -170,6 +207,7 @@ class BaseAgent[In, Out](ABC):
             input_tokens=after.input_tokens - before.input_tokens,
             output_tokens=after.output_tokens - before.output_tokens,
             duration_ms=round((self._clock() - started) * 1000),
+            traces=self._traces(inp),
         )
         if self.audit is not None:
             self.audit.record(result, self.entity_id(inp))
@@ -184,6 +222,10 @@ class BaseAgent[In, Out](ABC):
     @abstractmethod
     def _describe(self, out: Out) -> tuple[Source, str | None, tuple[str, ...]]:
         """(source, fallback reason, names of the tools called) of an output."""
+
+    def _traces(self, inp: In) -> tuple[ToolTrace, ...]:
+        """The registry traces of the run (hashes only); none by default."""
+        return ()
 
     @abstractmethod
     def entity_id(self, inp: In) -> str:
