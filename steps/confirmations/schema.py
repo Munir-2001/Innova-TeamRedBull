@@ -8,8 +8,13 @@ Tolerance: a JSON number in a text field becomes its `str()`, and a value outsid
 (field -> "from_number" | "out_of_enum"), which is ours, not part of the model's schema.
 An `innova_order_refs` item in the conf-v2 shape (a plain string or number) becomes
 `{text, label: null}`.
+
+Cleaning: a text that only says "nothing here" ("N/A", "-", "n.d.", ...; `EMPTY_MARKERS`) becomes
+None and is recorded as "empty_marker". A reference without any digit (the model once returned a
+person's name as "Your reference") is dropped before anything else sees it.
 """
 
+import re
 from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, model_validator
@@ -19,6 +24,19 @@ from steps.confirmations.normalize import DateKind
 DocType = Literal["order_confirmation", "delivery_note", "invoice", "quote", "other"]
 
 EVIDENCE_MAX = 300
+
+# A text field holding only one of these (trimmed, any case) is empty
+EMPTY_MARKERS = frozenset({"n/a", "na", "n.a.", "-", "--", "—", "none", "null", "nd", "n.d."})
+_DIGIT = re.compile(r"\d")
+
+
+def is_empty_marker(value: Any) -> bool:
+    return isinstance(value, str) and value.strip().lower() in EMPTY_MARKERS
+
+
+def has_digit(value: Any) -> bool:
+    return isinstance(value, str) and _DIGIT.search(value) is not None
+
 
 LINE_FIELDS = (
     "innova_order_ref",
@@ -59,6 +77,9 @@ def _coerce(
         if isinstance(value, int | float) and not isinstance(value, bool):
             out[name] = str(value)
             coerced[name] = "from_number"
+        elif is_empty_marker(value):
+            out[name] = None
+            coerced[name] = "empty_marker"
     for name, (allowed, fallback) in enums.items():
         if name in out and out[name] not in allowed:
             out[name] = fallback
@@ -91,7 +112,11 @@ class RawLine(BaseModel):
     @classmethod
     def _tolerate(cls, data: Any) -> Any:
         text = tuple(f for f in LINE_FIELDS if f != "date_kind")
-        return _coerce(data, text, {"date_kind": (get_args(DateKind), "unknown")})
+        out = _coerce(data, text, {"date_kind": (get_args(DateKind), "unknown")})
+        ref = out.get("innova_order_ref") if isinstance(out, dict) else None
+        if isinstance(ref, str) and not has_digit(ref):  # not a number: never kept
+            out["innova_order_ref"] = None
+        return out
 
 
 def _is_number(value: Any) -> bool:
@@ -105,6 +130,13 @@ class RawOrderRef(BaseModel):
 
     text: str | None = None
     label: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _tolerate(cls, data: Any) -> Any:
+        if isinstance(data, dict) and is_empty_marker(data.get("label")):
+            return data | {"label": None}
+        return data
 
 
 class RawDocument(BaseModel):
@@ -133,6 +165,8 @@ class RawDocument(BaseModel):
                     ref, from_number = {"text": str(ref), "label": None}, True
                 elif isinstance(ref, str):  # conf-v2 shape
                     ref = {"text": ref, "label": None}
+                if isinstance(ref, dict) and not has_digit(ref.get("text")):
+                    continue  # no digit: not a reference number (maybe a name), dropped now
                 refs.append(ref)
             out["innova_order_refs"] = refs
             if from_number:
@@ -190,7 +224,10 @@ LINE_SCHEMA: dict[str, Any] = {
 ORDER_REF_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "text": _text("The reference number, as written (with its date if written with it)"),
+        "text": _text(
+            "The reference NUMBER (it contains digits), as written, with its date if written "
+            "with it. Never a name of a person, an email or a phone number."
+        ),
         "label": _text(
             "The label written next to it, exactly as written (e.g. 'Vs. riferimento', "
             "'Vs. ordine', 'Your order', 'Offerta'); null if there is none"
@@ -214,7 +251,9 @@ DOCUMENT_SCHEMA: dict[str, Any] = {
             "type": "array",
             "items": ORDER_REF_SCHEMA,
             "description": "EVERY reference number in the header with its label, including the "
-            "supplier's own numbers (offer, document, customer code)",
+            "supplier's own numbers (offer, document, customer code). Only numbers (they contain "
+            "digits): never names of people, emails or phone numbers, even when labelled as a "
+            "reference",
         },
         "currency_text": _text("Currency, as written"),
         "lines": {"type": "array", "items": LINE_SCHEMA},

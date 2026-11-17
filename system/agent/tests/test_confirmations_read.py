@@ -154,7 +154,7 @@ def _read(answer: dict[str, Any] | str) -> ConfirmationReading:
 
 def test_layout_a_italian_two_pages() -> None:
     reading = _read(LAYOUT_A)
-    assert reading.status == "ok" and reading.prompt_version == PROMPT_VERSION == "conf-v3"
+    assert reading.status == "ok" and reading.prompt_version == PROMPT_VERSION == "conf-v4"
     assert reading.n_pdfs == 2 and reading.model == "fake" and reading.error_fields == []
     (doc,) = reading.documents
     assert doc.number_style == "it"
@@ -441,11 +441,15 @@ def test_request_sends_neutral_names_and_only_the_email_date() -> None:
     assert reading.tokens == (321, 45) and reading.model == "recording"
 
 
-def test_prompt_v3_rules() -> None:
+def test_prompt_v4_rules() -> None:
     for rule in ("N + 6 digits + 1 letter", "date_kind: ship", "requested_date_text", "null only"):
         assert rule in SYSTEM
     assert "Report EVERY reference number in the header with its label" in SYSTEM
     assert "do not choose, report them all" in SYSTEM
+    assert "Report only reference NUMBERS (they contain digits)" in SYSTEM
+    assert "Never report names of people, emails or phone numbers" in SYSTEM
+    described = json.dumps(DOCUMENT_SCHEMA["properties"]["innova_order_refs"])
+    assert "never names of people" in described and "Never a name of a person" in described
     described = json.dumps(LINE_SCHEMA)
     assert "3-digit suffix" in described and "confirmed / requested" in described
 
@@ -548,3 +552,69 @@ def test_order_ref_number_in_the_new_shape_is_recorded() -> None:
     (doc,) = _read({"documents": [_doc([], innova_order_refs=[_ref(7342, "PO")])]}).documents
     assert doc.coerced == {"innova_order_refs": "from_number"}
     assert (doc.order_refs[0].text, doc.order_refs[0].label) == ("7342", "PO")
+
+
+@pytest.mark.parametrize(
+    "marker", ["N/A", " n/a ", "NA", "n.a.", "-", "--", "—", "None", "NULL", "nd", "N.D."]
+)
+def test_empty_markers_become_none(marker: str) -> None:
+    line = _line(
+        innova_item=marker, supplier_item="QW-118", discount_text=marker, date_label=marker
+    )
+    doc = _doc([line], supplier_doc_number=marker, revision_text=marker, currency_text=marker)
+    doc["innova_order_refs"] = [_ref("7342", marker)]
+    (out,) = _read({"documents": [doc]}).documents
+    (got,) = out.lines
+    assert (got.innova_item, got.supplier_item, got.item_fix) == (None, "QW-118", "no_innova_code")
+    assert (got.discount.text, got.discount.flag, got.date_label) == (None, "missing", None)
+    assert got.coerced == {
+        "innova_item": "empty_marker",
+        "discount_text": "empty_marker",
+        "date_label": "empty_marker",
+    }
+    assert (out.supplier_doc_number, out.revision_text, out.currency_text) == (None, None, None)
+    assert out.coerced["supplier_doc_number"] == "empty_marker"
+    assert out.order_refs[0].label is None and out.order_ref_source == "only_one"
+
+
+@pytest.mark.parametrize("text", ["N/Ax", "-5", "NAD", "0", "n.d.r."])
+def test_values_that_only_look_like_markers_are_kept(text: str) -> None:
+    (doc,) = _read({"documents": [_doc([_line(supplier_item=text)])]}).documents
+    assert doc.lines[0].supplier_item == text
+
+
+def test_a_reference_without_digits_is_dropped_everywhere() -> None:
+    name = "Ottavia Brenzoni-Marlet"  # invented
+    refs = [_ref(name, "Your reference"), _ref("7342", "Your order"), "Lindqvist"]
+    line = _line(innova_order_ref=name, supplier_item="QW-118")
+    reading = _read({"documents": [_doc([line], innova_order_refs=refs)]})
+    (doc,) = reading.documents
+    assert [r.text for r in doc.order_refs] == ["7342"]
+    assert doc.order_ref is not None and doc.order_ref_source == "label"
+    assert doc.lines[0].order_ref is None
+    dumped = reading.model_dump_json()
+    assert "Ottavia" not in dumped and "Brenzoni" not in dumped and "Lindqvist" not in dumped
+
+
+@pytest.mark.parametrize(
+    ("text", "currency"),
+    [
+        ("EUR", "EUR"),
+        (" eur ", "eur"),
+        ("EURO", "EURO"),
+        ("€", "€"),
+        ("CHF", "CHF"),
+        ("USD", "USD"),
+        ("$", "$"),
+        ("£", "£"),
+        ("Valuta (vuota; nessun simbolo)", None),
+        ("EUR 1", None),
+        ("EURUSD", None),
+        ("E U R", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_currency_kept_only_when_it_looks_like_one(text: str | None, currency: str | None) -> None:
+    (doc,) = _read({"documents": [_doc([], currency_text=text)]}).documents
+    assert doc.currency_text == currency
