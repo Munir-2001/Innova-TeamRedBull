@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 # the LLM's v3 event types (a reading can carry types Part A does not list, e.g. invoice_admin)
 from steps.s02_delay_event.llm_v3 import EVENTS
 from steps.shared.contract import schema as cs
+from steps.shared.llm.provider import NUM_CTX_BODY, NUM_CTX_PDF
 
 STEPS = ("export", "extract", "score")
 
@@ -224,9 +225,19 @@ class ExtractConfig(_Strict):
         default=False,
         description="prompt v3pdf: read the emails' PDF attachments (on after the pilot is scored)",
     )
-    num_ctx: int = Field(
-        default=16384, ge=2048, description="Ollama context window (tokens) of the extraction call"
+    num_ctx: int | None = Field(
+        default=None,
+        ge=2048,
+        description="Ollama context window (tokens) of the extraction call; default 6,144 body "
+        "only (v3, silver's) or 16,384 with read_pdfs (v3pdf)",
     )
+
+    @property
+    def context_window(self) -> int:
+        """The `num_ctx` sent to Ollama: the setting, else the prompt version's default."""
+        if self.num_ctx is not None:
+            return self.num_ctx
+        return NUM_CTX_PDF if self.read_pdfs else NUM_CTX_BODY
 
 
 class ScoreConfig(_Strict):

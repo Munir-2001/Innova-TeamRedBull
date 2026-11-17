@@ -1029,3 +1029,7 @@ No `innova-agent` command or `make` target changed.
 - **Accepted, not fixed: old bare-id rows.** Decisions logged before 16 Nov under a bare numeric id can still attach to whichever event holds that id tonight. Accepted because such rows exist only in demo / dev databases. Revisit before go-live: count real rows; if any, a rekey migration.
 - **Check.** Synthetic `impact-run` vs main: PARITY.
 
+
+## 2026-11-17 — Follow-ups of the #46 review (PDF attachments)
+- **Date reader, "month name + number".** The number must not be a decimal or carry a unit ("may 12 units", "marzo 15 pezzi"), and the names that are also common words (may, mai, march, mars) count only with an ordinal, a year, a label / preposition before them, or alone at the start of a line (a date cell). The +18 events the loose pattern gave on the body-only run are to re-measure on silver.
+- **`num_ctx` per prompt version.** Default 6,144 for body-only runs (v3, silver's `ask()` value: the prompt is ~12.4k chars ≈ 4.1k tokens, ~2k left to answer) and 16,384 only with `read_pdfs` (v3pdf). Why not 16k for both: a larger window costs VRAM on the shared GPU and changes the run against silver's v3 baseline. An explicit `extract.num_ctx` still wins; `ctx_full` uses the effective window.
