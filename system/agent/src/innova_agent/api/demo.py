@@ -14,7 +14,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from innova_agent import demo
@@ -29,7 +29,12 @@ from innova_agent.pipeline.models import DailyRun, Source
 from innova_agent.pipeline.options import PipelineOptions
 from innova_agent.roles import Capability
 from innova_agent.scoping import Scope, scoped_run
-from innova_agent.tools.context import DECISION_ACTION, DECISION_ENTITY
+from innova_agent.tools.context import (
+    DECISION_ACTION,
+    DECISION_ENTITY,
+    decision_entity_ids,
+    po_line_changed,
+)
 from innova_agent.tools.models import Proposal, Urgency
 from steps.shared.data.contract_data import ContractData
 from steps.shared.workdays import today_in_rome
@@ -50,6 +55,7 @@ class DemoCaseOut(Out):
     label_text: Localized = Field(description="`label` in it/en (presentation only)")
     key: str
     event_id: int
+    event_key: str
     as_of: date
     source: Source
     urgency: Urgency
@@ -145,6 +151,7 @@ def _out(case: demo.DemoCase) -> DemoCaseOut:
         label_text=demo_label_text(case.role, item.impact.summary.customer_lines_hit),
         key=item.key,
         event_id=item.event_id,
+        event_key=item.event_key,
         as_of=item.as_of,
         source=item.source,
         urgency=item.urgency,
@@ -169,18 +176,20 @@ def demo_cases(
 
 
 def _shown_decisions(session: SessionDep, case: demo.DemoCase) -> int:
-    """Decisions on the case's item of its day that the decision log shows now."""
+    """Decisions on the case's item of its day that the decision log shows now (not those
+    logged on another PO line, which the log lists as stale)."""
     item = case.item
-    count = session.scalar(
-        select(func.count(AuditLog.id)).where(
+    details = session.scalars(
+        select(AuditLog.details).where(
             AuditLog.entity_type == DECISION_ENTITY,
             AuditLog.action == DECISION_ACTION,
-            AuditLog.entity_id == str(item.event_id),
+            AuditLog.entity_id.in_(decision_entity_ids(item.event_key, item.event_id)),
             AuditLog.details["as_of"].astext == item.as_of.isoformat(),
-            AuditLog.id > demo.latest_reset_id(session, item.event_id, item.as_of),
+            AuditLog.id > demo.latest_reset_id(session, item.event_key, item.event_id, item.as_of),
         )
-    )
-    return int(count or 0)
+    ).all()
+    current = item.event.po_line.key
+    return sum(1 for d in details if not po_line_changed(d, current))
 
 
 @router.post(

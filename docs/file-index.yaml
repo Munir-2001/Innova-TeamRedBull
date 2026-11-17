@@ -162,12 +162,15 @@ overrides:
   # === step-01 · emails in =====================================================================
   system/agent/src/innova_agent/nightly/runner.py: {role: "Runs export, extract, score and analytics in order; switches current only if all pass"}
   system/agent/src/innova_agent/nightly/cli.py: {role: "The innova-agent nightly command; prints step counts, never values"}
+  system/agent/src/innova_agent/nightly/link_replay.py: {home: step-03, role: "innova-agent link-replay: saved v3 readings through the app's linking vs the package's delay_events; aggregates-only report"}
+  system/agent/tests/test_link_replay.py: {home: step-03, role: "Test: link-replay on synthetic readings, emails and package; known numbers, no ids in the report, laptop lock, both modes"}
   steps/shared/nightly/config.py: {role: "Reads and validates the nightly YAML"}
   steps/s01_email_in/export.py: {role: "Builds the contract package from read-only ERP and Cyberplan views"}
   steps/s01_email_in/sqlguard.py: {role: "Lets only a single SELECT / WITH reach the source database"}
   steps/s01_email_in/package.py: {role: "Writes, copies and updates a contract package (parquet + MANIFEST.json)"}
   steps/shared/nightly/analytics.py: {role: "Builds the app's analytics store from the night's package, before current is switched"}
   steps/s01_email_in/mailbox.py: {role: "Reads new emails from an .mbox file or a maildir, read-only"}
+  steps/s01_email_in/sender.py: {role: "Keys a sender by email domain or anonymised code, never the address"}
   steps/s01_email_in/attachments.py: {role: "Reads the text layer of PDF attachments (page limit, safe cleaning)"}
   steps/s02_delay_event/store.py: {role: "The extraction store: a DuckDB file keyed by message-id, insert-only"}
   system/agent/src/innova_agent/pipeline/triage.py: {home: step-03, role: "Flow 1: the day's emails to their delay events and PO links"}
@@ -175,6 +178,7 @@ overrides:
   system/agent/tests/test_nightly_analytics.py: {home: step-01, role: "Test: a nightly run leaves contract + analytics store in current; every API endpoint answers on it; as_of and the lock hold"}
   system/agent/tests/test_nightly_export.py: {home: step-01, role: "Test: the export step from read-only views"}
   system/agent/tests/test_nightly_runner.py: {home: step-01, role: "Test: step order, stop on failure, atomic current switch"}
+  system/agent/tests/test_nightly_events.py: {home: step-03, role: "Test: the nightly events step writes delay_events (source store)"}
 
   # === step-02 · read the email (LLM) ==========================================================
   steps/s02_delay_event/extract.py: {role: "The LLM reads each new email and stores delay events, insert-only"}
@@ -200,6 +204,7 @@ overrides:
   # === step-03 · link to the PO line ===========================================================
   steps/s03_po_line/link.py: {role: "Finds the PO lines an extracted email line may be about"}
   steps/s03_po_line/events.py: {role: "The engine's events table: each delay event on its PO line"}
+  steps/s03_po_line/package_events.py: {role: "Writes the app's own delay_events into the night's package"}
   steps/s04_new_date/arrival.py: {role: "Arrival of the delayed line: ship days, partial split, p80 re-slip in risk mode"}
   system/agent/src/innova_agent/tools/find_po_line.py: {home: step-03, role: "Tool: candidate PO lines for an email or an order number"}
 
@@ -228,6 +233,7 @@ overrides:
   steps/shared/engine/run.py: {role: "Runs the engine over a package; writes impact_events, impact_links, report.md"}
   steps/shared/engine/compare.py: {role: "Compares our run with silver's reference, aggregates only"}
   steps/shared/engine/schema.py: {role: "Shared engine config and column lists"}
+  steps/shared/engine/keys.py: {role: "The stable event key (email + line, + PO line for order events); the audit log's key"}
   system/agent/src/innova_agent/tools/impact.py: {home: step-06, role: "Tool: the engine's answer for one event"}
   system/agent/src/innova_agent/api/ui.py: {home: step-06, role: "Read API behind Orders at risk and Customer deliveries (v1 origin)"}
   system/agent/src/innova_agent/readmodel/__init__.py: {home: shared-plumbing, role: "Package marker"}
@@ -392,6 +398,7 @@ overrides:
   system/agent/tests/test_api_events.py: {home: step-10, role: "Test: Today and event endpoints"}
   system/agent/tests/test_api_email_text.py: {home: step-10, role: "Test: optional email text, off by default, never in logs or exports"}
   system/agent/tests/test_api_demo.py: {home: step-10, role: "Test: demo cases and reset endpoints"}
+  system/agent/tests/test_event_key.py: {home: step-10, role: "Test: stable event key; a decision survives a renumbered night; old id-keyed rows still read"}
   system/agent/tests/test_demo_real_data.py: {home: step-10, role: "Test: demo on a copy marked real"}
   system/agent/tests/test_exports.py: {home: step-10, role: "Test: CSV and PDF exports"}
   system/agent/tests/test_localize.py: {home: step-10, role: "Test: IT / EN display text"}
@@ -610,11 +617,13 @@ overrides:
 tests:
   system/agent/tests/test_step_docs.py: system/agent/scripts/step_docs.py
   system/agent/tests/test_trace_doc.py: system/agent/scripts/trace.py
+  system/agent/tests/test_link_replay.py: system/agent/src/innova_agent/nightly/link_replay.py
   system/agent/tests/test_real_data_guard.py: system/agent/scripts/check_no_real_data.py
   system/agent/tests/test_profile_env.py: system/agent/scripts/profile_env.py
   # step-01
   system/agent/tests/test_nightly_export.py: steps/s01_email_in/export.py
   system/agent/tests/test_nightly_runner.py: system/agent/src/innova_agent/nightly/runner.py
+  system/agent/tests/test_nightly_events.py: steps/s03_po_line/package_events.py
   system/agent/tests/test_nightly_analytics.py: steps/shared/nightly/analytics.py
   system/agent/tests/test_attachments.py: steps/s01_email_in/attachments.py
   # step-02
@@ -668,6 +677,7 @@ tests:
   system/agent/tests/test_api_events.py: system/agent/src/innova_agent/api/events.py
   system/agent/tests/test_api_email_text.py: system/agent/src/innova_agent/api/events.py
   system/agent/tests/test_api_demo.py: system/agent/src/innova_agent/api/demo.py
+  system/agent/tests/test_event_key.py: steps/shared/engine/keys.py
   system/agent/tests/test_demo_real_data.py: system/agent/src/innova_agent/demo.py
   system/agent/tests/test_exports.py: system/agent/src/innova_agent/exports/tables.py
   system/agent/tests/test_localize.py: system/agent/src/innova_agent/api/localize.py

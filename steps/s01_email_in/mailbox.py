@@ -20,11 +20,12 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from email import message_from_bytes, policy
 from email.message import EmailMessage
-from email.utils import getaddresses, parsedate_to_datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from steps.s01_email_in.attachments import MAX_PAGES, PdfText, pdf_attachments
-from steps.shared.nightly.config import MailboxConfig
+from steps.s01_email_in.sender import sender_domain, sender_key
+from steps.shared.nightly.config import MailboxConfig, SenderConfig
 
 BODY_LIMIT = 20000
 _TAG = re.compile(r"<[^>]+>")
@@ -45,6 +46,8 @@ class MailMessage:
     sender_domain: str  # lower case, '' if unknown; the address itself is never kept
     subject: str
     body: str
+    sender_key: str = ""  # domain or anonymised code (sender.py), never the address
+    in_reply_to: str = ""  # parent message id, for thread links
     attachments: tuple[PdfText, ...] = ()  # the PDF attachments, cleaned text layer
 
     @property
@@ -71,16 +74,18 @@ def _first_id(header: str | None) -> str:
 
 
 def _domain(sender: str | None) -> str:
-    addresses = getaddresses([sender or ""])
-    address = addresses[0][1] if addresses else ""
-    return address.rsplit("@", 1)[-1].lower() if "@" in address else ""
+    return sender_domain(sender)
 
 
 PdfChoice = bool | Callable[[str], bool]  # all / none, or per message-id
 
 
 def parse_message(
-    raw: bytes, *, read_pdfs: PdfChoice = True, max_pages: int = MAX_PAGES
+    raw: bytes,
+    *,
+    sender: SenderConfig | None = None,
+    read_pdfs: PdfChoice = False,
+    max_pages: int = MAX_PAGES,
 ) -> MailMessage:
     msg = message_from_bytes(raw, policy=policy.default)
     assert isinstance(msg, EmailMessage)  # noqa: S101 - policy.default always builds one
@@ -107,6 +112,8 @@ def parse_message(
         sender_domain=_domain(str(msg["from"] or "")),
         subject=str(msg["subject"] or ""),
         body=_text_of(msg),
+        sender_key=sender_key(str(msg["from"] or ""), sender or SenderConfig()),
+        in_reply_to=_first_id(str(msg["in-reply-to"] or "")),
         attachments=pdf_attachments(msg, max_pages) if wanted else (),
     )
 
@@ -134,7 +141,11 @@ def iter_maildir(path: Path) -> Iterator[bytes]:
 
 
 def iter_messages(
-    cfg: MailboxConfig, *, read_pdfs: PdfChoice = True, max_pages: int = MAX_PAGES
+    cfg: MailboxConfig,
+    *,
+    sender: SenderConfig | None = None,
+    read_pdfs: PdfChoice = False,
+    max_pages: int = MAX_PAGES,
 ) -> Iterator[MailMessage]:
     """Every message of the configured mailbox, in mailbox order (read-only)."""
     path = Path(cfg.path) if cfg.path else None
@@ -151,4 +162,4 @@ def iter_messages(
         # grants access; both must yield raw RFC 822 bytes like the file sources.
         raise MailboxError(f"mailbox kind {cfg.kind} is not implemented yet (TODO)")
     for raw in raws:
-        yield parse_message(raw, read_pdfs=read_pdfs, max_pages=max_pages)
+        yield parse_message(raw, sender=sender, read_pdfs=read_pdfs, max_pages=max_pages)

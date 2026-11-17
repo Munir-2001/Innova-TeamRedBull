@@ -8,6 +8,7 @@ typo never silently disables a setting. Secrets never live in the file: the sour
 read from the environment variable named by `password_env`.
 """
 
+import re
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal
@@ -15,6 +16,8 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
+# the LLM's v3 event types (a reading can carry types Part A does not list, e.g. invoice_admin)
+from steps.s02_delay_event.llm_v3 import EVENTS
 from steps.shared.contract import schema as cs
 
 STEPS = ("export", "extract", "score")
@@ -76,6 +79,125 @@ class MailboxConfig(_Strict):
         return self
 
 
+class LinkingConfig(_Strict):
+    """Email line → PO line linking (plan-app-email-pipeline.md). Defaults are silver's measured
+    values, so the app's linking is comparable with `link_emails.py` / `relink_emails.py`."""
+
+    candidate_window_days: int = Field(
+        default=30,
+        ge=0,
+        description="item-level candidates: PO lines ordered at most this many days after the "
+        "email's send date (d_order <= sent + N)",
+    )
+    rule_window_before_days: int = Field(
+        default=7,
+        ge=0,
+        description="rule links (YY/N, order word + number): the order's earliest d_order is at "
+        "most this many days after the email's send date (d_order <= sent + N)",
+    )
+    rule_window_after_days: int = Field(
+        default=120,
+        ge=0,
+        description="rule links (YY/N, order word + number): the order's window end is at most "
+        "this many days before the email's send date (end >= sent - N). End = the latest line "
+        "end; strict: d_received when <= sent, else max(d_original, sent) (still open); "
+        "silver: coalesce(d_received, "
+        "d_due, d_original)",
+    )
+    rule_text_chars: int = Field(
+        default=8000, ge=1, description="rule links read the first N characters of subject + body"
+    )
+    order_date_tolerance_days: int = Field(
+        default=3,
+        ge=0,
+        description="rule order number + date: the quoted order date is within this many days "
+        "of the order's earliest d_order",
+    )
+    max_orders_per_email_for_order_event: int = Field(
+        default=3, ge=1, description="an email quoting more orders gives no order-level event"
+    )
+    max_open_lines_order_event: int = Field(
+        default=3, ge=1, description="an order with more open lines gives no order-level event"
+    )
+    already_received_lookback_days: int = Field(
+        default=60,
+        ge=0,
+        description="d_received within this many days before the email's send date "
+        "→ none:already_received",
+    )
+    qty_over_tolerance: float = Field(
+        default=0.05, ge=0, description="quantity may exceed the PO line by this share"
+    )
+    exclude_event_types: tuple[str, ...] = Field(
+        default=("solicitation",),
+        description="v3 event types never turned into delay events (a question is not a promise)",
+    )
+
+    @field_validator("exclude_event_types")
+    @classmethod
+    def _known_event_types(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        unknown = sorted(set(value) - set(EVENTS))
+        if unknown:
+            raise ValueError(f"unknown event types {unknown}; choose from {list(EVENTS)}")
+        return value
+
+
+class SenderConfig(_Strict):
+    """How a sender is keyed and mapped to supplier accounts. The address itself is never stored."""
+
+    key: Literal["domain", "pattern"] = Field(
+        default="domain", description="email domain, or the code captured by `pattern`"
+    )
+    pattern: str | None = Field(
+        default=None, description="regex with exactly one capture group (anonymised exports)"
+    )
+    account_suffix_len: int | None = Field(
+        default=None,
+        ge=1,
+        description="match a captured code as the last N digits of a supplier account; "
+        "cold-start prior only, the learned map wins",
+    )
+    min_links: int = Field(default=2, ge=1, description="linked emails before a sender is mapped")
+    min_share: float = Field(
+        default=0.6, gt=0, le=1, description="top account's share of a sender's linked emails"
+    )
+    forwarder_min_accounts: int = Field(
+        default=3, ge=2, description="a forwarder's linked emails spread over this many accounts"
+    )
+    forwarder_max_top_share: float = Field(
+        default=0.5, gt=0, le=1, description="…with no account above this share"
+    )
+    forwarder_overrides: tuple[str, ...] = Field(
+        default=(), description="sender keys always treated as forwarders"
+    )
+    supplier_overrides: dict[str, tuple[str, ...]] = Field(
+        default_factory=dict,
+        description="sender key → supplier accounts; wins over the learned map",
+    )
+
+    @field_validator("pattern")
+    @classmethod
+    def _one_group(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        try:
+            groups = re.compile(value).groups
+        except re.error:
+            raise ValueError("pattern is not a valid regex") from None
+        if groups != 1:
+            raise ValueError(f"pattern needs exactly one capture group, has {groups}")
+        return value
+
+    @model_validator(mode="after")
+    def _pattern_for_key(self) -> "SenderConfig":
+        # A pattern or suffix that the domain key ignores would be a silently dead setting.
+        if self.key == "pattern" and self.pattern is None:
+            raise ValueError("sender key pattern needs a pattern")
+        if self.key == "domain" and (self.pattern is not None or self.account_suffix_len):
+            raise ValueError("pattern and account_suffix_len need sender key pattern")
+        return self
+
+
 class ExtractConfig(_Strict):
     mailbox: MailboxConfig
     store: Path | None = Field(default=None, description="default: <output_root>/extraction/…")
@@ -93,6 +215,8 @@ class ExtractConfig(_Strict):
     system_prompt_file: Path | None = Field(
         default=None, description="replace the built-in v3 system prompt (silver's exact text)"
     )
+    linking: LinkingConfig = Field(default_factory=LinkingConfig)
+    sender: SenderConfig = Field(default_factory=SenderConfig)
     pdf_max_pages: int = Field(
         default=60, ge=1, description="PDF attachments with more pages are not read (catalogues)"
     )
@@ -121,6 +245,20 @@ class ScoreConfig(_Strict):
         return value
 
 
+class DelayEventsConfig(_Strict):
+    """Where the package's `delay_events` come from.
+
+    With `store`, the app maps to Part A's values and never extends them: `selection_reason`
+    stays null (the nightly reads every email; there is no selection) and `sender_role` is set
+    from the sender (own domain / detected forwarder / supplier), not from the LLM's guess.
+    The contract check accepts nulls in enum columns."""
+
+    source: Literal["export", "store"] = Field(
+        default="export",
+        description="export = silver's table via the export step; store = the app's own linking",
+    )
+
+
 class NightlyConfig(_Strict):
     output_root: Path
     log_file: Path | None = None
@@ -128,6 +266,7 @@ class NightlyConfig(_Strict):
     export: ExportConfig | None = None
     extract: ExtractConfig | None = None
     score: ScoreConfig | None = None
+    delay_events: DelayEventsConfig = Field(default_factory=DelayEventsConfig)
 
     @property
     def packages_dir(self) -> Path:

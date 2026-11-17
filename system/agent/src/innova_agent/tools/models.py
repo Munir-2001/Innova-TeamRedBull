@@ -67,6 +67,9 @@ class EventRecord(Strict):
     """One delay event as the engine sees it (`reference.schema.EVENT_COLUMNS` minus truth)."""
 
     event_id: int
+    event_key: str = Field(
+        description="stable across nights: email|line (+ PO line for order events)"
+    )
     email_id: str
     line_no: int
     as_of: date = Field(description="the email's sent date")
@@ -324,6 +327,14 @@ class DraftSupplierEmailOutput(ToolOutput):
 # ---- log_decision ------------------------------------------------------------------------------
 class LogDecisionInput(Strict):
     event_id: int
+    event_key: str | None = Field(
+        default=None, description="the event's stable key; looked up from event_id when absent"
+    )
+    po_line: PoLineRef | None = Field(
+        default=None,
+        description="the event's current PO line, stored with the decision; looked up from the "
+        "event row when absent",
+    )
     proposal: Proposal
     planner_action: PlannerAction
     reason: str = ""
@@ -333,6 +344,7 @@ class LogDecisionInput(Strict):
 
 class LogDecisionOutput(ToolOutput):
     event_id: int
+    event_key: str | None = None
     entry_id: int
     logged_at: datetime
 

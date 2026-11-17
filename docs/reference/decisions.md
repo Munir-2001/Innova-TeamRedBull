@@ -783,3 +783,249 @@ No `innova-agent` command or `make` target changed.
 - **Unchanged.** Deterministic code still decides links, impact, proposals and priority; no email is sent without a planner's approval; the audit log is append-only; MRP dates are never changed.
 - Why: the project's deadline needs the app working on Innova's own data, and the NDA now covers it. CLAUDE.md (Machines and data, Hard rules) was updated to match.
 - **Replaces part of 11 Nov** (real-data safeguards, #43): the `MACHINE=local` lock, the profile and the real-data guard stay; "real data only in `~/InnovaData/`" becomes "under `REAL_DATA_ROOT`" (default unchanged), and "no cloud APIs" becomes "the approved cloud LLMs through the provider interface, after the consent guard (#52)".
+
+## 2026-11-16 — The app's email pipeline replaces silver's scripts (plan: `plan-app-email-pipeline.md`)
+- **Goal.** Email → LLM reading → PO-line link → delay event runs as code in the nightly, on live data. No hand-run research scripts, no hard-coded lists. Silver's scripts (`link_emails.py`, `relink_emails.py`, `build_delay_events.py`) are the reference to port and to compare against, then retire.
+- **Link every extracted line, not only "delays".**
+  - Question: link only the lines the LLM labels as delays?
+  - Choice: no. Every line with a date is linked; whether it is late is decided by dates after linking.
+  - Why: on the real package, 111 of 206 order confirmations and 113 of 216 shipping notices carry a date later than the original promise. They are real delays that the supplier does not call one. Lateness needs the PO line's `d_original`, which only the link gives.
+- **Solicitations are never delay events.** Question: a `solicitation` line ("someone asks for a date") with a date? Choice: excluded from `delay_events` (config `exclude_event_types`, default `[solicitation]`). Why: it is a question, not a promise; its date is the date asked for. On the real package this removes 23 of 816 events.
+- **Planner groups come from code, not from the LLM.**
+  - Question: replace the 7 LLM event types with 3 labels ("delay / confirmation / other")?
+  - Choice: no. Keep the 7 types for extraction, labelling and debugging, and derive 3 groups for planners:
+    - **Late**: new date later than the original promise → action cards;
+    - **Confirmed**: on time or earlier → info list;
+    - **Open question**: solicitation → waiting.
+  - Why: the document type and the lateness are different questions (a confirmation can be late). The labelled set (#4/#21) uses the 7 types.
+- **Sender's supplier ranks the PO candidates.**
+  - The mailbox reader keeps a sender key: the email domain, or, for the anonymised export, the code captured by a configured pattern. The address is never stored.
+  - "Sender → supplier account" is learned from history: emails linked without using the supplier (order number + date, unique order hits), only before the email's date.
+  - Forwarders and intermediaries are detected from data: a sender whose order-linked emails spread over many supplier accounts. Config overrides exist for both maps.
+  - The sender's supplier ranks the item's open PO lines first; it never filters them.
+  - Why: 12 % of the items (22 % of the real events) are bought from 2+ suppliers. Silver's scripts already use the sender (tag = last 4 digits of the account on 621 of 815 events). Silver's forwarder list is typed into the SQL; a list in code breaks on new data.
+- **No hard-coded values.** Windows, tolerances, thresholds, the sender pattern, own domains and overrides are typed config (`extract.linking`, `extract.sender`), with defaults equal to silver's measured values. The PO year range comes from the package, not from a literal.
+- **Strict replay, not silver's hindsight.** Silver's scripts read four things not known at the email date:
+  - the tag → account map from all `po_lines`;
+  - the supplier-code map from all readings;
+  - thread links to later emails;
+  - the PO window end from `d_due` (a final value).
+
+  The app uses only data known by the email date (replay rule). A `silver` mode exists in the replay only to measure the difference.
+- **Linking is recomputed every night** from the stored readings (the store stays insert-only for readings). Why: the learned maps improve as history grows, and a reading never has to be re-run through the LLM to benefit.
+- **Contract values (owner, 16 Nov).** The app maps to Part A's values and does not extend the contract:
+  - a `sender_role` outside the 3 allowed becomes `unknown`;
+  - `selection_reason` = `nightly_all`;
+  - the original value stays in the extraction store.
+- **Silver's v1 `supplier_item_open` links (owner, 16 Nov).** No script on disk produces them. They are accepted as not reproduced, and the replay reports them separately.
+- **Switch criterion (owner, 16 Nov).** Everything is built with `delay_events.source: export` (silver's table). The threshold for `store` is set per link method after the first replay on live data.
+- **Stable event key (owner, 16 Nov).** Question: `event_id` is a row number, so a nightly re-link can shift ids and detach planner decisions in the audit log. Choice: a stable key, email + line (+ PO line for order-level events), before the switch. Why: a decision must stay attached to the same event across nights.
+- **Validation without an LLM run.** `innova-agent link-replay` feeds silver's saved v3 readings (`email_llm_v3.duckdb`, run `v3c_2026-10-28`) through the app's linking and compares with the package's `delay_events` per link method, as an aggregates-only report. LLM re-runs are started by the owner.
+
+## 2026-11-16 — S1: typed linking config (`steps/shared/nightly/config.py`)
+- **New sections, all optional with defaults:**
+  - `extract.linking`: windows, tolerances, order-event limits, `exclude_event_types`;
+  - `extract.sender`: key `domain` | `pattern`, the optional anonymised-suffix prior, learned-map and forwarder thresholds, overrides;
+  - top-level `delay_events.source` (`export` | `store`, default `export`).
+
+  Existing config files stay valid. Defaults equal silver's measured values.
+- **Dead settings are refused.** With `key: domain`, a `pattern` or `account_suffix_len` is an error, as is a pattern without exactly one capture group. Why: a typo or leftover must never silently disable a setting.
+- **Contract mapping without extending Part A** (owner's choice, refined):
+  - `selection_reason` is written null: the nightly reads every email, so there is no selection.
+  - `sender_role` is set by code from the sender (own domain → `internal`, detected forwarder → `forwarder`, else `supplier`); the LLM's own guess stays in the extraction store.
+
+  The contract check ignores nulls in enum columns (`contract/reader.py`), so no new values are needed.
+- **Event types outside Part A are never written.**
+  - Fact: v3 readings can carry `invoice_admin`, which Part A's `event_type` list does not have.
+  - Choice: the delay-event builder drops lines whose type is not in Part A; `exclude_event_types` is checked against the LLM's v3 types.
+  - Why: such a row would fail the package check, and an invoice is not a delivery promise.
+
+## 2026-11-16 — S2: sender key (`steps/s01_email_in/sender.py`)
+- **Key.** `key: domain` gives the lower-case domain. `key: pattern` gives the code the configured regex captures in the whole From header (the anonymised code sits in the display name), zero-padded to `account_suffix_len`. A miss falls back to the domain, and no address gives `""`.
+- **Long codes are kept whole.** `zfill` only pads; a longer code is never cut. Matching to an account's last digits is step 3's job.
+- **The address is never stored.** `MailMessage` gains `sender_key` and `in_reply_to` (the first id, in the same form as `thread_id`). The test checks that no field except body and subject holds the address; message ids carry `@` by the standard and are not the sender.
+- **One domain helper.** `mailbox._domain` calls `sender.sender_domain`.
+
+## 2026-11-16 — S3: rule links (`steps/s03_po_line/rules.py`)
+- **Ported from silver's `relink_emails.py`, logic only.** The regexes are written fresh, and no real code or tag is copied.
+  - `order_number_date`: number + order date within the tolerance; high.
+  - `po_yy_format`: `YY/N` that is not a date, years from the package's `a` values; high with a unique order of the sender's accounts, else medium if unique.
+  - `order_word_number`: order word + number, email year ±1; medium if unique, low if several.
+  - One link per order; the strongest rule wins.
+- **Not ported:**
+  - v1 `supplier_item_open` (no source, owner's decision);
+  - thread inheritance, which needs earlier emails and goes to S6;
+  - silver's typed intermediary list, replaced by `is_forwarder` from the learned sender map (S4).
+- **Window, strict mode.**
+  - Question: when does an order fall out of the window?
+  - Choice: a line received on or before the email ends on its receipt; a line still open at the email ends no earlier than the email (`max(d_original, sent)`).
+  - Why: ending an open line on `d_original` drops exactly the most overdue lines, which are the ones a delay email is about. The first version did that and was fixed in review. Strict never reads `d_due` (a final value) nor a receipt after the email. `silver` mode reproduces `coalesce(d_received, d_due, d_original)` for the replay only.
+- **Determinism.**
+  - The order date is the earliest `d_order` of its lines (silver takes the first row, which depends on row order).
+  - Ties are broken by `(a, s)`.
+  - Lines with a non-numeric number are not quotable, so they are left out of `by_order`.
+- **The text limit is config** (`rule_text_chars`, default 8000, silver's value).
+
+## 2026-11-16 — S4: sender → supplier map (`steps/s03_po_line/sender_map.py`)
+- **Evidence.** Only emails linked without using the supplier: the caller guarantees it (order number + date, unique order hits). Only evidence strictly before the asked date counts; the same day is excluded.
+- **Learned map.** It needs at least `min_links` emails, and returns every account whose share reaches `min_share`. Several accounts can come back (ties, emails linked to two accounts), and the caller ranks them equally. An email counts once per account it is linked to, so shares can add up to more than 1.
+- **Order of sources:**
+  1. config overrides (no date, always win);
+  2. the learned map;
+  3. with thin history (fewer than `min_links`) and `account_suffix_len` set, the cold-start prior: accounts whose last N digits equal the code.
+
+  Enough history with no dominant account gives nothing, not the prior.
+- **Forwarders.** Linked emails spread over at least `forwarder_min_accounts` accounts, with no account above `forwarder_max_top_share`; or an override. `accounts_for` and `is_forwarder` are independent, and the linker combines them; with the defaults a detected forwarder never gets learned accounts anyway (top share ≤ 0.5 < 0.6).
+- **Speed.** The evidence is kept sorted per sender and per account and queried with bisect: 50k synthetic emails took 0.03 s to add and 0.14 s to query.
+
+## 2026-11-16 — S10: planner groups in the Today API (`steps/s03_po_line/groups.py`)
+- **Rule.**
+  - `solicitation` → `open_question`, even with a date (type trimmed, any case);
+  - no announced date → `open_question` (nothing promised yet);
+  - no `d_original` → `late` (lateness cannot be ruled out, so the event never drops off the action cards);
+  - announced arrival later than `d_original` → `late`, else `confirmed`.
+- **Which date: the announced arrival, not the raw `new_date`.**
+  - Question: compare the email's `new_date` with the promise?
+  - Choice: compare the arrival step 4 computes in `announced` mode: ship days added for a ship date, the last part of a split, no risk re-slip.
+  - Why: a ship date on the promise day arrives 3 days late. The first version compared `new_date` and would have filed it as "confirmed"; this was caught in review. Without the re-slip, the group does not change with the arrival mode the planner picks. `pipeline/chain.py` computes it with `delayed_arrivals`.
+- **Predicted events** go through the same rule and are always `late` by construction; `source=predicted` still tells them apart.
+- **API.**
+  - `DayItem.group` and `EventCard.group`;
+  - `summary.by_group` (always all three keys), counted over the whole visible day before the `source` / `group` / `limit` filters, so tab counts stay put;
+  - `GET /ui/events?group=all|late|confirmed|open_question`, default `all` (unchanged behaviour).
+
+  The group is set where each `DayItem` is built (`chain.py`), since it is per event; triage works per email.
+- **Out of scope:** the Today exports do not take `group` yet; the optional `open_questions` contract table is not built.
+
+## 2026-11-16 — S5: linker completion (`steps/s03_po_line/link.py`)
+- **Silver's six levels, same names and confidence:**
+  1. `llm_order+rule_link`
+  2. `llm_order`
+  3. `rule_link` / `thread_link` / `supplier_item_qty`
+  4. `supplier_item_unique|multi`
+  5. `item_main_supplier_*`
+  6. `item_any_supplier_*`
+
+  A PO entered after the email gets +10 unless its order number matches. Ties break as silver: quantity hit, main supplier, gap to the old date, `d_original`, then `a, n, r`. High: levels 1–3 and `supplier_item_unique` (medium when the PO is after the email). Medium: `supplier_item_multi`, `item_*_unique`. Low otherwise.
+- **The sender's supplier ranks, never filters:** a candidate from another supplier stays in the list, lower.
+- **Supplier-code item map** (`SupplierCodeMap`).
+  - Key: (supplier account, the supplier's own code) → our item, learned only from readings sent strictly before the email.
+  - An answer is given only when the pair maps to exactly one item. Disagreeing evidence gives no fix; silver takes an arbitrary `min()`.
+  - It is keyed by account, not silver's 4-digit tag. A mapped item must be in the catalogue.
+- **`open_total`.** The quantity equals the open total of the supplier account's lines for the item, counting lines ordered by the email and not received before it. Silver uses the tag, and a receipt after the email.
+- **`none:already_received`.** Any line of the item received in the `already_received_lookback_days` before the email, when none is open, as silver's `BETWEEN`.
+- **Constants that stay in code:** the float-equality epsilon (0.01), the thousands-separator fix (×100 / ÷1000) and the 7-character minimum for catalogue fixes. They detect format errors and are not business tolerances; the windows and quantity tolerance are config.
+- **Compatible by default.** All new inputs (`sender_accounts`, `rule_keys`, `thread_keys`, `sent`) are optional, so existing callers give the old answers. `extract.py` is wired in S8.
+- **Check.** Engine impact-run on the synthetic package before and after: PARITY, 0 differences.
+
+## 2026-11-16 — S6: the delay-event builder (`steps/s03_po_line/delay_events.py`)
+- **One pure, chronological function** for the nightly and the replay, `build_delay_events`. Emails are walked by `(sent_at, email_id)`, and the result does not depend on input order (tested over shuffles). A repeated `email_id` is refused.
+- **Per email:**
+  1. the sender (forwarder flag, accounts);
+  2. rule links;
+  3. thread keys from strictly earlier emails of the thread or the parent's thread;
+  4. per line, clean → item fix → candidates → quantity scope;
+  5. order-level events;
+  6. only then the learners take this email's evidence (sender map, supplier-code map, thread memory).
+- **What teaches the sender map:**
+  - supplier-independent links only: `order_number_date` rule links, and LLM order numbers that match exactly one order;
+  - own-domain mail teaches nothing (it would make Innova look like a forwarder), but its links still feed thread memory;
+  - a forwarder's evidence is kept, so it stays detected.
+- **Thread memory** holds rule links plus inherited orders (silver's R5), not item-level picks. Inheritance applies only to an email with no rule links of its own. It is filtered to the sender's accounts when known.
+- **Order-level events:**
+  - only for lines with no item candidate at all, as silver;
+  - `order_level_llm` needs the sender's accounts, so a forwarder or unknown sender can only get `order_level_rule`;
+  - a medium order event is kept only when no line event of the email sits on the same PO line.
+- **Contract fit:**
+  - `selection_reason` null; `sender_role` from the sender;
+  - `supplier_tag` = the anonymised code (pattern key, digits only), else null, so a domain is never written to the package;
+  - solicitations and types outside Part A are dropped (counted);
+  - v3 `quality` → Part A `quality_rework` (renamed in review; the first version sent it to `other`); any other unknown reason → `other`, counted.
+- **One linking config.** `candidates()` reads the index's config and the fan-out reads the builder's, so the builder now refuses a mismatch (added in review).
+- **`silver` mode** changes only the rule-link window. Silver's other hindsight (thread links to later emails, the code map and tag map from all data) is not reproduced in either mode.
+- **Check.** Engine impact-run before and after on the synthetic package: PARITY (65 events, 0 differences). Deliberately broken versions fail the tests: thread `<=`, no learning, unsorted input.
+
+## 2026-11-16 — S7: link-replay, and its first run on live data
+- **Command.** `innova-agent link-replay` (`make link-replay`) feeds saved v3 readings and the mailbox export through `build_delay_events` and compares with the package's `delay_events`. There is no LLM. The report is aggregates only, never ids, codes, dates or text (tested). Choices:
+  - only error-free readings of the run; the latest wins if an email was read twice;
+  - every email builds an `EmailInput`, read or not, for the thread memory;
+  - `In-Reply-To` is resolved to an email id;
+  - a threadless email gets its own thread;
+  - the machine lock applies to the package;
+  - `--out` inside the package is refused;
+  - a minimal yaml may hold only `extract.own_domains / linking / sender`.
+- **The silver config lives outside git** (`Innova_Work/link_replay_2026-11-16/nightly.yaml`): Innova's own domains, `key: pattern` with the anonymised `FORNITORE_` code, `account_suffix_len: 4`.
+- **First live run** (16 Nov, code `ba55b2e`, readings `v3c_2026-10-28`; 35,825 emails, 4,728 read, 5,630 lines; about 84 s per mode):
+  - **Silver's 816 events:** 754 found under the same key, **716 on the same PO line (88 %)**, 38 on another PO line, 62 missing.
+    - The largest missing groups are `order_level_rule` (30) and `rule_link` (22).
+    - The `rule_link` count includes silver's v1 links, which are not reproducible.
+    - 28 solicitations are excluded by design.
+  - **On the joined rows:** `new_date` equal 754/754, `qty_used` 731/754, slip 718/754.
+  - **Per method, same PO line:**
+    - `llm_order` 33/33
+    - `llm_order+rule_link` 139/142
+    - `order_level_llm` 60/61
+    - `supplier_item_qty` 39/40
+    - `supplier_item_unique` 11/11
+    - `supplier_item_multi` 35/37
+    - `rule_link` 233/286
+    - `order_level_rule` 132/162
+    - `thread_link` 16/21
+    - `item_main_supplier_unique` 17/22
+  - **Strict vs silver mode:** the same per-method table (1,118 vs 1,113 events). Refusing silver's hindsight costs nothing measurable.
+  - **Our extra events: 364**, mostly medium:
+    - `supplier_item_multi` 80;
+    - order-level 143;
+    - `supplier_item_qty` 38;
+    - `supplier_item_unique` 32.
+
+    Why: the learned sender map covers more emails than silver's tag map (8,722 email lookups mapped). Whether they are right is for the labelled set (#4/#21), not for agreement with silver.
+- **Switch status.** `delay_events.source` stays `export`. The owner sets the threshold per method from this table (decision of 16 Nov). The next evidence is to score the extra events and the 38 PO-line disagreements on the labelled set.
+
+## 2026-11-16 — S7 link-replay: fair comparison and an ERP-receipt truth proxy
+- **Fair comparison.** Silver's `delay_events` was built from part of the readings only, so "ours only" mixes real disagreements with emails silver never had. A new section repeats the comparison on our events restricted to the emails present in the reference file. The email set comes from that file; no selection names are coded. The full section stays. When `llm_v3_runs.selection_reason` exists, every app-only event is also counted per reason, on and off the reference emails.
+- **Truth proxy.** For each event (ours and reference), the PO line's `d_received` from the package's `po_lines` (via `PackageIndex`). Per match_level x confidence: events, received, received late (more than 0 calendar days after `d_original`), and |`d_received` − `new_date`| in Italian working days (`steps/shared/workdays.py`, no supplier closures) in buckets ≤3, 4–10, 11–30, >30.
+  - For the rows where ours and the reference sit on different PO lines, the report says which side's line was received closer to its own `new_date`: ours, reference, tie, or `no_receipt` when either side lacks a receipt.
+  - `d_received` is hindsight. It is read only by this report, never by the linking.
+  - It is a proxy: a line received on the announced date does not prove the email was about that line.
+- **Privacy.** Still counts and category labels only, plus late shares as percentages. Tested with ids, codes and date strings.
+
+## 2026-11-16 — S9 core: the nightly `events` step (`steps/s03_po_line/package_events.py`)
+- **When it runs.** Only with `delay_events.source: store`, after `extract` and before `score` (score checks the package), on every night that builds a package. With `export` the runner adds no step and the package is the export's, byte for byte (tested).
+- **Reader interface.** The builder's inputs come through `EventInputs.emails(as_of)` → `EmailInput` (metadata + reading). `InMemoryEventInputs` serves the tests. The store-backed reader is S8 (blocked by PR #46); it must also return a reading's lines in stored `line_no` order, since the builder numbers them 1..n.
+- **No reader → the night fails.**
+  - Question: write an empty `delay_events` until the reader exists?
+  - Choice: no. `source: store` without a reader fails at `events`, the new folder is deleted and `current` stays.
+  - Why: an empty table would look like "no delays today" to every planner.
+- **Cut at `as_of`: sent on or before**, as extract's `after_as_of` filter, so the emails extract reads tonight are linked tonight. A reader that returns later mail is cut and counted (`emails_after_as_of`).
+- **Export.** With `store`, `delay_events` needs no view and is not read even when configured (silver's rows never mix with ours). The export then skips its own contract check; the `events` step checks the whole package after writing.
+- **Machine lock** is checked on the package before any table or reading is read.
+- **Log:** nine counts, never ids, codes, dates or text. The builder's per-category counts stay out of the nightly log.
+- **Not done here:** the manifest does not record which source wrote `delay_events`; `event_key` will be added to the contract after its PR merges.
+
+## 2026-11-16 — Stable event key (`steps/shared/engine/keys.py`)
+- **Question.** `event_id` is a row number over (sent date, email, line, PO line). One new event for an older email shifts every later id, and the audit log stored decisions under that id, so a nightly re-link could move a decision onto another event.
+- **Choice (owner's rule).** `event_key` = `<email_id>|<line_no>` for a line-level event; `<email_id>|<line_no>|<a>|<s>|<n>|<r>` for an order-level one (codes `upper(trim())`). One pure function builds it, from the engine's `events` table up to the API.
+  - `event_id` stays for display and parity. Part A is unchanged, so `impact-compare` still joins on `event_id`.
+  - Predicted items get `risk:<Monday>|<rank>`, a rank like their id. Their decisions were already read per day.
+- **Audit log.**
+  - A new decision row has `entity_id = event_key`, and its details add `event_id` and `event_key`.
+  - Reading matches the key **or** the bare id, so rows logged before today are still found. Nothing is rewritten or deleted, and no migration was needed.
+  - The fallback has a known limit: an old row keyed by a bare id can still show on whatever event holds that id tonight. That is today's behaviour, and it only affects rows logged before the key existed.
+- **Demo reset markers** now carry `keyed_by: "event_key"` and name cases by key. A marker without `keyed_by` (written before today) still matches by `event_id`.
+- **Exports.** The decision log keeps its display column (`announced-<id>` of the night the decision was logged). It now lists rows of both kinds, where before it dropped any row that was not a bare id. The scope filter matches by key or by old id.
+- **Uniqueness.** The key assumes one line-level event per (email, line). The builder guarantees this; silver's export is not checked. `report.md` counts "events sharing an event_key" (synthetic: 0). The count is reported, not raised, so a night with such rows still publishes. Owner to check the count on the first silver run.
+- **Not done.** The route key (`announced-<event_id>`) is unchanged. A bookmarked URL can still point to another event after a re-link. No rule yet for an event that changes or disappears after a decision (note §6).
+- **Check.** Synthetic `impact-run` before (base `c81158b`) and after: PARITY, 65 events, 0 differences.
+
+## 2026-11-16 — Event key review: stored line numbers, decisions on a moved PO line
+- **A. Line numbers.** The builder numbered a reading's lines 1..n by position; the export carries silver's stored `line_no`. A stored [1, 3, 4] gave other keys under `source: store` than under `export`.
+  - Choice: `EmailInput.line_nos` (optional) carries the stored numbers; the builder uses them, else position. A count or repeat mismatch is refused (a wrong number would put a key on the wrong line).
+  - The link replay passes them, so its renumbering step and the `events_line_no_renumbered` count are gone. The S8 store reader must pass them too (TODO in `package_events.py`).
+- **B. A decision must not follow its line onto another PO line.** A line-level key (`email|line_no`) survives a re-link to another PO line, and the decision row named no PO line.
+  - Choice: `log_decision` also stores the event's PO line in the audit details (`po_line: {a, s, n, r}`). Existing rows are not touched.
+  - Reading: a keyed row whose stored PO line differs from the item's current one (codes `upper(trim())`) is not the item's decision. `GET .../decisions` returns it in a new `stale_items` list (additive; the detail page says "decided on another PO line"); the Today export does not count it as decided; the demo count skips it.
+  - Rows without a stored PO line (before today) behave as before.
+- **Accepted, not fixed: old bare-id rows.** Decisions logged before 16 Nov under a bare numeric id can still attach to whichever event holds that id tonight. Accepted because such rows exist only in demo / dev databases. Revisit before go-live: count real rows; if any, a rekey migration.
+- **Check.** Synthetic `impact-run` vs main: PARITY.
+

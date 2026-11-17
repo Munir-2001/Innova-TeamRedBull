@@ -10,7 +10,9 @@
 Announced delays and predicted pseudo-events go through exactly the same calls; every call goes
 through the registry, so the run leaves one trace per tool in call order."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import date
+from typing import Any
 
 from innova_agent.pipeline.calls import call, dump
 from innova_agent.pipeline.models import PIPELINE_TOOL_ORDER, TRIAGE_TOOL_ORDER, DayItem, Source
@@ -27,7 +29,10 @@ from innova_agent.tools.models import (
     StockAndSupplyOutput,
     SupplierHistoryOutput,
 )
+from steps.s03_po_line.groups import planner_group
+from steps.s04_new_date.arrival import delayed_arrivals
 from steps.s08_supplier_score.predicted import PredictedLine
+from steps.shared.engine.schema import EngineConfig
 
 DRAFT_TOOL = "draft_supplier_email"
 
@@ -72,6 +77,16 @@ def _arrival_and_supply(
     return arrival, supply
 
 
+def _announced_arrival(event: dict[str, Any], cfg: EngineConfig) -> date | None:
+    """When the goods arrive by the supplier's own dates: ship days added, the last part of a
+    split, no risk re-slip. The planner group compares this with `d_original`: a ship date on
+    the promise day still arrives late, and the group must not change with the arrival mode."""
+    if event.get("new_date") is None:
+        return None
+    parts, _base = delayed_arrivals(event, replace(cfg, arrival="announced"), None)
+    return max(day for day, _qty in parts)
+
+
 def run_chain(ctx: ToolContext, req: ChainRequest) -> DayItem:
     """The fixed chain for one event (announced or pseudo) -> its `DayItem`."""
     arrival, supply = _arrival_and_supply(ctx, req)
@@ -102,11 +117,15 @@ def run_chain(ctx: ToolContext, req: ChainRequest) -> DayItem:
         key=f"{req.source}-{req.event_id}",
         source=req.source,
         event_id=req.event_id,
+        event_key=record.event_key,
         as_of=event["as_of"],
         event=record,
         predicted=req.predicted,
         link_confidence=req.link_confidence,
         link_by_hand=req.link_confidence != "high",
+        group=planner_group(
+            record.event_type, _announced_arrival(event, ctx.cfg), record.d_original
+        ),
         arrival=arrival,
         supply=supply,
         impact=impact,

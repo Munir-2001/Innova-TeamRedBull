@@ -16,7 +16,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from typing import Self
 
-from innova_agent.pipeline.models import DailyRun, DayItem, RunSummary
+from innova_agent.pipeline.models import DailyRun, DayItem, RunSummary, group_counts
 from steps.shared.data.base import ChainData, norm
 
 
@@ -53,6 +53,7 @@ def summary_of(summary: RunSummary, items: list[DayItem]) -> RunSummary:
             "link_by_hand": sum(i.link_by_hand for i in items),
             "by_urgency": dict(sorted(Counter(i.urgency for i in items).items())),
             "by_proposal": dict(sorted(Counter(i.proposal.action for i in items).items())),
+            "by_group": group_counts(items),
         }
     )
 

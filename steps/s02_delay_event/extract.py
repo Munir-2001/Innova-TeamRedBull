@@ -351,7 +351,8 @@ def run_extract(
     version = PROMPT_VERSION_PDF if cfg.read_pdfs else PROMPT_VERSION
     own = frozenset(d.lower() for d in cfg.own_domains)
     started = time.monotonic()
-    messages = _unique(iter_messages(cfg.mailbox, read_pdfs=False))  # pass 1: no PDFs
+    # pass 1: no PDFs
+    messages = _unique(iter_messages(cfg.mailbox, sender=cfg.sender, read_pdfs=False))
     log.info("mailbox pass 1 (no PDFs): %.1f s", time.monotonic() - started)
     has_package = package_dir is not None and (package_dir / cs.CONTRACT_DIR).is_dir()
     index = PackageIndex.load(package_dir) if package_dir and has_package else PackageIndex.empty()

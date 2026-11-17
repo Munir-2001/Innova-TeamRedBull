@@ -174,7 +174,8 @@ def test_parse_message_reads_pdfs_only_when_asked() -> None:
             pdfs=(("conf.pdf", pdf),),
         )
     )
-    assert len(parse_message(raw).attachments) == 1
+    assert parse_message(raw).attachments == ()  # off by default (#59)
+    assert len(parse_message(raw, read_pdfs=True).attachments) == 1
     assert parse_message(raw, read_pdfs=False).attachments == ()
     assert len(parse_message(raw, read_pdfs={"<s@x>"}.__contains__).attachments) == 1
     assert parse_message(raw, read_pdfs={"<other@x>"}.__contains__).attachments == ()

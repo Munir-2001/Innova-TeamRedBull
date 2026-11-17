@@ -32,7 +32,13 @@ from innova_agent.pipeline.models import DailyRun, DayItem
 from innova_agent.pipeline.options import PipelineOptions
 from innova_agent.roles import Capability
 from innova_agent.scoping import Scope, scoped_run
-from innova_agent.tools.context import DECISION_ACTION, DECISION_ENTITY
+from innova_agent.tools.context import (
+    DECISION_ACTION,
+    DECISION_ENTITY,
+    decision_entity_ids,
+    is_legacy_entity_id,
+    po_line_changed,
+)
 from innova_agent.tools.models import ArrivalMode, Urgency
 from steps.shared.data.contract_data import ContractData
 
@@ -63,7 +69,7 @@ def _file(table: Table, fmt: Format, lang: Lang, name: str) -> Response:
     )
 
 
-def _decision_rows(session: Session, day: date, ids: list[int]) -> Iterator[AuditLog]:
+def _decision_rows(session: Session, day: date, ids: list[str]) -> Iterator[AuditLog]:
     if not ids:
         return iter(())
     return iter(
@@ -72,7 +78,7 @@ def _decision_rows(session: Session, day: date, ids: list[int]) -> Iterator[Audi
             .where(
                 AuditLog.entity_type == DECISION_ENTITY,
                 AuditLog.action == DECISION_ACTION,
-                AuditLog.entity_id.in_([str(i) for i in ids]),
+                AuditLog.entity_id.in_(ids),
                 AuditLog.details["as_of"].astext == day.isoformat(),
             )
             .order_by(AuditLog.id)
@@ -82,19 +88,30 @@ def _decision_rows(session: Session, day: date, ids: list[int]) -> Iterator[Audi
 
 def latest_decisions(
     session: Session, run: DailyRun, items: list[DayItem], synthetic: bool
-) -> dict[int, str]:
-    """Event id -> the planner action of the latest decision on the item that day (hidden by a
-    demo reset on the synthetic package, as in the event detail)."""
-    out: dict[int, str] = {}
-    hidden: dict[int, int] = {}
-    for row in _decision_rows(session, run.as_of, [i.event_id for i in items]):
-        event_id = int(row.entity_id)
+) -> dict[str, str]:
+    """Event key -> the planner action of the latest decision on the item that day (rows keyed
+    by the stable key or, logged before it, by the bare event id; hidden by a demo reset on the
+    synthetic package, as in the event detail). A row logged on another PO line than the item's
+    current one (a re-link moved it) does not count: the item is not decided."""
+    owner = {
+        entity: item
+        for item in items
+        for entity in decision_entity_ids(item.event_key, item.event_id)
+    }
+    out: dict[str, str] = {}
+    hidden: dict[str, int] = {}
+    for row in _decision_rows(session, run.as_of, list(owner)):
+        item = owner[row.entity_id]
+        if po_line_changed(row.details, item.event.po_line.key):
+            continue
         if synthetic:
-            if event_id not in hidden:
-                hidden[event_id] = latest_reset_id(session, event_id, run.as_of)
-            if row.id <= hidden[event_id]:
+            if item.event_key not in hidden:
+                hidden[item.event_key] = latest_reset_id(
+                    session, item.event_key, item.event_id, run.as_of
+                )
+            if row.id <= hidden[item.event_key]:
                 continue
-        out[event_id] = str(row.details.get("planner_action", ""))
+        out[item.event_key] = str(row.details.get("planner_action", ""))
     return out
 
 
@@ -130,11 +147,18 @@ def _rome_midnight(day: date) -> datetime:
 
 
 def _parse_decision(row: AuditLog) -> Decision | None:
-    if not row.entity_id.isdigit():
-        return None
+    """A decision row keyed by the stable event key, or by the bare event id (before 16 Nov
+    2026); None for a row that names neither."""
     details = row.details or {}
+    if is_legacy_entity_id(row.entity_id):
+        event_id, key = int(row.entity_id), None
+    elif isinstance(details.get("event_id"), int) and details.get("event_key") == row.entity_id:
+        event_id, key = int(details["event_id"]), row.entity_id
+    else:
+        return None
     return Decision(
-        event_id=int(row.entity_id),
+        event_id=event_id,
+        event_key=key,
         as_of=str(details.get("as_of", "")),
         proposal=str(details.get("proposal", "")),
         planner_action=str(details.get("planner_action", "")),
@@ -147,12 +171,13 @@ def _parse_decision(row: AuditLog) -> Decision | None:
 def in_scope(
     decisions: list[Decision], data: ContractData, settings: Settings, scope: Scope | None
 ) -> list[Decision]:
-    """The decisions on items the caller may see: per day, the ids of that day's scoped run
-    (predicted ids are ranks of the day's list, so the day matters). No scope: all of them."""
+    """The decisions on items the caller may see: per day, the keys (and, for older rows, the
+    bare ids) of that day's scoped run (predicted keys are ranks of the day's list, so the day
+    matters). No scope: all of them."""
     if scope is None:
         return decisions
     options = PipelineOptions.from_settings(settings)
-    allowed: dict[str, set[int]] = {}
+    allowed: dict[str, set[str]] = {}
     for day in sorted({d.as_of for d in decisions}):
         try:
             as_of = date.fromisoformat(day)
@@ -163,8 +188,8 @@ def in_scope(
             allowed[day] = set()
             continue
         run = scoped_run(day_run(data, as_of, options, settings), scope)
-        allowed[day] = {i.event_id for i in run.items}
-    return [d for d in decisions if d.event_id in allowed[d.as_of]]
+        allowed[day] = {e for i in run.items for e in decision_entity_ids(i.event_key, i.event_id)}
+    return [d for d in decisions if d.entity_id in allowed[d.as_of]]
 
 
 @router.get("/ui/exports/decisions.{fmt}")

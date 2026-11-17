@@ -49,6 +49,8 @@ export const EventCard = z.object({
   key: z.string(),
   source: Source,
   event_id: z.number().int(),
+  /** stable across nights (16 Nov 2026); decisions are keyed by it */
+  event_key: z.string().optional(),
   as_of: isoDate,
   po_line: PoLineRef,
   order_code: z.string(),
@@ -148,6 +150,7 @@ export const LinksResponse = z.object({
   mode: ArrivalMode,
   key: z.string(),
   event_id: z.number().int(),
+  event_key: z.string().optional(),
   items: z.array(ImpactLink),
 });
 
@@ -159,6 +162,7 @@ export const EventDetail = z.object({
   key: z.string(),
   source: Source,
   event_id: z.number().int(),
+  event_key: z.string().optional(),
   as_of: isoDate,
   event: z.object({
     po_line: PoLineRef,
@@ -258,6 +262,7 @@ export const DecisionResponse = z.object({
   entry_id: z.number().int(),
   logged_at: z.string(),
   event_id: z.number().int(),
+  event_key: z.string().optional(),
   proposal: Proposal,
 });
 export type DecisionResponse = z.infer<typeof DecisionResponse>;
@@ -267,6 +272,7 @@ export const DRAFT_LANGUAGES = ["it", "en"] as const;
 export const SupplierDraft = z.object({
   key: z.string(),
   event_id: z.number().int(),
+  event_key: z.string().optional(),
   as_of: z.string(),
   action: Proposal,
   language: z.enum(DRAFT_LANGUAGES),
@@ -299,6 +305,8 @@ export const DecisionsResponse = z.object({
   key: z.string(),
   event_id: z.number().int(),
   items: z.array(DecisionEntry),
+  /** decisions under this key logged on another PO line (a re-link moved it): not this item's (16 Nov 2026) */
+  stale_items: z.array(DecisionEntry).optional(),
 });
 
 // ---------------------------------------------------------------- assistant panel
@@ -341,6 +349,7 @@ export const DemoCase = z.object({
   label_text: Localized,
   key: z.string(),
   event_id: z.number().int(),
+  event_key: z.string().optional(),
   as_of: isoDate,
   source: Source,
   urgency: Urgency,

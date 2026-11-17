@@ -558,6 +558,21 @@ No new input column: the engine reads `line_value` and `qty` of `po_lines` and `
 
 Values are taken as exported, in the order currency: about 2 % of the orders are in a foreign currency and are **not converted**. Credit / return lines (`line_value` ≤ 0) are not counted in `value_customers_late`. Rounded to cents. The proposal, urgency and priority do not read them. Two simplifications: a late customer line counts its whole `line_value` even when part of it already shipped, and on a partial split `value_po_delayed` uses the whole delayed qty, the part arriving first included.
 
+## B12. Stable event key (app side, 16 Nov 2026)
+
+Part A is unchanged: `impact_links` and `impact_events` keep `event_id` only, and parity compares
+them on it. The app's engine `events` table (`steps/shared/engine/schema.py` `EVENT_COLUMNS`) adds
+`event_key VARCHAR` after `event_id`, built by one function (`steps/shared/engine/keys.py`) from
+`delay_events` columns:
+
+- `event_scope = 'line'`: `<email_id>|<line_no>`;
+- `event_scope = 'order'`: `<email_id>|<line_no>|<a>|<s>|<n>|<r>`, codes `upper(trim())`, null `s` = `''`.
+
+Why: `event_id` is a row number over (sent_date, email_id, line_no, a, n, r), so one new event for an
+older email shifts every later id. The planner decisions in the audit log are keyed by `event_key`.
+The key relies on one line-level event per (email_id, line_no); `report.md` counts "events sharing an
+event_key" (expected 0; counted, not raised).
+
 ## B9. email_bodies (app side, 3 Nov 2026, #12)
 The contract carries no email text (privacy rule). For the on-prem or demo run only, silver **may** export the text of the emails behind the delay events. File `contract/email_bodies.parquet`, optional, key `(email_id)`, read-only.
 

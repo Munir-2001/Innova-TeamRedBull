@@ -26,6 +26,7 @@ from typing import Protocol
 from pydantic import BaseModel, ConfigDict, Field
 
 from steps.shared.data.base import ChainData, Row, norm_key, open_qty
+from steps.shared.engine.keys import event_key
 
 PREDICTED_EVENT_TYPE = "predicted_late"
 MIN_SLIP_DAYS = 1
@@ -104,9 +105,12 @@ def pseudo_event(score: Row, line: Row, as_of: date, rank: int) -> Row:
         as_of + timedelta(days=1),
     )
     days = (new_date - line["d_original"]).days
+    email_id = f"risk:{score['as_of'].isoformat()}"
     return {
         "event_id": PREDICTED_EVENT_ID_BASE + rank,
-        "email_id": f"risk:{score['as_of'].isoformat()}",
+        # a rank of the week's list, like event_id: decisions on it are read per day anyway
+        "event_key": event_key(email_id, rank, "line"),
+        "email_id": email_id,
         "line_no": rank,
         "as_of": as_of,
         "event_type": PREDICTED_EVENT_TYPE,

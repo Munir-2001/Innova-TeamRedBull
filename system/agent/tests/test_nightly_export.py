@@ -83,6 +83,20 @@ def test_a_required_table_without_query_is_refused(source: Path, tmp_path: Path)
         run_export(cfg, tmp_path, EXPORT_DAY)
 
 
+def test_delay_events_from_the_store_need_no_view(source: Path, tmp_path: Path) -> None:
+    section = export_section(source, skip=("delay_events",))
+    with pytest.raises(ExportError, match="delay_events"):
+        run_export(ExportConfig.model_validate(section), tmp_path / "a", EXPORT_DAY)
+    section["tables"]["delay_events"] = {"view": "V_NOT_THERE"}  # configured, never queried
+
+    result = run_export(
+        ExportConfig.model_validate(section), tmp_path / "b", EXPORT_DAY, events_from_store=True
+    )
+
+    assert "delay_events" not in result.counts and result.warnings == ()
+    assert not (tmp_path / "b" / "contract" / cs.DELAY_EVENTS.file).exists()
+
+
 def test_a_query_without_a_contract_column_is_refused(source: Path, tmp_path: Path) -> None:
     section = export_section(source)
     section["tables"]["bom_header"] = {"sql": f"SELECT db_coddb FROM {view_name('bom_header')}"}
