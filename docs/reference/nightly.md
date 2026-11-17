@@ -109,6 +109,9 @@ With `delay_events.source: store`, `delay_events` needs no view and is not read 
 
 **Per email** (silver's `llm_v3.py`, then `build_delay_events.py`):
 1. **User prompt.** Email date and weekday, subject, up to 2 earlier thread messages (most recent first, 800 characters, "from Innova" when the sender's domain is in `own_domains`), and the cut body (quoted history dropped, 6,000 characters, `truncated` flag).
+   - **PDF attachments** (prompt `v3pdf`, only with `extract.read_pdfs: true`; off by default until the evaluation run, #4). The text layer of each PDF is read with pdfplumber, page by page, only for the emails read that night and the earlier messages of their threads. A PDF with more than `extract.pdf_max_pages` (60) pages is not read; one without usable text is marked unreadable, never guessed. Cleaning drops terms pages, repeated headers and legal, bank and contact lines, never a line with order data (`steps/s01_email_in/attachments.py`).
+   - **Own vs forwarded.** A PDF attached to the email itself is `own`. A PDF inside a forwarded email is `forwarded`: context only. The prompt adds the email's own PDFs first, most relevant first (confirmations, delivery notes), sharing the budget fairly; the thread messages' PDFs are context.
+   - With PDFs off, the prompt is `v3` (body only), as silver's run.
 2. **One `extract_json` call** with the v3 JSON schema, through a third protocol in `llm/provider.py`, `JsonExtractor`:
    - `OllamaProvider` posts `/api/chat` with `format` = the schema, temperature 0, `num_ctx` from `extract.num_ctx` (default 6,144 for body-only v3, as silver's `ask()`; 16,384 with `read_pdfs` (v3pdf); an explicit value sets both) and `keep_alive` 1h, as silver's `ask()` does. Ollama's token counts are stored per email (`prompt_tokens`, `ctx_full`).
    - `FakeProvider` returns a valid reading with no facts.
@@ -116,7 +119,7 @@ With `delay_events.source: store`, `delay_events` needs no view and is not read 
 3. **Validation.** The output is validated by the pydantic `V3Reading`. A failure is recorded with the field names, never the values.
 4. **Cleaning** (`clean.py`):
    - dates outside the window are nulled
-   - the new date is confirmed against the text (explicit / relative / recomputed)
+   - the new date is confirmed against the text (explicit / relative / recomputed). A date found only in the email's own PDFs is `explicit_pdf`; one found only in the thread or in a forwarded PDF is never confirmed. In the package's `delay_events`, `explicit_pdf` is written as `explicit` (Part A has no `explicit_pdf`; `data-contract.md` B13). The `events` step gets the own PDFs' text too (`EmailInput.pdf_text`, from the mail store)
    - the quantity is checked in the text
    - partial-split check
    - order-number parse
@@ -276,9 +279,10 @@ On the silver Mac:
 **Export**
 - Silver's `make_data_contract.py` only describes the tables (formats and counts). The nightly export writes the package itself, and the view-to-contract mapping is config that silver or IT writes.
 - With `delay_events.source: export` (the default), `delay_events` comes from a view of silver's `build_delay_events` output.
-- With `source: store`, the `events` step writes it from the app's own linking (§3a). The code path exists, but the store-backed reader is S8, so the switch stays on `export`.
+- With `source: store`, the `events` step writes it from the app's own linking (§3a). The store-backed reader (S8) exists since 17 Nov, but the switch stays on `export` until the readings import and a few nights on the stores (§3b).
 
 **Extract**
+- **PDFs:** silver's v3 run read the body only. With `read_pdfs` the nightly uses prompt `v3pdf`, which adds the email's own PDFs (§3); the default stays body-only `v3` until the evaluation run (#4) scores it.
 - **Prompt:** the three example PO numbers in the system prompt are invented ("25/00123", "456 del 23/01/2025", "PO 1234"). Use `system_prompt_file` for silver's exact text.
 - **Selection:** silver picks emails from the v2 notes (`change_of_plan`, `v2_error`, `error_pattern`, `v1_quoted_history`, wave 2 shipping notices). The nightly reads every new email not sent from `own_domains`.
 - **Thread and direction:**

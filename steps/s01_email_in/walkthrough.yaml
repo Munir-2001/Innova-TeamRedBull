@@ -60,9 +60,10 @@ entries:
   test: system/agent/tests/test_nightly_extract.py::test_since_limit_and_system_prompt_file
   produces: emails to read
 - order: 8
-  description: 'With `extract.read_pdfs` on, PDF attachments are read from their text layer (pdfplumber),
-    page by page, only for the emails step 02 reads that night and the earlier messages of their
-    threads. PDFs inside a forwarded email are marked as context.'
+  description: 'With `extract.read_pdfs` on (off by default until the evaluation run, #4), PDF attachments
+    are read from their text layer (pdfplumber), page by page, only for the emails step 02 reads
+    that night and the earlier messages of their threads. PDFs attached to the email are its own;
+    PDFs inside a forwarded email are marked as context.'
   path: steps/s01_email_in/attachments.py
   symbol: pdf_attachments
   test: system/agent/tests/test_attachments.py::test_parse_message_reads_pdfs_only_when_asked

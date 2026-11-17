@@ -22,7 +22,8 @@ entries:
   test: system/agent/tests/test_nightly_extract.py::test_reads_new_emails_and_links_them
 - order: 2
   description: 'The model is chosen behind the provider interface: the fake one in tests, Ollama only
-    on the silver Mac.'
+    on the silver Mac. Context window 6,144 for prompt v3 (body only), 16,384 for v3pdf, unless
+    `extract.num_ctx` is set.'
   path: steps/s02_delay_event/extract.py
   symbol: build_extractor
   test: system/agent/tests/test_nightly_extract.py::test_provider_choice
@@ -54,8 +55,8 @@ entries:
   silver: analysis/silver_pipeline/build_delay_events.py
 - order: 7
   description: 'Each line is cleaned: the new date must appear in the body (explicit) or the email''s
-    own PDFs (explicit_pdf), never only in the thread context or a forwarded PDF; order numbers
-    parsed, partial splits recognised.'
+    own PDFs (explicit_pdf, written as explicit in delay_events), never only in the thread context
+    or a forwarded PDF; order numbers parsed, partial splits recognised.'
   path: steps/s02_delay_event/clean.py
   symbol: clean_line
   test: system/agent/tests/test_nightly_clean.py::test_clean_line_counts_nulled_dates_and_confirms_the_date
