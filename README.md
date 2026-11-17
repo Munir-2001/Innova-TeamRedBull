@@ -37,9 +37,7 @@ flowchart LR
     S4 --> S5
     S7 --> S9
   end
-  DRIVE[("team Drive: real exports")]
   PKG -->|"local files under DATA_DIR"| S3
-  SILVER -.->|"aggregates only"| DRIVE
   click S1 "steps/01-email-in/README.md"
   click S2 "steps/02-delay-event/README.md"
   click S3 "steps/03-po-line/README.md"
@@ -81,11 +79,14 @@ Needs Docker Desktop, [uv](https://docs.astral.sh/uv/) and pnpm. **Step by step,
 ```bash
 make env PROFILE=silver DATA_DIR=/abs/path/to/live-package   # .env pointing at the local live files
 make setup           # Python and Node dependencies, Playwright browser
+make hooks           # once per clone: the real-data guard runs before every commit
 make whereami        # check: contract package real, ✓ allowed
 make dev             # the full stack: web on http://localhost:3000, API docs on :8000/docs
 ```
 
 `make test` must pass before any merge; `make help` lists every command.
+
+**On real data (this laptop, `~/InnovaData/` only):** `cp profiles/local.example.yaml profiles/local.yaml` (git-ignored), then `make check` (whereami + contract-check: counts and formats only), `make dev` or `make nightly`. The lock (`MACHINE=local`) opens real data only under `~/InnovaData` and never inside the repo; tests and CI stay synthetic.
 
 ## Repo map
 

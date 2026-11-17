@@ -4,8 +4,12 @@
 name: innova-followup
 
 x-agent-env: &agent-env
-  # silver = the live package under DATA_DIR; laptop (default) = the generated test fixtures only. See README.
+  # silver = the data machine (live package under DATA_DIR); local = a team laptop on the live package
+  # (profiles/local.yaml; `make dev` checks that DATA_DIR is under REAL_DATA_ROOT before mounting it);
+  # laptop (default) = the generated test fixtures only. See CLAUDE.md "Machines and data".
   MACHINE: ${MACHINE:-laptop}
+  # Inside the container the only real-data folder is the read-only mount below.
+  REAL_DATA_ROOT: /data
   DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-innova}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-innova}
   DATA_DIR: /data
   OLLAMA_URL: http://host.docker.internal:11434

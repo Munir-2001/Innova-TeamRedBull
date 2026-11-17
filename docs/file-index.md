@@ -6,7 +6,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | Home | Files |
 |---|---|
-| [Step 01 · Email in](#step-01--email-in) | 9 |
+| [Step 01 · Email in](#step-01--email-in) | 10 |
 | [Step 02 · Delay event](#step-02--delay-event) | 17 |
 | [Step 03 · PO line](#step-03--po-line) | 7 |
 | [Step 04 · New date](#step-04--new-date) | 6 |
@@ -18,16 +18,17 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 10 · Planner decides](#step-10--planner-decides) | 46 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 27 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 96 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 65 |
-| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 35 |
-| [Docs and results](#docs-and-results) | 83 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 66 |
+| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 40 |
+| [Docs and results](#docs-and-results) | 84 |
 
 ## Step 01 · Email in
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
 | [`steps/s01_email_in/README.md`](../steps/s01_email_in/README.md) | Step 1 file: page, walkthrough or pipeline code | — | — |
-| [`steps/s01_email_in/__init__.py`](../steps/s01_email_in/__init__.py) | Step 1 file: page, walkthrough or pipeline code | — | `steps/s01_email_in/export.py`, `steps/s01_email_in/mailbox.py`, `steps/s01_email_in/package.py` (+1) · reached from: CLI `innova-agent` (make targets) |
+| [`steps/s01_email_in/__init__.py`](../steps/s01_email_in/__init__.py) | Step 1 file: page, walkthrough or pipeline code | — | `steps/s01_email_in/attachments.py`, `steps/s01_email_in/export.py`, `steps/s01_email_in/mailbox.py` (+2) · reached from: CLI `innova-agent` (make targets) |
+| [`steps/s01_email_in/attachments.py`](../steps/s01_email_in/attachments.py) | Reads the text layer of PDF attachments (page limit, safe cleaning) | [`test_attachments.py`](../system/agent/tests/test_attachments.py) | `steps/s01_email_in/mailbox.py`, `steps/s02_delay_event/extract.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/export.py`](../steps/s01_email_in/export.py) | Builds the contract package from read-only ERP and Cyberplan views | [`test_nightly_export.py`](../system/agent/tests/test_nightly_export.py) | `nightly/runner.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/mailbox.py`](../steps/s01_email_in/mailbox.py) | Reads new emails from an .mbox file or a maildir, read-only | — | `nightly/runner.py`, `steps/s02_delay_event/extract.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/package.py`](../steps/s01_email_in/package.py) | Writes, copies and updates a contract package (parquet + MANIFEST.json) | — | `nightly/runner.py`, `steps/s01_email_in/export.py`, `steps/s08_supplier_score/score.py` · reached from: CLI `innova-agent` (make targets) |
@@ -253,12 +254,12 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
-| [`steps/__init__.py`](../steps/__init__.py) | Marks steps/ as the pipeline package | — | `steps/pipeline/build_links.py`, `steps/pipeline/impact_event.py`, `steps/s01_email_in/export.py` (+47) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`steps/__init__.py`](../steps/__init__.py) | Marks steps/ as the pipeline package | — | `steps/pipeline/build_links.py`, `steps/pipeline/impact_event.py`, `steps/s01_email_in/attachments.py` (+49) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/pipeline/__init__.py`](../steps/pipeline/__init__.py) | The pure engine: calls the steps in order | — | `steps/pipeline/build_links.py`, `steps/pipeline/impact_event.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/pipeline/build_links.py`](../steps/pipeline/build_links.py) | Per delay event: every demand of the delayed item (steps 6-7 in order) | [`test_reference_links.py`](../system/agent/tests/test_reference_links.py) | `steps/shared/data/contract_data.py`, `steps/shared/engine/run.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/pipeline/impact_event.py`](../steps/pipeline/impact_event.py) | Per event: arrival, extra delay vs baseline, new completion, slack, proposal, priority (steps 4-9) | [`test_reference_cases.py`](../system/agent/tests/test_reference_cases.py), [`test_reference_impact.py`](../system/agent/tests/test_reference_impact.py) | `steps/shared/engine/run.py`, `tools/impact.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/shared/README.md`](../steps/shared/README.md) | Pipeline code used by several steps | — | — |
-| [`steps/shared/__init__.py`](../steps/shared/__init__.py) | Pipeline code used by several steps | — | `steps/shared/contract/export_schema.py`, `steps/shared/contract/reader.py`, `steps/shared/contract/schema.py` (+15) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`steps/shared/__init__.py`](../steps/shared/__init__.py) | Pipeline code used by several steps | — | `steps/shared/contract/export_schema.py`, `steps/shared/contract/reader.py`, `steps/shared/contract/schema.py` (+16) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/shared/contract/__init__.py`](../steps/shared/contract/__init__.py) | Pipeline code used by several steps | — | `data_shell.py`, `evals/case_copies.py`, `fixtures/chain_scale.py` (+16) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/shared/contract/export_schema.py`](../steps/shared/contract/export_schema.py) | Writes the schema out as Markdown (contract_v3_schema.md) | [`test_contract_schema_doc.py`](../system/agent/tests/test_contract_schema_doc.py) | `cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/shared/contract/reader.py`](../steps/shared/contract/reader.py) | Checks a package against the schema and opens it read-only | [`test_contract_reader.py`](../system/agent/tests/test_contract_reader.py) | `api/events.py`, `cli.py`, `evidence/cli.py` (+6) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
@@ -386,6 +387,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
+| [`steps/shared/dates.py`](../steps/shared/dates.py) | Dates written in supplier text: one recogniser for the PDF cleaning and the date check | — | `steps/s01_email_in/attachments.py`, `steps/s02_delay_event/clean.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/shared/workdays.py`](../steps/shared/workdays.py) | Working days on the Italian calendar, supplier closures, today in Rome | [`test_today_in_rome.py`](../system/agent/tests/test_today_in_rome.py), [`test_workdays.py`](../system/agent/tests/test_workdays.py) | `api/demo.py`, `api/ui.py`, `engine/guards.py` (+11) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/alembic.ini`](../system/agent/alembic.ini) | Postgres migrations (Alembic) | — | — |
 | [`system/agent/alembic/env.py`](../system/agent/alembic/env.py) | Postgres migrations (Alembic) | — | — |
@@ -457,18 +459,23 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
 | [`.env.example`](../.env.example) | Template of the environment settings (make env) | — | — |
-| [`.github/workflows/docs-check.yml`](../.github/workflows/docs-check.yml) | GitHub Actions: the docs checks only (step-docs, trace), no Docker | — | — |
+| [`.githooks/pre-commit`](../.githooks/pre-commit) | Git hook (make hooks): the real-data guard before every commit | — | — |
+| [`.github/workflows/docs-check.yml`](../.github/workflows/docs-check.yml) | GitHub Actions: the docs checks (step-docs, trace) and the real-data guard, no Docker | — | — |
 | [`.gitignore`](../.gitignore) | Keeps real data, .env and build output out of git | — | — |
 | [`Makefile`](../Makefile) | Every developer command (make help lists them) | — | — |
 | [`docker-compose.yml`](../docker-compose.yml) | Includes system/infra/docker/compose.yaml so docker compose works from the root | — | — |
+| [`profiles/local.example.yaml`](../profiles/local.example.yaml) | Machine profile example (placeholders); the real profile is git-ignored | — | — |
 | [`steps/ruff.toml`](../steps/ruff.toml) | Lint config of the pipeline (extends the agent's) | — | — |
 | [`system/agent/Dockerfile`](../system/agent/Dockerfile) | Image of the agent API | — | — |
 | [`system/agent/Dockerfile.dockerignore`](../system/agent/Dockerfile.dockerignore) | What the agent image build (repo-root context) may see | — | — |
 | [`system/agent/config/costs.example.yaml`](../system/agent/config/costs.example.yaml) | Example cost figures for innova-agent evidence value | — | — |
 | [`system/agent/config/rules.json`](../system/agent/config/rules.json) | Trigger thresholds used by Settings and the line detail's follow-up preview | — | — |
 | [`system/agent/pyproject.toml`](../system/agent/pyproject.toml) | Package, dependencies, innova-agent command, pytest/ruff/mypy settings | — | — |
+| [`system/agent/scripts/check_no_real_data.py`](../system/agent/scripts/check_no_real_data.py) | Real-data guard (pre-commit + CI): data files, /Users/ paths, accounts, order codes, emails, sender tokens; never prints a value | [`test_real_data_guard.py`](../system/agent/tests/test_real_data_guard.py) | — |
+| [`system/agent/scripts/profile_env.py`](../system/agent/scripts/profile_env.py) | Reads profiles/<name>.yaml for the Makefile (flat KEY: value, allowed keys only) | [`test_profile_env.py`](../system/agent/tests/test_profile_env.py) | — |
 | [`system/agent/scripts/step_docs.py`](../system/agent/scripts/step_docs.py) | make step-docs: walkthrough tables, file index and system map from the code; --check fails on drift | [`test_step_docs.py`](../system/agent/tests/test_step_docs.py) | — |
 | [`system/agent/scripts/step_pages.py`](../system/agent/scripts/step_pages.py) | Developer script | — | — |
+| [`system/agent/scripts/synthetic_codes.txt`](../system/agent/scripts/synthetic_codes.txt) | Registry of the invented codes the repo may carry (read by the real-data guard) | — | — |
 | [`system/agent/scripts/trace.py`](../system/agent/scripts/trace.py) | make trace: one test-fixture email through every hop -> docs/follow-one-email.md; EVENT=<key> prints to stdout only | [`test_trace_doc.py`](../system/agent/tests/test_trace_doc.py) | — |
 | [`system/agent/src/innova_agent/nightly/__init__.py`](../system/agent/src/innova_agent/nightly/__init__.py) | The nightly jobs in order (scheduling, not a step) | — | `nightly/cli.py`, `nightly/runner.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/nightly/cli.py`](../system/agent/src/innova_agent/nightly/cli.py) | The innova-agent nightly command; prints step counts, never values | — | `cli.py` · reached from: CLI `innova-agent` (make targets) |
@@ -516,6 +523,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`docs/reference/label-score.md`](../docs/reference/label-score.md) | Living doc | — | — |
 | [`docs/reference/nightly.md`](../docs/reference/nightly.md) | Living doc | — | — |
 | [`docs/reference/parity-kit.md`](../docs/reference/parity-kit.md) | Living doc | — | — |
+| [`docs/reference/pdf-attachments-report.md`](../docs/reference/pdf-attachments-report.md) | Living doc | — | — |
 | [`docs/reference/perf.md`](../docs/reference/perf.md) | Living doc | — | — |
 | [`docs/reference/plan-to-29-nov.md`](../docs/reference/plan-to-29-nov.md) | Living doc | — | — |
 | [`docs/reference/post-parity/open-qty.md`](../docs/reference/post-parity/open-qty.md) | Living doc | — | — |

@@ -4,7 +4,7 @@ Agreed basis (16 Nov 2026): the NDA is signed and covers live data and cloud LLM
 
 After 29 Nov: polish, rehearsals and the report only. Code freeze **4 Dec**, final event **15 Dec**.
 
-Sources: the team meeting of 13 Nov (work split), the open issues on 16 Nov, the open PRs (#43, #46, #47), `docs/email-pipeline-note.md`.
+Sources: the team meeting of 13 Nov (work split), the issues as of 17 Nov, the PRs (#46 and #43 merged into `dev` on 17 Nov; #48 and #47 next), `docs/email-pipeline-note.md`. All work merges into **`dev`**; `dev` goes to `main` after the run-through.
 
 ## 1. What "working on 29 Nov" means
 1. **Live chain, no hand-run scripts:** mailbox file → LLM readings → the app's linking → `delay_events` (`source: store`) → impact engine → Today, every night on the data machine.
@@ -24,79 +24,66 @@ Sources: the team meeting of 13 Nov (work split), the open issues on 16 Nov, the
 
 | Person | Track | Issues / PRs |
 |---|---|---|
-| **Munir** | Email pipeline to the switch: #47, S8, the readings import, `source: store` | new issue A, #47 |
-| **Munir** | Simulation of the email flow with the agents (2025 replay) | #22 |
-| **Munir** | Agents: guard + `HaikuProvider` + `BaseAgent`; Analysis agent = the email chatbot; Email agent | new issue B |
-| **Munir** | Confirmation label: double-check delay / confirmation / other with a Qwen run | new issue C (with Jacopo) |
-| **Munir** | Thread context: all earlier messages of a thread | new issue E |
-| **Munir** | Connect the email account (live mail) | #23 |
-| **Munir** | Knowledge base for the chatbot | new issue F (after 29 Nov) |
-| **Stefan** | #46 fixes and merge; PDF runs with Qwen **and Haiku** (one pilot run each); the Haiku adapter for `HaikuProvider` | #46, B |
-| **Jacopo + Iadi** | Order confirmations: port `compare.py` + `verify.py` into `steps/` as the confirmation check; the confirmation-order agent is a mode of the Intake agent (prompt) | new issue C |
-| **Iadi** | UI redesign with the planners: bring the prototype's screens into `system/web` with shadcn | new issue G, #12, #15 |
-| **Ines + Laura** | Report and slides; the **pie chart** (very important), from register numbers only | #16, #14 |
-| **Fatima** | XGBoost vs LightGBM; technical research; eval analysis; supply chains and impact | #3, #22 |
-| **Labelling team** | 300 hand-labelled emails (target Fri 27 Nov) and the scorer | #4, #21 |
-| **Munir ↔ Innova** | ERP refresh into 2026; stock; time terms; customer "late" field; planner costs | new issue D, #8, #1, #7, #2, #15 |
+| **Munir** | Email pipeline to the switch: #47, S8, the readings import, `source: store` | #49, PR #47 |
+| **Munir** | Data storage: originals untouched, our own stores | #50 |
+| **Munir** | Simulation of the 2025 email flow with the agents (the demo) | #51 |
+| **Munir** | Agents: consent guard + `HaikuProvider` + `BaseAgent`; Analysis agent = the email chatbot; Email agent | #52 (with Stefan) |
+| **Munir** | ERP export config + data into 2026; live mailbox | #55, #23 |
+| **Munir** | Thread context; knowledge base for the chatbot | #57, #58 (after 29 Nov) |
+| **Stefan** | #46 follow-ups before PDFs are on; the evaluation run with Qwen and Haiku; the Haiku adapter for `HaikuProvider` | #59, #4, #52 |
+| **Jacopo + Iadi** | Order-confirmation check: port `compare.py` + `verify.py` into `steps/`; the confirmation-order agent is a mode of the Intake agent; double-check delay / confirmation / other on the evaluation run | #53 |
+| **Iadi** | UI redesign with the planners: the prototype's screens into `system/web` with shadcn | #54, #15 |
+| **Ines + Laura** | Report, slides and the **pie chart**, from register numbers only | #16, #14 |
+| **Fatima** | XGBoost vs LightGBM; eval analysis; supply chain and impact | #56 |
+| **Team** | Evaluation set: the 300 label emails with full email content and the parsed PDF text in its own column; LLM runs (v3 vs v3pdf); a manual check of the outputs | #4 |
+| **Munir ↔ Innova** | Warehouses for stock; time terms; customer "late" field; planner costs | #1, #7, #2, #15 |
 
-## 3. Every open issue and where it sits
+## 3. Every open issue and where it sits (17 Nov)
 
-| Issue | Title (short) | In this plan | By 29 Nov? |
-|---|---|---|---|
-| #1 | Stock into the engine | Use it only if `stock_projection` is in the live package by Fri 27 Nov; otherwise "stock unknown" | if data arrives |
-| #2 | Customer "late" date field | Chase Innova on Tue 17; keep `d_original` until answered | Innova |
-| #3 | Risk model as second input | Fatima's model comparison (evidence only; no change to the app's model before the freeze) | yes (report) |
-| #4 | 300 labelled emails | Labelling team, target Fri 27 | yes |
-| #6 | Warning-days caveat | Ines + Laura put the caveat in the report | yes (report) |
-| #7 | Time-term table | After 29 Nov unless the data machine exports it; the engine runs without T terms (Phase 0) | no |
-| #8 | Contract v3 export + validation | The private ERP export config on the data machine (Fri 20) replaces the hand-made package | yes |
-| #12 | Dashboard | Today day rule, event URL by key, redesigned screens | yes |
-| #14 | Numbers register | New replay numbers in by Sat 28 (pie chart source) | yes |
-| #15 | Planner test + costs | Planner session Fri 20; costs if Innova answers | partly |
-| #16 | Slides + demo day | Ines + Laura; rehearsals 7–9 Dec | after |
-| #17 | GitHub single source of truth | Every track has an issue (A–G opened Tue 17); this plan lives in the repo | yes |
-| #18 | Sanitised evidence copies | Aggregates from the live replay (counts only) into `docs/evidence/` | yes |
-| #19 | Project status (living) | Updated Tue 17 and Sun 29 | yes |
-| #21 | Label-score CLI | Run on Fri 27 when labels are done; split per prompt version (#46) | yes |
-| #22 | Evidence simulations | The 2025 replay of the email flow (Munir); Fatima's eval analysis | yes |
-| #23 | Deployment kit | Connect the live mailbox (needs IT); the data machine runs the nightly | partly (IT) |
+Closed on 17 Nov because their scope was done: #3, #6, #8, #12, #21, #22; #18 folded into #14.
 
-New issues to open on Tue 17:
-- **A:** email pipeline to the switch;
-- **B:** Haiku agents;
-- **C:** order-confirmation check;
-- **D:** ERP refresh into 2026;
-- **E:** thread context;
-- **F:** knowledge base;
-- **G:** UI redesign port.
+| Issue | What | By 29 Nov? |
+|---|---|---|
+| #1 | Stock into the engine: only if `stock_projection` is in the live package by Fri 20; otherwise "stock unknown" | if data arrives |
+| #2 | Customer "late" date field: waiting for Innova; keep `d_original` | Innova |
+| #4 | Evaluation set: LLM runs on the 300 label emails + manual check | yes |
+| #7 | Time terms: app side merged; export + one comparison run | after, unless #55 includes it |
+| #14 | Numbers register (+ the evidence copy into `docs/evidence/`): new numbers by Sat 28 | yes |
+| #15 | Planner test + costs: session Fri 20 | partly |
+| #16 | Report, slides, pie chart, demo day | report by Sat 28; slides after |
+| #17 | Single source of truth: the rule is in CLAUDE.md with #48 | yes |
+| #19 | Project status (living): refreshed Tue and Fri | yes |
+| #23 | Deployment + live mailbox: needs IT | partly |
+| #49–#58 | The tracks of section 2 | see the timeline |
+| #59 | #46 follow-ups (Stefan), before the evaluation run | yes |
 
 ## 4. Timeline
 
 ### Week 1: Tue 17 – Sat 21 Nov
 | Day | What | Who |
 |---|---|---|
-| Tue 17 | Post the #46 review; merge #43 and the rules PR; open issues A–G; refresh #19; send the request to Innova IT (ERP refresh into 2026, read-only views, mailbox access); chase #2 | Munir |
+| Tue 17 | **Done:** #46 and #43 merged into `dev`; #46 review and follow-up issue (#59); issues #49–#58 opened; #19 refreshed. **Left:** request to Innova IT (ERP refresh into 2026, read-only views, mailbox access); chase #2 | Munir |
 | Tue 17 | Prototype hygiene: remove the real supplier PDF from the prototype repo and its history; demo threads stay in the shared NDA folder | Iadi |
-| Wed 18 | #46 fixes, then merge. **If not done by Wednesday evening, Munir takes them over.** | Stefan |
-| Thu 19 | Rebase #47 on main and merge | Munir |
+| Wed 18 | #48 merged into `dev` (morning); #47 merged into `dev` (evening) after `make test`, engine parity and the replay | Munir |
+| Wed 18 – Fri 20 | #59 follow-ups (date pattern, `num_ctx`, `read_pdfs` default) before the evaluation run | Stefan |
 | Thu 19 – Fri 20 | S8: the store keeps sender key, domain, In-Reply-To and send time; a store-backed reader passes the stored line numbers | Munir |
 | Fri 20 | ERP export config on the data machine (one SELECT per table) | Munir |
 | Fri 20 | Planner session with the prototype screens: agree the layout items | Iadi, Munir, planners |
-| all week | Labelling; model comparison; report outline | labelling team; Fatima; Ines + Laura |
+| all week | Evaluation set prepared (#4); model comparison (#56); report outline (#16) | team; Fatima; Ines + Laura |
 
 **Merge checklist**
-- [ ] After #46 merges: update the docs to the live pipeline with PDF attachments (step 01/02 pages, nightly.md, setup.md, follow-one-email.md)
+- [ ] #46 merged into `dev` on 17 Nov. Next: update the docs to the live pipeline with PDF attachments (step 01/02 pages, nightly.md, setup.md, follow-one-email.md)
 
 ### Week 2: Mon 23 – Sun 29 Nov
 | Day | What | Who |
 |---|---|---|
 | Mon 23 | One-off import of the 4,728 saved readings into the store | Munir |
-| Mon 23 night | Pilot run, 200 emails: Qwen with PDFs and the confirmation check; the same 200 with Haiku | Munir starts; Stefan |
+| Mon 23 night | Evaluation run (#4): the label emails, v3 and v3pdf with Qwen; the confirmation check reads the same run. Haiku arm after the consent guard (#52) | Munir starts; Stefan |
 | Tue 24 | The 2025 replay of the email flow; Today shows the last complete day; event URL by `event_key` | Munir |
 | Tue 24 – Thu 26 | Confirmation check step in `steps/`, with table tests | Jacopo + Iadi |
 | Wed 25 – Fri 27 | Consent guard, `HaikuProvider`, `BaseAgent`, Analysis and Email agents on live events | Munir, Stefan |
 | Wed 25 – Sat 28 | Redesigned screens in `system/web` | Iadi, Munir |
-| Fri 27 | Label-score + receipt check → thresholds per link method → **flip `source: store`** | Munir |
+| Fri 27 | Evaluation scores (#4) + receipt check → thresholds per link method → **flip `source: store`** | Munir |
 | Sat 28 | New numbers into the register; pie chart drawn from it | Munir → Ines + Laura |
 | Sun 29 | Docs, full checks, demo run-through on live data | all |
 
@@ -105,7 +92,7 @@ New issues to open on Tue 17:
 | # | Decision | Status |
 |---|---|---|
 | 1 | Live data and cloud LLMs under the NDA; real files never in git; the software reads only the local DB files | **Decided** (16 Nov) |
-| 2 | Merge #46 after the four must-fix items (old date reader and 6k context when PDFs are off; `explicit_pdf` vs the contract; `read_pdfs` default False); the other findings follow | Proposed |
+| 2 | Merge #46 with PDFs off; the review items go to #59 | **Done** (17 Nov) |
 | 3 | Backlog: import the 4,728 saved readings once, then read only new mail | Proposed |
 | 4 | Today shows the last complete day; nightly at 02:00 for yesterday; mail sent on the run date is included | Proposed |
 | 5 | Demo = replay of the 2025 mail; live 2026 mail after the ERP refresh | Proposed |
@@ -128,7 +115,7 @@ New issues to open on Tue 17:
 **Never cut:** the assistant panel, the number checks, no draft on medium/low links, the audit log, human approval.
 
 ## 7. Risks
-- **#46 slips.** S8, the pilot and the confirmation check wait on it.
+- **#47 merge on Wed.** S8 and the switch wait on it; it carries the largest conflicts (with #46).
 - **Labels late.** The switch then rests on the receipt check alone.
 - **Too much for one person.** Munir has seven tracks. The confirmation check goes to Jacopo + Iadi, the screens to Iadi, the Haiku adapter to Stefan, and the knowledge base and thread context come after 29 Nov.
 - **2026 mail needs an ERP refresh.** Without it, live 2026 emails find no PO lines.
