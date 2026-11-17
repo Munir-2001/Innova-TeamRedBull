@@ -9,6 +9,7 @@ from typing import Any
 import duckdb
 import httpx
 import pytest
+from pydantic import ValidationError
 
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
@@ -409,6 +410,27 @@ def test_provider_choice() -> None:
     assert json.loads(fake.extract_json(SYSTEM, "u", SCHEMA, 1)) == FAKE_READING
     ollama = build_extractor(_cfg(Path("x"), provider="ollama", model="m:1"))
     assert isinstance(ollama, OllamaProvider) and ollama.model == "m:1"
+
+
+@pytest.mark.parametrize(
+    ("extra", "window"),
+    [
+        ({}, 6144),  # prompt v3, body only: silver's window
+        ({"read_pdfs": True}, 16384),  # prompt v3pdf
+        ({"num_ctx": 16384}, 16384),  # an explicit value wins: both arms alike
+        ({"num_ctx": 8192, "read_pdfs": True}, 8192),
+    ],
+)
+def test_the_context_window_follows_the_prompt(extra: dict[str, Any], window: int) -> None:
+    cfg = _cfg(Path("x"), provider="ollama", **extra)
+    assert cfg.context_window == window
+    ollama = build_extractor(cfg)
+    assert isinstance(ollama, OllamaProvider) and ollama.num_ctx == window
+
+
+def test_the_context_window_has_a_floor() -> None:
+    with pytest.raises(ValidationError):
+        _cfg(Path("x"), num_ctx=1024)
 
 
 def test_ollama_extract_json_posts_the_schema(monkeypatch: pytest.MonkeyPatch) -> None:

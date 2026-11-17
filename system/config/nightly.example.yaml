@@ -55,7 +55,7 @@ extract:
   # system_prompt_file: <path/to/silver_llm_v3_system.txt>   # silver's exact prompt text
   # read_pdfs: false      # prompt v3pdf: read the PDF attachments (on after the pilot is scored)
   # pdf_max_pages: 60     # PDF attachments with more pages are not read (catalogues)
-  # num_ctx: 16384        # Ollama context window (tokens); a longer prompt is cut silently
+  # num_ctx: 16384        # Ollama context window (tokens); default 6144 body only, 16384 with read_pdfs
   # Email line -> PO line linking. Defaults are silver's measured values; omit to keep them.
   linking:
     candidate_window_days: 30

@@ -21,6 +21,7 @@ from steps.s02_delay_event.llm_v3 import EVENTS
 from steps.shared.contract import schema as cs
 
 STEPS = ("export", "extract", "score")
+NUM_CTX_V3, NUM_CTX_PDF = 6144, 16384  # Ollama context window per prompt (see `context_window`)
 
 
 class NightlyConfigError(ValueError):
@@ -224,9 +225,23 @@ class ExtractConfig(_Strict):
         default=False,
         description="prompt v3pdf: read the emails' PDF attachments (on after the pilot is scored)",
     )
-    num_ctx: int = Field(
-        default=16384, ge=2048, description="Ollama context window (tokens) of the extraction call"
+    num_ctx: int | None = Field(
+        default=None,
+        ge=2048,
+        description="Ollama context window (tokens) of the extraction call; default: "
+        "6,144 for prompt v3 (body only), 16,384 for v3pdf",
     )
+
+    @property
+    def context_window(self) -> int:
+        """`num_ctx` when set; else silver's 6,144 for body-only v3, 16,384 when PDFs are read.
+
+        A body-only prompt fits 6,144 (silver's runs); 16,384 there costs memory and time only.
+        One explicit `num_ctx` still sets both arms alike (e.g. 16,384 for the evaluation run).
+        """
+        if self.num_ctx is not None:
+            return self.num_ctx
+        return NUM_CTX_PDF if self.read_pdfs else NUM_CTX_V3
 
 
 class ScoreConfig(_Strict):

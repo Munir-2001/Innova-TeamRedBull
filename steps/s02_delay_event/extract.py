@@ -74,7 +74,7 @@ class ExtractResult:
 def build_extractor(cfg: ExtractConfig) -> JsonExtractor:
     """`provider: ollama` uses the local server (silver, GPU free); anything else the fake."""
     if cfg.provider == "ollama":
-        return OllamaProvider(cfg.ollama_url, cfg.model, cfg.timeout_s, num_ctx=cfg.num_ctx)
+        return OllamaProvider(cfg.ollama_url, cfg.model, cfg.timeout_s, num_ctx=cfg.context_window)
     return FakeProvider()
 
 
@@ -294,7 +294,7 @@ def _read(job: _Job, msg: MailMessage, run: Row) -> tuple[Row, list[Row], list[R
         "pdf_truncated": pdf_truncated,
         "prompt_chars": len(job.system) + len(prompt),
         "prompt_tokens": tokens[0] if tokens else None,
-        "ctx_full": sum(tokens) >= job.cfg.num_ctx if tokens else None,
+        "ctx_full": sum(tokens) >= job.cfg.context_window if tokens else None,
         "event_type": reading.event_type,
         "sender_role": reading.sender_role,
         "affects_delivery": reading.affects_delivery,
