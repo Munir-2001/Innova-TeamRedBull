@@ -11,11 +11,12 @@ Same enums, JSON schema, system prompt, body cut and user-prompt layout. Differe
   email's PDF attachments (cleaned text layer, step 01) follow the body as
   "--- Attachment N: <file>, <pages> pages ---", and `ATTACHMENTS` is appended to the system
   prompt. The schema is v3's, unchanged.
-- Budgets: the whole prompt must fit Ollama's `num_ctx` (16,384 tokens with PDFs, 6,144 body only;
-  `ExtractConfig.context_window`), which silently
-  cuts a longer prompt. Worst case: system ~4.8k chars + body 6,000 + context 2 × (800 + 2 ×
-  1,500) + attachments 24,000 ≈ 42k chars ≈ 14k tokens at 3 chars a token, leaving ~2k for the
-  answer. The attachments share their budget fairly (`_shares`).
+- Budgets: the whole prompt must fit Ollama's `num_ctx`, which silently cuts a longer prompt.
+  Body only (v3) the default is silver's 6,144 tokens: system ~4.8k chars + body 6,000 + context
+  2 × 800 ≈ 12.4k chars ≈ 4.1k tokens at 3 chars a token, ~2k left for the answer. With PDFs
+  (v3pdf) it is 16,384: worst case system ~4.8k chars + body 6,000 + context 2 × (800 + 2 ×
+  1,500) + attachments 24,000 ≈ 42k chars ≈ 14k tokens, leaving ~2k for the answer. The
+  attachments share their budget fairly (`_shares`).
 The model's output is validated with `V3Reading` before anything is stored.
 """
 

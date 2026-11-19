@@ -22,10 +22,11 @@ from innova_agent.nightly.runner import run_nightly
 from steps.s01_email_in.export import run_export
 from steps.s01_email_in.package import read_manifest
 from steps.s02_delay_event.llm_v3 import V3Reading
-from steps.s03_po_line.delay_events import EmailInput
+from steps.s03_po_line.delay_events import EVENT_COLUMNS, EmailInput
 from steps.s03_po_line.package_events import (
     EventsError,
     InMemoryEventInputs,
+    events_table,
     write_delay_events,
 )
 from steps.shared.contract import schema as cs
@@ -197,6 +198,21 @@ def test_store_source_writes_delay_events_that_pass_the_contract(
     events = outcome.steps["events"]
     assert events["emails"] == 2 and events["emails_read"] == 1 and events["delay_events"] == 1
     assert [r["step"] for r in _log(cfg)] == ["package", "events", "analytics", "swap", "run"]
+
+
+@pytest.mark.parametrize(
+    ("stored", "contract"),
+    [
+        ("explicit", "explicit"),
+        ("explicit_pdf", "explicit"),  # the PDF detail stays in the extraction store
+        ("relative_ok", "relative_ok"),
+        ("relative_recomputed", "relative_recomputed"),
+    ],
+)
+def test_delay_events_carry_only_the_contracts_date_status(stored: str, contract: str) -> None:
+    row = {c: None for c in EVENT_COLUMNS} | {"date_status": stored}
+    assert events_table([row]).column("date_status").to_pylist() == [contract]
+    assert contract in cs.DELAY_EVENTS.enums["date_status"]
 
 
 def test_store_source_ignores_a_configured_delay_events_view(

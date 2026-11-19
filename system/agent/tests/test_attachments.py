@@ -98,28 +98,36 @@ def test_order_data(line_: str, expected: bool) -> None:
             ["N654321B", "Condizioni generali"],
             [],
         ),
-        # ... or any other order data on one of its lines (#59): a quantity, an explicit date,
-        # a PO reference
+        # ... and so is one with a date, a week number or a quantity and no item (review #46, 5)
         (
-            ["General terms and conditions\nDelivery 1.200,000 on hold"],
-            ["1.200,000"],
+            ["Conferma", "Condizioni generali di vendita\nConsegna prevista: 15/12/2025"],
+            ["Consegna prevista: 15/12/2025"],
             [],
         ),
         (
-            ["Allgemeine Lieferbedingungen\nLiefertermin 26. November 2025"],
-            ["26. November 2025"],
+            ["Conferma", "Allgemeine Lieferbedingungen\nLiefertermin KW 50"],
+            ["Liefertermin KW 50"],
             [],
         ),
         (
-            ["Condizioni generali di vendita\nVs. ordine 7.037"],
-            ["Vs. ordine 7.037"],
+            ["Conferma", "Terms and conditions\nShipped 1.200,000 total"],
+            ["Shipped 1.200,000 total"],
             [],
         ),
-        # relative periods and week-like numbers do not keep a terms page
         (
-            ["Condizioni generali di vendita\n2. Pagamento a 30 giorni\n3. Resa entro 2 settimane"],
+            ["Conferma", "General terms\nDelivery on May 12, 2026"],
+            ["Delivery on May 12, 2026"],
             [],
-            ["Condizioni generali", "30 giorni", "2 settimane"],
+        ),
+        # payment and notice terms are not order dates: such a page still goes
+        (
+            [
+                "N123456A   PZ 10,000   25/03/2025",
+                "CONDIZIONI GENERALI DI VENDITA\nPagamento a 60 giorni fine mese\n"
+                "Reclami entro 8 giorni, dal lunedì al venerdì",
+            ],
+            ["N123456A"],
+            ["CONDIZIONI GENERALI", "Pagamento", "Reclami"],
         ),
         # a page header repeated on every page is kept once; repeated order lines all stay
         (

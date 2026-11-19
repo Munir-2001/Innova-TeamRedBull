@@ -3,7 +3,9 @@
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
+import httpx
 import pytest
 from alembic.config import Config
 from sqlalchemy import text
@@ -46,6 +48,40 @@ def _isolated_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     _clear_caches()
     yield
     _clear_caches()
+
+
+ANTHROPIC_HOST = "api.anthropic.com"
+
+
+class RealAnthropicCallError(RuntimeError):
+    """A test tried to reach the real Anthropic API."""
+
+
+@pytest.fixture(autouse=True)
+def _no_anthropic_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test sees a real ANTHROPIC_API_KEY (`make test` exports .env into the environment)."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_anthropic_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Any httpx request to api.anthropic.com fails before it leaves; other requests pass."""
+    real_send, real_asend = httpx.Client.send, httpx.AsyncClient.send
+
+    def send(self: httpx.Client, request: httpx.Request, *args: Any, **kwargs: Any) -> Any:
+        if request.url.host == ANTHROPIC_HOST:
+            raise RealAnthropicCallError("real Anthropic call in tests")
+        return real_send(self, request, *args, **kwargs)
+
+    async def asend(
+        self: httpx.AsyncClient, request: httpx.Request, *args: Any, **kwargs: Any
+    ) -> Any:
+        if request.url.host == ANTHROPIC_HOST:
+            raise RealAnthropicCallError("real Anthropic call in tests")
+        return await real_asend(self, request, *args, **kwargs)
+
+    monkeypatch.setattr(httpx.Client, "send", send)
+    monkeypatch.setattr(httpx.AsyncClient, "send", asend)
 
 
 @pytest.fixture

@@ -58,7 +58,7 @@ def test_explicit_dates(text: str, day: date) -> None:
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        # month first: English names only, and never before a unit word (#59, item 1)
+        # month first: never before a unit word (#59, item 1; #60 reads every language)
         ("ships May 12, 2025", {date(2025, 5, 12)}),
         ("eta december 3rd 2025", {date(2025, 12, 3)}),
         ("may 12 units", set()),
@@ -68,8 +68,6 @@ def test_explicit_dates(text: str, day: date) -> None:
         ("August 10% surcharge", set()),
         ("mai 15 giorni", set()),  # German month, Italian duration
         ("marzo 15 pezzi", set()),
-        ("novembre 26", set()),  # Italian is written day first
-        ("Juni 12", set()),
         # day first keeps every language
         ("15 mai 2025", {date(2025, 5, 15)}),
         ("15 marzo 2025", {date(2025, 3, 15)}),
@@ -81,6 +79,46 @@ def test_month_first_dates(text: str, expected: set[date]) -> None:
 
 def test_explicit_dates_skip_impossible_dates() -> None:
     assert explicit_dates("31/02/2025 and 45 marzo", ED) == set()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "may 12 units",  # a month name, then a quantity with its unit
+        "marzo 15 pezzi",
+        "Lieferung Mai 3 Stk",
+        "giugno 20 pz",
+        "luglio 4,5 kg",  # a decimal quantity
+        "aprile 1.200 pcs",
+        "maggio 10 %",
+        "we may 2 weeks late",  # "may" the verb
+        "it may 12 days slip",
+        "the order may 15",
+        "troops march 3",
+        "non arriva mai 5",
+    ],
+)
+def test_a_month_name_before_a_number_is_not_always_a_date(text: str) -> None:
+    assert explicit_dates(text, ED) == set()
+
+
+@pytest.mark.parametrize(
+    ("text", "day"),
+    [
+        ("ships November 26, 2025", date(2025, 11, 26)),
+        ("consegna giugno 30", date(2025, 6, 30)),
+        ("May 12", date(2025, 5, 12)),  # a date cell of its own
+        ("delivery: May 12", date(2025, 5, 12)),
+        ("on May 12", date(2025, 5, 12)),
+        ("ETA may 12th", date(2025, 5, 12)),  # an ordinal
+        ("we confirm may 12, 2026", date(2026, 5, 12)),  # a year
+        ("planned for March 3", date(2025, 3, 3)),
+        ("by may 12,2026", date(2026, 5, 12)),
+        ("July 4 (Friday)", date(2025, 7, 4)),
+    ],
+)
+def test_a_month_name_before_a_day_is_still_a_date(text: str, day: date) -> None:
+    assert day in explicit_dates(text, ED)
 
 
 @pytest.mark.parametrize(
