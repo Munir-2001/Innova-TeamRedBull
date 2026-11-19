@@ -16,19 +16,19 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 08 · Supplier score](#step-08--supplier-score) | 15 |
 | [Step 09 · Proposal](#step-09--proposal) | 25 |
 | [Step 10 · Planner decides](#step-10--planner-decides) | 46 |
-| [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 28 |
+| [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 33 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 96 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 74 |
-| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 41 |
-| [Docs and results](#docs-and-results) | 86 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 75 |
+| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 43 |
+| [Docs and results](#docs-and-results) | 87 |
 
 ## Step 01 · Email in
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
 | [`steps/s01_email_in/README.md`](../steps/s01_email_in/README.md) | Step 1 file: page, walkthrough or pipeline code | — | — |
-| [`steps/s01_email_in/__init__.py`](../steps/s01_email_in/__init__.py) | Step 1 file: page, walkthrough or pipeline code | — | `steps/s01_email_in/attachments.py`, `steps/s01_email_in/export.py`, `steps/s01_email_in/mailbox.py` (+3) · reached from: CLI `innova-agent` (make targets) |
-| [`steps/s01_email_in/attachments.py`](../steps/s01_email_in/attachments.py) | Reads the text layer of PDF attachments (page limit, safe cleaning) | [`test_attachments.py`](../system/agent/tests/test_attachments.py) | `steps/s01_email_in/mailbox.py`, `steps/s02_delay_event/extract.py` · reached from: CLI `innova-agent` (make targets) |
+| [`steps/s01_email_in/__init__.py`](../steps/s01_email_in/__init__.py) | Step 1 file: page, walkthrough or pipeline code | — | `steps/s01_email_in/attachments.py`, `steps/s01_email_in/export.py`, `steps/s01_email_in/mailbox.py` (+3) · reached from: CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`steps/s01_email_in/attachments.py`](../steps/s01_email_in/attachments.py) | Reads the text layer of PDF attachments (page limit, safe cleaning) | [`test_attachments.py`](../system/agent/tests/test_attachments.py) | `steps/confirmations/read.py`, `steps/s01_email_in/mailbox.py`, `steps/s02_delay_event/extract.py` · reached from: CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s01_email_in/export.py`](../steps/s01_email_in/export.py) | Builds the contract package from read-only ERP and Cyberplan views | [`test_nightly_export.py`](../system/agent/tests/test_nightly_export.py) | `nightly/runner.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/mailbox.py`](../steps/s01_email_in/mailbox.py) | Reads new emails from an .mbox file or a maildir, read-only | — | `nightly/runner.py`, `steps/s02_delay_event/extract.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/package.py`](../steps/s01_email_in/package.py) | Writes, copies and updates a contract package (parquet + MANIFEST.json) | — | `nightly/runner.py`, `steps/s01_email_in/export.py`, `steps/s03_po_line/package_events.py` (+1) · reached from: CLI `innova-agent` (make targets) |
@@ -261,12 +261,17 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
-| [`steps/__init__.py`](../steps/__init__.py) | Marks steps/ as the pipeline package | — | `steps/pipeline/build_links.py`, `steps/pipeline/impact_event.py`, `steps/s01_email_in/attachments.py` (+56) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`steps/__init__.py`](../steps/__init__.py) | Marks steps/ as the pipeline package | — | `steps/confirmations/normalize.py`, `steps/confirmations/prompt.py`, `steps/confirmations/read.py` (+61) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`steps/confirmations/__init__.py`](../steps/confirmations/__init__.py) | Order confirmations (not wired yet): read supplier confirmation PDFs, separate from the delays | — | `steps/confirmations/normalize.py`, `steps/confirmations/prompt.py`, `steps/confirmations/read.py` (+1) · reached from: Order confirmations (not wired yet) |
+| [`steps/confirmations/normalize.py`](../steps/confirmations/normalize.py) | Order confirmations: numbers, dates, order references, reference labels (customer / supplier), units, Innova item shape and date kind from the label | [`test_confirmations_normalize.py`](../system/agent/tests/test_confirmations_normalize.py) | `steps/confirmations/read.py`, `steps/confirmations/schema.py` · reached from: Order confirmations (not wired yet) |
+| [`steps/confirmations/prompt.py`](../steps/confirmations/prompt.py) | Order confirmations: prompt conf-v3 (system instructions and user text) | — | `steps/confirmations/read.py` · reached from: Order confirmations (not wired yet) |
+| [`steps/confirmations/read.py`](../steps/confirmations/read.py) | Order confirmations: choose the PDFs, call the extractor, validate and normalize the reading, choose Innova's order reference by label | [`test_confirmations_read.py`](../system/agent/tests/test_confirmations_read.py), [`test_confirmations_select.py`](../system/agent/tests/test_confirmations_select.py) | package marker · reached from: Order confirmations (not wired yet) |
+| [`steps/confirmations/schema.py`](../steps/confirmations/schema.py) | Order confirmations: the reading Haiku returns (values as text) and the forced tool's JSON schema | — | `steps/confirmations/read.py` · reached from: Order confirmations (not wired yet) |
 | [`steps/pipeline/__init__.py`](../steps/pipeline/__init__.py) | The pure engine: calls the steps in order | — | `steps/pipeline/build_links.py`, `steps/pipeline/impact_event.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/pipeline/build_links.py`](../steps/pipeline/build_links.py) | Per delay event: every demand of the delayed item (steps 6-7 in order) | [`test_reference_links.py`](../system/agent/tests/test_reference_links.py) | `steps/shared/data/contract_data.py`, `steps/shared/engine/run.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/pipeline/impact_event.py`](../steps/pipeline/impact_event.py) | Per event: arrival, extra delay vs baseline, new completion, slack, proposal, priority (steps 4-9) | [`test_reference_cases.py`](../system/agent/tests/test_reference_cases.py), [`test_reference_impact.py`](../system/agent/tests/test_reference_impact.py) | `steps/shared/engine/run.py`, `tools/impact.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/shared/README.md`](../steps/shared/README.md) | Pipeline code used by several steps | — | — |
-| [`steps/shared/__init__.py`](../steps/shared/__init__.py) | Pipeline code used by several steps | — | `steps/shared/contract/export_schema.py`, `steps/shared/contract/reader.py`, `steps/shared/contract/schema.py` (+17) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`steps/shared/__init__.py`](../steps/shared/__init__.py) | Pipeline code used by several steps | — | `steps/shared/contract/export_schema.py`, `steps/shared/contract/reader.py`, `steps/shared/contract/schema.py` (+18) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/shared/contract/__init__.py`](../steps/shared/contract/__init__.py) | Pipeline code used by several steps | — | `data_shell.py`, `evals/case_copies.py`, `fixtures/chain_scale.py` (+19) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/shared/contract/export_schema.py`](../steps/shared/contract/export_schema.py) | Writes the schema out as Markdown (contract_v3_schema.md) | [`test_contract_schema_doc.py`](../system/agent/tests/test_contract_schema_doc.py) | `cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/shared/contract/reader.py`](../steps/shared/contract/reader.py) | Checks a package against the schema and opens it read-only | [`test_contract_reader.py`](../system/agent/tests/test_contract_reader.py) | `api/events.py`, `cli.py`, `evidence/cli.py` (+7) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
@@ -285,7 +290,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`steps/shared/engine/run.py`](../steps/shared/engine/run.py) | Runs the engine over a package; writes impact_events, impact_links, report.md | [`test_reference_run.py`](../system/agent/tests/test_reference_run.py) | `bench.py`, `cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/shared/engine/schema.py`](../steps/shared/engine/schema.py) | Shared engine config and column lists | — | `bench.py`, `cli.py`, `pipeline/chain.py` (+19) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/shared/engine/sql.py`](../steps/shared/engine/sql.py) | SQL helpers: code joins with upper(trim()), the Cyberplan ERPDOC, result casts | — | `steps/pipeline/build_links.py`, `steps/s03_po_line/events.py`, `steps/s05_stock_and_other_supply/supply.py` (+3) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`steps/shared/llm/__init__.py`](../steps/shared/llm/__init__.py) | Pipeline code used by several steps | — | `steps/shared/llm/provider.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`steps/shared/llm/__init__.py`](../steps/shared/llm/__init__.py) | Pipeline code used by several steps | — | `steps/shared/llm/anthropic.py`, `steps/shared/llm/provider.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/shared/nightly/__init__.py`](../steps/shared/nightly/__init__.py) | Pipeline code used by several steps | — | `steps/shared/nightly/analytics.py`, `steps/shared/nightly/config.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/shared/nightly/analytics.py`](../steps/shared/nightly/analytics.py) | Builds the app's analytics store from the night's package, before current is switched | [`test_nightly_analytics.py`](../system/agent/tests/test_nightly_analytics.py) | `nightly/runner.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/shared/nightly/config.py`](../steps/shared/nightly/config.py) | Reads and validates the nightly YAML | — | `nightly/cli.py`, `nightly/link_replay.py`, `nightly/runner.py` (+10) · reached from: CLI `innova-agent` (make targets) |
@@ -395,7 +400,8 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
-| [`steps/shared/dates.py`](../steps/shared/dates.py) | Dates written in supplier text: one recogniser for the PDF cleaning and the date check | — | `steps/s01_email_in/attachments.py`, `steps/s02_delay_event/clean.py` · reached from: CLI `innova-agent` (make targets) |
+| [`steps/shared/dates.py`](../steps/shared/dates.py) | Dates written in supplier text: one recogniser for the PDF cleaning and the date check | — | `steps/confirmations/normalize.py`, `steps/confirmations/read.py`, `steps/s01_email_in/attachments.py` (+1) · reached from: CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`steps/shared/llm/anthropic.py`](../steps/shared/llm/anthropic.py) | Order confirmations (not wired yet): PDF reader on the Anthropic API, off by default, and its fake | [`test_llm_anthropic.py`](../system/agent/tests/test_llm_anthropic.py) | `steps/confirmations/read.py` · reached from: Order confirmations (not wired yet) |
 | [`steps/shared/workdays.py`](../steps/shared/workdays.py) | Working days on the Italian calendar, supplier closures, today in Rome | [`test_today_in_rome.py`](../system/agent/tests/test_today_in_rome.py), [`test_workdays.py`](../system/agent/tests/test_workdays.py) | `api/demo.py`, `api/ui.py`, `engine/guards.py` (+12) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/alembic.ini`](../system/agent/alembic.ini) | Postgres migrations (Alembic) | — | — |
 | [`system/agent/alembic/env.py`](../system/agent/alembic/env.py) | Postgres migrations (Alembic) | — | — |
@@ -442,7 +448,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/tools/__init__.py`](../system/agent/src/innova_agent/tools/__init__.py) | Package marker | — | `api/drafts.py`, `api/events.py`, `assistant/answer.py` (+15) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/whereami.py`](../system/agent/src/innova_agent/whereami.py) | innova-agent whereami: profile, DATA_DIR, marker, flags (no data) | — | `cli.py`, `data_shell.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/tests/__init__.py`](../system/agent/tests/__init__.py) | Package marker | — | — |
-| [`system/agent/tests/conftest.py`](../system/agent/tests/conftest.py) | Test setup: DB fixtures on the separate innova_test DB | — | — |
+| [`system/agent/tests/conftest.py`](../system/agent/tests/conftest.py) | Test setup: DB fixtures on the separate innova_test DB; no Anthropic key and no Anthropic call in any test | [`test_anthropic_guard.py`](../system/agent/tests/test_anthropic_guard.py) | — |
 | [`system/agent/tests/test_check_ollama_tokens.py`](../system/agent/tests/test_check_ollama_tokens.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_delay_events_builder.py`](../system/agent/tests/test_delay_events_builder.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_delay_value.py`](../system/agent/tests/test_delay_value.py) | pytest test or helper (generated test fixtures only) | — | — |
@@ -494,6 +500,8 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/scripts/step_pages.py`](../system/agent/scripts/step_pages.py) | Developer script | — | — |
 | [`system/agent/scripts/synthetic_codes.txt`](../system/agent/scripts/synthetic_codes.txt) | Registry of the invented codes the repo may carry (read by the real-data guard) | — | — |
 | [`system/agent/scripts/trace.py`](../system/agent/scripts/trace.py) | make trace: one test-fixture email through every hop -> docs/follow-one-email.md; EVENT=<key> prints to stdout only | [`test_trace_doc.py`](../system/agent/tests/test_trace_doc.py) | — |
+| [`system/agent/scripts/try_confirmation_reader.py`](../system/agent/scripts/try_confirmation_reader.py) | Manual check of the confirmation reader on one email's PDFs, with --repeat N for a stability check (needs ANTHROPIC_API_KEY; never run by tests or make) | [`test_confirmations_try_script.py`](../system/agent/tests/test_confirmations_try_script.py) | — |
+| [`system/agent/scripts/try_pdf_extractor.py`](../system/agent/scripts/try_pdf_extractor.py) | Manual check of the Anthropic PDF reader on one PDF (needs ANTHROPIC_API_KEY; never run by tests or make) | — | — |
 | [`system/agent/src/innova_agent/nightly/__init__.py`](../system/agent/src/innova_agent/nightly/__init__.py) | The nightly jobs in order (scheduling, not a step) | — | `nightly/cli.py`, `nightly/link_replay.py`, `nightly/runner.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/nightly/cli.py`](../system/agent/src/innova_agent/nightly/cli.py) | The innova-agent nightly command; prints step counts, never values | — | `cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/nightly/runner.py`](../system/agent/src/innova_agent/nightly/runner.py) | Runs export, extract, score and analytics in order; switches current only if all pass | [`test_nightly_runner.py`](../system/agent/tests/test_nightly_runner.py) | `nightly/cli.py` · reached from: CLI `innova-agent` (make targets) |
@@ -606,3 +614,4 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`results/supplier_item_leadtimes.csv`](../results/supplier_item_leadtimes.csv) | Aggregate from real data (no rows, team only) | — | — |
 | [`results/supplier_scorecard.csv`](../results/supplier_scorecard.csv) | Aggregate from real data (no rows, team only) | — | — |
 | [`steps/README.md`](../steps/README.md) | The ten boxes: overview diagram and status table | — | — |
+| [`steps/confirmations/README.md`](../steps/confirmations/README.md) | Order confirmations: what the reader does, what it does not do yet, how to try it | — | — |

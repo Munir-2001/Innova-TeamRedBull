@@ -258,6 +258,11 @@ class Graph:
 ENTRY_POINTS = {
     "CLI `innova-agent` (make targets)": ["innova_agent.cli"],
     "API app (uvicorn `innova_agent.api.main:app`)": ["innova_agent.api.main"],
+    # order confirmations, step 1 of 6: the PDF reader is not wired into the app yet
+    "Order confirmations (not wired yet)": [
+        "steps.shared.llm.anthropic",
+        "steps.confirmations.read",
+    ],
     "Alembic migrations": [],  # filled from alembic/
 }
 
