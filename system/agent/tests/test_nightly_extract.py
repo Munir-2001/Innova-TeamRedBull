@@ -538,9 +538,9 @@ def test_provider_choice() -> None:
 @pytest.mark.parametrize(
     ("extra", "window"),
     [
-        ({}, 6144),  # prompt v3, body only: silver's window
-        ({"read_pdfs": True}, 16384),  # prompt v3pdf
-        ({"num_ctx": 16384}, 16384),  # an explicit value wins: both arms alike
+        ({}, 6144),  # body only (v3): silver's value, the prompt fits with ~2k left to answer
+        ({"read_pdfs": True}, 16384),  # v3pdf: up to 24,000 chars of attachments on top
+        ({"num_ctx": 8192}, 8192),  # an explicit value wins for both prompts
         ({"num_ctx": 8192, "read_pdfs": True}, 8192),
     ],
 )
@@ -589,15 +589,15 @@ def test_the_prompt_size_is_recorded(po: OpenLine, tmp_path: Path) -> None:
         def extract_json(
             self, system: str, user: str, schema: dict[str, Any], timeout_s: float
         ) -> str:
-            self.last_tokens = (1000, 100) if not self.seen else (16000, 500)
+            self.last_tokens = (1000, 100) if not self.seen else (6000, 200)
             return super().extract_json(system, user, schema, timeout_s)
 
     store = tmp_path / "store.duckdb"
-    _run(_cfg(mbox), store, None, Counting([]))
+    _run(_cfg(mbox), store, None, Counting([]))  # body only: a 6,144-token window
     rows = _rows(
         store, "SELECT prompt_chars > 0, prompt_tokens, ctx_full FROM extract_runs ORDER BY 2"
     )
-    assert rows == [(True, 1000, False), (True, 16000, True)]
+    assert rows == [(True, 1000, False), (True, 6000, True)]
 
 
 def test_an_older_store_gets_the_new_columns(tmp_path: Path) -> None:

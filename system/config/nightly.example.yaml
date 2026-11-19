@@ -66,7 +66,8 @@ extract:
   # system_prompt_file: <path/to/silver_llm_v3_system.txt>   # silver's exact prompt text
   # read_pdfs: false      # prompt v3pdf: read the PDF attachments (on after the pilot is scored)
   # pdf_max_pages: 60     # PDF attachments with more pages are not read (catalogues)
-  # num_ctx: 16384        # Ollama context window (tokens); default 6144 body only, 16384 with read_pdfs
+  # num_ctx: 6144         # Ollama context window (tokens); default 6144 body only, 16384 with
+  #                       #   read_pdfs; a longer prompt is cut silently
   # readings: legacy      # legacy = extraction/extract.duckdb; v2 = mail + readings stores
   #                       #   under stores.root (needs stores.root)
   # Email line -> PO line linking. Defaults are silver's measured values; omit to keep them.

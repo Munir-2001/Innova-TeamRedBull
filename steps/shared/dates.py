@@ -2,11 +2,14 @@
 mentions a date) and step 02 (a model's new date is confirmed against the text).
 
 Explicit forms: dd/mm/yyyy (also `.` and `-`, 2-digit years), dd/mm, ISO yyyy-mm-dd, and month
-names in Italian, English, German and French ("26 novembre 2025", "26. November"); the month
-first ("November 26, 2025") only in English and never before a unit word ("may 12 units", "marzo
-15 pezzi" are quantities, not dates). Relative forms: today / tomorrow, weekdays, "N giorni /
-days", "N settimane / weeks", week numbers ("settimana 48", "KW 48", "CW 48", "wk 48") and end of
-month.
+names in Italian, English, German and French ("26 novembre 2025", "26. November", "November 26,
+2025"). Relative forms: today / tomorrow, weekdays, "N giorni / days", "N settimane / weeks",
+week numbers ("settimana 48", "KW 48", "CW 48", "wk 48") and end of month.
+
+"Month name, then a number" is the loosest form: the number must not be a quantity (a decimal or
+a unit follows: "may 12 units", "marzo 15 pezzi"), and the names that are also common words
+("may", "mai", "march", "mars") count only with an ordinal, a year, a label or preposition before
+them ("on May 12", "delivery: May 12") or alone at the start of a line (a date cell).
 """
 
 import contextlib
@@ -20,13 +23,6 @@ _MONTH_NAMES = (
     "janvier février mars avril mai juin juillet août septembre octobre novembre décembre",
 )
 MONTHS = {m: i + 1 for names in _MONTH_NAMES for i, m in enumerate(names.split())}
-# "month day" is an English form; in Italian, German and French a name before a number is a
-# quantity or a duration far more often than a date ("mai 15 giorni", "marzo 15 pezzi")
-EN_MONTHS = {m: i + 1 for i, m in enumerate(_MONTH_NAMES[1].split())}
-_UNITS = (
-    r"units?|pcs?|pieces?|pz|pezz[io]|nr|qty|kg|kgs|mt|mm|cm|m|lt|l|boxe?s?|pallets?|colli|"
-    r"cartons?|days?|giorni|gg|weeks?|settiman[ae]|months?|mesi|hours?|ore|%"
-)
 DAYS = {
     "luned": 0,
     "marted": 1,
@@ -42,9 +38,24 @@ DAYS = {
 NUMERIC = re.compile(r"\b(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})\b")
 DAY_MONTH = re.compile(r"\b(\d{1,2})[/.](\d{1,2})\b(?![/.]\d)")
 DAY_NAME = re.compile(r"\b(\d{1,2})\.?\s+([^\W\d_]+)\.?,?\s*(\d{4})?")
+# what follows a quantity, never a day: "may 12 units", "marzo 15 pezzi", "maggio 10 %"
+_UNIT = (
+    r"(?:(?:units?|pz|pzs|pezz[io]|pcs?|pce|stk|stck|st[üu]ck|st|nr|kg|gr|g|mt|m|mm|cm|lt|l|ea|"
+    r"each|x|colli|pallets?|bancali|box|boxes|cartons?|sets?|rolls?|pairs?|paia|days?|giorni|gg|"
+    r"weeks?|settiman[ae]|hours?|ore|tage|wochen|jours|semaines)\b|%)"
+)
 NAME_DAY = re.compile(
-    r"\b([^\W\d_]+)\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*(?:" + _UNITS + r")(?![^\W\d_]))"
-    r",?\s*(\d{4})?"
+    r"\b(?P<name>[^\W\d_]+)\s+(?P<day>\d{1,2})(?P<ord>st|nd|rd|th)?\b"
+    r"(?!\.\d|,\d{1,3}\b)(?!\s*" + _UNIT + r")"  # not a decimal, not a quantity with its unit
+    r"(?:,?\s*(?P<year>\d{4}))?"
+)
+# month names that are also common words: "may" (the verb), "mai" (Italian "never"), "march"
+_AMBIGUOUS = frozenset({"may", "mai", "march", "mars"})
+# what makes one of them a date: a line of its own (a date cell), a label or a preposition
+_CUE = re.compile(
+    r"(?:^|[:(\-–/|]|\b(?:on|by|until|till|before|after|from|since|for|of|eta|etd|date|dated|"
+    r"delivery|deliver|ship|ships|shipped|shipping|dispatch|arrival|arrive|arrives|due|il|entro|"
+    r"dal|al|am|bis|ab|le|du|au|avant)\b)\s*$"
 )
 ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 WEEK = re.compile(r"(?:settimana|sett\.?|week|wk|kw|cw)\s*n?\.?\s*(\d{1,2})\b")
@@ -60,6 +71,11 @@ def _years(y: str, ed: date) -> list[int]:
     return [int(y)] if y else [ed.year, ed.year + 1]
 
 
+def _cue_before(text: str, start: int) -> bool:
+    """A label or preposition (or nothing) before `start` on its line."""
+    return bool(_CUE.search(text[text.rfind("\n", 0, start) + 1 : start]))
+
+
 def explicit_dates(text: str, ed: date) -> set[date]:
     """Every calendar date written in `text`; a date without a year is this year or next."""
     out: set[date] = set()
@@ -73,10 +89,14 @@ def explicit_dates(text: str, ed: date) -> set[date]:
         if name in MONTHS:
             for year in _years(y, ed):
                 _add(out, year, MONTHS[name], int(d))
-    for name, d, y in NAME_DAY.findall(tl):
-        if name in EN_MONTHS:
-            for year in _years(y, ed):
-                _add(out, year, EN_MONTHS[name], int(d))
+    for m in NAME_DAY.finditer(tl):
+        name, y = m["name"], m["year"] or ""
+        if name not in MONTHS:
+            continue
+        if name in _AMBIGUOUS and not (m["ord"] or y or _cue_before(tl, m.start())):
+            continue
+        for year in _years(y, ed):
+            _add(out, year, MONTHS[name], int(m["day"]))
     for y, m, d in ISO.findall(text):
         _add(out, int(y), int(m), int(d))
     return out
@@ -124,3 +144,9 @@ def relative_dates(text: str, ed: date) -> set[date]:
 def mentions_date(text: str) -> bool:
     """Whether `text` writes a date in any form the two functions above understand."""
     return bool(explicit_dates(text, _REF) or relative_dates(text, _REF))
+
+
+def mentions_calendar_date(text: str) -> bool:
+    """A calendar date or a week number: a delivery date. Not the term phrases ("60 giorni",
+    "fine mese", weekdays) every terms-and-conditions page is full of."""
+    return bool(explicit_dates(text, _REF) or WEEK.search(text.lower()))

@@ -113,7 +113,7 @@ With `delay_events.source: store`, `delay_events` needs no view and is not read 
    - **Own vs forwarded.** A PDF attached to the email itself is `own`. A PDF inside a forwarded email is `forwarded`: context only. The prompt adds the email's own PDFs first, most relevant first (confirmations, delivery notes), sharing the budget fairly; the thread messages' PDFs are context.
    - With PDFs off, the prompt is `v3` (body only), as silver's run.
 2. **One `extract_json` call** with the v3 JSON schema, through a third protocol in `llm/provider.py`, `JsonExtractor`:
-   - `OllamaProvider` posts `/api/chat` with `format` = the schema, temperature 0, `num_ctx` from `extract.num_ctx` (default 6,144 for body-only v3, as silver's `ask()`; 16,384 with `read_pdfs` (v3pdf); an explicit value sets both) and `keep_alive` 1h, as silver's `ask()` does. Ollama's token counts are stored per email (`prompt_tokens`, `ctx_full`).
+   - `OllamaProvider` posts `/api/chat` with `format` = the schema, temperature 0, `num_ctx` from `extract.num_ctx` (default 6,144 body only, as silver's `ask()`; 16,384 with `read_pdfs`, where 6,144 is too small) and `keep_alive` 1h, as silver's `ask()` does. Ollama's token counts are stored per email (`prompt_tokens`, `ctx_full`). Whether those counts hold with a long prompt (prompt cache, cut prompt) is checked once with `cd system/agent && uv run python scripts/check_ollama_tokens.py` (invented text only, GPU free; not yet run, see progress.md).
    - `FakeProvider` returns a valid reading with no facts.
    - `ScriptedExtractor` (`llm/scripted.py`) replays a script in tests.
 3. **Validation.** The output is validated by the pydantic `V3Reading`. A failure is recorded with the field names, never the values.

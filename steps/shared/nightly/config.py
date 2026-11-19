@@ -19,9 +19,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 # the LLM's v3 event types (a reading can carry types Part A does not list, e.g. invoice_admin)
 from steps.s02_delay_event.llm_v3 import EVENTS
 from steps.shared.contract import schema as cs
+from steps.shared.llm.provider import NUM_CTX_BODY, NUM_CTX_PDF
 
 STEPS = ("export", "extract", "score")
-NUM_CTX_V3, NUM_CTX_PDF = 6144, 16384  # Ollama context window per prompt (see `context_window`)
 
 
 class NightlyConfigError(ValueError):
@@ -259,8 +259,8 @@ class ExtractConfig(_Strict):
     num_ctx: int | None = Field(
         default=None,
         ge=2048,
-        description="Ollama context window (tokens) of the extraction call; default: "
-        "6,144 for prompt v3 (body only), 16,384 for v3pdf",
+        description="Ollama context window (tokens) of the extraction call; default 6,144 body "
+        "only (v3, silver's) or 16,384 with read_pdfs (v3pdf)",
     )
     readings: Literal["legacy", "v2"] = Field(
         default="legacy",
@@ -270,14 +270,10 @@ class ExtractConfig(_Strict):
 
     @property
     def context_window(self) -> int:
-        """`num_ctx` when set; else silver's 6,144 for body-only v3, 16,384 when PDFs are read.
-
-        A body-only prompt fits 6,144 (silver's runs); 16,384 there costs memory and time only.
-        One explicit `num_ctx` still sets both arms alike (e.g. 16,384 for the evaluation run).
-        """
+        """The `num_ctx` sent to Ollama: the setting, else the prompt version's default."""
         if self.num_ctx is not None:
             return self.num_ctx
-        return NUM_CTX_PDF if self.read_pdfs else NUM_CTX_V3
+        return NUM_CTX_PDF if self.read_pdfs else NUM_CTX_BODY
 
 
 class ScoreConfig(_Strict):
