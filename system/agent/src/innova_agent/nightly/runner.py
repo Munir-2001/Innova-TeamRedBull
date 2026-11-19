@@ -43,7 +43,6 @@ import pyarrow.parquet as pq
 from innova_agent.machine import (
     CONTRACT_MANIFEST,
     MachineLockError,
-    current_machine,
     ensure_allowed,
     ensure_package_allowed,
     read_synthetic_flag,
@@ -251,21 +250,26 @@ def _carry_risk_scores(previous: Path | None, package: Path) -> int:
     return int(table.num_rows)
 
 
-def require_machine(cfg: NightlyConfig, steps: tuple[str, ...], previous: Path | None) -> None:
-    """MACHINE=laptop: refuse before any step when the night would export or score real data.
-    The export's own `synthetic` flag decides for an export; otherwise the package it builds on
-    (`current`) must be marked synthetic. Raises MachineLockError (names the path only)."""
-    if "export" in steps and cfg.export is not None:
-        ensure_allowed(cfg.export.synthetic, cfg.output_root, "nightly export (export.synthetic)")
-    elif previous is not None:
-        ensure_package_allowed(previous)
-
-
 def _synthetic(cfg: NightlyConfig, previous: Path | None) -> bool:
     """The night's data is marked synthetic: the export's flag, else the current package's."""
     if cfg.export is not None:
         return cfg.export.synthetic
     return previous is not None and read_synthetic_flag(previous / CONTRACT_MANIFEST) is True
+
+
+def require_machine(cfg: NightlyConfig, steps: tuple[str, ...], previous: Path | None) -> None:
+    """The machine lock, before any step: refuse when the night would open real data this
+    machine may not (MACHINE=laptop: any; MACHINE=local: outside REAL_DATA_ROOT). The export's
+    own `synthetic` flag decides for an export; otherwise the package it builds on (`current`)
+    must be allowed. The mailbox of an `extract` night is an opening point of its own: it is
+    checked too, with or without a `current`. Raises MachineLockError (names the path only)."""
+    if "export" in steps and cfg.export is not None:
+        ensure_allowed(cfg.export.synthetic, cfg.output_root, "nightly export (export.synthetic)")
+    elif previous is not None:
+        ensure_package_allowed(previous)
+    if "extract" in steps and cfg.extract is not None:
+        mailbox = cfg.extract.mailbox.path or cfg.output_root
+        ensure_allowed(_synthetic(cfg, previous), mailbox, "mailbox")
 
 
 def require_real_provider(
@@ -276,11 +280,11 @@ def require_real_provider(
 ) -> None:
     """Refuse the whole night before any step when `extract` would read real mail with the fake
     provider: its empty readings are stored as `ok`, so those emails would never be read again.
-    Exempt: MACHINE=laptop (only synthetic data opens there), an injected extractor (tests,
-    evals) and data marked synthetic."""
+    Exempt: an injected extractor (tests, evals) and data marked synthetic. The machine is no
+    exemption: an unset MACHINE is `laptop`, and the mail itself carries no synthetic marker."""
     if "extract" not in steps or cfg.extract is None or cfg.extract.provider != "fake":
         return
-    if extractor is not None or current_machine() == "laptop" or _synthetic(cfg, previous):
+    if extractor is not None or _synthetic(cfg, previous):
         return
     raise NightlyConfigError(
         "extract.provider is fake on data not marked synthetic: the fake reading would mark "

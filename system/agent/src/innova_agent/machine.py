@@ -19,7 +19,8 @@ The markers:
 - the v1 analytics store: the sidecar `MANIFEST.json` next to `innova_analytics.duckdb` must say
   `"synthetic": true` (written by `seed-synthetic`); a missing marker counts as real
   (`readmodel.store.DataStore`, `importer.run`);
-- the nightly runner: its export's `synthetic` flag, or the package it scores.
+- the nightly runner: its export's `synthetic` flag, or the package it scores; the mailbox of
+  an `extract` night is asked on its own, with the same flag.
 
 Only the manifest is read before the decision; nothing from the data itself is read or printed.
 
