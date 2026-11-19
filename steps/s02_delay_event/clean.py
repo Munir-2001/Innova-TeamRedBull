@@ -8,7 +8,9 @@ and `llm_v3.clean_date`.
 - The new date is confirmed against the text: `explicit` (in the email), `explicit_pdf` (only in
   one of its own PDFs), `relative_ok`, `relative_recomputed` (a relative date in the text within
   7 days and no explicit date), `not_confirmed`, `not_in_text`, `none`. The date forms are those
-  of `steps/shared/dates.py`, the same recogniser the PDF cleaning of step 01 uses.
+  of `steps/shared/dates.py`, the same recogniser the PDF cleaning of step 01 uses. The store
+  keeps `explicit_pdf`; Part A's `delay_events` has no such value and carries `explicit`
+  (`contract_date_status`).
 - `qty_status`: whether the quantity appears in the text; `split_status`: partial split check.
 - `parse_order`: (candidate years, number) from the order string.
 """
@@ -22,6 +24,14 @@ from steps.shared.dates import explicit_dates, relative_dates
 
 NULLS = frozenset({"", "null", "none", "n/a", "na", "-", "nan"})
 CONFIRMED = frozenset({"explicit", "explicit_pdf", "relative_ok", "relative_recomputed"})
+# Part A's `delay_events.date_status` has no PDF value: a date written in the email's own PDF is
+# `explicit` there, and the detail stays in the extraction store (decisions 17 Nov)
+CONTRACT_DATE_STATUS = {"explicit_pdf": "explicit"}
+
+
+def contract_date_status(status: str | None) -> str | None:
+    """The `date_status` value Part A's `delay_events` carries for a stored one."""
+    return CONTRACT_DATE_STATUS.get(status, status) if status is not None else None
 
 
 def clean_date(value: str | None, email_d: date, back_days: int = 30) -> tuple[date | None, int]:
