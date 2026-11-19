@@ -427,7 +427,9 @@ def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
     p.add_argument("--config", help="nightly YAML (its extract section; needed for --source store)")
     p.add_argument("--resume", action="store_true", help="continue an existing simulation")
     p.add_argument("--mail-store", help="mail.duckdb (read-only; needed for --source store)")
-    p.add_argument("--readings-store", help="readings.duckdb (needed for --source store)")
+    p.add_argument(
+        "--readings-store", help="readings.duckdb (read-only; needed for --source store)"
+    )
     p.add_argument(
         "--reading-key", help="PROVIDER/MODEL/PROMPT of the readings (needed for --source store)"
     )
@@ -479,7 +481,7 @@ def _run(args: argparse.Namespace) -> int:
             if not readings_path.is_file():
                 raise SimError(f"simulate refused: no readings store at {readings_path}")
             mail = MailStore.read_only(Path(args.mail_store).expanduser())
-            readings = ReadingsStore(readings_path)
+            readings = ReadingsStore.read_only(readings_path)
             reader = StoreEventInputs(mail, readings, key)
         outcome = run_simulation(cfg, events_reader=reader, resume=args.resume)
     except (SimError, FileNotFoundError, MigrationError) as exc:
