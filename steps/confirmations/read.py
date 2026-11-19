@@ -9,7 +9,6 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-import httpx
 from pydantic import BaseModel, ValidationError
 
 from steps.confirmations.normalize import (
@@ -38,7 +37,8 @@ from steps.confirmations.schema import (
 )
 from steps.s01_email_in.attachments import PdfText, relevance
 from steps.shared.dates import explicit_dates
-from steps.shared.llm.anthropic import PdfExtractionError, PdfJsonExtractor
+from steps.shared.llm.haiku import HaikuError
+from steps.shared.llm.provider import PdfExtractionError, PdfJsonExtractor
 
 Status = Literal["ok", "invalid_json", "schema_error", "extractor_error", "no_pdf"]
 ItemFix = Literal["swapped", "no_innova_code"]
@@ -110,7 +110,9 @@ class ConfirmationReading(BaseModel):
     prompt_version: str = PROMPT_VERSION
     model: str
     n_pdfs: int
-    error_type: str | None = None  # the exception class only, never its message
+    # the exception class, plus ":<reason>" for a HaikuError (a type and a status code only);
+    # never its message
+    error_type: str | None = None
     error_fields: list[str] = []  # "path: error type" per schema error, never the values
     tokens: tuple[int, int] | None = None
     documents: list[ConfirmationDocument] = []
@@ -289,6 +291,13 @@ def _error_fields(exc: ValidationError) -> list[str]:
     ]
 
 
+def _error_type(exc: Exception) -> str:
+    """The class name; a `HaikuError` adds its reason, so a refusal, a cut answer and a 429 can
+    be told apart."""
+    name = type(exc).__name__
+    return f"{name}:{exc.reason}" if isinstance(exc, HaikuError) else name
+
+
 def read_confirmation(
     pdfs: Sequence[tuple[str, bytes]],
     email_date: date,
@@ -305,9 +314,9 @@ def read_confirmation(
         raw = extractor.extract_json_pdfs(
             SYSTEM, user_text(email_date), named, READING_SCHEMA, timeout_s
         )
-    except (PdfExtractionError, httpx.HTTPError) as exc:
+    except (PdfExtractionError, HaikuError) as exc:
         return ConfirmationReading(
-            status="extractor_error", error_type=type(exc).__name__, model=model, n_pdfs=n_pdfs
+            status="extractor_error", error_type=_error_type(exc), model=model, n_pdfs=n_pdfs
         )
     tokens = getattr(extractor, "last_tokens", None)
     try:

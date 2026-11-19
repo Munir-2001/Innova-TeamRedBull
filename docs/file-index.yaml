@@ -177,10 +177,10 @@ overrides:
   system/agent/src/innova_agent/agents/factory.py: {home: step-10, role: "Chooses each agent's provider; the only place the cloud provider is built"}
   system/agent/src/innova_agent/agents/analysis.py: {home: step-10, role: "Analysis agent around the assistant model loop"}
   system/agent/src/innova_agent/agents/email.py: {home: step-10, role: "Email agent around the supplier draft tool; template fallback, no draft text in the audit row"}
+  system/agent/src/innova_agent/agents/intake.py: {home: step-02, role: "Intake agent around the confirmation reader (not wired yet); counts only and a hash of the PDFs in the audit row"}
   system/agent/scripts/step_docs.py: {home: run-and-deploy, role: "make step-docs: walkthrough tables, file index and system map from the code; --check fails on drift"}
   system/agent/scripts/trace.py: {home: run-and-deploy, role: "make trace: one test-fixture email through every hop -> docs/follow-one-email.md; EVENT=<key> prints to stdout only"}
-  system/agent/scripts/try_pdf_extractor.py: {home: run-and-deploy, role: "Manual check of the Anthropic PDF reader on one PDF (needs ANTHROPIC_API_KEY; never run by tests or make)"}
-  system/agent/scripts/try_confirmation_reader.py: {home: run-and-deploy, role: "Manual check of the confirmation reader on one email's PDFs, with --repeat N for a stability check (needs ANTHROPIC_API_KEY; never run by tests or make)"}
+  system/agent/scripts/try_confirmation_reader.py: {home: run-and-deploy, role: "Manual check of the confirmation reader on one email's PDFs as the Intake agent: machine lock, audit row, cloud guard; counts on stdout, the reading only to --out (never run by tests or make)"}
   system/agent/tests/test_step_docs.py: {home: run-and-deploy, role: "step pages, file index and system map equal a fresh generation; one home per file; every module reachable"}
   system/agent/tests/test_trace_doc.py: {home: run-and-deploy, role: "follow-one-email equals a fresh trace; every function it names exists"}
   .github/workflows/docs-check.yml: {home: run-and-deploy, role: "GitHub Actions: the docs checks (step-docs, trace) and the real-data guard, no Docker"}
@@ -217,8 +217,7 @@ overrides:
   steps/s02_delay_event/llm_v3.py: {role: "The extraction prompt and output schema (prompt v3, ported from silver)"}
   steps/s02_delay_event/clean.py: {role: "Cleans each extracted line: dates, quantities, PO references"}
   system/agent/src/innova_agent/llm/__init__.py: {home: shared-plumbing, role: "Package marker"}
-  steps/shared/llm/provider.py: {home: step-02, role: "Provider interface, the fake provider for tests and the Ollama provider"}
-  steps/shared/llm/anthropic.py: {home: shared-plumbing, role: "Order confirmations (not wired yet): PDF reader on the Anthropic API, off by default, and its fake"}
+  steps/shared/llm/provider.py: {home: step-02, role: "Provider interface, the fake provider for tests, the Ollama provider, and the PDF extractor protocol with its fake"}
   steps/confirmations/README.md: {home: docs-and-results, role: "Order confirmations: what the reader does, what it does not do yet, how to try it"}
   steps/confirmations/schema.py: {role: "Order confirmations: the reading Haiku returns (values as text) and the forced tool's JSON schema"}
   steps/confirmations/prompt.py: {role: "Order confirmations: prompt conf-v3 (system instructions and user text)"}
@@ -675,6 +674,7 @@ tests:
   system/agent/tests/test_haiku_provider.py: steps/shared/llm/haiku.py
   system/agent/tests/test_agents.py: system/agent/src/innova_agent/agents/base.py
   system/agent/tests/test_email_agent.py: system/agent/src/innova_agent/agents/email.py
+  system/agent/tests/test_intake_agent.py: system/agent/src/innova_agent/agents/intake.py
   system/agent/tests/test_step_docs.py: system/agent/scripts/step_docs.py
   system/agent/tests/test_trace_doc.py: system/agent/scripts/trace.py
   system/agent/tests/test_link_replay.py: system/agent/src/innova_agent/nightly/link_replay.py
@@ -690,7 +690,6 @@ tests:
   system/agent/tests/test_nightly_extract.py: steps/s02_delay_event/extract.py
   system/agent/tests/test_nightly_clean.py: steps/s02_delay_event/clean.py
   system/agent/tests/test_llm_provider.py: steps/shared/llm/provider.py
-  system/agent/tests/test_llm_anthropic.py: steps/shared/llm/anthropic.py
   system/agent/tests/test_confirmations_normalize.py: steps/confirmations/normalize.py
   system/agent/tests/test_confirmations_select.py: steps/confirmations/read.py
   system/agent/tests/test_confirmations_read.py: steps/confirmations/read.py

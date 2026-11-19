@@ -5,9 +5,14 @@ Three protocols: `LLMProvider` (status, rephrase), `ChatProvider` (`chat` with t
 assistant loop) and `JsonExtractor` (`extract_json`: one reading constrained by a JSON schema, for
 the nightly email extraction). `FakeProvider` and `OllamaProvider` implement all three;
 `innova_agent/llm/scripted.py` holds the scripted providers of the tests and evals.
+
+A fourth, for the order confirmations only: `PdfJsonExtractor` (`extract_json_pdfs`: one reading
+of PDFs constrained by a JSON schema). `HaikuProvider` (`haiku.py`) is the only real one;
+`FakePdfExtractor` answers without the network.
 """
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -78,6 +83,29 @@ class JsonExtractor(Protocol):
         ...
 
 
+class PdfJsonExtractor(Protocol):
+    model: str
+
+    def extract_json_pdfs(
+        self,
+        system: str,
+        user: str,
+        pdfs: Sequence[tuple[str, bytes]],
+        schema: dict[str, Any],
+        timeout_s: float,
+    ) -> str:
+        """The model's raw JSON text for `user` and the PDFs (file name, bytes) under `system`,
+        constrained to `schema`."""
+        ...
+
+
+class PdfExtractionError(RuntimeError):
+    """A PDF extractor answered, but not with a usable reading."""
+
+
+# What `FakePdfExtractor` answers by default: a valid reading with no documents (nothing invented).
+FAKE_PDF_READING: dict[str, Any] = {"documents": []}
+
 # What `FakeProvider.extract_json` answers: a valid v3 reading with no facts (nothing invented).
 FAKE_READING: dict[str, Any] = {
     "event_type": "other",
@@ -145,6 +173,26 @@ class FakeProvider:
     def extract_json(self, system: str, user: str, schema: dict[str, Any], timeout_s: float) -> str:
         """Safe default: a valid reading with no facts, so no delay event is ever invented."""
         return json.dumps(FAKE_READING)
+
+
+class FakePdfExtractor:
+    """Deterministic stand-in: no network, returns `answer` (default: no documents)."""
+
+    model = "fake"
+
+    def __init__(self, answer: str | None = None) -> None:
+        self.answer = json.dumps(FAKE_PDF_READING) if answer is None else answer
+        self.last_tokens: tuple[int, int] | None = None
+
+    def extract_json_pdfs(
+        self,
+        system: str,
+        user: str,
+        pdfs: Sequence[tuple[str, bytes]],
+        schema: dict[str, Any],
+        timeout_s: float,
+    ) -> str:
+        return self.answer
 
 
 class OllamaProvider:
