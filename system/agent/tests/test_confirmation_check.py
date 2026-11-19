@@ -232,6 +232,62 @@ def test_check_table(
         assert any(note in n for n in res.notes), res.notes
 
 
+BLANK = ConfirmationLine("KA-100", "S-77", "valve")
+EXTRA = ConfirmationLine("KZ-999", "S-99", "spare", 7, 1.0, None, D1)
+
+
+@pytest.mark.parametrize(
+    ("lines", "po", "verdict", "n_ok", "n_unknown"),
+    [
+        pytest.param([], (), "not_checked", 0, 0, id="no_lines_no_po_lines"),
+        pytest.param([BLANK], PO[:1], "not_checked", 0, 3, id="all_values_blank"),
+        pytest.param([_with(BLANK, quantity=100)], PO[:1], "matched", 1, 2, id="only_quantity_ok"),
+        pytest.param(
+            [_with(BLANK, unit_price=1.90)], PO[:1], "matched", 0, 2, id="only_lower_price"
+        ),
+        pytest.param([BLANK, EXTRA], PO[:1], "mismatch", 0, 3, id="all_blank_and_an_extra_line"),
+        pytest.param([A, B], None, "mismatch", 0, 0, id="po_not_found"),
+    ],
+)
+def test_verdict(
+    lines: list[ConfirmationLine],
+    po: tuple[PoConfirmLine, ...] | None,
+    verdict: str,
+    n_ok: int,
+    n_unknown: int,
+) -> None:
+    res = check_confirmation(lines, po, po_number="PO-TEST")
+    assert (res.verdict, res.n_ok, res.n_unknown) == (verdict, n_ok, n_unknown)
+    assert res.n_ok == sum(c.status == "ok" for c in res.checks)
+    assert res.n_unknown == sum(c.status == "unknown" for c in res.checks)
+
+
+@pytest.mark.parametrize(
+    ("line", "verdict"),
+    [
+        pytest.param(_with(BLANK, delivery_date=D1), "not_checked", id="only_a_confirmed_date"),
+        pytest.param(A, "matched", id="quantity_and_price_ok"),
+    ],
+)
+def test_po_line_without_a_date_gives_an_unknown_date_check(
+    line: ConfirmationLine, verdict: str
+) -> None:
+    res = check_confirmation([line], (replace(PO[0], d_original=None),))
+    (c,) = [c for c in res.checks if c.field == "Delivery date"]
+    assert (c.status, c.po_value, c.confirmed_value) == ("unknown", "no date on PO", "02/03/2026")
+    assert res.verdict == verdict
+
+
+@pytest.mark.parametrize("text_verified", [True, False])
+def test_text_verified_is_carried_and_does_not_change_the_verdict(text_verified: bool) -> None:
+    res = check_confirmation([A, B], PO, text_verified=text_verified)
+    assert (res.verdict, res.text_verified) == ("matched", text_verified)
+
+
+def test_text_verified_defaults_to_true() -> None:
+    assert check_confirmation([A, B], PO).text_verified is True
+
+
 @pytest.mark.parametrize(
     ("delivery", "severity", "days"),
     [
