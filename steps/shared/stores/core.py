@@ -9,12 +9,19 @@ A store's schema lives in numbered files `NNNN_<name>.sql` (0001, 0002, …, no 
 may hold only additive statements: CREATE TABLE, CREATE [OR REPLACE] VIEW, CREATE [UNIQUE]
 INDEX and ALTER TABLE … ADD [COLUMN]; anything that could lose or change data (DROP, DELETE,
 UPDATE, INSERT, ALTER … DROP / RENAME / ALTER COLUMN, …) is refused before the store is touched.
-The check strips comments and literals as `s01_email_in/sqlguard.py` does.
+
+The check has two layers. DuckDB itself splits the file into statements and types them (only
+CREATE and ALTER pass), so the guard cannot read the file differently from the database. Then
+the statement shapes below are matched on each statement's text, with comments and strings
+taken out in one pass; the type alone would let CREATE MACRO or ALTER … DROP COLUMN through.
+Dollar-quoted strings, escape strings and nested comments are refused: our migrations need
+none, and they are where a hand-written pass and DuckDB could disagree.
 
 `open_store` reads the store's version from `schema_versions(store, version, applied_at, file,
 sha256)`, copies the file to `<dir>/backups/pre-migration/` when a migration is pending, then
-applies each pending file in its own transaction. An applied file whose checksum changed, or a
-store newer than the code, is refused.
+applies each pending file in its own transaction, statement by statement as DuckDB split and
+the guard checked them. An applied file whose checksum changed, or a store newer than the code,
+is refused.
 
 One writer: DuckDB lets a single process open a file read-write, and the batch jobs run one at
 a time under the nightly lock, so a store has one writer. Every other reader uses
@@ -30,14 +37,21 @@ from pathlib import Path
 
 import duckdb
 
-from steps.s01_email_in.sqlguard import _COMMENTS, _LITERALS  # one stripping rule for both guards
-
 MIGRATION_FILE = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
 SCHEMA_VERSIONS_DDL = """
 CREATE TABLE IF NOT EXISTS schema_versions (
   store TEXT NOT NULL, version INTEGER NOT NULL, applied_at TIMESTAMP NOT NULL,
   file TEXT NOT NULL, sha256 TEXT NOT NULL, PRIMARY KEY (store, version))
 """
+# What DuckDB reads as a string, a quoted name or a comment, in one pass (leftmost wins), so a
+# quote inside a comment or a `--` inside a string cannot hide what follows it.
+_TOKENS = re.compile(
+    r"(?P<escape>(?<![A-Za-z_])[eE]')|(?P<dollar>\$\w*\$)"
+    r"|(?P<quoted>'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\")"
+    r"|(?P<comment>--[^\n\r]*|/\*.*?\*/)",
+    re.S,
+)
+ADDITIVE_TYPES = (duckdb.StatementType.CREATE, duckdb.StatementType.ALTER)
 # Statement shapes on the normalised text (lower case, single spaces, literals stripped).
 _NAME = r"[a-z_][a-z0-9_$.]*|''"
 ALLOWED = (
@@ -90,20 +104,47 @@ class Migration:
     sha256: str
 
 
-def check_migration(sql: str) -> list[str]:
-    """The normalised statements of one migration file, or MigrationError if any is not additive."""
-    bare = _LITERALS.sub(" '' ", _COMMENTS.sub(" ", sql))
-    statements = [" ".join(s.lower().split()) for s in bare.split(";")]
-    statements = [s for s in statements if s]
-    if not statements:
+def _bare(match: re.Match[str]) -> str:
+    """What a string, quoted name or comment becomes in the checked text; refuses the rest."""
+    if match.lastgroup in ("escape", "dollar"):
+        raise MigrationError("dollar-quoted and escape strings are not allowed in a migration")
+    if match.lastgroup == "quoted":
+        return " '' "
+    if match.group().startswith("/*") and "/*" in match.group()[2:]:
+        raise MigrationError("nested block comments are not allowed in a migration")
+    return " "
+
+
+def _checked(sql: str) -> list[tuple[str, str]]:
+    """Per statement of one migration file, as DuckDB splits it: the normalised text that was
+    checked and the text to run. MigrationError if any statement is not additive."""
+    try:
+        with duckdb.connect(":memory:") as parser:
+            parsed = [(s.type, s.query) for s in parser.extract_statements(sql)]
+    except duckdb.Error as exc:
+        # DuckDB's message quotes the file, so only the error class is kept
+        raise MigrationError(f"the migration does not parse ({type(exc).__name__})") from None
+    if not parsed:
         raise MigrationError("empty migration")
-    for stmt in statements:
+    out: list[tuple[str, str]] = []
+    for kind, query in parsed:
+        if kind not in ADDITIVE_TYPES:
+            raise MigrationError(f"only CREATE and ALTER statements: found {kind.name}")
+        stmt = " ".join(_TOKENS.sub(_bare, query).lower().split()).rstrip("; ")
+        if ";" in stmt:
+            raise MigrationError("a statement that DuckDB reads as one holds a ';'")
         if not any(p.match(stmt) for p in ALLOWED):
             raise MigrationError(f"only CREATE TABLE/VIEW/INDEX and ADD COLUMN: {stmt[:60]!r}")
         bad = sorted(set(re.findall(r"[a-z_]+", stmt)) & FORBIDDEN)
         if bad:
             raise MigrationError(f"keywords not allowed in a migration: {bad}")
-    return statements
+        out.append((stmt, query))
+    return out
+
+
+def check_migration(sql: str) -> list[str]:
+    """The normalised statements of one migration file, or MigrationError if any is not additive."""
+    return [stmt for stmt, _ in _checked(sql)]
 
 
 def load_migrations(migrations_dir: Path) -> list[Migration]:
@@ -197,7 +238,8 @@ def open_store(path: Path, name: str, migrations_dir: Path) -> duckdb.DuckDBPyCo
         for m in pending:
             con.begin()
             try:
-                con.execute(m.sql)
+                for _, query in _checked(m.sql):
+                    con.execute(query)
                 con.execute(
                     "INSERT INTO schema_versions VALUES (?, ?, ?, ?, ?)",
                     [name, m.version, datetime.now(UTC).replace(tzinfo=None), m.file, m.sha256],
