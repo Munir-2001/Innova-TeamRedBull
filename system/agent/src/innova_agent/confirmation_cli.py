@@ -15,8 +15,10 @@ Input JSON:
      "email_updates": [{"field": ..., "new_value": ..., "item_code": ..., "quantity": ...}]}
 
 With `pdf_text`, each line is first verified against the text layer (step 2); then it is
-compared with the PO lines (step 3). `po_lines: null` means the PO was not found. Nothing is
-stored or logged: the result goes to stdout only.
+compared with the PO lines (step 3). `po_lines: null` means the PO was not found. The verdict is
+`matched`, `mismatch` or `not_checked` (no value could be compared); `text_verified` is false when
+`pdf_text` is too short to be a text layer (a scanned PDF). Nothing is stored or logged: the result
+goes to stdout only.
 """
 
 import argparse
@@ -66,14 +68,21 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
     """Verify (when PDF text is given) and check one confirmation; returns a JSON-able dict."""
     lines = [_line(r) for r in payload.get("lines", [])]
     notes: list[str] = []
+    text_verified = True
     if payload.get("pdf_text") is not None:
         lines, report = verify_confirmation(lines, payload["pdf_text"], payload.get("alt_text", ""))
         notes = list(report.notes)
+        text_verified = report.text_layer
     raw_po = payload.get("po_lines")
     po_lines = None if raw_po is None else [_po_line(r) for r in raw_po]
     updates = [EmailUpdate(**u) for u in payload.get("email_updates", [])]
     result = check_confirmation(
-        lines, po_lines, updates, notes, po_number=str(payload.get("po_number", ""))
+        lines,
+        po_lines,
+        updates,
+        notes,
+        po_number=str(payload.get("po_number", "")),
+        text_verified=text_verified,
     )
     return dataclasses.asdict(result)
 

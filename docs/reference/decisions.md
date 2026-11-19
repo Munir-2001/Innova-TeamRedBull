@@ -1250,3 +1250,10 @@ No `innova-agent` command or `make` target changed.
 - **The key is read from the settings only** (`.env`), not from the shell by the script. `--model` defaults to `HAIKU_MODEL`.
 - **The SDK logger is kept at WARNING** (`anthropic`, next to `httpx` and `httpcore`): at debug level the SDK logs request bodies.
 - **Not verified:** the first real call through the SDK transport. The body is the one of the earlier real runs, the transport is not; the `anthropic` package is not installed here, so the test that a real SDK client stops at the test guard is skipped locally. To run by the owner.
+
+## 2026-11-19 — Confirmation check: "matched" only when something was compared
+- **Question:** the verdict was `matched` whenever there was no mismatch, also with no lines at all, with every value blank, or when the PO line has no date (that path recorded no check). **Choice:** a third verdict `not_checked`: no mismatch and no check with status `ok` or `info`. `mismatch` is unchanged and wins. The result also carries `n_ok` and `n_unknown` (checks by status). **Why:** "nothing differs" and "nothing was looked at" must not read the same on the list.
+- **`info` counts as compared** (a lower confirmed price): the two prices were read and compared, so the verdict is `matched`. `n_ok` counts status `ok` only.
+- **PO line without `d_original`:** a `Delivery date` check with status `unknown` and "no date on PO", instead of no check. No note is added, and the line is left out of the "order of deliveries" comparison as before.
+- **Scanned PDF (Q7):** `check_confirmation(..., text_verified=True)`; the result carries the flag and the verdict does not depend on it. The CLI passes the verify report's `text_layer`; without `pdf_text` no verification was asked and the flag stays true. **Why:** the values are still compared; how to show an unverified reading is the screen's choice.
+- **Nothing is wired:** the module has no caller but the hand-run CLI, so no screen or stored value changes meaning.

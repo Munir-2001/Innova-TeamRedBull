@@ -16,6 +16,8 @@ here, in plain code, so the same input always gives the same verdict. Rules:
 - the delivery date is compared with the ORIGINAL requested date `d_original` (the stable date
   of the PO line, never the current due date); later is a mismatch, earlier a note;
 - a blank, zero or hidden quantity or price is "not checked", never a mismatch;
+- the verdict is `matched` only when at least one value was compared and none differs; with
+  no mismatch and nothing compared it is `not_checked`;
 - a confirmation line not on the PO plus a PO line not confirmed, with the same quantity, is one
   `wrong_item` mismatch (most likely the wrong code);
 - the same price gap or date slip on several lines is shown once.
@@ -150,13 +152,21 @@ class Totals:
 
 @dataclass(frozen=True)
 class ConfirmationResult:
-    verdict: Literal["matched", "mismatch"]
+    """`not_checked` = no mismatch, and no check that compared a value (status `ok` or `info`).
+
+    `text_verified` False = the values were not checked against the PDF text (a scanned PDF);
+    they are compared all the same and the verdict does not depend on it."""
+
+    verdict: Literal["matched", "mismatch", "not_checked"]
     severity: Severity | None
     confirmation_lines: tuple[ConfirmationLine, ...]
     checks: tuple[Check, ...]
     mismatches: tuple[Mismatch, ...]
     notes: tuple[str, ...]
     totals: Totals
+    n_ok: int  # checks with status `ok`
+    n_unknown: int  # checks with status `unknown`
+    text_verified: bool = True
     rule: str = RULE_TEXT
 
 
@@ -385,8 +395,12 @@ def check_confirmation(
     verify_notes: Sequence[str] = (),
     po_number: str = "",
     cfg: ConfirmationConfig | None = None,
+    text_verified: bool = True,
 ) -> ConfirmationResult:
-    """Compare a confirmation with its PO. `po_lines` None = the PO was not found."""
+    """Compare a confirmation with its PO. `po_lines` None = the PO was not found.
+
+    `text_verified` is the verify step's `text_layer`; it is carried to the result unchanged.
+    """
     cfg = cfg or ConfirmationConfig()
     conf_lines, update_notes = apply_email_updates(lines, email_updates)
     acc = _Acc(notes=[*update_notes, *verify_notes])
@@ -401,7 +415,7 @@ def check_confirmation(
                 id="M1",
             )
         )
-        return _result(conf_lines, acc)
+        return _result(conf_lines, acc, text_verified)
 
     pairs, extra_idx, missing = _match(conf_lines, po_lines, cfg)
     for pair in pairs:
@@ -457,7 +471,7 @@ def check_confirmation(
             "prices not checked."
         )
     acc.mismatches = _merge(_detect_wrong_item(acc.mismatches, conf_lines), cfg)
-    return _result(conf_lines, acc)
+    return _result(conf_lines, acc, text_verified)
 
 
 def _check_pair(
@@ -644,6 +658,18 @@ def _check_date(
         )
         return
     if req is None:
+        acc.checks.append(
+            Check(
+                sub,
+                line_label,
+                "Delivery date",
+                "no date on PO",
+                fmt_date(cdate) + src,
+                "unknown",
+                "",
+                i,
+            )
+        )
         return
     days = (cdate - req).days
     acc.checks.append(
@@ -757,13 +783,22 @@ def _merge(mismatches: list[Mismatch], cfg: ConfirmationConfig) -> list[Mismatch
     return [replace(m, id=f"M{n}") for n, m in enumerate(out, 1)]
 
 
-def _result(conf_lines: Sequence[ConfirmationLine], acc: _Acc) -> ConfirmationResult:
+def _result(
+    conf_lines: Sequence[ConfirmationLine], acc: _Acc, text_verified: bool
+) -> ConfirmationResult:
     severity = max(
         (m.severity for m in acc.mismatches), key=lambda s: SEVERITY_ORDER[s], default=None
     )
     has_prices = acc.po_total > 0 or acc.conf_total > 0
+    verdict: Literal["matched", "mismatch", "not_checked"]
+    if acc.mismatches:
+        verdict = "mismatch"
+    elif any(c.status in ("ok", "info") for c in acc.checks):
+        verdict = "matched"
+    else:
+        verdict = "not_checked"
     return ConfirmationResult(
-        verdict="mismatch" if acc.mismatches else "matched",
+        verdict=verdict,
         severity=severity,
         confirmation_lines=tuple(conf_lines),
         checks=tuple(acc.checks),
@@ -776,4 +811,7 @@ def _result(conf_lines: Sequence[ConfirmationLine], acc: _Acc) -> ConfirmationRe
             has_prices=has_prices,
             complete=acc.complete and has_prices,
         ),
+        n_ok=sum(c.status == "ok" for c in acc.checks),
+        n_unknown=sum(c.status == "unknown" for c in acc.checks),
+        text_verified=text_verified,
     )
