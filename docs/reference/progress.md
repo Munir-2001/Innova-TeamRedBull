@@ -255,6 +255,30 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - 14 Nov, review fixes (#46): PDFs off by default (`extract.read_pdfs`), `num_ctx` 16,384 with smaller budgets and the prompt size per email, PyMuPDF 1.x imported lazily, one shared date recogniser (`steps/shared/dates.py`), forwarded PDFs as context, `explicit_pdf`, fair attachment budget, PDF counts, `pdf_truncated`, label-score per `prompt_version`. To run on silver: the 200-email pilot, the cleaning loss with the new recogniser, the full-mailbox time of both passes, the pypdf / pdfminer comparison.
 - 14 Nov: the PDF text layer is now read with pdfplumber (MIT) instead of PyMuPDF (AGPL-3.0), after a comparison of nine libraries (report §8): the only one that kept every table row on one line, as PyMuPDF did. Test PDFs are written by hand. To confirm on silver: the 40-PDF accuracy set.
 
+## Order confirmations, step 1 of 6: PDF reader on Claude Haiku (15 Nov 2026, branch `feat/confirmations`)
+- New `steps/shared/llm/anthropic.py`: `PdfJsonExtractor`, `FakePdfExtractor` (default), `AnthropicPdfExtractor` (httpx, model `claude-haiku-5-5`, forced schema tool, injectable HTTP client), `build_pdf_extractor`. Off by default; not called by the app yet. Tests: `test_llm_anthropic.py` (no network). Manual check: `system/agent/scripts/try_pdf_extractor.py`, needs `ANTHROPIC_API_KEY`, to run only after the data agreement with Innova.
+- No existing code changed except the docs tool's entry point list (decisions, 15 Nov). Synthetic engine run byte-identical before and after in all four modes (announced/risk x T2 off/median), impact-compare PARITY.
+
+## Order confirmations, step 2 of 6: reading and normalization (15 Nov 2026, branch `feat/confirmations`)
+- New package `steps/confirmations/`: `schema.py` (values as text, forced-tool schema, no personal fields), `prompt.py` (`conf-v1`), `normalize.py` (numbers IT/EN with the ambiguity rule, dates via `steps/shared/dates.py`, order references, units), `read.py` (`select_pdfs`, `read_confirmation` with status). Manual check: `system/agent/scripts/try_confirmation_reader.py` (not run: needs the key and the data agreement). Nothing stored, nothing wired into the app.
+- Tests: normalization, PDF selection, three synthetic layouts (Italian 2 pages, English, Italian "Vs. riferimento") and the error paths, all with the fake extractor; conftest guards (no key, no request to api.anthropic.com) with their own test.
+- Synthetic engine run byte-identical before and after in all four modes, impact-compare PARITY.
+- Next (step 3): store the readings, match order references and items with the ERP purchase orders.
+
+## Order confirmations, step 2b: fixes after the first real run (15 Nov 2026, branch `feat/confirmations`)
+- The first real run on 3 confirmations showed swapped item codes, `date_kind` always unknown, the requested date never filled, a date missing although in the evidence, and one `schema_error` with no detail. Fixed in `steps/confirmations/`: swapped codes put back by the Innova code shape (`item_fix`), date kind from the label (`date_kind_source`), `missing_but_in_evidence` flag, type tolerance (`from_number`, out-of-enum fallbacks, `coerced`), `error_fields` on schema errors, order references with a year, prompt `conf-v2`.
+- Synthetic layouts A, B, C now reproduce those cases in shape. Synthetic engine run byte-identical in all four modes, impact-compare PARITY.
+- To do: re-run the script on the same 3 confirmations and compare with the first run.
+
+
+## Order confirmations, step 2c: Innova's order reference by label, stability check (17 Nov 2026, branch `feat/confirmations`)
+- The second real run (conf-v2) showed a supplier code taken as the order number, the supplier code copied into `innova_item`, and answers changing between runs on the same PDF. Fixed in `steps/confirmations/`: prompt `conf-v3` (every header reference with its label), the code chooses Innova's order by label (`order_ref`, `order_ref_source`), `parse_order_ref` refuses numbers glued to letters, `innova_item` cleared when equal to `supplier_item`. The script gets `--repeat N` (stability report on stderr, no values).
+- Tests: targeted confirmation, guard and Anthropic tests green, `make lint` (Python part) and `make step-docs-check` green. Not run in this step: PARITY and the full `make test` (no file the engine uses changed); the web lint (pnpm not installed on this shell).
+- To do: re-run the script on the 3 confirmations with `--repeat 3`.
+
+## Order confirmations, step 2d and PR preparation (17 Nov 2026, branch `feat/confirmations-pr`)
+- Third real run (conf-v3, 3 confirmations × 3 repetitions): right order number and stable lines on all 3. Fixed the three defects left: empty markers ("N/A") become None, header references without digits are dropped before the choice (a person's name came back once), the currency is kept only when it looks like one. Prompt `conf-v4`.
+- Branch copied to `feat/confirmations-pr` and rebased on `origin/dev` (#43, #46, #47, #48); `feat/confirmations` kept as it was. Wiring the extractor to the consent guard (#52) is the next step.
 ## Follow-ups of the #46 review (17 Nov 2026, branch `fix/pdf-followups`)
 - Done, with tests: the date reader no longer reads "may 12 units" / "marzo 15 pezzi" as dates (1); `num_ctx` 6,144 body only and 16,384 only with PDFs (2); `explicit_pdf` is `explicit` in Part A's `delay_events`, the store keeps the detail (3); a terms page with a date, week number or quantity is kept (5); `scripts/check_ollama_tokens.py`, a one-off check of Ollama's token counts on invented text (6). Already done before: mailbox `read_pdfs` default `False` (4), the old-schema store test (7). Choices in `decisions.md` (17 Nov).
 - **Not yet run (6):** `cd system/agent && uv run python scripts/check_ollama_tokens.py` with `--num-ctx 6144` and `--num-ctx 16384`. This laptop does not have enough VRAM for the extraction model; run on silver when the GPU is free. Exit 1 = `ctx_full` cannot be trusted.
