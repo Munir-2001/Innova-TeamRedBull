@@ -100,7 +100,11 @@ class LLMProvider(Protocol):
         ...
 
 
-NUM_CTX = 16384  # Ollama context window of the extraction call (tokens, prompt + answer)
+# Ollama context window of the extraction call (tokens, prompt + answer), per prompt version:
+# body only (v3) = silver's `ask()` value, the prompt (~12k chars, ~4k tokens) leaves ~2k to answer;
+# with PDFs (v3pdf) up to 24,000 more chars of attachments need the larger window.
+NUM_CTX_BODY, NUM_CTX_PDF = 6144, 16384
+NUM_CTX = NUM_CTX_PDF
 
 
 class FakeProvider:
@@ -193,8 +197,8 @@ class OllamaProvider:
 
     def extract_json(self, system: str, user: str, schema: dict[str, Any], timeout_s: float) -> str:
         """One /api/chat call with `format` = the schema, as silver's llm_v3.py `ask()`:
-        temperature 0, keep_alive 1h, `num_ctx` from the config (silver's 6,144 is too small once
-        PDFs are in the prompt: Ollama cuts a longer prompt without an error). Keeps Ollama's
+        temperature 0, keep_alive 1h, `num_ctx` from the config (6,144 body only as silver's,
+        16,384 with PDFs: Ollama cuts a longer prompt without an error). Keeps Ollama's
         token counts in `last_tokens`. Errors propagate; the caller records them."""
         self.last_tokens = None
         response = httpx.post(
