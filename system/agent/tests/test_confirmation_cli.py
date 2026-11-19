@@ -131,3 +131,31 @@ def test_run_reports_an_unreadable_email_update() -> None:
     assert (conf["quantity"], conf["unread_updates"]) == (10, ("quantity",))
     statuses = {c["field"]: c["status"] for c in out["checks"]}
     assert statuses == {"Quantity": "unknown", "Unit price": "ok", "Delivery date": "unknown"}
+
+
+@pytest.mark.parametrize(
+    ("case", "line_amount", "line_value", "status"),
+    [
+        ("neither", None, None, "unknown"),
+        ("both", 90.0, 90.0, "ok"),
+        ("only_the_confirmation", 90.0, None, "unknown"),
+        ("only_the_po", None, 90.0, "unknown"),
+    ],
+)
+def test_run_passes_the_amounts_only_when_given(
+    case: str, line_amount: float | None, line_value: float | None, status: str
+) -> None:
+    # 10.00 less 10% on the PO; the supplier prints the net 9.00 next to the same discount
+    line: dict[str, object] = {**LINE, "unit_price": 9.0, "discount_pct": 10}
+    po_line: dict[str, object] = {**PO[0], "unit_price": 10.0, "discount_pct": 10}
+    if line_amount is not None:
+        line["line_amount"] = line_amount
+    if line_value is not None:
+        po_line["line_value"] = line_value
+    out = run({"lines": [line], "po_lines": [po_line]})
+    assert out["confirmation_lines"][0]["line_amount"] == line_amount, case
+    (price,) = [c for c in out["checks"] if c["field"] == "Unit price"]
+    assert price["status"] == status, case
+    assert len([n for n in out["notes"] if "basis `unknown`" in n]) == (
+        (line_amount is None) + (line_value is None)
+    ), case
