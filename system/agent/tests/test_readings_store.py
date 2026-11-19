@@ -104,6 +104,20 @@ def test_readings_latest_picks_the_right_one(store: ReadingsStore) -> None:
     store.close()
 
 
+def test_key_counts_are_the_successful_readings_per_key(tmp_path: Path) -> None:
+    path = tmp_path / "readings.duckdb"
+    with ReadingsStore(path) as store:
+        assert store.key_counts() == {}
+        store.insert_failure({**_run(QWEN, "m1"), "status": "failed", "error": "timeout"})
+        store.insert_reading(_run(QWEN, "m1", attempt=2), [])
+        store.insert_reading(_run(QWEN, "m2"), [])
+        store.insert_reading(_run(HAIKU, "m1"), [])
+        store.insert_failure({**_run(FAKE, "m1"), "status": "failed", "error": "timeout"})
+        assert store.key_counts() == {QWEN: 2, HAIKU: 1}  # a key with failures only is no key
+    with ReadingsStore.read_only(path) as reader:
+        assert reader.key_counts() == {QWEN: 2, HAIKU: 1}
+
+
 def test_insert_only_guards(store: ReadingsStore) -> None:
     ok = _run(QWEN, "m1")
     store.insert_reading(ok, [_line(ok, 1, date(2025, 5, 2))])

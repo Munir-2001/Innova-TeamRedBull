@@ -29,6 +29,7 @@ from steps.s02_delay_event.llm_v3 import V3Reading
 from steps.s02_delay_event.readings_store import ReadingKey, ReadingsStore
 from steps.s03_po_line.delay_events import EmailInput
 from steps.s03_po_line.package_events import InMemoryEventInputs, write_delay_events
+from steps.s03_po_line.store_inputs import LazyStoreEventInputs
 from steps.shared.contract import schema as cs
 from steps.shared.nightly.config import NightlyConfig, NightlyConfigError, load_config
 from steps.shared.stores import originals
@@ -528,6 +529,49 @@ def test_a_store_night_publishes_the_in_memory_builders_delay_events(
     assert [r["step"] for r in _log(cfg)] == [
         "package", "extract", "events", "analytics", "swap", "run",
     ]  # fmt: skip
+
+
+def test_a_wrong_reading_key_fails_the_night_and_keeps_current(
+    source: Path, po: OpenLine, tmp_path: Path
+) -> None:
+    own = {"provider": "fake", "model": "qwen2.5:14b", "prompt_version": "v3"}
+    wrong = {**own, "model": "altro-modello"}
+
+    def night(key: dict[str, str], as_of: date) -> tuple[NightlyConfig, runner.RunOutcome]:
+        cfg = _night_config(
+            tmp_path,
+            source,
+            po,
+            readings="v2",
+            stores={"root": "stores"},
+            delay_events={"source": "store", "reading_key": key},
+        )
+        assert cfg.stores.mail is not None and cfg.stores.readings is not None
+        reader = LazyStoreEventInputs(cfg.stores.mail, cfg.stores.readings, ReadingKey(**key))
+        try:
+            return cfg, run_nightly(
+                cfg, ("export", "extract"), as_of, extractor=_provider(po), events_reader=reader
+            )
+        finally:
+            reader.close()
+
+    cfg, first = night(own, AS_OF)
+    assert first.ok, first.error
+    assert first.steps["events"]["readings_for_key"] == 2
+    assert first.steps["events"]["extract_key_differs"] == 0
+    before = os.readlink(cfg.current)
+    published = _contract_files(cfg.current)
+
+    cfg, second = night(wrong, AS_OF + timedelta(days=1))
+
+    assert not second.ok and second.failed_step == "events"
+    assert second.error == (
+        "EventsError: no reading under delay_events.reading_key; the store holds 1 other key(s)"
+    )
+    assert os.readlink(cfg.current) == before and _contract_files(cfg.current) == published
+    assert sorted(p.name for p in cfg.packages_dir.iterdir()) == [Path(before).name]
+    record = next(r for r in reversed(_log(cfg)) if r["step"] == "events")
+    assert record["status"] == "failed" and "altro-modello" not in json.dumps(record)
 
 
 def test_a_store_night_without_stores_fails_loudly(

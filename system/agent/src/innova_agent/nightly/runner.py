@@ -52,7 +52,7 @@ from steps.s01_email_in.export import ExportError, run_export
 from steps.s01_email_in.mailbox import MailboxError
 from steps.s01_email_in.package import copy_package, replace_table
 from steps.s01_email_in.sqlguard import UnsafeSqlError
-from steps.s02_delay_event.extract import ExtractError, build_extractor, run_extract
+from steps.s02_delay_event.extract import ExtractError, build_extractor, reading_key, run_extract
 from steps.s03_po_line.package_events import EventInputs, EventsError, write_delay_events
 from steps.s08_supplier_score.score import ScoreError, run_score
 from steps.shared.contract import schema as cs
@@ -406,7 +406,7 @@ def _run_locked(
             events_package = package
             step(
                 "events",
-                lambda: write_delay_events(events_package, events_reader, cfg.extract, as_of),
+                lambda: _events(cfg, events_package, events_reader, as_of),
             )
         if "score" in steps and cfg.score is not None and package is not None:
             score_cfg, target = cfg.score, package
@@ -451,6 +451,22 @@ def _prepare(
         raise NightlyError("no current package to score: run the export step first")
     copy_package(previous, package)
     return {"copied_from_current": 1}
+
+
+def _events(
+    cfg: NightlyConfig, package: Path, reader: EventInputs | None, as_of: date
+) -> dict[str, int]:
+    """The events step, plus `extract_key_differs`: 1 when the night's own readings go under
+    another key than `delay_events.reading_key`. Shown, not refused: an imported key or a
+    shadow run of another model is a legitimate setup."""
+    counts = write_delay_events(package, reader, cfg.extract, as_of)
+    linked = cfg.delay_events.reading_key
+    if cfg.extract is not None and linked is not None:
+        own = reading_key(cfg.extract)
+        counts["extract_key_differs"] = int(
+            own.params() != [linked.provider, linked.model, linked.prompt_version]
+        )
+    return counts
 
 
 def _score(score_cfg: ScoreConfig, package: Path, as_of: date) -> dict[str, Any]:

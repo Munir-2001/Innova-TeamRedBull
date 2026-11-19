@@ -160,11 +160,12 @@ Code: `steps/s03_po_line/package_events.py` (plan S9). The step runs only with `
 
 **Fails the night (and `current` stays) when:**
 - there is no reader, or a store file is missing under `stores.root`. `innova-agent nightly` builds the reader (`store_inputs.LazyStoreEventInputs`) over `mail.duckdb` and `readings.duckdb` with `delay_events.reading_key`, and opens them read-only only when `events` starts (after `extract` has closed them). It never writes an empty table.
+- the store holds mail but no successful reading under `delay_events.reading_key` (counted over the whole store, not only up to `as_of`): a mistyped key would otherwise publish an empty table as a quiet night. The error holds the setting's name and the number of other keys in the store, never a key's values. Raised before the table is replaced. `simulate --source store` is refused the same way (a message and exit code 1); a simulated day whose mail is not read yet passes as long as the key has a reading anywhere in the store.
 - the `extract` section is missing (no linking or sender config);
 - the package is real on `MACHINE=laptop` (checked before anything is read);
 - a row does not fit the contract.
 
-**Log:** counts only: `emails`, `emails_after_as_of`, `emails_read`, `lines`, `usable_lines`, `order_level_events`, `excluded`, `delay_events`, `contract_warnings`.
+**Log:** counts only: `emails`, `emails_after_as_of`, `emails_read`, `lines`, `usable_lines`, `order_level_events`, `excluded`, `delay_events`, `contract_warnings`; with the store-backed reader also `readings_for_key` (successful readings under the key, store-wide); in the nightly also `extract_key_differs` (1 when the night's own readings, `extract.provider` / `extract.model` / prompt, go under another key than `delay_events.reading_key`: shown, not refused, since an imported key or a shadow run of another model is legitimate).
 
 ## 3b. Stores, originals and the run catalog (all off by default)
 
@@ -195,6 +196,8 @@ The config refuses `readings: v2` without `stores.root`, and `source: store` wit
 2. `make readings-import` (start with `DRY_RUN=1`) into `<stores.root>`: silver's v3 readings and the mailbox parse, under their own key.
 3. Set `stores.root` and `extract.readings: v2`; run a few nights with `source: export` and check the catalog and the extract counts.
 4. Set `delay_events.source: store` and `reading_key` (the imported key, or the nightly's own); compare with `link-replay` / `simulate --source store` first.
+
+The order matters: a `source: store` night whose stores hold mail but no reading under `reading_key` yet fails at `events` by design (§3a), and `current` stays. Import or extract under that key first (steps 2-3).
 
 ## 4. `score`: weekly risk scores
 

@@ -23,7 +23,12 @@ from steps.s02_delay_event.clean import clean_line
 from steps.s02_delay_event.llm_v3 import V3Reading
 from steps.s02_delay_event.readings_store import ReadingKey, ReadingsStore
 from steps.s03_po_line.delay_events import EmailInput
-from steps.s03_po_line.package_events import InMemoryEventInputs, write_delay_events
+from steps.s03_po_line.package_events import (
+    EventInputs,
+    EventsError,
+    InMemoryEventInputs,
+    write_delay_events,
+)
 from steps.s03_po_line.store_inputs import StoreEventInputs
 from steps.shared.contract import schema as cs
 from steps.shared.engine.keys import event_key_of
@@ -291,6 +296,95 @@ def test_a_reading_of_another_key_is_not_used(po: OpenLine, tmp_path: Path) -> N
     [email] = other.emails(AS_OF)
 
     assert email.reading is None and email.line_nos is None
+    mail_store.close()
+    readings.close()
+
+
+def _other_key_reading(readings: ReadingsStore) -> None:
+    """One successful reading under a second key, of a message the mail store does not hold."""
+    key = asdict(replace(KEY, model="second-model"))
+    run = {"run_id": "r2", "message_id": "elsewhere", **key, "attempt": 1, "status": "ok"}
+    readings.insert_reading({**run, "sent_date": AS_OF, "n_lines": 0}, [])
+
+
+@pytest.mark.parametrize(
+    ("key", "for_key"),
+    [
+        (KEY, 2),
+        (replace(KEY, provider="altro"), 0),
+        (replace(KEY, model="altro-modello"), 0),
+        (replace(KEY, prompt_version="v9"), 0),
+    ],
+    ids=["the key", "wrong provider", "wrong model", "wrong prompt"],
+)
+def test_counts_name_the_key(po: OpenLine, tmp_path: Path, key: ReadingKey, for_key: int) -> None:
+    later = AS_OF + timedelta(days=3)  # read already, sent after as_of: counted all the same
+    mails = [
+        Mail(_mail(1, at(AS_OF), "t"), _reading([_line(po)])),
+        Mail(_mail(2, at(later), "t"), _reading([_line(po)])),
+    ]
+    mail_store, readings, _ = _night(tmp_path, mails)
+    _other_key_reading(readings)
+    store = StoreEventInputs(mail_store, readings, key)
+
+    for as_of, emails in ((AS_OF, 1), (AS_OF - timedelta(days=5), 0)):
+        assert len(store.emails(as_of)) == emails
+        assert store.counts["readings_for_key"] == for_key  # store-wide, not cut at as_of
+        assert store.counts["reading_keys_in_store"] == 2
+    mail_store.close()
+    readings.close()
+
+
+WRONG = ReadingKey("altro", "altro-modello", "v9")
+KEY_CASES: list[tuple[str, int, ReadingKey | None, bool]] = [
+    # (case, emails stored, the reader's key (None: InMemoryEventInputs), refused)
+    ("mail, key absent, another key present", 1, WRONG, True),
+    ("mail, key present", 1, KEY, False),
+    ("empty mail store", 0, WRONG, False),
+    ("in-memory reader", 1, None, False),
+]
+
+
+@pytest.mark.parametrize(
+    ("stored", "key", "refused"), [c[1:] for c in KEY_CASES], ids=[c[0] for c in KEY_CASES]
+)
+def test_a_key_with_no_readings_fails_the_step(
+    original: Path,
+    po: OpenLine,
+    extract: ExtractConfig,
+    tmp_path: Path,
+    stored: int,
+    key: ReadingKey | None,
+    refused: bool,
+) -> None:
+    body = f"Ordine {po.n}: nuova data di consegna 10/07/2025"
+    mails = [Mail(_mail(1, at(AS_OF), body), _reading([_line(po)]))][:stored]
+    mail_store, readings, expected = _night(tmp_path, mails)
+    reader: EventInputs = (
+        InMemoryEventInputs(expected)
+        if key is None
+        else StoreEventInputs(mail_store, readings, key)
+    )
+    package = tmp_path / "pkg"
+    shutil.copytree(original / cs.CONTRACT_DIR, package / cs.CONTRACT_DIR)
+    files = [package / cs.CONTRACT_DIR / name for name in (cs.DELAY_EVENTS.file, "MANIFEST.json")]
+    before = [f.read_bytes() for f in files]
+
+    if refused:
+        with pytest.raises(EventsError, match="delay_events.reading_key") as caught:
+            write_delay_events(package, reader, extract, AS_OF)
+        message = str(caught.value)
+        assert "the store holds 1 other key(s)" in message
+        for value in (*KEY.params(), *WRONG.params()):
+            assert value not in message
+        assert [f.read_bytes() for f in files] == before  # raised before the table is replaced
+    else:
+        counts = write_delay_events(package, reader, extract, AS_OF)
+        assert counts["delay_events"] == stored and counts["emails"] == stored
+        if key is None:
+            assert "readings_for_key" not in counts
+        else:
+            assert counts["readings_for_key"] == stored
     mail_store.close()
     readings.close()
 

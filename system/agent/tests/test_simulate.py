@@ -30,12 +30,20 @@ from innova_agent.nightly.simulate import (
 )
 from innova_agent.pipeline.options import PipelineOptions
 from steps.s01_email_in.mail_store import MailStore
+from steps.s01_email_in.mailbox import parse_message
 from steps.s02_delay_event.readings_store import ReadingsStore
 from steps.s03_po_line.delay_events import EmailInput
 from steps.s03_po_line.package_events import InMemoryEventInputs
 from steps.shared.contract import schema as cs
 from steps.shared.nightly.config import ExtractConfig
-from tests.nightly_helpers import OWN_DOMAIN, at, export_section, open_po_line
+from tests.nightly_helpers import (
+    OWN_DOMAIN,
+    FakeMail,
+    at,
+    export_section,
+    mail_bytes,
+    open_po_line,
+)
 
 START, END = date(2025, 6, 15), date(2025, 6, 17)  # a Sunday and the two busiest days
 FAST = PipelineOptions(include_predicted=False)
@@ -358,3 +366,44 @@ def test_a_store_behind_the_code_is_refused(
     assert _file_state(readings) == before
     assert not (readings.parent / "backups").exists()
     assert not (tmp_path / "sims").exists()
+
+
+@pytest.mark.parametrize(
+    ("key", "code"),
+    [("fake/fake-model/v3-test", 0), ("fake/altro-modello/v3-test", 1)],
+    ids=["a key read only on a later day", "a key without any reading"],
+)
+def test_store_source_refuses_only_a_key_without_any_reading(
+    package: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], key: str, code: int
+) -> None:
+    args, mail, readings = _store_args(package, tmp_path)
+    day = date(2025, 6, 16)  # the simulated day: its mail is not read yet
+    with MailStore(mail) as mails:
+        ids = [
+            mails.add(parse_message(mail_bytes(_fake_mail(n, sent))), "run-1")
+            for n, sent in ((1, day), (2, date(2025, 6, 20)))
+        ]
+    run = {"run_id": "r1", "message_id": ids[1], "attempt": 1, "status": "ok", "n_lines": 0}
+    with ReadingsStore(readings) as store:
+        store.insert_reading(
+            {**run, "provider": "fake", "model": "fake-model", "prompt_version": "v3-test"}, []
+        )
+
+    assert cli.main([*args[:-1], key]) == code
+
+    err = capsys.readouterr().err
+    if code:
+        assert err.strip() == (
+            "no reading under delay_events.reading_key; the store holds 1 other key(s)"
+        )
+        assert "Traceback" not in err and "altro-modello" not in err and "fake" not in err
+    else:
+        [done] = (tmp_path / "sims").glob("*/days/2025-06-16.json")
+        step = json.loads(done.read_text("utf-8"))["events_step"]
+        assert (step["emails"], step["emails_read"], step["readings_for_key"]) == (1, 0, 1)
+
+
+def _fake_mail(n: int, sent: date) -> FakeMail:
+    return FakeMail(
+        f"<s{n}@supplier.example.test>", "vendite@supplier.example.test", "Ordine", "t", at(sent)
+    )
