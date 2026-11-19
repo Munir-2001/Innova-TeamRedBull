@@ -18,6 +18,15 @@ from innova_agent.machine import (
 
 FAKE_KEY = "sk-test-not-a-real-key-123"
 CONSENT = "NDA-2026-11-16"
+SWITCH_LIKE = [
+    "false", "False", " FALSE ", "0", "1", "no", "off", "true", "yes", "on", "none", "null",
+    "x", "abc",
+]  # fmt: skip
+NOT_A_REFERENCE = (
+    "cloud LLM refused for agent analysis: CLOUD_LLM_CONSENT must be the reference of the "
+    "written permission, not a switch (boolean-like words and anything under 6 characters "
+    "are refused)"
+)
 
 
 def _settings(**values: Any) -> Settings:
@@ -31,6 +40,7 @@ def _settings(**values: Any) -> Settings:
         ("laptop", "", "analysis", FAKE_KEY, "analysis", "CLOUD_LLM_CONSENT"),
         ("silver", "", "analysis", FAKE_KEY, "analysis", "CLOUD_LLM_CONSENT"),
         ("silver", "   ", "analysis", FAKE_KEY, "analysis", "CLOUD_LLM_CONSENT"),
+        *[("silver", v, "analysis", FAKE_KEY, "analysis", NOT_A_REFERENCE) for v in SWITCH_LIKE],
         ("silver", CONSENT, "", FAKE_KEY, "analysis", "CLOUD_LLM_AGENTS"),
         ("silver", CONSENT, "email", FAKE_KEY, "analysis", "CLOUD_LLM_AGENTS"),
         ("silver", CONSENT, "analysis,email", FAKE_KEY, "intake", "CLOUD_LLM_AGENTS"),
@@ -57,6 +67,11 @@ def test_guard_table(
     message = str(err.value)
     assert refused_by in message
     assert FAKE_KEY not in message and CONSENT not in message
+    if refused_by == NOT_A_REFERENCE:
+        # Short values ("no", "on", "x") occur inside the wording, so the proof that the value
+        # is not echoed is the whole message: it is the same fixed text for every value.
+        assert message == NOT_A_REFERENCE
+        assert repr(consent.strip()) not in message and f'"{consent.strip()}"' not in message
 
 
 def test_defaults_refuse_every_agent() -> None:

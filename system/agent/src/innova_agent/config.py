@@ -67,7 +67,9 @@ class Settings(BaseSettings):
     cloud_llm_consent: str = Field(
         default="",
         description="Reference of the written permission for cloud LLMs (e.g. the NDA id and "
-        "date). Empty = every cloud call is refused, also on the test fixtures.",
+        "date). Empty = every cloud call is refused, also on the test fixtures. It is a "
+        "reference, not a switch: boolean-like words (false, true, 0, yes, off, none ...) and "
+        "anything under 6 characters are refused too.",
     )
     cloud_llm_agents: str = Field(
         default="",
