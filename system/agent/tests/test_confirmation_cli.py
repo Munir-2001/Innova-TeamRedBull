@@ -114,3 +114,20 @@ def test_cli_prints_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     )
     assert main(["confirmation-check", str(src)]) == 0
     assert json.loads(capsys.readouterr().out)["verdict"] == "matched"
+
+
+def test_run_ignores_fields_the_check_sets_itself() -> None:
+    line = {**LINE, "unread_updates": ["quantity"], "pdf_values": [["quantity", "1"]]}
+    out = run({"lines": [line], "po_lines": PO})
+    (conf,) = out["confirmation_lines"]
+    assert (conf["unread_updates"], conf["pdf_values"]) == ((), ())
+    assert (out["verdict"], out["n_ok"]) == ("matched", 2)
+
+
+def test_run_reports_an_unreadable_email_update() -> None:
+    update = {"field": "quantity", "new_value": "some", "item_code": "KA-100", "quote": "q-1"}
+    out = run({"lines": [LINE], "po_lines": PO, "email_updates": [update]})
+    (conf,) = out["confirmation_lines"]
+    assert (conf["quantity"], conf["unread_updates"]) == (10, ("quantity",))
+    statuses = {c["field"]: c["status"] for c in out["checks"]}
+    assert statuses == {"Quantity": "unknown", "Unit price": "ok", "Delivery date": "unknown"}
