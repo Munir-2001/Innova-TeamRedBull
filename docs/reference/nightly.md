@@ -16,7 +16,7 @@ Code: `system/agent/src/innova_agent/nightly/` (runner, CLI), `steps/shared/nigh
 **What the jobs never do:**
 - write to the ERP, Cyberplan or the mailbox
 - send email
-- call the network, except Ollama on localhost when `extract.provider: ollama`
+- call the network, except Ollama on localhost when `extract.provider: ollama`, and the Anthropic API when `extract.provider: haiku` (through the cloud guard only; §2, "The cloud provider")
 - put an email body, subject, sender or data value in a log
 
 ## 1. Layout and runner
@@ -102,7 +102,7 @@ With `delay_events.source: store`, `delay_events` needs no view and is not read 
 
 | Table | One row per | Notes |
 |---|---|---|
-| `extract_runs` | attempt (`message_id`, `attempt`) | `status` ok/failed, `error` = a reason code (`provider_error:<Class>`, `invalid_json`, `invalid_output:<field>/<type>`, `missing_date`, `error:<Class>`), the reading's fields, `raw_json`, `seconds` |
+| `extract_runs` | attempt (`message_id`, `attempt`) | `status` ok/failed, `error` = a reason code (`provider_error:<Class>`, `model_stop:<reason>`, `invalid_json`, `invalid_output:<field>/<type>`, `missing_date`, `error:<Class>`), the reading's fields, `raw_json`, `seconds` |
 | `extract_lines` | extracted line (`message_id`, `line_no`) | The cleaned line (dates, `date_status`, `qty_status`, `split_status`, order number), the picked PO line, `match_level`, `match_confidence`, `qty_scope`, `qty_used`, `usable` |
 | `link_candidates` | candidate PO line per extracted line | `rank` (1 = the pick), level, confidence, hit flags |
 | view `delay_events_v` | usable line | A confirmed new date and a high or medium link, as silver's line-level `delay_events` |
@@ -114,6 +114,7 @@ With `delay_events.source: store`, `delay_events` needs no view and is not read 
    - With PDFs off, the prompt is `v3` (body only), as silver's run.
 2. **One `extract_json` call** with the v3 JSON schema, through a third protocol in `llm/provider.py`, `JsonExtractor`:
    - `OllamaProvider` posts `/api/chat` with `format` = the schema, temperature 0, `num_ctx` from `extract.num_ctx` (default 6,144 body only, as silver's `ask()`; 16,384 with `read_pdfs`, where 6,144 is too small) and `keep_alive` 1h, as silver's `ask()` does. Ollama's token counts are stored per email (`prompt_tokens`, `ctx_full`). Whether those counts hold with a long prompt (prompt cache, cut prompt) is checked once with `cd system/agent && uv run python scripts/check_ollama_tokens.py` (invented text only, GPU free; not yet run, see progress.md).
+   - `HaikuProvider` (`extract.provider: haiku`) sends the same system prompt, user prompt and schema as structured output. It is built by the runner, never by the step ("The cloud provider" below).
    - `FakeProvider` returns a valid reading with no facts.
    - `ScriptedExtractor` (`llm/scripted.py`) replays a script in tests.
 3. **Validation.** The output is validated by the pydantic `V3Reading`. A failure is recorded with the field names, never the values.
@@ -138,6 +139,20 @@ With `delay_events.source: store`, `delay_events` needs no view and is not read 
 - **The mailbox is under the machine lock** (19 Nov 2026): a night with `extract` asks the lock about the mailbox path (`output_root` when the mailbox has no path) before any step, whether or not a `current` package exists. Data not marked synthetic (`export.synthetic`, else the current package's manifest) is refused on `MACHINE=laptop`, and on `MACHINE=local` when the mailbox lies outside `REAL_DATA_ROOT` (exit 2, nothing written).
 - One email is one transaction: a crash loses only the email being read.
 - Primary keys reject a second write of a row, and the store class has no update or delete.
+
+**The cloud provider** (`extract.provider: haiku`, 19 Nov 2026). Prompt, schema, cleaning and linking are the ones above: the two providers differ by the model only.
+- **Settings needed** (`.env`, never the YAML): `CLOUD_LLM_CONSENT` = the reference of the written permission (not a switch), `intake` in `CLOUD_LLM_AGENTS`, `ANTHROPIC_API_KEY`; and the SDK: `uv sync --extra cloud`.
+- **Config rules** (refused when the file is loaded):
+  - `extract.model` must be set: the default is Ollama's model, and the readings are filed under the model's name
+  - `extract.readings: v2`: the legacy store keys by message-id only, so a cloud reading would mark the mail as read for every model
+  - a bound, `extract.limit` or `extract.since`: "already read" is per key, so the first night under a new key would otherwise send the whole mailbox
+- **Guard before any step.** The runner builds the provider in the pre-flight (`require_cloud`, agent `intake`), next to the machine lock and the fake-provider check. Building it makes no call. A refusal of the guard, or a missing SDK, ends the night there (exit 2, "nightly refused"): no package, no mail or readings store, the catalog row `failed`.
+- **Failures.** A model stop on one email (`model_stop:refusal`, `model_stop:max_tokens`, `model_stop:stop:<code>`) is that email's failure: stored at once, an attempt counted, never counted as "provider down". Every API error (`api:*`: a rejected request, a wrong model id, a server error) is a provider error, as for Ollama: `provider_down_after` in a row fail the step and nothing is stored. A request the API rejects is rejected for every email, so storing it per email would use up `max_attempts` on the whole mailbox.
+- **No probe.** The provider's `status()` makes no call (a probe would be a billed call), so it is never proof of life: with no reading in the run, timeouts fail the step.
+- **Time.** The SDK client retries once (`max_retries=1`): a timeout can cost 2 × `timeout_s` per email.
+- **What is counted.** The extract step's counts carry `cloud_calls` (every attempted call, failed ones too), `cloud_input_tokens` and `cloud_output_tokens`; its journal line carries `cloud` = agent, model, consent reference and the same three numbers (also on a failed step). With `readings: v2` each reading row holds provider, model, `tokens_in`, `tokens_out`; `ctx_full` is null (it compares with Ollama's window). The nightly writes no Postgres `agent_run` rows: the readings row, the journal and the catalog are its record.
+- **What is sent.** The v3 prompt: email date, subject, body, thread context. PDF text and attachment file names go out only with `read_pdfs: true`, which stays off.
+- **Not verified:** the first real call (structured output on the v3 schema). It is the owner's to run: 10 emails (`limit: 10`).
 
 **Filters** (counted, not stored):
 - already done
@@ -182,7 +197,7 @@ The config refuses `readings: v2` without `stores.root`, and `source: store` wit
 
 **Originals.** Every registered file is re-hashed (8 MiB chunks). A missing file, a size or checksum mismatch, an unreadable registry, or a configured registry that does not exist fails the night at step `originals`: no step runs, `current` stays, and the log holds counts and kinds only (`OriginalsError: 1 of 4 originals changed: mismatch_sha256 1`), never a path or a checksum. The verified entries are the run's `run_inputs` in the catalog.
 
-**Catalog.** `run_steps` gets one row per step (status, counts JSON, seconds) as it ends; `runs` gets one row at the end (`ok` / `failed`, `as_of`, `data_through`, `git_commit`, `config_hash` = sha256 of the validated config). A refused night (machine lock, fake provider) is recorded as `failed` and then refused as before. A catalog write that fails is logged as step `catalog` (class name only) and never changes the night's outcome or hides its error; the catalog then stops writing for that run, so `runs_ok` ignores it.
+**Catalog.** `run_steps` gets one row per step (status, counts JSON, seconds) as it ends; `runs` gets one row at the end (`ok` / `failed`, `as_of`, `data_through`, `git_commit`, `config_hash` = sha256 of the validated config). A refused night (machine lock, fake provider, cloud guard) is recorded as `failed` and then refused as before. A catalog write that fails is logged as step `catalog` (class name only) and never changes the night's outcome or hides its error; the catalog then stops writing for that run, so `runs_ok` ignores it.
 
 **`extract` with `readings: v2`.**
 - Every parsed message sent on or before `as_of` (or undated) goes into the mail store, first copy wins; with `read_pdfs` after the PDF pass, so a read email keeps its own PDF text. Later mail waits for its night (`mail_deferred_after_as_of`).

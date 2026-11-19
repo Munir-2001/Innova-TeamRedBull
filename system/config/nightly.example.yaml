@@ -53,9 +53,12 @@ extract:
     kind: mbox            # mbox | maildir (imap | graph: TODO, not implemented)
     path: <path/to/purchasing.mbox>
   # store: <output_root>/extraction/extract.duckdb (default)
-  provider: fake          # fake (no LLM) | ollama (only when the GPU is free)
+  provider: fake          # fake (no LLM) | ollama (only when the GPU is free) | haiku (cloud)
   # On data not marked synthetic a night with extract is refused with provider fake (on every
   # machine), and the mailbox path is under the machine lock like the package.
+  # haiku goes through the cloud guard before any step (.env: CLOUD_LLM_CONSENT, intake in
+  # CLOUD_LLM_AGENTS, ANTHROPIC_API_KEY; `uv sync --extra cloud`) and needs: `model` set to the
+  # cloud model, `readings: v2` (with stores.root) and a bound, `limit` or `since`.
   model: qwen2.5:14b
   ollama_url: http://localhost:11434
   timeout_s: 600

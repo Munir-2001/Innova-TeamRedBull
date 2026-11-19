@@ -19,9 +19,11 @@ from steps.s02_delay_event.extract import (
     ExtractError,
     _is_timeout_reason,
     build_extractor,
+    reading_key,
     run_extract,
 )
 from steps.s02_delay_event.llm_v3 import ATTACHMENTS, SCHEMA, SYSTEM
+from steps.s02_delay_event.readings_store import ReadingKey, ReadingsStore
 from steps.s02_delay_event.store import DDL, RUN_COLUMNS, ExtractionStore
 from steps.shared.llm.provider import (
     FAKE_READING,
@@ -808,3 +810,136 @@ def test_bodies_without_text_parts_are_empty() -> None:
         b"Content-Type: text/plain; charset=no-such-charset\n\nbody\n"
     )
     assert parse_message(unknown_charset).body.strip() in ("", "body")
+
+
+# ---- extract.provider haiku: the step's side (the runner builds the provider) -----------------
+CLOUD_MODEL = "claude-test-1"
+HAIKU: dict[str, Any] = {"provider": "haiku", "model": CLOUD_MODEL, "readings": "v2", "limit": 50}
+LOCAL: dict[str, Any] = {"provider": "ollama", "model": "m:1", "readings": "v2"}
+
+
+def _run_v2(cfg: ExtractConfig, root: Path, provider: Any) -> dict[str, int]:
+    return run_extract(
+        cfg,
+        store_path=root / "unused.duckdb",
+        package_dir=None,
+        as_of=AS_OF,
+        provider=provider,
+        stores_root=root,
+        run_id="night",
+    ).counts
+
+
+def test_build_extractor_is_exhaustive() -> None:
+    """`haiku` is built by the runner through the cloud guard: here it raises, never a fake."""
+    with pytest.raises(ExtractError) as caught:
+        build_extractor(_cfg(Path("x"), **HAIKU))
+    assert str(caught.value) == (
+        "extract.provider haiku is built by the nightly runner through the cloud guard"
+    )
+
+
+@pytest.mark.parametrize("settings", [LOCAL, HAIKU], ids=["ollama", "haiku"])
+@pytest.mark.parametrize(("read_pdfs", "version"), [(False, "v3"), (True, "v3pdf")])
+def test_reading_key_per_provider(settings: dict[str, Any], read_pdfs: bool, version: str) -> None:
+    cfg = _cfg(Path("x"), **settings, read_pdfs=read_pdfs)
+    assert reading_key(cfg) == ReadingKey(settings["provider"], settings["model"], version)
+
+
+def test_two_keys_coexist(po: OpenLine, tmp_path: Path) -> None:
+    """The same mailbox read under an Ollama key, then under a Haiku key: both readings are
+    stored, "already read" is per key, and a second night re-reads nothing under its key."""
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po))
+    root = tmp_path / "stores"
+    local, cloud = _cfg(mbox, **LOCAL), _cfg(mbox, **HAIKU)
+    answer = by_subject(_readings(po))
+
+    first = _run_v2(local, root, ScriptedExtractor([answer] * 4))
+    second = _run_v2(cloud, root, ScriptedExtractor([answer] * 4))
+
+    assert (first["read_ok"], second["read_ok"]) == (4, 4) and "already_done" not in second
+    with ReadingsStore.read_only(root / "readings.duckdb") as readings:
+        done = [readings.done_ids(reading_key(cfg)) for cfg in (local, cloud)]
+        assert len(done[0]) == 4 and done[0] == done[1]
+        assert readings.counts()["reading_runs"] == 8
+    again = ScriptedExtractor([])
+    third = _run_v2(cloud, root, again)
+    assert third["already_done"] == 4 and again.seen == []
+
+
+class _Stopped(RuntimeError):
+    """A provider error with a `reason`, as the cloud provider's `HaikuError`."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__("no usable answer")
+        self.reason = reason
+
+
+@pytest.mark.parametrize(
+    ("reason", "email_failure"),
+    [
+        ("refusal", True),
+        ("max_tokens", True),
+        ("stop:pause_turn", True),
+        # a request the API rejects is rejected for every email: the provider's failure
+        ("api:BadRequestError:400", False),
+        ("api:APIStatusError:413", False),
+        ("timeout", False),
+        ("stop:Not A Code", False),
+    ],
+)
+def test_model_stop_is_an_email_failure(tmp_path: Path, reason: str, email_failure: bool) -> None:
+    """Three model stops in a row are three emails' failures: stored at once, the night goes
+    on. Three API errors in a row fail the step and nothing is stored."""
+    mbox = write_mbox(tmp_path / "in.mbox", _supplier_mails(4))
+    store = tmp_path / "store.duckdb"
+    provider = ScriptedExtractor([_Stopped(reason)] * 3 + [reading("acknowledgement")])
+
+    if not email_failure:
+        with pytest.raises(ExtractError, match="in a row"):
+            _run(_cfg(mbox), store, None, provider)
+        assert _stored(store) == []
+        return
+    counts = _run(_cfg(mbox), store, None, provider)
+
+    assert (counts["failed_model_stop"], counts["read_ok"]) == (3, 1)
+    assert "failed_provider_error" not in counts
+    rows = _rows(store, "SELECT status, error, attempt FROM extract_runs ORDER BY status")
+    assert rows == [("failed", f"model_stop:{reason}", 1)] * 3 + [("ok", None, 1)]
+
+
+class _Counting(ScriptedExtractor):
+    """Reports token counts, as the Ollama and cloud providers do."""
+
+    def extract_json(self, system: str, user: str, schema: dict[str, Any], timeout_s: float) -> str:
+        self.last_tokens = (6000, 200)
+        return super().extract_json(system, user, schema, timeout_s)
+
+
+@pytest.mark.parametrize(
+    ("settings", "ctx_full"), [(LOCAL, True), (HAIKU, None)], ids=["ollama", "haiku"]
+)
+def test_ctx_full_is_null_off_ollama(
+    tmp_path: Path, settings: dict[str, Any], ctx_full: bool | None
+) -> None:
+    """`ctx_full` compares with Ollama's window (6,144 here): it is not said of a cloud reading."""
+    mbox = write_mbox(tmp_path / "in.mbox", _supplier_mails(1))
+    root = tmp_path / "stores"
+    _run_v2(_cfg(mbox, **settings), root, _Counting([reading("acknowledgement")]))
+    rows = _rows(root / "readings.duckdb", "SELECT provider, ctx_full FROM reading_runs")
+    assert rows == [(settings["provider"], ctx_full)]
+
+
+@pytest.mark.parametrize(
+    ("provider", "tokens"),
+    [(_Counting, (6000, 200)), (ScriptedExtractor, (None, None))],
+    ids=["reported", "not reported"],
+)
+def test_tokens_are_stored(
+    tmp_path: Path, provider: type[ScriptedExtractor], tokens: tuple[int | None, int | None]
+) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _supplier_mails(1))
+    root = tmp_path / "stores"
+    _run_v2(_cfg(mbox, **HAIKU), root, provider([reading("acknowledgement")]))
+    rows = _rows(root / "readings.duckdb", "SELECT tokens_in, tokens_out FROM reading_runs")
+    assert rows == [tokens]

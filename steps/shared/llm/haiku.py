@@ -81,7 +81,8 @@ class MessagesClient(Protocol):
 
 @dataclass
 class ProviderUsage:
-    """Counts only: calls made and tokens billed, as the API reports them."""
+    """Counts only: calls attempted (one that failed or timed out too) and tokens billed, as
+    the API reports them."""
 
     calls: int = 0
     input_tokens: int = 0
@@ -415,6 +416,7 @@ class HaikuProvider:
     def _call(self, kind: str, timeout_s: float | None, **params: Any) -> Any:
         if timeout_s is not None:
             params["timeout"] = timeout_s
+        self.usage.calls += 1  # every attempt: a call that fails may be billed all the same
         try:
             response = self._client.messages.create(model=self.model, **params)
         except Exception as exc:  # the SDK's typed errors; only the type leaves this method
@@ -424,7 +426,6 @@ class HaikuProvider:
         usage = getattr(response, "usage", None)
         tokens_in = int(getattr(usage, "input_tokens", 0) or 0)
         tokens_out = int(getattr(usage, "output_tokens", 0) or 0)
-        self.usage.calls += 1
         self.usage.input_tokens += tokens_in
         self.usage.output_tokens += tokens_out
         stop = str(getattr(response, "stop_reason", "") or "")
