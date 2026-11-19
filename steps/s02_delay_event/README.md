@@ -57,7 +57,7 @@ The diagram box: **Delay event**: is it a delay? new date, reason.
 | [`confirmation_verify.py`](../../steps/s02_delay_event/confirmation_verify.py) | Checks each value read from a confirmation PDF against its own row of the text layer (not wired yet) | [`VerifyConfig`](../../steps/s02_delay_event/confirmation_verify.py#L33-L41), [`VerifyReport`](../../steps/s02_delay_event/confirmation_verify.py#L44-L50), [`number_pattern`](../../steps/s02_delay_event/confirmation_verify.py#L75-L83), [`date_found`](../../steps/s02_delay_event/confirmation_verify.py#L86-L96), [`verify_confirmation`](../../steps/s02_delay_event/confirmation_verify.py#L147-L241) |
 | [`extract.py`](../../steps/s02_delay_event/extract.py) | The LLM reads each new email and stores delay events, insert-only | [`run_extract`](../../steps/s02_delay_event/extract.py#L441-L482), [`build_extractor`](../../steps/s02_delay_event/extract.py#L90-L94), [`_read`](../../steps/s02_delay_event/extract.py#L363-L413) |
 | [`llm_v3.py`](../../steps/s02_delay_event/llm_v3.py) | The extraction prompt and output schema (prompt v3, ported from silver) | [`user_prompt`](../../steps/s02_delay_event/llm_v3.py#L226-L257) |
-| [`readings_store.py`](../../steps/s02_delay_event/readings_store.py) | LLM readings keyed by provider, model and prompt version, insert-only; readings_latest view; written by extract with readings: v2 | [`ReadingKey`](../../steps/s02_delay_event/readings_store.py#L112-L119), [`ReadingsStore`](../../steps/s02_delay_event/readings_store.py#L130-L234) |
+| [`readings_store.py`](../../steps/s02_delay_event/readings_store.py) | LLM readings keyed by provider, model and prompt version, insert-only; readings_latest view; written by extract with readings: v2 | [`ReadingKey`](../../steps/s02_delay_event/readings_store.py#L112-L119), [`ReadingsStore`](../../steps/s02_delay_event/readings_store.py#L130-L233) |
 | [`store.py`](../../steps/s02_delay_event/store.py) | The extraction store: a DuckDB file keyed by message-id, insert-only | [`ExtractionStore.insert_reading`](../../steps/s02_delay_event/store.py#L202-L212) |
 <!-- scripts:end -->
 
@@ -75,13 +75,13 @@ The SQL below is read from the code by `make step-docs` (it stays in the Python 
 INSERT INTO {table} ({', '.join(columns)}) VALUES ({marks})
 ```
 
-[`readings_store.py` → `ReadingsStore.latest`](../../steps/s02_delay_event/readings_store.py#L203-L210) (line 206), reads —:
+[`readings_store.py` → `ReadingsStore.latest`](../../steps/s02_delay_event/readings_store.py#L202-L209) (line 205), reads —:
 
 ```sql
 SELECT * EXCLUDE (pick) FROM readings_latest WHERE {_KEY_WHERE} ORDER BY message_id
 ```
 
-[`readings_store.py` → `ReadingsStore.lines`](../../steps/s02_delay_event/readings_store.py#L219-L225) (line 221), reads —:
+[`readings_store.py` → `ReadingsStore.lines`](../../steps/s02_delay_event/readings_store.py#L218-L224) (line 220), reads —:
 
 ```sql
 SELECT * FROM reading_lines WHERE {_KEY_WHERE} AND message_id = ? ORDER BY line_no
@@ -99,13 +99,13 @@ SELECT DISTINCT message_id FROM reading_runs WHERE status = 'ok' AND {_KEY_WHERE
 SELECT message_id, max(attempt) FROM reading_runs WHERE {_KEY_WHERE} GROUP BY 1
 ```
 
-[`readings_store.py` → `ReadingsStore.has_import_batch`](../../steps/s02_delay_event/readings_store.py#L195-L201) (line 198), reads —:
+[`readings_store.py` → `ReadingsStore.has_import_batch`](../../steps/s02_delay_event/readings_store.py#L195-L200) (line 198), reads —:
 
 ```sql
-SELECT 1 FROM import_batches WHERE sha256 = ? AND source_run = ? LIMIT 1
+SELECT 1 FROM import_batches WHERE batch_id = ? LIMIT 1
 ```
 
-[`readings_store.py` → `ReadingsStore.key_counts`](../../steps/s02_delay_event/readings_store.py#L212-L217) (line 215), reads —:
+[`readings_store.py` → `ReadingsStore.key_counts`](../../steps/s02_delay_event/readings_store.py#L211-L216) (line 214), reads —:
 
 ```sql
 SELECT provider, model, prompt_version, count(*) FROM readings_latest GROUP BY ALL

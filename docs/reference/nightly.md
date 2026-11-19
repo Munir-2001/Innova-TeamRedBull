@@ -193,11 +193,19 @@ The config refuses `readings: v2` without `stores.root`, and `source: store` wit
 
 **Switching a machine to the stores** (owner's runs, in this order; never on a laptop with real data):
 1. `innova-agent originals register` the export and the v2/v3 files; set `originals_registry`.
-2. `make readings-import` (start with `DRY_RUN=1`) into `<stores.root>`: silver's v3 readings and the mailbox parse, under their own key.
+2. `make readings-import` (start with `DRY_RUN=1`) into `<stores.root>`: silver's v3 readings and the mailbox parse, under their own key. **Before the first `readings: v2` night.**
 3. Set `stores.root` and `extract.readings: v2`; run a few nights with `source: export` and check the catalog and the extract counts.
 4. Set `delay_events.source: store` and `reading_key` (the imported key, or the nightly's own); compare with `link-replay` / `simulate --source store` first.
 
 The order matters: a `source: store` night whose stores hold mail but no reading under `reading_key` yet fails at `events` by design (§3a), and `current` stays. Import or extract under that key first (steps 2-3).
+
+**The import comes before the first `readings: v2` night.** Before it opens a store for writing, the import reads the mail store once (read-only; a missing file holds nothing) and refuses, with nothing written, when:
+- an export id already belongs to another message, in the store or twice in the file (`N export ids already belong to other messages`). Messages are compared by normalised Message-ID; two without one by send time (both undated count as the same);
+- a nightly run already stored one of the export's messages under its own id (`the mail store already holds N of these messages from a nightly run; the import must come first`). Rows whose export id is already imported are not counted, so a retry after nightly runs passes.
+
+If a v2 night already ran before the import, the import needs a fresh `stores.root` (an empty folder): the store is never edited and no row is deleted. Ask the owner before doing that on real files. `DRY_RUN=1` runs the same check, prints `emails_conflicting_id` and `emails_already_stored_by_nightly`, and exits 1 like the real run when either is not 0.
+
+An import batch is (source file, run, reading key). The same file and run under the same key is refused once its batch row is written; under a corrected provider / model / prompt it is imported again as another key (the mail is skipped, the rows under the wrong key stay: insert-only). An interrupted import has no batch row and is simply run again.
 
 ## 4. `score`: weekly risk scores
 
