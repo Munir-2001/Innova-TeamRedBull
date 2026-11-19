@@ -1,7 +1,8 @@
 """`HaikuProvider`: the cloud provider (Anthropic Messages API, model `claude-haiku-5-5`).
 
 It implements the three protocols of `provider.py` (`rephrase`, `chat`, `extract_json`), so it
-drops into every call site of the fake and Ollama providers. It can only be built with the
+drops into every call site of the fake and Ollama providers, and `PdfJsonExtractor`
+(`extract_json_pdfs`, the order confirmations' PDF reader). It can only be built with the
 `CloudClearance` of `innova_agent.machine.cloud_clearance` (consent reference, the agent covered,
 an API key); `innova_agent/agents/factory.py` is the one place that does it.
 
@@ -27,7 +28,9 @@ carry the exception type and status code only. Nothing logs the key, the prompt 
 the provider keeps counts (`usage`) and logs them at debug level.
 """
 
+import base64
 import copy
+import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -47,13 +50,14 @@ from steps.shared.llm.provider import (
 log = logging.getLogger(__name__)
 
 HAIKU_MODEL = "claude-haiku-5-5"
+TOOL_NAME = "record_reading"  # the one tool `extract_json_pdfs` forces
 Effort = Literal["low", "medium", "high"]
 _GOOD_STOPS = frozenset({"end_turn", "tool_use", "stop_sequence"})
 
 
 class HaikuError(RuntimeError):
     """A cloud call that gave no usable answer. `reason`: `refusal`, `max_tokens`,
-    `stop:<reason>`, `timeout`, `mapping` or `api:<ExceptionType>[:<status>]`."""
+    `stop:<reason>`, `timeout`, `mapping`, `no_tool_use` or `api:<ExceptionType>[:<status>]`."""
 
     def __init__(self, reason: str) -> None:
         super().__init__(f"haiku provider: {reason}")
@@ -144,6 +148,46 @@ def strict_schema(schema: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def pdf_payload(
+    system: str,
+    user: str,
+    pdfs: Sequence[tuple[str, bytes]],
+    schema: dict[str, Any],
+    max_tokens: int,
+) -> dict[str, Any]:
+    """The request of `extract_json_pdfs`: the PDFs as base64 `document` blocks, then the text,
+    and one forced tool whose `input_schema` is `schema` (its input is the answer).
+
+    No `output_config` and no closed-object rewrite of the schema: this is the body the real
+    confirmation runs used, and with a forced tool Haiku 5.5 answers with the tool call."""
+    content: list[dict[str, Any]] = [
+        {
+            "type": "document",
+            "title": name,
+            "source": {
+                "type": "base64",
+                "media_type": "application/pdf",
+                "data": base64.b64encode(data).decode("ascii"),
+            },
+        }
+        for name, data in pdfs
+    ]
+    content.append({"type": "text", "text": user})
+    return {
+        "max_tokens": max_tokens,
+        "system": system,
+        "messages": [{"role": "user", "content": content}],
+        "tools": [
+            {
+                "name": TOOL_NAME,
+                "description": "Record the reading of the attached PDFs.",
+                "input_schema": schema,
+            }
+        ],
+        "tool_choice": {"type": "tool", "name": TOOL_NAME},
+    }
+
+
 def _block_dict(block: Any) -> dict[str, Any]:
     """A content block of a reply (an SDK object or, from a stub, a dict) as a plain dict."""
     if isinstance(block, dict):
@@ -175,6 +219,7 @@ class HaikuProvider:
         chat_max_tokens: int = 4000,
         rephrase_max_tokens: int = 2000,
         extract_max_tokens: int = 8000,
+        pdf_max_tokens: int = 8192,
         max_retries: int = 1,
     ) -> None:
         if not isinstance(clearance, CloudClearance):
@@ -185,8 +230,10 @@ class HaikuProvider:
         self.chat_max_tokens = chat_max_tokens
         self.rephrase_max_tokens = rephrase_max_tokens
         self.extract_max_tokens = extract_max_tokens
+        self.pdf_max_tokens = pdf_max_tokens
         self.usage = ProviderUsage()
-        # (input, output) tokens of the last `extract_json`, as `OllamaProvider.last_tokens`
+        # (input, output) tokens of the last `extract_json` or `extract_json_pdfs`, as
+        # `OllamaProvider.last_tokens`
         self.last_tokens: tuple[int, int] | None = None
         self._client = client if client is not None else _sdk_client(api_key, max_retries)
         # the native content (thinking + text + tool_use blocks, as returned) of each tool-call
@@ -230,6 +277,33 @@ class HaikuProvider:
             int(getattr(usage, "output_tokens", 0) or 0),
         )
         return self._text(response)
+
+    def extract_json_pdfs(
+        self,
+        system: str,
+        user: str,
+        pdfs: Sequence[tuple[str, bytes]],
+        schema: dict[str, Any],
+        timeout_s: float,
+    ) -> str:
+        """One call on the PDFs (file name, bytes) with the forced tool of `pdf_payload`; the
+        tool's input as JSON text. No such tool call in the answer raises `HaikuError`."""
+        self.last_tokens = None
+        response = self._call(
+            "extract_pdf",
+            timeout_s,
+            **pdf_payload(system, user, pdfs, schema, self.pdf_max_tokens),
+        )
+        usage = getattr(response, "usage", None)
+        self.last_tokens = (
+            int(getattr(usage, "input_tokens", 0) or 0),
+            int(getattr(usage, "output_tokens", 0) or 0),
+        )
+        for block in getattr(response, "content", None) or ():
+            found = _block_dict(block)
+            if found.get("type") == "tool_use" and found.get("name") == TOOL_NAME:
+                return json.dumps(found.get("input") or {})
+        raise HaikuError("no_tool_use")
 
     def chat(
         self, messages: list[Message], tools: list[dict[str, Any]], timeout_s: float

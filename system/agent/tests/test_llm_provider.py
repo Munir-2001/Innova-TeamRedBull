@@ -1,8 +1,10 @@
+import json
+
 import httpx
 import pytest
 
 from steps.shared.llm import provider as provider_module
-from steps.shared.llm.provider import OllamaProvider
+from steps.shared.llm.provider import FAKE_PDF_READING, FakePdfExtractor, OllamaProvider
 
 
 class _Resp:
@@ -74,3 +76,11 @@ def test_build_provider_defaults_to_fake() -> None:
     from steps.shared.llm.provider import FakeProvider, build_provider
 
     assert isinstance(build_provider(Settings()), FakeProvider)
+
+
+def test_fake_pdf_extractor_default_and_answer() -> None:
+    schema = {"type": "object"}
+    pdfs = [("first.pdf", b"%PDF-1.4 first")]
+    fake = FakePdfExtractor()
+    assert json.loads(fake.extract_json_pdfs("s", "u", pdfs, schema, 1)) == FAKE_PDF_READING
+    assert FakePdfExtractor('{"x": 1}').extract_json_pdfs("s", "u", [], schema, 1) == '{"x": 1}'

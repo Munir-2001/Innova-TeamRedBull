@@ -43,13 +43,19 @@ def provider_choice(agent: AgentName, settings: Settings) -> ProviderName:
     return own or settings.llm_provider
 
 
+def cloud_provider(agent: AgentName, settings: Settings, model: str | None = None) -> HaikuProvider:
+    """The cloud provider of `agent` (`model`, else `HAIKU_MODEL` of the settings). Raises
+    `CloudLockError` when the guard refuses."""
+    clearance = cloud_clearance(agent, settings)
+    return HaikuProvider(settings.anthropic_api_key, model or settings.haiku_model, clearance)
+
+
 def provider_for(agent: AgentName, settings: Settings) -> AgentProvider:
     """The provider of `agent`. Raises `CloudLockError` when `haiku` is chosen but the guard
     refuses."""
     choice = provider_choice(agent, settings)
     if choice == "haiku":
-        clearance = cloud_clearance(agent, settings)
-        return HaikuProvider(settings.anthropic_api_key, settings.haiku_model, clearance)
+        return cloud_provider(agent, settings)
     local = _Local(choice, settings.ollama_url, settings.llm_model, settings.llm_timeout_s)
     return build_provider(local)
 

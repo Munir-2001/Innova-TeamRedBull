@@ -1,8 +1,10 @@
 """`HaikuProvider` with a stub client: no network, no SDK call, no real key. The message and tool
-mapping, the thinking blocks sent back unchanged, the stop reasons and errors, the counts, and
-the key / prompt / reply never in logs or errors."""
+mapping, the thinking blocks sent back unchanged, the stop reasons and errors, the counts, the
+PDF reading through one forced tool, and the key / prompt / reply never in logs or errors."""
 
+import base64
 import copy
+import json
 import logging
 import traceback
 from types import SimpleNamespace
@@ -15,10 +17,12 @@ from innova_agent.config import Settings
 from innova_agent.machine import CloudClearance, CloudLockError, cloud_clearance
 from steps.shared.llm.haiku import (
     HAIKU_MODEL,
+    TOOL_NAME,
     HaikuError,
     HaikuProvider,
     HaikuTimeout,
     anthropic_tool,
+    pdf_payload,
     strict_schema,
 )
 from steps.shared.llm.provider import Message, rephrase_prompt, tool_schema
@@ -310,6 +314,139 @@ def test_strict_schema_on_the_v3_schema() -> None:
     closed = strict_schema(SCHEMA)
     assert closed["additionalProperties"] is False
     assert closed["properties"]["lines"]["items"]["additionalProperties"] is False
+
+
+# ---------------------------------------------------------------- PDFs through a forced tool
+PDF_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"pages": {"type": "integer"}},
+    "required": ["pages"],
+}
+PDFS = [("first.pdf", b"%PDF-1.4 first"), ("second.pdf", b"%PDF-1.4 second")]
+
+
+def _reading(answer: dict[str, Any], tokens: tuple[int, int] = (1234, 56)) -> SimpleNamespace:
+    return _reply(_use("t1", TOOL_NAME, answer), stop="tool_use", tokens=tokens)
+
+
+def test_extract_json_pdfs_request_shape() -> None:
+    client = StubClient(_reading({"pages": 1}))
+    provider = HaikuProvider(
+        SecretStr(FAKE_KEY), HAIKU_MODEL, _clearance("intake"), client=client, pdf_max_tokens=999
+    )
+    before = copy.deepcopy(PDF_SCHEMA)
+    provider.extract_json_pdfs("SYS", "USER", PDFS, PDF_SCHEMA, 7.5)
+    (call,) = client.messages.calls
+    assert set(call) == {
+        "model", "max_tokens", "system", "messages", "tools", "tool_choice", "timeout"
+    }  # fmt: skip
+    # the forced tool pins the answer: no structured output, no sampling, no thinking setting
+    assert not {"output_config", "temperature", "top_p", "top_k", "thinking"} & set(call)
+    assert call["model"] == "claude-haiku-5-5" and call["system"] == "SYS"
+    assert call["max_tokens"] == 999 and call["timeout"] == 7.5
+    assert call["tools"] == [
+        {
+            "name": "record_reading",
+            "description": call["tools"][0]["description"],
+            "input_schema": PDF_SCHEMA,  # as given: not closed by `strict_schema`
+        }
+    ]
+    assert call["tool_choice"] == {"type": "tool", "name": "record_reading"}
+    assert before == PDF_SCHEMA
+    body = {k: v for k, v in call.items() if k not in ("model", "timeout")}
+    assert body == pdf_payload("SYS", "USER", PDFS, PDF_SCHEMA, 999)
+
+
+def test_extract_json_pdfs_default_max_tokens() -> None:
+    provider, client = _provider(_reading({"pages": 1}), agent="intake")
+    provider.extract_json_pdfs("s", "u", PDFS, PDF_SCHEMA, 1.0)
+    assert client.messages.calls[0]["max_tokens"] == 8192
+
+
+def test_extract_json_pdfs_documents_in_order_then_text() -> None:
+    provider, client = _provider(_reading({"pages": 1}), agent="intake")
+    provider.extract_json_pdfs("SYS", "USER", PDFS, PDF_SCHEMA, 7.5)
+    (message,) = client.messages.calls[0]["messages"]
+    assert message["role"] == "user"
+    blocks = message["content"]
+    assert [b["type"] for b in blocks] == ["document", "document", "text"]
+    for block, (name, data) in zip(blocks[:2], PDFS, strict=True):
+        assert block["title"] == name
+        source = block["source"]
+        assert source["type"] == "base64" and source["media_type"] == "application/pdf"
+        assert "\n" not in source["data"]
+        assert base64.b64decode(source["data"]) == data
+    assert blocks[2] == {"type": "text", "text": "USER"}
+
+
+def test_extract_json_pdfs_returns_tool_input_and_tokens() -> None:
+    answer = {"pages": 3, "order_refs": ["A-1"]}
+    provider, _ = _provider(_reading(answer), agent="intake")
+    raw = provider.extract_json_pdfs("s", "u", PDFS, PDF_SCHEMA, 1.0)
+    assert json.loads(raw) == answer
+    assert provider.last_tokens == (1234, 56)
+    assert (provider.usage.calls, provider.usage.input_tokens, provider.usage.output_tokens) == (
+        1,
+        1234,
+        56,
+    )
+
+
+def test_extract_json_pdfs_tool_input_found_after_text_block() -> None:
+    reply = _reply(_text("reading"), _use("t1", TOOL_NAME, {"pages": 1}), stop="tool_use")
+    provider, _ = _provider(reply, agent="intake")
+    assert json.loads(provider.extract_json_pdfs("s", "u", PDFS, PDF_SCHEMA, 1.0)) == {"pages": 1}
+
+
+@pytest.mark.parametrize(
+    ("blocks", "stop", "reason"),
+    [
+        ([_text(SECRET_REPLY)], "end_turn", "no_tool_use"),
+        ([], "refusal", "refusal"),
+        ([_use("t1", TOOL_NAME, {"pages": 1})], "max_tokens", "max_tokens"),
+        ([_use("t1", "other_tool", {})], "tool_use", "no_tool_use"),
+    ],
+)
+def test_extract_json_pdfs_unusable_answers(
+    blocks: list[dict[str, Any]], stop: str, reason: str
+) -> None:
+    provider, _ = _provider(_reply(*blocks, stop=stop, tokens=(9, 1)), agent="intake")
+    with pytest.raises(HaikuError) as err:
+        provider.extract_json_pdfs("s", SECRET_PROMPT, PDFS, PDF_SCHEMA, 1.0)
+    assert err.value.reason == reason
+    shown = "".join(traceback.format_exception(err.value))
+    for secret in (FAKE_KEY, SECRET_PROMPT, SECRET_REPLY):
+        assert secret not in shown
+    assert (provider.usage.calls, provider.usage.input_tokens) == (1, 9)  # billed all the same
+
+
+def test_extract_json_pdfs_timeout_is_haiku_timeout() -> None:
+    provider, _ = _provider(APITimeoutError(f"timed out with {FAKE_KEY}"), agent="intake")
+    with pytest.raises(HaikuTimeout) as err:
+        provider.extract_json_pdfs("s", "u", PDFS, PDF_SCHEMA, 1.0)
+    assert err.value.reason == "timeout" and FAKE_KEY not in str(err.value)
+    assert provider.last_tokens is None
+
+
+def test_extract_json_pdfs_api_error_carries_type_only() -> None:
+    leak = f"unauthorized {FAKE_KEY} {SECRET_PROMPT}"
+    provider, _ = _provider(APIStatusError(leak, 401), agent="intake")
+    with pytest.raises(HaikuError) as err:
+        provider.extract_json_pdfs("s", SECRET_PROMPT, PDFS, PDF_SCHEMA, 1.0)
+    assert err.value.reason == "api:APIStatusError:401"
+    shown = "".join(traceback.format_exception(err.value))
+    assert FAKE_KEY not in shown and SECRET_PROMPT not in shown
+    assert err.value.__cause__ is None and err.value.__suppress_context__
+
+
+def test_extract_json_pdfs_needs_a_clearance() -> None:
+    """The method lives on the provider only, and no provider exists without a clearance."""
+    client = StubClient(_reading({"pages": 1}))
+    with pytest.raises(CloudLockError):
+        HaikuProvider(SecretStr(FAKE_KEY), HAIKU_MODEL, None, client=client).extract_json_pdfs(  # type: ignore[arg-type]
+            "s", "u", PDFS, PDF_SCHEMA, 1.0
+        )
+    assert client.messages.calls == []
 
 
 # ---------------------------------------------------------------- counts and logs

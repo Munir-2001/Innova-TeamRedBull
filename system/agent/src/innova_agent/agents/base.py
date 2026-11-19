@@ -120,12 +120,14 @@ AGENT_ACTOR = "agent"  # the actor of a run no named user asked for
 
 @dataclass
 class DbAgentAudit:
-    """One append-only `audit_log` row per run: action `agent_run`, entity the event key. With
-    `sim_id` (simulation mode on) the row carries `details.sim_id`, like decisions."""
+    """One append-only `audit_log` row per run: action `agent_run`, entity the event key (or,
+    with another `entity_type`, what that agent names). With `sim_id` (simulation mode on) the
+    row carries `details.sim_id`, like decisions."""
 
     session: Session
     actor: str
     sim_id: str | None = None
+    entity_type: str = AGENT_RUN_ENTITY
 
     def record(self, result: AgentResult[Any], entity_id: str) -> None:
         details = result.audit_details()
@@ -135,7 +137,7 @@ class DbAgentAudit:
             self.session,
             actor=self.actor,
             action=AGENT_RUN_ACTION,
-            entity_type=AGENT_RUN_ENTITY,
+            entity_type=self.entity_type,
             entity_id=entity_id,
             details=details,
         )

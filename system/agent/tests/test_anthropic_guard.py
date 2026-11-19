@@ -2,12 +2,17 @@
 
 import asyncio
 import os
+from datetime import date
 
 import httpx
 import pytest
+from pydantic import SecretStr
 
-from steps.shared.llm.anthropic import AnthropicPdfExtractor
-from tests.conftest import RealAnthropicCallError
+from innova_agent.config import Settings
+from innova_agent.machine import cloud_clearance
+from steps.confirmations.read import read_confirmation
+from steps.shared.llm.haiku import HAIKU_MODEL, HaikuProvider
+from tests.conftest import ANTHROPIC_HOST, RealAnthropicCallError
 
 FAKE_KEY = "sk-test-not-a-real-key"
 
@@ -30,10 +35,34 @@ def test_async_request_to_anthropic_fails_before_leaving() -> None:
         asyncio.run(call())
 
 
-def test_extractor_with_default_client_is_blocked() -> None:
-    extractor = AnthropicPdfExtractor(FAKE_KEY)  # default client: the httpx module
-    with pytest.raises(RealAnthropicCallError):
-        extractor.extract_json_pdfs("s", "u", [("a.pdf", b"%PDF")], {"type": "object"}, 1)
+def test_real_sdk_client_is_blocked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A provider with the real SDK client (no stub): its request stops at the conftest hook.
+    The provider turns the hook's error into a `HaikuError` and the reader into a status, so
+    the proof is the hook being hit, not an exception."""
+    pytest.importorskip("anthropic")
+    hook = httpx.Client.send  # the conftest guard
+    hits: list[str] = []
+
+    def counting(self: httpx.Client, request: httpx.Request, *args: object, **kw: object) -> object:
+        if request.url.host == ANTHROPIC_HOST:
+            hits.append(request.url.host)
+        return hook(self, request, *args, **kw)
+
+    monkeypatch.setattr(httpx.Client, "send", counting)
+    settings = Settings.model_validate(
+        {
+            "cloud_llm_consent": "NDA-test",
+            "cloud_llm_agents": "intake",
+            "anthropic_api_key": FAKE_KEY,
+        }
+    )
+    provider = HaikuProvider(
+        SecretStr(FAKE_KEY), HAIKU_MODEL, cloud_clearance("intake", settings), max_retries=0
+    )
+    reading = read_confirmation([("a.pdf", b"%PDF-1.4 x")], date(2025, 11, 20), provider, 1)
+    assert hits == [ANTHROPIC_HOST]
+    assert reading.status == "extractor_error"
+    assert (reading.error_type or "").startswith("HaikuError:api:")
 
 
 def test_other_hosts_pass_unchanged() -> None:

@@ -35,6 +35,14 @@ def test_configure_logging_sets_json_handler() -> None:
     assert isinstance(root.handlers[0].formatter, JsonFormatter)
 
 
+def test_the_anthropic_sdk_logger_stays_quiet_at_debug() -> None:
+    """The SDK logs request bodies at debug level: `LOG_LEVEL=DEBUG` must not turn that on."""
+    configure_logging("DEBUG")
+    assert logging.getLogger().level == logging.DEBUG
+    assert logging.getLogger("anthropic").getEffectiveLevel() == logging.WARNING
+    assert logging.getLogger("anthropic._base_client").getEffectiveLevel() == logging.WARNING
+
+
 def test_string_extras_are_scrubbed() -> None:
     record = logging.LogRecord("x", logging.INFO, __file__, 1, "m", None, None)
     record.sender = "ordini@alfa.example"
