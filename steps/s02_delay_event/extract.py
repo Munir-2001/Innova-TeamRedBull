@@ -69,8 +69,9 @@ MAX_ERROR_FIELDS = 5
 
 class ExtractError(RuntimeError):
     """The step cannot read tonight (the provider is down): the night fails and `current` stays.
-    The emails it could not read are not stored, so the next run reads them again. The message
-    holds the model name and counts only."""
+    The emails it could not read are not stored, so the next run reads them again. Timeouts of a
+    provider proven alive are not this error: they are stored as the emails' failures (see
+    `_store_timeouts_or_fail`). The message holds the model name and counts only."""
 
 
 class ReadingError(Exception):
@@ -510,22 +511,37 @@ def _extract(
     job = replace(job, threads=_threads(messages))
     attempts = store.attempts()
     down: list[_Failure] = []  # provider failures in a row, not stored yet
+    allowance = True  # one group of timeouts may be stored; it comes back after an answer
     for msg in todo:
         failure = _read_and_store(job, store, msg, attempts.get(msg.message_id, 0) + 1, counts)
         if failure is None:
             _store_failures(store, down, counts)
             down = []
+            allowance = True
             continue
         down.append(failure)
         if len(down) >= cfg.provider_down_after:
-            raise ExtractError(
+            _store_timeouts_or_fail(
+                provider,
+                store,
+                down,
+                counts,
+                allowance,
                 f"provider {provider.model} failed on {len(down)} emails in a row "
-                f"({counts['read_ok']} read before); those emails stay new for the next run"
+                f"({counts['read_ok']} read before); those emails stay new for the next run",
             )
+            down = []
+            allowance = False
     if down and len(down) == len(todo):
-        raise ExtractError(
-            f"provider {provider.model} failed on every email of the run ({len(down)})"
+        _store_timeouts_or_fail(
+            provider,
+            store,
+            down,
+            counts,
+            allowance,
+            f"provider {provider.model} failed on every email of the run ({len(down)})",
         )
+        down = []
     _store_failures(store, down, counts)
     counts.update({f"store_{k}": v for k, v in store.counts().items()})
 
@@ -538,6 +554,10 @@ class _Failure:
 
 
 PROVIDER_ERROR = "provider_error"
+# The server answered the connection and then took too long: `ReadTimeout` (httpx, Ollama),
+# `HaikuTimeout` / `APITimeoutError` (cloud), the builtin `TimeoutError`. `ConnectTimeout` and
+# `PoolTimeout` are left out on purpose: there the server could not be reached.
+TIMEOUT_CLASSES = frozenset({"ReadTimeout", "TimeoutError", "HaikuTimeout", "APITimeoutError"})
 
 
 def _require_up(provider: JsonExtractor) -> None:
@@ -551,6 +571,42 @@ def _require_up(provider: JsonExtractor) -> None:
         raise ExtractError(
             f"provider {state.model} not available ({state.detail or 'unreachable'}); no email read"
         )
+
+
+def _is_timeout_reason(reason: str) -> bool:
+    """`provider_error:<class>` with the class in `TIMEOUT_CLASSES` (exact names)."""
+    prefix, _, name = reason.partition(":")
+    return prefix == PROVIDER_ERROR and name in TIMEOUT_CLASSES
+
+
+def _probed_up(provider: JsonExtractor) -> bool:
+    """The provider's `status()` says it is up now and that it really asked the server. No
+    `status`, or one that makes no call (`probed` false, the cloud provider), is not proof."""
+    status = getattr(provider, "status", None)
+    if status is None:
+        return False
+    state = status()
+    return bool(state.probed and state.reachable and state.model_available)
+
+
+def _store_timeouts_or_fail(
+    provider: JsonExtractor,
+    store: _Store,
+    down: list[_Failure],
+    counts: Counter[str],
+    allowance: bool,
+    message: str,
+) -> None:
+    """The held failures look like a provider that is down: raise `ExtractError(message)` with
+    nothing stored, unless they are all timeouts, the allowance is not used and the provider is
+    proven alive (a reading in this run, or a probed status). Then they are the emails' own
+    failures: stored, an attempt counted, so an email that always times out stops after
+    `max_attempts` nights instead of failing every night."""
+    timeouts = all(_is_timeout_reason(f.reason) for f in down)
+    if not (timeouts and allowance and (counts["read_ok"] > 0 or _probed_up(provider))):
+        raise ExtractError(message)
+    log.warning("provider %s alive: %d timeouts stored as failed", provider.model, len(down))
+    _store_failures(store, down, counts)
 
 
 def _store_failures(store: _Store, failures: list[_Failure], counts: Counter[str]) -> None:

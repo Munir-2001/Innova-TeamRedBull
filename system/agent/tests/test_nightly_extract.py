@@ -15,7 +15,12 @@ from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
 from innova_agent.llm.scripted import ScriptedExtractor
 from steps.s01_email_in.mailbox import MailboxError, iter_messages, parse_message
-from steps.s02_delay_event.extract import ExtractError, build_extractor, run_extract
+from steps.s02_delay_event.extract import (
+    ExtractError,
+    _is_timeout_reason,
+    build_extractor,
+    run_extract,
+)
 from steps.s02_delay_event.llm_v3 import ATTACHMENTS, SCHEMA, SYSTEM
 from steps.s02_delay_event.store import DDL, RUN_COLUMNS, ExtractionStore
 from steps.shared.llm.provider import (
@@ -397,6 +402,139 @@ def test_the_provider_status_is_asked_first(
     with pytest.raises(ExtractError, match="not available"):
         _run(_cfg(mbox), store, None, provider)
     assert provider.seen == [] and _stored(store) == []
+
+
+class _Status(ScriptedExtractor):
+    """A scripted extractor with a `status()`: the first state answers the pre-flight, the last
+    one every later question."""
+
+    def __init__(self, steps: list[Any], *states: ProviderStatus) -> None:
+        super().__init__(steps)
+        self._states = list(states)
+
+    def status(self) -> ProviderStatus:
+        return self._states.pop(0) if len(self._states) > 1 else self._states[0]
+
+
+class ReadTimeout(Exception):
+    """Named as httpx's: the server took the connection and did not answer in time."""
+
+
+class ConnectTimeout(Exception):
+    """Named as httpx's: the server could not be reached."""
+
+
+T = ReadTimeout("slow")
+CT = ConnectTimeout("no route")
+UP = ProviderStatus(True, "m:1", True)
+UNPROBED = ProviderStatus(True, "m:1", True, probed=False)
+GONE = ProviderStatus(False, "m:1", False, "ConnectError")
+
+
+def _supplier_mails(n: int) -> list[FakeMail]:
+    return [
+        FakeMail(
+            f"<t{i}@supplier-a.example.test>",
+            "sales@supplier-a.example.test",
+            "Grazie",
+            "Ricevuto, grazie.",
+            at(SENT - timedelta(days=1), i),
+        )
+        for i in range(n)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("script", "states", "raises", "failed", "read_ok"),
+    [
+        # the "every email of the run" site: stored when the provider is proven alive
+        ([T], (UP,), None, 1, 0),
+        ([TimeoutError()], (UP,), None, 1, 0),
+        ([T, T], (UP,), None, 2, 0),
+        ([T, T, T, "ok"], (UP,), None, 3, 1),
+        # no status, but a reading in this run proves the provider is alive
+        (["ok", T, T, T], (), None, 3, 1),
+        # no proof of life: as before, nothing stored
+        ([T], (), "every email", 0, 0),
+        ([T, T, T], (), "in a row", 0, 0),
+        ([T, T, T], (UNPROBED,), "in a row", 0, 0),
+        # up at the pre-flight, down when asked after the failures
+        ([T, T, T], (UP, GONE), "in a row", 0, 0),
+        # the allowance is one group: the second group in a row fails the step, not stored
+        ([T] * 6, (UP,), "in a row", 3, 0),
+        # ... and it comes back after an answer
+        ([T, T, T, "ok", T, T, T, "ok"], (UP,), None, 6, 2),
+        # not all timeouts, or the server cannot be reached: the provider is down
+        ([T, DOWN, T], (UP,), "in a row", 0, 0),
+        ([CT, CT, CT], (UP,), "in a row", 0, 0),
+    ],
+)
+def test_timeouts_with_a_live_provider_are_the_emails(
+    tmp_path: Path,
+    script: list[Any],
+    states: tuple[ProviderStatus, ...],
+    raises: str | None,
+    failed: int,
+    read_ok: int,
+) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _supplier_mails(len(script)))
+    store = tmp_path / "store.duckdb"
+    steps = [reading("acknowledgement") if s == "ok" else s for s in script]
+    provider = _Status(steps, *states) if states else ScriptedExtractor(steps)
+
+    if raises is None:
+        counts = _run(_cfg(mbox), store, None, provider)
+        assert counts.get("failed", 0) == failed and counts.get("read_ok", 0) == read_ok
+    else:
+        with pytest.raises(ExtractError, match=raises):
+            _run(_cfg(mbox), store, None, provider)
+
+    rows = _rows(
+        store, "SELECT status, error, attempt FROM extract_runs ORDER BY status, error, attempt"
+    )
+    errors = [s for s in script if s != "ok"][:failed]
+    names = sorted(type(s).__name__ for s in errors)
+    assert rows == [("failed", f"provider_error:{name}", 1) for name in names] + [
+        ("ok", None, 1)
+    ] * (read_ok if raises is None else 0)
+
+
+def test_a_poison_email_stops_after_max_attempts(tmp_path: Path) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _supplier_mails(1))
+    store = tmp_path / "store.duckdb"
+    for night in (1, 2, 3):
+        assert _run(_cfg(mbox), store, None, _Status([T], UP))["failed_provider_error"] == 1
+        assert _rows(store, "SELECT max(attempt), count(*) FROM extract_runs") == [(night, night)]
+
+    provider = _Status([T], UP)
+    fourth = _run(_cfg(mbox), store, None, provider)
+
+    assert fourth["max_attempts"] == 1 and fourth.get("failed", 0) == 0
+    assert provider.seen == []
+
+
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        ("provider_error:ReadTimeout", True),
+        ("provider_error:TimeoutError", True),
+        ("provider_error:HaikuTimeout", True),
+        ("provider_error:APITimeoutError", True),
+        ("provider_error:ConnectTimeout", False),
+        ("provider_error:PoolTimeout", False),
+        ("provider_error:ConnectionError", False),
+        ("provider_error", False),
+        ("invalid_json", False),
+        ("error:TimeoutError", False),
+    ],
+)
+def test_is_timeout_reason_is_an_exact_set(reason: str, expected: bool) -> None:
+    assert _is_timeout_reason(reason) is expected
+
+
+def test_provider_status_is_probed_by_default() -> None:
+    assert ProviderStatus(True, "m:1", True).probed is True
+    assert FakeProvider().status().probed is True
 
 
 def test_no_status_check_without_new_email(po: OpenLine, tmp_path: Path) -> None:
