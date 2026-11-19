@@ -35,7 +35,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`steps/s01_email_in/migrations/mail/0001_mail.sql`](../steps/s01_email_in/migrations/mail/0001_mail.sql) | Step 1 file: page, walkthrough or pipeline code | — | — |
 | [`steps/s01_email_in/package.py`](../steps/s01_email_in/package.py) | Writes, copies and updates a contract package (parquet + MANIFEST.json) | — | `nightly/runner.py`, `nightly/simulate.py`, `steps/s01_email_in/export.py` (+2) · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/sender.py`](../steps/s01_email_in/sender.py) | Keys a sender by email domain or anonymised code, never the address | — | `nightly/link_replay.py`, `nightly/readings_import.py`, `steps/s01_email_in/mailbox.py` · reached from: CLI `innova-agent` (make targets) |
-| [`steps/s01_email_in/sqlguard.py`](../steps/s01_email_in/sqlguard.py) | Lets only a single SELECT / WITH reach the source database | — | `data_shell.py`, `nightly/runner.py`, `steps/s01_email_in/export.py` (+1) · reached from: CLI `innova-agent` (make targets) |
+| [`steps/s01_email_in/sqlguard.py`](../steps/s01_email_in/sqlguard.py) | Lets only a single SELECT / WITH reach the source database | — | `data_shell.py`, `nightly/runner.py`, `steps/s01_email_in/export.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/walkthrough.yaml`](../steps/s01_email_in/walkthrough.yaml) | Step 1 file: page, walkthrough or pipeline code | — | — |
 | [`system/agent/tests/nightly_helpers.py`](../system/agent/tests/nightly_helpers.py) | Test helper: fake ERP source, fixture mbox, tiny risk model | — | — |
 | [`system/config/nightly.example.yaml`](../system/config/nightly.example.yaml) | Example config of the nightly jobs | — | — |
