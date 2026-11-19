@@ -16,10 +16,12 @@ from innova_agent.config import get_settings
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
 from innova_agent.llm.scripted import ScriptedExtractor
+from innova_agent.machine import Machine, MachineLockError, lock_message
 from innova_agent.nightly.runner import (
     NightlyError,
     describe_error,
     prune_packages,
+    require_machine,
     require_real_provider,
     run_nightly,
     swap_current,
@@ -346,12 +348,19 @@ def test_risk_table_is_carried_as_is(
     assert pq.read_table(cfg.current / "contract" / cs.RISK_SCORES.file).equals(scored)
 
 
-def _night(tmp_path: Path, source: Path, *, provider: str, synthetic: bool | None) -> NightlyConfig:
+def _night(
+    tmp_path: Path,
+    source: Path,
+    *,
+    provider: str,
+    synthetic: bool | None,
+    mailbox: Path | None = None,
+) -> NightlyConfig:
     """A config whose data is marked synthetic or real by the export (None: no export section)."""
     raw: dict[str, Any] = {
         "output_root": str(tmp_path / "out"),
         "extract": {
-            "mailbox": {"kind": "mbox", "path": str(tmp_path / "in.mbox")},
+            "mailbox": {"kind": "mbox", "path": str(mailbox or tmp_path / "in.mbox")},
             "provider": provider,
         },
     }
@@ -380,7 +389,9 @@ def _current(tmp_path: Path, original: Path, synthetic: bool) -> Path:
         ("silver", "ollama", False, False, ("export", "extract"), False),
         ("silver", "fake", False, True, ("export", "extract"), False),  # tests, evals
         ("silver", "fake", False, False, ("export", "score"), False),  # no extract tonight
-        ("laptop", "fake", False, False, ("export", "extract"), False),  # the data lock decides
+        ("laptop", "fake", False, False, ("export", "extract"), True),  # no machine exemption
+        ("laptop", "fake", None, False, ("extract",), True),  # no export section, no current
+        ("laptop", "fake", True, False, ("extract",), False),
     ],
 )
 def test_the_fake_provider_is_refused_on_real_data(
@@ -389,7 +400,7 @@ def test_the_fake_provider_is_refused_on_real_data(
     monkeypatch: pytest.MonkeyPatch,
     machine: str,
     provider: str,
-    synthetic: bool,
+    synthetic: bool | None,
     injected: bool,
     steps: tuple[str, ...],
     refused: bool,
@@ -416,6 +427,96 @@ def test_without_an_export_the_current_package_decides(
             require_real_provider(cfg, ("extract",), previous, None)
     else:
         require_real_provider(cfg, ("extract",), previous, None)
+
+
+@pytest.mark.parametrize(
+    ("machine", "synthetic", "current", "mailbox", "refused"),
+    [
+        ("laptop", None, None, "elsewhere", True),  # no export section, no current
+        ("laptop", False, None, "elsewhere", True),  # an export section that says real
+        ("laptop", True, None, "elsewhere", False),
+        ("silver", None, None, "elsewhere", False),
+        ("local", None, None, "root", False),
+        ("local", None, None, "elsewhere", True),
+        # an `elif` would stop at the allowed `current` and never ask about the mailbox
+        ("local", None, "root", "elsewhere", True),
+        ("local", None, "root", "root", False),
+    ],
+)
+def test_extract_only_night_asks_the_machine_lock(
+    original: Path,
+    source: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    machine: Machine,
+    synthetic: bool | None,
+    current: str | None,
+    mailbox: str,
+    refused: bool,
+) -> None:
+    """The mailbox is an opening point of its own: checked with or without a `current`."""
+    places = {"root": tmp_path / "real", "elsewhere": tmp_path / "elsewhere"}
+    for place in places.values():
+        place.mkdir()
+    monkeypatch.setenv("REAL_DATA_ROOT", str(places["root"]))
+    monkeypatch.setenv("MACHINE", machine)
+    get_settings.cache_clear()
+    mbox = places[mailbox] / "in.mbox"
+    cfg = _night(tmp_path, source, provider="ollama", synthetic=synthetic, mailbox=mbox)
+    previous = _current(places[current], original, False) if current else None
+
+    if refused:
+        with pytest.raises(MachineLockError) as caught:
+            require_machine(cfg, ("extract",), previous)
+        # the lock's own text and the mailbox path, nothing else
+        assert str(caught.value) == lock_message(mbox, "mailbox", machine)
+    else:
+        require_machine(cfg, ("extract",), previous)
+
+
+def test_a_mailbox_without_a_path_is_checked_by_the_output_root(
+    source: Path, tmp_path: Path
+) -> None:
+    raw = {"output_root": str(tmp_path / "out"), "extract": {"mailbox": {"kind": "imap"}}}
+    cfg = NightlyConfig.model_validate(raw)
+
+    with pytest.raises(MachineLockError) as caught:
+        require_machine(cfg, ("extract",), None)
+
+    assert str(caught.value) == lock_message(tmp_path / "out", "mailbox", "laptop")
+
+
+def test_an_extract_only_night_on_an_unset_machine_writes_nothing(
+    source: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("MACHINE", raising=False)
+    get_settings.cache_clear()
+    cfg = _night(tmp_path, source, provider="fake", synthetic=None)
+    assert cfg.extract is not None and cfg.extract.mailbox.path is not None
+    write_mbox(
+        cfg.extract.mailbox.path,
+        [
+            FakeMail(
+                "<r1@supplier.example.test>", "s@supplier.example.test", "Ritardo", "x", at(AS_OF)
+            )
+        ],
+    )
+    path = tmp_path / "nightly.yaml"
+    path.write_text(yaml.safe_dump(cfg.model_dump(mode="json")), encoding="utf-8")
+
+    code = main(
+        ["nightly", "--config", str(path), "--steps", "extract", "--as-of", AS_OF.isoformat()]
+    )
+
+    err = capsys.readouterr().err
+    assert code == 2 and "MACHINE=laptop" in err and "mailbox" in err
+    assert "Ritardo" not in err
+    out = tmp_path / "out"
+    assert not (out / "extraction").exists() and not (out / "packages").exists()
+    assert not (out / "current").exists()
 
 
 def test_a_refused_night_writes_nothing(
