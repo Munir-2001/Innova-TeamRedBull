@@ -58,7 +58,7 @@ The diagram box: **Email in**: new supplier emails of the day.
 | [`mailbox.py`](../../steps/s01_email_in/mailbox.py) | Reads new emails from an .mbox file or a maildir, read-only | [`iter_messages`](../../steps/s01_email_in/mailbox.py#L143-L165), [`parse_message`](../../steps/s01_email_in/mailbox.py#L83-L118) |
 | [`package.py`](../../steps/s01_email_in/package.py) | Writes, copies and updates a contract package (parquet + MANIFEST.json) | [`write_package`](../../steps/s01_email_in/package.py#L24-L59) |
 | [`sender.py`](../../steps/s01_email_in/sender.py) | Keys a sender by email domain or anonymised code, never the address | [`sender_domain`](../../steps/s01_email_in/sender.py#L19-L23), [`sender_key`](../../steps/s01_email_in/sender.py#L26-L32) |
-| [`sqlguard.py`](../../steps/s01_email_in/sqlguard.py) | Lets only a single SELECT / WITH reach the source database | [`check_select`](../../steps/s01_email_in/sqlguard.py#L59-L76) |
+| [`sqlguard.py`](../../steps/s01_email_in/sqlguard.py) | Lets only a single SELECT / WITH reach the source database | [`check_select`](../../steps/s01_email_in/sqlguard.py#L84-L100) |
 <!-- scripts:end -->
 
 ## SQL used
@@ -160,7 +160,7 @@ SELECT a.email_id, string_agg(coalesce(a.text, ''), chr(10) ORDER BY a.n) FROM a
 SELECT coalesce(max(seq), 0) + 1 FROM messages
 ```
 
-[`sqlguard.py` → `view_query`](../../steps/s01_email_in/sqlguard.py#L79-L83) (line 80), reads —:
+[`sqlguard.py` → `view_query`](../../steps/s01_email_in/sqlguard.py#L103-L107) (line 104), reads —:
 
 ```sql
 `SELECT * FROM <view>` for a plain (optionally schema-qualified) view name.
@@ -205,7 +205,7 @@ cd system/agent && uv run pytest tests/test_nightly_export.py tests/test_nightly
 - [`test_nightly_runner.py::test_full_run_through_the_cli`](../../system/agent/tests/test_nightly_runner.py#L99-L126)
 - [`test_nightly_export.py::test_single_select_statements_pass`](../../system/agent/tests/test_nightly_export.py#L131-L144)
 - [`test_nightly_export.py::test_export_equals_the_original_package`](../../system/agent/tests/test_nightly_export.py#L54-L70)
-- [`test_nightly_export.py::test_values_are_coerced_to_the_contract_types`](../../system/agent/tests/test_nightly_export.py#L269-L278)
+- [`test_nightly_export.py::test_values_are_coerced_to_the_contract_types`](../../system/agent/tests/test_nightly_export.py#L328-L337)
 - [`test_nightly_extract.py::test_maildir_source`](../../system/agent/tests/test_nightly_extract.py#L636-L645)
 - [`test_nightly_extract.py::test_messages_without_id_or_date`](../../system/agent/tests/test_nightly_extract.py#L611-L633)
 - [`test_nightly_extract.py::test_since_limit_and_system_prompt_file`](../../system/agent/tests/test_nightly_extract.py#L585-L608)
@@ -231,9 +231,9 @@ cd system/agent && uv run pytest tests/test_nightly_export.py tests/test_nightly
 | # | What happens | Function | Test | Silver script |
 |---|---|---|---|---|
 | 1 | The nightly job runs its steps in order (export, extract, score, analytics) and keeps yesterday's package when one fails. | [`runner.py` → `run_nightly`](../../system/agent/src/innova_agent/nightly/runner.py#L295-L316) | [`test_nightly_runner.py::test_full_run_through_the_cli`](../../system/agent/tests/test_nightly_runner.py#L99-L126) | — |
-| 2 | Every source query must be one SELECT (or WITH) statement; anything that could write is refused. | [`sqlguard.py` → `check_select`](../../steps/s01_email_in/sqlguard.py#L59-L76) | [`test_nightly_export.py::test_single_select_statements_pass`](../../system/agent/tests/test_nightly_export.py#L131-L144) | — |
+| 2 | Every source query must be one SELECT (or WITH) statement; anything that could write is refused. | [`sqlguard.py` → `check_select`](../../steps/s01_email_in/sqlguard.py#L84-L100) | [`test_nightly_export.py::test_single_select_statements_pass`](../../system/agent/tests/test_nightly_export.py#L131-L144) | — |
 | 3 | Export reads the read-only views (PO lines, production, customers, BOM, pegging, delay_events) into a new package. | [`export.py` → `run_export`](../../steps/s01_email_in/export.py#L207-L246) | [`test_nightly_export.py::test_export_equals_the_original_package`](../../system/agent/tests/test_nightly_export.py#L54-L70) | `analysis/silver_pipeline/export_results.py` (pending) |
-| 4 | One parquet file per contract table plus MANIFEST.json, written next to the current package. | [`package.py` → `write_package`](../../steps/s01_email_in/package.py#L24-L59) | [`test_nightly_export.py::test_values_are_coerced_to_the_contract_types`](../../system/agent/tests/test_nightly_export.py#L269-L278) | — |
+| 4 | One parquet file per contract table plus MANIFEST.json, written next to the current package. | [`package.py` → `write_package`](../../steps/s01_email_in/package.py#L24-L59) | [`test_nightly_export.py::test_values_are_coerced_to_the_contract_types`](../../system/agent/tests/test_nightly_export.py#L328-L337) | — |
 | 5 | The mailbox is read from an .mbox file or a maildir folder, one raw message at a time. | [`mailbox.py` → `iter_messages`](../../steps/s01_email_in/mailbox.py#L143-L165) | [`test_nightly_extract.py::test_maildir_source`](../../system/agent/tests/test_nightly_extract.py#L636-L645) | — |
 | 6 | Each message becomes a MailMessage: message-id, thread, sent date, subject and plain-text body. | [`mailbox.py` → `parse_message`](../../steps/s01_email_in/mailbox.py#L83-L118) | [`test_nightly_extract.py::test_messages_without_id_or_date`](../../system/agent/tests/test_nightly_extract.py#L611-L633) | — |
 | 7 | Only new emails are picked: not read yet, from outside Innova, sent on or before as_of, within the retry limit. | [`extract.py` → `_select`](../../steps/s02_delay_event/extract.py#L416-L438) | [`test_nightly_extract.py::test_since_limit_and_system_prompt_file`](../../system/agent/tests/test_nightly_extract.py#L585-L608) | — |

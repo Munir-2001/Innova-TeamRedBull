@@ -163,6 +163,65 @@ def test_anything_else_is_refused(sql: str, reason: str) -> None:
         check_select(sql)
 
 
+@pytest.mark.parametrize(
+    ("sql", "runs"),
+    [
+        ("SELECT * FROM v WHERE c = 'a--b'", "SELECT * FROM v WHERE c = 'a--b'"),
+        (
+            "SELECT * FROM v WHERE c = 'a/*b' AND d = 'c*/d'",
+            "SELECT * FROM v WHERE c = 'a/*b' AND d = 'c*/d'",
+        ),
+        ("SELECT 1 -- it's a note\n", "SELECT 1"),
+        ("SELECT 1 /* don't; drop */ + 2;", "SELECT 1   + 2"),
+        ("SELECT 'a' -- one\r, 'b'", "SELECT 'a'  \r, 'b'"),
+        (
+            "SELECT col$name, [Load Date], DATE'2025-01-02' FROM v",
+            "SELECT col$name, [Load Date], DATE'2025-01-02' FROM v",
+        ),
+        ("SELECT 'US$ 5 $', 'e' FROM v", "SELECT 'US$ 5 $', 'e' FROM v"),
+    ],
+)
+def test_what_runs_is_the_query_without_its_comments(sql: str, runs: str) -> None:
+    assert check_select(sql) == runs
+
+
+# `drops` = run as it is on a writable DuckDB, the text drops the table `victim`
+@pytest.mark.parametrize(
+    ("sql", "message", "drops"),
+    [
+        (
+            "SELECT $$ ' $$ ; DROP TABLE victim; SELECT $$ ' $$",
+            "dollar-quoted and escape strings are not allowed",
+            True,
+        ),
+        (
+            "SELECT E'\\'' ; DROP TABLE victim; SELECT E'\\''",
+            "dollar-quoted and escape strings are not allowed",
+            True,
+        ),
+        (
+            "SELECT [1, 2][length(']')]; DROP TABLE victim; SELECT ' '' '",
+            "a quote inside a [bracketed] name is not allowed",
+            True,
+        ),
+        ("SELECT $tag1$x$tag1$", "dollar-quoted and escape strings are not allowed", False),
+        ("SELECT e'x' FROM victim", "dollar-quoted and escape strings are not allowed", False),
+        ("SELECT a$b$c FROM victim", "dollar-quoted and escape strings are not allowed", False),
+    ],
+)
+def test_strings_the_guard_cannot_read_are_refused(sql: str, message: str, drops: bool) -> None:
+    if drops:
+        con = duckdb.connect(":memory:")
+        con.execute("CREATE TABLE victim (id INTEGER)")
+        con.execute(sql)
+        tables = con.execute("SELECT table_name FROM information_schema.tables").fetchall()
+        con.close()
+        assert tables == []
+    with pytest.raises(UnsafeSqlError) as refused:
+        check_select(sql)
+    assert str(refused.value) == message
+
+
 @pytest.mark.parametrize("view", ["po; DROP TABLE x", "a b", "x.y.z.w", "1view"])
 def test_view_names_must_be_plain(view: str) -> None:
     with pytest.raises(UnsafeSqlError):
