@@ -428,6 +428,164 @@ def test_email_update_records_the_pdf_value_and_quote() -> None:
     assert m.detail.endswith("(from the email).")
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("delivery_date", "23/01"),
+        ("delivery_date", "23/01/26"),
+        ("delivery_date", "next week"),
+        ("delivery_date", ""),
+        ("unit_price", "n/a"),
+        ("unit_price", ""),
+        ("quantity", "some"),
+    ],
+)
+def test_unreadable_email_update_keeps_the_pdf_value(field: str, value: str) -> None:
+    upd = EmailUpdate(field, value, "KA-100", None, "quote-7")
+    lines, notes = apply_email_updates([A, B], [upd, upd])
+    assert lines[0] == replace(A, unread_updates=(field,))
+    assert (lines[0].pdf_values, lines[0].email_quotes) == ((), ())
+    assert lines[1] == B
+    # one note per update; the field is recorded once
+    assert (
+        notes
+        == ["Email update 'quote-7' has a value that could not be read; the PDF value is kept."] * 2
+    )
+    (single,) = apply_email_updates([A, B], [upd])[1]
+    assert single == notes[0]
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "expected", "pdf_value"),
+    [
+        ("delivery_date", "2026-03-23", date(2026, 3, 23), "02/03/2026"),
+        ("unit_price", "2,50", 2.5, "2"),
+        ("quantity", "80", 80.0, "100"),
+    ],
+)
+def test_readable_email_update_still_applies(
+    field: str, value: str, expected: object, pdf_value: str
+) -> None:
+    lines, notes = apply_email_updates([A, B], [EmailUpdate(field, value, "KA-100", None, "q-8")])
+    assert notes == []
+    assert getattr(lines[0], field) == expected
+    assert lines[0].pdf_values == ((field, pdf_value),)
+    assert lines[0].email_quotes == ("q-8",)
+    assert lines[0].unread_updates == ()
+
+
+UNREAD = "PDF value kept; email update not readable"
+
+
+@pytest.mark.parametrize(
+    ("line", "update", "check_field", "status", "remark", "verdict"),
+    [
+        # a would-be ok (or info) on the field becomes unknown; the other checks still count
+        pytest.param(
+            A,
+            ("delivery_date", "23/01"),
+            "Delivery date",
+            "unknown",
+            UNREAD,
+            "matched",
+            id="on_time_date",
+        ),
+        pytest.param(
+            A, ("unit_price", "n/a"), "Unit price", "unknown", UNREAD, "matched", id="equal_price"
+        ),
+        pytest.param(
+            A, ("quantity", "some"), "Quantity", "unknown", UNREAD, "matched", id="equal_quantity"
+        ),
+        pytest.param(
+            _with(A, unit_price=1.90),
+            ("unit_price", "n/a"),
+            "Unit price",
+            "unknown",
+            UNREAD,
+            "matched",
+            id="lower_price_is_not_reported",
+        ),
+        pytest.param(
+            _with(A, delivery_date=date(2026, 2, 25)),
+            ("delivery_date", "next week"),
+            "Delivery date",
+            "unknown",
+            UNREAD,
+            "matched",
+            id="early_date_is_not_reported",
+        ),
+        # nothing else was compared: the verdict is not "matched"
+        pytest.param(
+            _with(BLANK, delivery_date=D1),
+            ("delivery_date", "23/01"),
+            "Delivery date",
+            "unknown",
+            UNREAD,
+            "not_checked",
+            id="only_the_date_and_its_update_unreadable",
+        ),
+        # a mismatch on the PDF value stays a mismatch
+        pytest.param(
+            _with(A, delivery_date=date(2026, 3, 5)),
+            ("delivery_date", "23/01"),
+            "Delivery date",
+            "mismatch",
+            "+3 days",
+            "mismatch",
+            id="already_late",
+        ),
+        pytest.param(
+            _with(A, unit_price=2.10),
+            ("unit_price", "n/a"),
+            "Unit price",
+            "mismatch",
+            "+€0.10/pc",
+            "mismatch",
+            id="already_a_higher_price",
+        ),
+        pytest.param(
+            _with(A, quantity=90),
+            ("quantity", "some"),
+            "Quantity",
+            "mismatch",
+            "-10 pcs",
+            "mismatch",
+            id="already_another_quantity",
+        ),
+    ],
+)
+def test_field_with_an_unreadable_update_is_never_ok(
+    line: ConfirmationLine,
+    update: tuple[str, str],
+    check_field: str,
+    status: str,
+    remark: str,
+    verdict: str,
+) -> None:
+    upd = EmailUpdate(update[0], update[1], "KA-100", None, "quote-9")
+    res = check_confirmation([line], PO[:1], email_updates=[upd])
+    (c,) = [c for c in res.checks if c.field == check_field]
+    assert (c.status, c.delta) == (status, remark)
+    assert res.verdict == verdict
+    assert [n for n in res.notes if "could not be read" in n] == [
+        "Email update 'quote-9' has a value that could not be read; the PDF value is kept."
+    ]
+    # nothing is concluded from a value the email may have replaced
+    assert not any("LOWER price" in n or "earlier than requested" in n for n in res.notes)
+    # the other fields of the line are checked as before
+    others = {c.field: c.status for c in res.checks if c.field != check_field}
+    plain = {c.field: c.status for c in check_confirmation([line], PO[:1]).checks}
+    assert others == {f: s for f, s in plain.items() if f != check_field}
+
+
+def test_split_quantity_with_an_unreadable_update_on_one_part() -> None:
+    lines = [_with(A, quantity=60), _with(A, quantity=40)]
+    upd = EmailUpdate("quantity", "some", "KA-100", 40, "quote-10")
+    res = check_confirmation(lines, PO[:1], email_updates=[upd])
+    (c,) = [c for c in res.checks if c.field == "Quantity"]
+    assert (c.status, c.delta) == ("unknown", UNREAD)
+
+
 def test_email_update_quantity_narrows_the_line() -> None:
     lines = [_with(A, quantity=60), _with(A, quantity=40)]
     upd = EmailUpdate("delivery_date", "2026-03-04", "KA-100", 40, "quote-6")

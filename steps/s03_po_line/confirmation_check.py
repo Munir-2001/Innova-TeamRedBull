@@ -23,7 +23,9 @@ here, in plain code, so the same input always gives the same verdict. Rules:
 - the same price gap or date slip on several lines is shown once.
 
 `apply_email_updates` puts what the supplier wrote in the email body (a new date for some pieces)
-on top of the PDF values before the check. Thresholds are in `ConfirmationConfig`.
+on top of the PDF values before the check. An update whose value cannot be read keeps the PDF
+value, and that field of the line is then never reported `ok`: it is `unknown`, or a mismatch
+when the PDF value itself differs. Thresholds are in `ConfirmationConfig`.
 """
 
 import datetime as dt
@@ -50,6 +52,7 @@ _KIND_ORDER: dict[str, int] = {
     "date": 6,
 }
 _UPDATE_FIELDS = ("delivery_date", "unit_price", "quantity")
+_UNREAD_UPDATE = "PDF value kept; email update not readable"
 
 RULE_TEXT = (
     "Lines are matched by item code (then quantity); one PO line may be confirmed as several "
@@ -83,6 +86,8 @@ class ConfirmationLine:
     # set by apply_email_updates: the PDF value an email update replaced, per field
     pdf_values: tuple[tuple[str, str], ...] = ()
     email_quotes: tuple[str, ...] = ()
+    # set by apply_email_updates: fields with an email update whose value could not be read
+    unread_updates: tuple[str, ...] = ()
     # set by confirmation_verify: fields cleared because they are not in the PDF text
     unverified: tuple[str, ...] = ()
 
@@ -278,8 +283,9 @@ def apply_email_updates(
     """Apply what the supplier wrote in the email on top of the PDF values.
 
     An update goes to the one line with its item code (any line when it names none), narrowed by
-    its quantity when given. Returns the updated lines and notes for updates that could not be
-    placed or have an unknown field.
+    its quantity when given. An update whose value cannot be read changes no value: the line
+    keeps the PDF value and gets the field in `unread_updates`. Returns the updated lines and
+    notes for updates that could not be placed, have an unknown field or an unreadable value.
     """
     out = list(lines)
     notes: list[str] = []
@@ -303,15 +309,25 @@ def apply_email_updates(
             )
             continue
         ln = out[cands[0]]
+        new_date = parse_date(upd.new_value) if upd.field == "delivery_date" else None
+        new_number = None if upd.field == "delivery_date" else to_float(upd.new_value)
+        if new_date is None and new_number is None:
+            notes.append(
+                f"Email update '{upd.quote}' has a value that could not be read; the PDF value "
+                "is kept."
+            )
+            if upd.field not in ln.unread_updates:
+                out[cands[0]] = replace(ln, unread_updates=(*ln.unread_updates, upd.field))
+            continue
         if upd.field == "delivery_date":
             old_text = fmt_date(ln.delivery_date)
-            ln = replace(ln, delivery_date=parse_date(upd.new_value))
+            ln = replace(ln, delivery_date=new_date)
         elif upd.field == "unit_price":
             old_text = "" if ln.unit_price is None else f"{ln.unit_price:g}"
-            ln = replace(ln, unit_price=to_float(upd.new_value))
+            ln = replace(ln, unit_price=new_number)
         else:
             old_text = "" if ln.quantity is None else f"{ln.quantity:g}"
-            ln = replace(ln, quantity=to_float(upd.new_value))
+            ln = replace(ln, quantity=new_number)
         out[cands[0]] = replace(
             ln,
             pdf_values=(*ln.pdf_values, (upd.field, old_text)),
@@ -516,6 +532,9 @@ def _check_pair(
         cq = sum(known_qs)
         ok_q = pq is not None and abs(cq - pq) < cfg.qty_tolerance
         delta = f"{cq - (pq or 0):+,.0f} pcs"
+        unread = any("quantity" in conf_lines[i].unread_updates for i in pair.conf)
+        status: CheckStatus = "mismatch" if not ok_q else "unknown" if unread else "ok"
+        remark = {"ok": "", "unknown": _UNREAD_UPDATE, "mismatch": delta}[status]
         acc.checks.append(
             Check(
                 label,
@@ -523,8 +542,8 @@ def _check_pair(
                 "Quantity",
                 fmt_qty(pq),
                 fmt_qty(cq) + split_txt,
-                "ok" if ok_q else "mismatch",
-                "" if ok_q else delta,
+                status,
+                remark,
                 first,
             )
         )
@@ -585,7 +604,20 @@ def _check_price(
     else:
         diff = cf_net - po_net
         qty_for_value = q or pq or 0
-        if abs(diff) <= cfg.price_tolerance:
+        if diff <= cfg.price_tolerance and "unit_price" in cl.unread_updates:
+            acc.checks.append(
+                Check(
+                    sub,
+                    line_label,
+                    "Unit price",
+                    fmt_eur(po_net),
+                    fmt_eur(cf_net),
+                    "unknown",
+                    _UNREAD_UPDATE,
+                    i,
+                )
+            )
+        elif abs(diff) <= cfg.price_tolerance:
             acc.checks.append(
                 Check(sub, line_label, "Unit price", fmt_eur(po_net), fmt_eur(cf_net), "ok", "", i)
             )
@@ -672,6 +704,20 @@ def _check_date(
         )
         return
     days = (cdate - req).days
+    if days <= 0 and "delivery_date" in cl.unread_updates:
+        acc.checks.append(
+            Check(
+                sub,
+                line_label,
+                "Delivery date",
+                fmt_date(req),
+                fmt_date(cdate) + src,
+                "unknown",
+                _UNREAD_UPDATE,
+                i,
+            )
+        )
+        return
     acc.checks.append(
         Check(
             sub,

@@ -41,6 +41,7 @@ from steps.s03_po_line.confirmation_check import (
 _LINE_FIELDS = {f.name for f in dataclasses.fields(ConfirmationLine)} - {
     "pdf_values",
     "email_quotes",
+    "unread_updates",
     "unverified",
 }
 
