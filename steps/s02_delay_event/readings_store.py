@@ -192,11 +192,10 @@ class ReadingsStore:
     def insert_import_batch(self, batch: Row) -> None:
         self._insert("import_batches", BATCH_COLUMNS, [batch])
 
-    def has_import_batch(self, sha256: str, source_run: str) -> bool:
-        """True when this source file (by checksum) and run were already imported."""
+    def has_import_batch(self, batch_id: str) -> bool:
+        """True when this batch (the importer's id: source file, run and reading key) is stored."""
         row = self._con.execute(
-            "SELECT 1 FROM import_batches WHERE sha256 = ? AND source_run = ? LIMIT 1",
-            [sha256, source_run],
+            "SELECT 1 FROM import_batches WHERE batch_id = ? LIMIT 1", [batch_id]
         ).fetchone()
         return row is not None
 

@@ -129,9 +129,12 @@ def test_insert_only_guards(store: ReadingsStore) -> None:
         store.insert_reading(_run(HAIKU, "m2"), [_line(_run(QWEN, "m2"), 1, date(2025, 5, 2))])
     with pytest.raises(ValueError, match="failed attempt"):
         store.insert_failure(_run(QWEN, "m3"))
+    assert not store.has_import_batch("b1")
     store.insert_import_batch(
         {"batch_id": "b1", "source_file": "v3.duckdb", "sha256": "ab", "n_rows": 0}
     )
+    # the batch is looked up by its id alone: the same file under another id is another batch
+    assert store.has_import_batch("b1") and not store.has_import_batch("b2")
     with pytest.raises(duckdb.ConstraintException):
         store.insert_import_batch(
             {"batch_id": "b1", "source_file": "v3.duckdb", "sha256": "ab", "n_rows": 0}

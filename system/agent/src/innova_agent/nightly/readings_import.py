@@ -19,9 +19,15 @@ and writes it into our stores instead of comparing it:
   `line_no` order, cleaned as the builder cleans them; a reading whose email is missing or
   undated, or which the key already holds, is skipped and counted;
 - one `import_batches` row (file name, sha256 and run of the source) is written last, so an
-  interrupted import can be run again; once it is written, the same file and run are refused.
+  interrupted import can be run again; its id holds the reading key, so once it is written the
+  same file, run and key are refused, and a retry under a corrected key is not.
 
-`--dry-run` opens the stores read-only (when they exist) and writes nothing. Output: counts
+Before any store is opened for writing, one read pass over the mail store (`preflight`) refuses
+the import when an export id already belongs to another message (in the store, or twice in the
+file), or when a nightly run already stored one of these messages: the import comes first.
+
+`--dry-run` opens the stores read-only (when they exist), runs the same pass, prints its two
+counts and writes nothing; it is refused like the real run. Output: counts
 only, never an id, code, date or text. Inputs are opened read-only; DuckDB messages, which can
 quote data values, are reduced to their class name.
 """
@@ -32,7 +38,7 @@ import json
 import sys
 from collections import Counter
 from dataclasses import asdict, dataclass
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -48,7 +54,13 @@ from innova_agent.nightly.link_replay import (
     read_email_rows,
     thread_of,
 )
-from steps.s01_email_in.mail_store import MailStore, rome_date, thread_key
+from steps.s01_email_in.mail_store import (
+    MailStore,
+    normal_message_id,
+    rome_date,
+    thread_key,
+    utc_naive,
+)
 from steps.s01_email_in.mailbox import MailMessage
 from steps.s01_email_in.sender import sender_domain, sender_key
 from steps.s02_delay_event.clean import clean_line
@@ -61,8 +73,16 @@ SOURCE = "silver-export"
 Row = dict[str, Any]
 
 
+Identity = tuple[str, datetime | None]  # normalised Message-ID, send time (UTC, naive)
+
+
 class ImportRefused(ReplayError):
-    """The import would repeat a batch or write where it must not."""
+    """The import would repeat a batch or write where it must not. `counts` is set by a dry
+    run, which still reports what it found."""
+
+    def __init__(self, message: str, counts: Counter[str] | None = None) -> None:
+        super().__init__(message)
+        self.counts = counts
 
 
 @dataclass(frozen=True)
@@ -80,8 +100,11 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def batch_id_of(sha256: str, source_run: str) -> str:
-    return f"{source_run}:{sha256[:16]}"
+def batch_id_of(sha256: str, source_run: str, key: ReadingKey) -> str:
+    """The batch of one source file and run under one reading key: a retry under a corrected
+    key is another batch."""
+    key_hash = hashlib.sha256("|".join(key.params()).encode("utf-8")).hexdigest()
+    return f"{source_run}:{sha256[:16]}:{key_hash[:8]}"
 
 
 def message_of(row: Row, sender_cfg: SenderConfig) -> MailMessage:
@@ -152,6 +175,68 @@ def reading_rows(
     return ImportedReading(email_id, run, lines)
 
 
+@dataclass(frozen=True)
+class Preflight:
+    """What the mail store already holds against the parse: counts only."""
+
+    conflicting_ids: int  # export ids that name two different messages
+    stored_by_nightly: int  # rows not imported yet whose message a nightly run stored
+    skipped: int  # rows the mail store will not take: id already stored, or repeated in the file
+
+    def refusal(self) -> str | None:
+        parts: list[str] = []
+        if self.conflicting_ids:
+            parts.append(f"{self.conflicting_ids} export ids already belong to other messages")
+        if self.stored_by_nightly:
+            parts.append(
+                f"the mail store already holds {self.stored_by_nightly} of these messages "
+                "from a nightly run; the import must come first"
+            )
+        return "; ".join(parts) or None
+
+
+def _identity(msg: MailMessage) -> Identity:
+    return normal_message_id(msg.message_id), utc_naive(msg.sent_at) if msg.sent_at else None
+
+
+def _same_message(a: Identity, b: Identity) -> bool:
+    """By Message-ID when either has one; two messages without one are told apart by their
+    send time (both undated count as the same)."""
+    if a[0] or b[0]:
+        return a[0] == b[0]
+    return a[1] == b[1]
+
+
+def preflight(mail_store: Path, ordered: list[tuple[str, MailMessage]]) -> Preflight:
+    """Compare the parse with the mail store, read-only; a missing store holds nothing."""
+    stored: dict[str, Identity] = {}
+    mapped: dict[str, str] = {}
+    nightly: set[str] = set()
+    if mail_store.is_file():
+        with MailStore.read_only(mail_store) as mail:
+            message_ids = mail.message_ids_by_email_id()
+            sent = mail.sent_at_by_email_id()
+            mapped = mail.source_ids(SOURCE)
+        stored = {email_id: (mid, sent[email_id]) for email_id, mid in message_ids.items()}
+        imported = set(mapped.values())
+        nightly = {mid for email_id, mid in message_ids.items() if mid and email_id not in imported}
+
+    first: dict[str, Identity] = {}
+    conflicts: set[str] = set()
+    skipped = by_nightly = 0
+    for email_id, msg in ordered:
+        mine = _identity(msg)
+        held = stored.get(mapped.get(email_id, email_id))
+        repeated = email_id in first
+        earlier = first.setdefault(email_id, mine)
+        if not _same_message(earlier, mine) or (held is not None and not _same_message(held, mine)):
+            conflicts.add(email_id)
+        skipped += repeated or held is not None
+        # an id already mapped was imported before the night: a retry under another key passes
+        by_nightly += email_id not in mapped and mine[0] in nightly
+    return Preflight(len(conflicts), by_nightly, skipped)
+
+
 def _check_paths(inputs: list[Path], stores: list[Path]) -> None:
     from innova_agent.machine import repo_root
 
@@ -194,14 +279,19 @@ def run_import(
     readings = load_readings(readings_path, run_id)
     rows = read_email_rows(emails_path)
     sha256 = file_sha256(readings_path)
+    ordered = [(str(row["i"]).strip(), message_of(row, cfg.sender)) for row in rows]
+    pre = preflight(mail_store, ordered)
+    refusal = pre.refusal()
+    if refusal and not dry_run:  # a dry run reports its counts first (_import)
+        raise ImportRefused(refusal)
     store = _open_readings(readings_store, dry_run)
     try:
         return _import(
             store,
             mail_store,
             readings,
-            rows,
-            cfg.sender,
+            ordered,
+            pre,
             key=key,
             source=(readings_path.name, sha256, run_id),
             dry_run=dry_run,
@@ -215,26 +305,22 @@ def _import(
     store: ReadingsStore | None,
     mail_store: Path,
     readings: Readings,
-    rows: list[Row],
-    sender_cfg: SenderConfig,
+    ordered: list[tuple[str, MailMessage]],
+    pre: Preflight,
     *,
     key: ReadingKey,
     source: tuple[str, str, str],
     dry_run: bool,
 ) -> Counter[str]:
     source_file, sha256, run_id = source
-    if store is not None and store.has_import_batch(sha256, run_id):
-        raise ImportRefused("this readings file and run were already imported")
-    batch_id = batch_id_of(sha256, run_id)
+    batch_id = batch_id_of(sha256, run_id, key)
+    if store is not None and store.has_import_batch(batch_id):
+        raise ImportRefused("this readings file and run were already imported under this key")
     counts: Counter[str] = Counter()
     counts["errors"] = readings.counts["readings_error_runs"] + readings.counts["readings_invalid"]
 
     messages: dict[str, MailMessage] = {}
-    ordered: list[tuple[str, MailMessage]] = []
-    for row in rows:
-        email_id = str(row["i"]).strip()
-        msg = message_of(row, sender_cfg)
-        ordered.append((email_id, msg))
+    for email_id, msg in ordered:
         messages.setdefault(email_id, msg)
         counts["emails_without_date"] += msg.sent_at is None
 
@@ -267,9 +353,15 @@ def _import(
     )
 
     if dry_run:
-        counts["emails"] = len(ordered)
+        counts["emails"] = len(ordered) - pre.skipped
+        counts["emails_skipped"] = pre.skipped
+        counts["emails_conflicting_id"] = pre.conflicting_ids
+        counts["emails_already_stored_by_nightly"] = pre.stored_by_nightly
         counts["readings"] = len(planned)
         counts["lines"] = sum(len(p.lines) for p in planned)
+        refusal = pre.refusal()
+        if refusal:
+            raise ImportRefused(refusal, counts)
         return counts
     assert store is not None  # noqa: S101 - opened read-write when not a dry run
 
@@ -305,6 +397,13 @@ SHOWN = (
     "readings_skipped_already_read",
     "errors",
 )
+DRY_RUN_SHOWN = (*SHOWN, "emails_conflicting_id", "emails_already_stored_by_nightly")
+
+
+def _counts_line(counts: Counter[str], dry_run: bool) -> str:
+    head = "dry run, nothing written" if dry_run else "imported"
+    shown = DRY_RUN_SHOWN if dry_run else SHOWN
+    return f"{head}: " + ", ".join(f"{k} {int(counts[k])}" for k in shown)
 
 
 def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
@@ -346,6 +445,8 @@ def _run(args: argparse.Namespace) -> int:
             dry_run=args.dry_run,
         )
     except ImportRefused as exc:
+        if exc.counts is not None:
+            print(_counts_line(exc.counts, dry_run=True))
         print(f"readings import refused: {exc}", file=sys.stderr)
         return 1
     except ReplayError as exc:
@@ -358,6 +459,5 @@ def _run(args: argparse.Namespace) -> int:
         # DuckDB and validation messages can quote data values: the class name only
         print(f"readings import failed: {type(exc).__name__} (details withheld)", file=sys.stderr)
         return 1
-    head = "dry run, nothing written" if args.dry_run else "imported"
-    print(f"{head}: " + ", ".join(f"{k} {int(counts[k])}" for k in SHOWN))
+    print(_counts_line(counts, args.dry_run))
     return 0

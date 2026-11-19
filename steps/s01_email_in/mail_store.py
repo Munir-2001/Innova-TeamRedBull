@@ -237,6 +237,23 @@ class MailStore:
         ).fetchall()
         return {r[0]: r[1] for r in rows}
 
+    def message_ids_by_email_id(self) -> dict[str, str]:
+        """`email_id` -> its normalised Message-ID ('' when it has none), over all stored mail."""
+        rows = self._con.execute("SELECT email_id, message_id FROM messages").fetchall()
+        return {r[0]: r[1] for r in rows}
+
+    def sent_at_by_email_id(self) -> dict[str, datetime | None]:
+        """`email_id` -> its send time as stored (UTC, naive; None when undated)."""
+        rows = self._con.execute("SELECT email_id, sent_at FROM messages").fetchall()
+        return {r[0]: r[1] for r in rows}
+
+    def source_ids(self, source: str) -> dict[str, str]:
+        """Another system's id -> our `email_id`, for the mail imported from `source`."""
+        rows = self._con.execute(
+            "SELECT source_id, email_id FROM message_ids WHERE source = ?", [source]
+        ).fetchall()
+        return {r[0]: r[1] for r in rows}
+
     def own_pdf_texts(self, as_of: date) -> dict[str, str]:
         """Per email of `as_of`, the text of its OWN PDFs joined as `attachments.own_pdf_text`
         does; a forwarded PDF never counts."""

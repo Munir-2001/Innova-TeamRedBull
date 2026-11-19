@@ -96,6 +96,29 @@ def test_imported_mail_keeps_the_export_id(store: MailStore) -> None:
     store.close()
 
 
+def test_preflight_reads_give_ids_send_times_and_the_source_map(store: MailStore) -> None:
+    night = store.add(_msg(), "run-1")
+    assert night is not None
+    store.add(
+        _msg("<M2@supplier.example.test>"), "import", email_id="42", source="x", source_id="7"
+    )
+    undated = _msg(" m3@supplier.example.test ", sent=None)
+    store.add(undated, "import", email_id="43", source="y", source_id="8")
+    assert store.message_ids_by_email_id() == {
+        night: "m1@supplier.example.test",
+        "42": "M2@supplier.example.test",  # normalised: no brackets, the case kept
+        "43": "m3@supplier.example.test",
+    }
+    assert store.sent_at_by_email_id() == {
+        night: datetime(2025, 6, 16, 9, 0),  # UTC, naive
+        "42": datetime(2025, 6, 16, 9, 0),
+        "43": None,
+    }
+    assert store.source_ids("x") == {"7": "42"}
+    assert store.source_ids("unknown") == {}
+    store.close()
+
+
 def test_undated_mail_is_kept_but_not_dated(store: MailStore) -> None:
     store.add(_msg(sent=None), "run-1")
     assert store.undated() == 1
