@@ -15,6 +15,9 @@ here, in plain code, so the same input always gives the same verdict. Rules:
   mismatch;
 - the delivery date is compared with the ORIGINAL requested date `d_original` (the stable date
   of the PO line, never the current due date); later is a mismatch, earlier a note;
+- whether a printed price is gross or already net is read from the line amount, never
+  assumed (`net_unit_price`); a discount with no line amount, or an amount that fits neither
+  reading, is "not checked";
 - a blank, zero or hidden quantity or price is "not checked", never a mismatch;
 - the verdict is `matched` only when at least one value was compared and none differs; with
   no mismatch and nothing compared it is `not_checked`;
@@ -39,6 +42,7 @@ MismatchKind = Literal[
     "po_not_found", "wrong_item", "quantity", "price", "extra_line", "missing_line", "date"
 ]
 CheckStatus = Literal["ok", "mismatch", "unknown", "info"]
+PriceBasis = Literal["net", "gross", "no_discount", "unknown", "inconsistent", "no_price"]
 UpdateField = Literal["delivery_date", "unit_price", "quantity"]
 
 SEVERITY_ORDER: dict[str, int] = {"info": 0, "medium": 1, "high": 2, "critical": 3}
@@ -53,12 +57,17 @@ _KIND_ORDER: dict[str, int] = {
 }
 _UPDATE_FIELDS = ("delivery_date", "unit_price", "quantity")
 _UNREAD_UPDATE = "PDF value kept; email update not readable"
+_BASIS_WHY: dict[str, str] = {
+    "unknown": "a discount is given without a line amount, so the price may be gross or net",
+    "inconsistent": "price × quantity does not give the line amount, with or without the discount",
+}
 
 RULE_TEXT = (
     "Lines are matched by item code (then quantity); one PO line may be confirmed as several "
     "deliveries. Dates are compared with the ORIGINAL requested date (d_original). Prices are "
     "compared net of discount (±€0.005); a lower confirmed price is a note, not a mismatch. "
-    "Blank or hidden quantities and prices are reported as not checked."
+    "The line amount tells whether a price is already net; a discount without a line amount is "
+    "not checked. Blank or hidden quantities and prices are reported as not checked."
 )
 
 
@@ -70,6 +79,9 @@ class ConfirmationConfig:
     price_critical_eur: float = 500.0  # a price gap worth this much over the line is critical
     date_high_days: int = 14  # this many days late or more is high, less is medium
     qty_tolerance: float = 1e-6
+    # price × quantity "gives" the line amount within the larger of the two
+    amount_tolerance_abs: float = 0.01  # EUR
+    amount_tolerance_rel: float = 0.0005  # share of the line amount
 
 
 @dataclass(frozen=True)
@@ -83,6 +95,7 @@ class ConfirmationLine:
     unit_price: float | None = None
     discount_pct: float | None = None
     delivery_date: dt.date | None = None
+    line_amount: float | None = None  # the line's total as printed; tells gross from net
     # set by apply_email_updates: the PDF value an email update replaced, per field
     pdf_values: tuple[tuple[str, str], ...] = ()
     email_quotes: tuple[str, ...] = ()
@@ -105,7 +118,13 @@ class EmailUpdate:
 
 @dataclass(frozen=True)
 class PoConfirmLine:
-    """One PO line as the check needs it."""
+    """One PO line as the check needs it.
+
+    `line_value` is the line's total when a source states one. The adapter must NOT fill it
+    from `po_lines.line_value`: that column equals quantity × price on every line, so it would
+    always say "net" and prove nothing. Without it the PO price is taken as it is; whether the
+    export's `price` is net of a discount is still to confirm with Innova.
+    """
 
     line_no: int
     item: str
@@ -114,6 +133,7 @@ class PoConfirmLine:
     discount_pct: float | None
     d_original: dt.date | None
     supplier_item_code: str = ""
+    line_value: float | None = None
 
 
 @dataclass(frozen=True)
@@ -261,11 +281,54 @@ def fmt_qty(v: float | None) -> str:
     return f"{v:,.0f}" if float(v).is_integer() else f"{v:,.3f}"
 
 
-def effective_price(price: float | None, discount: float | None) -> float | None:
-    """The unit price net of a percentage discount."""
+def net_unit_price(
+    price: float | None,
+    discount: float | None,
+    amount: float | None,
+    qty: float | None,
+    cfg: ConfirmationConfig,
+) -> tuple[float | None, PriceBasis]:
+    """The unit price net of discount, and the basis that says so.
+
+    With a line amount and a quantity, the amount decides: price × quantity gives it -> the
+    price is already net (`net`); the discounted price × quantity gives it -> `gross`; neither
+    -> None (`inconsistent`, which also catches a misread number). Without them: no discount ->
+    the price as it is (`no_discount`); a discount -> None (`unknown`), because applying it to
+    a price that is already net would discount twice. A blank or zero amount or quantity
+    counts as not stated. No price -> None (`no_price`).
+    """
     if price is None:
-        return None
-    return price * (1 - (discount or 0) / 100)
+        return None, "no_price"
+    if amount and qty:
+        tolerance = max(cfg.amount_tolerance_abs, cfg.amount_tolerance_rel * abs(amount))
+        readings: tuple[tuple[float, PriceBasis], ...] = (
+            (price, "net"),
+            (price * (1 - (discount or 0) / 100), "gross"),
+        )
+        for net, basis in readings:
+            # rounded so that a gap of exactly one cent passes whatever its binary form
+            if round(abs(net * qty - amount), 6) <= tolerance:
+                return net, basis
+        return None, "inconsistent"
+    if discount:
+        return None, "unknown"
+    return price, "no_discount"
+
+
+def _price_text(net: float | None, basis: PriceBasis, blank: str) -> str:
+    if net is not None:
+        return fmt_eur(net)
+    return blank if basis == "no_price" else "net price not known"
+
+
+def _basis_note(acc: "_Acc", line_label: str, item: str, side: str, basis: PriceBasis) -> None:
+    """Say once why a price that is there was not checked."""
+    note = (
+        f"{line_label} ({item}): the net price on the {side} is not known (basis `{basis}`: "
+        f"{_BASIS_WHY[basis]}); price not checked."
+    )
+    if note not in acc.notes:
+        acc.notes.append(note)
 
 
 def _known(v: float | None) -> float | None:
@@ -499,12 +562,15 @@ def _check_pair(
     pl = pair.po
     line_label = f"PO line {pl.line_no}"
     pq = pl.qty_ordered
-    po_price = _known(pl.unit_price)
-    po_net = effective_price(po_price, pl.discount_pct)
+    po_net, po_basis = net_unit_price(
+        _known(pl.unit_price), pl.discount_pct, pl.line_value, pq, cfg
+    )
     if po_net is not None and pq:
         acc.po_total += po_net * pq
     else:
         acc.complete = False
+    if po_basis in _BASIS_WHY:
+        _basis_note(acc, line_label, pl.item, "PO", po_basis)
     req = pl.d_original
     qs = [_known(conf_lines[i].quantity) for i in pair.conf]
     first = pair.conf[0]
@@ -564,7 +630,7 @@ def _check_pair(
     for i, q in zip(pair.conf, qs, strict=True):
         cl = conf_lines[i]
         sub = f"{fmt_qty(q)} pcs {pl.item}" if q else label
-        _check_price(cl, i, q, pq, po_net, sub, line_label, pl, acc, cfg)
+        _check_price(cl, i, q, pq, po_net, po_basis, sub, line_label, pl, acc, cfg)
         _check_date(cl, i, q, req, sub, line_label, pl, pair.split, acc, cfg)
 
 
@@ -574,6 +640,7 @@ def _check_price(
     q: float | None,
     pq: float | None,
     po_net: float | None,
+    po_basis: PriceBasis,
     sub: str,
     line_label: str,
     pl: PoConfirmLine,
@@ -581,26 +648,36 @@ def _check_price(
     cfg: ConfirmationConfig,
 ) -> None:
     """Unit price, net of discount."""
-    cf_net = effective_price(_known(cl.unit_price), cl.discount_pct)
+    # the printed amount belongs to the PDF price and quantity, not to ones the email replaced
+    amended = any(f in ("unit_price", "quantity") for f, _ in cl.pdf_values)
+    cf_net, cf_basis = net_unit_price(
+        _known(cl.unit_price), cl.discount_pct, None if amended else cl.line_amount, q, cfg
+    )
     if cf_net is not None and q:
         acc.conf_total += cf_net * q
     else:
         acc.complete = False
-    if cf_net is None and po_net is None:
+    if cf_basis == "no_price" and po_basis == "no_price":
         acc.no_price.append(line_label)
-    elif cf_net is None:
-        acc.checks.append(
-            Check(sub, line_label, "Unit price", fmt_eur(po_net), "not stated", "unknown", "", i)
-        )
-    elif po_net is None:
+    elif cf_net is None or po_net is None:
         acc.checks.append(
             Check(
-                sub, line_label, "Unit price", "no price on PO", fmt_eur(cf_net), "unknown", "", i
+                sub,
+                line_label,
+                "Unit price",
+                _price_text(po_net, po_basis, "no price on PO"),
+                _price_text(cf_net, cf_basis, "not stated"),
+                "unknown",
+                "",
+                i,
             )
         )
-        acc.notes.append(
-            f"{line_label}: the PO has no price; the supplier confirmed {fmt_eur(cf_net)}/pc."
-        )
+        if po_basis == "no_price" and cf_net is not None:
+            acc.notes.append(
+                f"{line_label}: the PO has no price; the supplier confirmed {fmt_eur(cf_net)}/pc."
+            )
+        if cf_basis in _BASIS_WHY:
+            _basis_note(acc, line_label, pl.item, "confirmation", cf_basis)
     else:
         diff = cf_net - po_net
         qty_for_value = q or pq or 0

@@ -15,6 +15,7 @@ from steps.s03_po_line.confirmation_check import (
     apply_email_updates,
     base_code,
     check_confirmation,
+    net_unit_price,
     parse_date,
     to_float,
 )
@@ -24,10 +25,11 @@ D2 = date(2026, 3, 9)
 
 PO = (
     PoConfirmLine(1, "KA-100", 100, 2.00, None, D1, supplier_item_code="S-77"),
-    PoConfirmLine(2, "KB-200", 50, 10.00, 10.0, D2),  # net 9.00
+    # gross 10.00 less 10% = net 9.00; the line totals (450.00) are what says the prices are gross
+    PoConfirmLine(2, "KB-200", 50, 10.00, 10.0, D2, line_value=450.0),
 )
 A = ConfirmationLine("KA-100", "S-77", "valve", 100, 2.00, None, D1)
-B = ConfirmationLine("KB-200", "", "gasket", 50, 10.00, 10.0, D2)
+B = ConfirmationLine("KB-200", "", "gasket", 50, 10.00, 10.0, D2, line_amount=450.0)
 
 
 def _with(line: ConfirmationLine, **kw: object) -> ConfirmationLine:
@@ -372,9 +374,10 @@ def test_same_slip_on_two_lines_is_merged() -> None:
 
 
 def test_same_price_gap_on_two_lines_is_merged_and_summed() -> None:
-    po = (PO[0], replace(PO[1], unit_price=2.0, discount_pct=None))
+    po = (PO[0], replace(PO[1], unit_price=2.0, discount_pct=None, line_value=None))
     res = check_confirmation(
-        [_with(A, unit_price=2.5), _with(B, unit_price=2.5, discount_pct=None)], po
+        [_with(A, unit_price=2.5), _with(B, unit_price=2.5, discount_pct=None, line_amount=None)],
+        po,
     )
     (m,) = res.mismatches
     assert (m.kind, m.po_line_no, m.impact_eur) == ("price", (1, 2), 75.0)
@@ -400,18 +403,243 @@ def test_reversed_delivery_order_is_a_note() -> None:
     assert any("reversed" in n for n in res.notes)
 
 
-def test_totals() -> None:
-    res = check_confirmation([A, B], PO)
-    t = res.totals
+NO_VALUE = (PO[0], replace(PO[1], line_value=None))
+
+
+@pytest.mark.parametrize(
+    ("lines", "po", "po_value", "confirmed_value", "complete"),
+    [
+        pytest.param([A, B], PO, 650.0, 650.0, True, id="exact"),
+        pytest.param([_with(A, quantity=None), B], PO, 650.0, 450.0, False, id="hidden_quantity"),
+        # a net price printed next to its discount column is not discounted again
+        pytest.param([A, _with(B, unit_price=9.0)], PO, 650.0, 650.0, True, id="net_with_discount"),
+        pytest.param(
+            [A, _with(B, line_amount=None)], PO, 650.0, 200.0, False, id="confirmed_basis_unknown"
+        ),
+        pytest.param(
+            [A, _with(B, line_amount=470.0)], PO, 650.0, 200.0, False, id="confirmed_inconsistent"
+        ),
+        pytest.param([A, B], NO_VALUE, 200.0, 650.0, False, id="po_basis_unknown"),
+    ],
+)
+def test_totals(
+    lines: list[ConfirmationLine],
+    po: tuple[PoConfirmLine, ...],
+    po_value: float,
+    confirmed_value: float,
+    complete: bool,
+) -> None:
+    t = check_confirmation(lines, po).totals
     assert (t.po_value, t.confirmed_value, t.difference, t.has_prices, t.complete) == (
-        650.0,
-        650.0,
-        0.0,
+        po_value,
+        confirmed_value,
+        confirmed_value - po_value,
         True,
-        True,
+        complete,
     )
-    hidden = check_confirmation([_with(A, quantity=None), B], PO).totals
-    assert hidden.complete is False
+
+
+@pytest.mark.parametrize(
+    ("price", "discount", "amount", "qty", "net", "basis"),
+    [
+        pytest.param(10.0, 10.0, 450.0, 50, 9.0, "gross", id="gross_price_and_discount"),
+        # the bug: a net price printed with the discount column was discounted a second time
+        pytest.param(9.0, 10.0, 450.0, 50, 9.0, "net", id="net_price_with_discount_column"),
+        pytest.param(9.0, None, 450.0, 50, 9.0, "net", id="net_price_no_discount"),
+        pytest.param(10.0, None, None, 50, 10.0, "no_discount", id="no_discount_no_amount"),
+        pytest.param(10.0, 0.0, None, 50, 10.0, "no_discount", id="zero_discount_no_amount"),
+        pytest.param(10.0, 10.0, None, 50, None, "unknown", id="discount_no_amount"),
+        pytest.param(10.0, 10.0, 470.0, 50, None, "inconsistent", id="amount_fits_neither"),
+        pytest.param(10.0, None, 470.0, 50, None, "inconsistent", id="amount_differs_no_discount"),
+        pytest.param(10.0, None, 450.0, 0, 10.0, "no_discount", id="quantity_zero"),
+        pytest.param(10.0, 10.0, 450.0, None, None, "unknown", id="quantity_blank_and_discount"),
+        pytest.param(10.0, None, 0.0, 50, 10.0, "no_discount", id="amount_zero_is_blank"),
+        pytest.param(10.0, 10.0, 0.0, 50, None, "unknown", id="amount_zero_and_discount"),
+        pytest.param(1.0, None, 3.01, 3, 1.0, "net", id="one_cent_off"),
+        pytest.param(0.5, None, 1.01, 2, 0.5, "net", id="one_cent_off_inexact_in_binary"),
+        pytest.param(1.0, None, 3.011, 3, None, "inconsistent", id="just_over_one_cent"),
+        pytest.param(100.0, None, 100_050.0, 1000, 100.0, "net", id="relative_tolerance_at_limit"),
+        pytest.param(100.0, None, 100_051.0, 1000, None, "inconsistent", id="relative_just_over"),
+        pytest.param(None, 10.0, 450.0, 50, None, "no_price", id="no_price"),
+    ],
+)
+def test_net_unit_price(
+    price: float | None,
+    discount: float | None,
+    amount: float | None,
+    qty: float | None,
+    net: float | None,
+    basis: str,
+) -> None:
+    got, got_basis = net_unit_price(price, discount, amount, qty, ConfirmationConfig())
+    assert got_basis == basis
+    assert got == (None if net is None else pytest.approx(net))
+
+
+@pytest.mark.parametrize(
+    ("cfg", "basis"),
+    [
+        pytest.param(ConfirmationConfig(), "inconsistent", id="default"),
+        pytest.param(ConfirmationConfig(amount_tolerance_abs=0.5), "net", id="absolute"),
+        pytest.param(ConfirmationConfig(amount_tolerance_rel=0.05), "net", id="relative"),
+    ],
+)
+def test_amount_tolerance_comes_from_config(cfg: ConfirmationConfig, basis: str) -> None:
+    assert net_unit_price(1.0, None, 10.4, 10, cfg) == (1.0 if basis == "net" else None, basis)
+
+
+ONLY_PRICE = ConfirmationLine("KB-200", "", "gasket", None, 10.00, 10.0, None, line_amount=450.0)
+
+
+@pytest.mark.parametrize(
+    ("line", "po_line", "status", "verdict", "impact", "note"),
+    [
+        # the bug: 9.00 net with the 10% column was read as 8.10, "lower than PO"
+        pytest.param(
+            _with(B, unit_price=9.0), PO[1], "ok", "matched", None, None, id="net_price_confirmed"
+        ),
+        pytest.param(
+            B, replace(PO[1], unit_price=9.0), "ok", "matched", None, None, id="net_price_on_po"
+        ),
+        pytest.param(
+            _with(B, unit_price=11.0, line_amount=495.0),
+            PO[1],
+            "mismatch",
+            "mismatch",
+            45.0,
+            None,
+            id="higher_gross_price",
+        ),
+        pytest.param(
+            _with(B, unit_price=8.0, line_amount=400.0),
+            PO[1],
+            "info",
+            "matched",
+            None,
+            "LOWER price",
+            id="lower_net_price",
+        ),
+        pytest.param(
+            _with(B, line_amount=None),
+            PO[1],
+            "unknown",
+            "matched",
+            None,
+            "PO line 2 (KB-200): the net price on the confirmation is not known (basis `unknown`",
+            id="confirmed_basis_unknown",
+        ),
+        pytest.param(
+            _with(B, unit_price=20.0, line_amount=None),
+            PO[1],
+            "unknown",
+            "matched",
+            None,
+            "the net price on the confirmation is not known (basis `unknown`",
+            id="higher_price_with_unknown_basis_is_no_mismatch",
+        ),
+        pytest.param(
+            _with(B, line_amount=470.0),
+            PO[1],
+            "unknown",
+            "matched",
+            None,
+            "the net price on the confirmation is not known (basis `inconsistent`",
+            id="confirmed_inconsistent",
+        ),
+        pytest.param(
+            B,
+            replace(PO[1], line_value=None),
+            "unknown",
+            "matched",
+            None,
+            "PO line 2 (KB-200): the net price on the PO is not known (basis `unknown`",
+            id="po_basis_unknown",
+        ),
+        pytest.param(
+            B,
+            replace(PO[1], line_value=470.0),
+            "unknown",
+            "matched",
+            None,
+            "the net price on the PO is not known (basis `inconsistent`",
+            id="po_inconsistent",
+        ),
+        # the price is the only value on the line and its basis is not known: nothing compared
+        pytest.param(
+            ONLY_PRICE,
+            PO[1],
+            "unknown",
+            "not_checked",
+            None,
+            "the net price on the confirmation is not known (basis `unknown`",
+            id="only_a_price_with_unknown_basis",
+        ),
+    ],
+)
+def test_price_check_uses_the_basis(
+    line: ConfirmationLine,
+    po_line: PoConfirmLine,
+    status: str,
+    verdict: str,
+    impact: float | None,
+    note: str | None,
+) -> None:
+    res = check_confirmation([line], (po_line,))
+    (c,) = [c for c in res.checks if c.field == "Unit price"]
+    assert (c.status, res.verdict) == (status, verdict)
+    assert [(m.kind, m.impact_eur) for m in res.mismatches] == (
+        [("price", impact)] if impact is not None else []
+    )
+    if note is None:
+        assert res.notes == ()
+    else:
+        assert len([n for n in res.notes if note in n]) == 1, res.notes
+    if status == "unknown":
+        assert "net price not known" in (c.po_value, c.confirmed_value)
+        assert res.totals.complete is False
+
+
+def test_po_price_without_a_discount_is_compared_as_it_is() -> None:
+    # the export has no discount column and its line value is not used: the price as it is
+    po = (PoConfirmLine(1, "KA-100", 100, 2.00, None, D1),)
+    res = check_confirmation([_with(A, unit_price=2.10)], po)
+    (m,) = res.mismatches
+    assert (m.kind, m.impact_eur, m.po_value) == ("price", 10.0, "€2.00")
+
+
+def test_basis_note_is_written_once_for_a_split_line() -> None:
+    parts = [_with(B, quantity=30, line_amount=None), _with(B, quantity=20, line_amount=None)]
+    res = check_confirmation(parts, (replace(PO[1], line_value=None),))
+    assert [c.status for c in res.checks if c.field == "Unit price"] == ["unknown", "unknown"]
+    assert len([n for n in res.notes if "on the confirmation is not known" in n]) == 1
+    assert len([n for n in res.notes if "on the PO is not known" in n]) == 1
+
+
+@pytest.mark.parametrize(
+    ("line", "update", "status", "impact"),
+    [
+        # without the rule, 2.10 × 100 against the PDF's 200.00 would be "inconsistent"
+        pytest.param(
+            _with(A, line_amount=200.0), ("unit_price", "2,10"), "mismatch", 10.0, id="new_price"
+        ),
+        pytest.param(B, ("unit_price", "11"), "unknown", None, id="new_gross_or_net_price"),
+        pytest.param(
+            _with(A, line_amount=200.0), ("delivery_date", "2026-03-02"), "ok", None, id="new_date"
+        ),
+    ],
+)
+def test_pdf_amount_is_not_used_for_a_price_the_email_replaced(
+    line: ConfirmationLine, update: tuple[str, str], status: str, impact: float | None
+) -> None:
+    po = tuple(pl for pl in PO if pl.item == line.customer_item_code)
+    upd = EmailUpdate(update[0], update[1], line.customer_item_code, None, "quote-11")
+    res = check_confirmation([line], po, email_updates=[upd])
+    (c,) = [c for c in res.checks if c.field == "Unit price"]
+    assert c.status == status
+    assert [m.impact_eur for m in res.mismatches if m.kind == "price"] == (
+        [impact] if impact is not None else []
+    )
+    assert not any("inconsistent" in n for n in res.notes)
 
 
 def test_email_update_records_the_pdf_value_and_quote() -> None:

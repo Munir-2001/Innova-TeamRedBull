@@ -9,16 +9,19 @@ Input JSON:
 
     {"po_number": "...", "pdf_text": "...", "alt_text": "...",
      "lines": [{"customer_item_code": ..., "supplier_item_code": ..., "quantity": ...,
-                "unit_price": ..., "discount_pct": ..., "delivery_date": "YYYY-MM-DD"}],
+                "unit_price": ..., "discount_pct": ..., "delivery_date": "YYYY-MM-DD",
+                "line_amount": ...}],
      "po_lines": [{"line_no": 1, "item": ..., "qty_ordered": ..., "unit_price": ...,
-                   "discount_pct": ..., "d_original": "YYYY-MM-DD"}] | null,
+                   "discount_pct": ..., "d_original": "YYYY-MM-DD", "line_value": ...}] | null,
      "email_updates": [{"field": ..., "new_value": ..., "item_code": ..., "quantity": ...}]}
 
 With `pdf_text`, each line is first verified against the text layer (step 2); then it is
 compared with the PO lines (step 3). `po_lines: null` means the PO was not found. The verdict is
 `matched`, `mismatch` or `not_checked` (no value could be compared); `text_verified` is false when
-`pdf_text` is too short to be a text layer (a scanned PDF). Nothing is stored or logged: the result
-goes to stdout only.
+`pdf_text` is too short to be a text layer (a scanned PDF). `line_amount` and `line_value` are
+optional and passed on only when given: they tell a gross price from a net one. Do not fill
+`line_value` from `po_lines.line_value` (it is quantity × price on every line). Nothing is stored
+or logged: the result goes to stdout only.
 """
 
 import argparse
