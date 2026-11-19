@@ -12,6 +12,7 @@ from typing import Any
 
 import duckdb
 import pytest
+import yaml
 
 from innova_agent import cli
 from innova_agent.fixtures.chain_world import ChainConfig
@@ -28,11 +29,13 @@ from innova_agent.nightly.simulate import (
     run_simulation,
 )
 from innova_agent.pipeline.options import PipelineOptions
+from steps.s01_email_in.mail_store import MailStore
+from steps.s02_delay_event.readings_store import ReadingsStore
 from steps.s03_po_line.delay_events import EmailInput
 from steps.s03_po_line.package_events import InMemoryEventInputs
 from steps.shared.contract import schema as cs
 from steps.shared.nightly.config import ExtractConfig
-from tests.nightly_helpers import OWN_DOMAIN, at, open_po_line
+from tests.nightly_helpers import OWN_DOMAIN, at, export_section, open_po_line
 
 START, END = date(2025, 6, 15), date(2025, 6, 17)  # a Sunday and the two busiest days
 FAST = PipelineOptions(include_predicted=False)
@@ -291,3 +294,67 @@ def test_cli_simulate_and_compare(
     assert cli.main(["sim-compare", str(folder), str(folder), "--out", str(out)]) == 0
     assert "only A 0" in capsys.readouterr().out
     assert json.loads(out.read_text("utf-8"))["events"]["changed"] == 0
+
+
+def _store_args(package: Path, tmp_path: Path) -> tuple[list[str], Path, Path]:
+    """The CLI arguments of a one-day `--source store` run on two empty stores at the code's
+    schema version, and the two store files."""
+    stores = tmp_path / "stores"
+    stores.mkdir()
+    mail, readings = stores / "mail.duckdb", stores / "readings.duckdb"
+    MailStore(mail).close()
+    ReadingsStore(readings).close()
+    config = tmp_path / "nightly.yaml"
+    raw: dict[str, Any] = {
+        "output_root": "out",
+        "export": export_section(tmp_path / "unused.duckdb"),
+        "extract": {
+            "mailbox": {"kind": "mbox", "path": "unused.mbox"},
+            "own_domains": [OWN_DOMAIN],
+        },
+    }
+    config.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    args = ["simulate", "--package", str(package), "--root", str(tmp_path / "sims")]
+    args += ["--from", "2025-06-16", "--to", "2025-06-16", "--source", "store"]
+    args += ["--config", str(config), "--mail-store", str(mail), "--readings-store", str(readings)]
+    return [*args, "--reading-key", "fake/fake-model/v3-test"], mail, readings
+
+
+def _file_state(path: Path) -> tuple[str, int]:
+    return hashlib.sha256(path.read_bytes()).hexdigest(), path.stat().st_mtime_ns
+
+
+def test_store_source_never_writes_the_stores(
+    package: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    args, mail, readings = _store_args(package, tmp_path)
+    before = {p: _file_state(p) for p in (mail, readings)}
+
+    def no_writable_open(*_: object, **__: object) -> None:
+        raise AssertionError("a store was opened for writing")
+
+    # a writable open of a store at the latest version leaves its bytes alone: catch the open
+    monkeypatch.setattr("steps.s01_email_in.mail_store.open_store", no_writable_open)
+    monkeypatch.setattr("steps.s02_delay_event.readings_store.open_store", no_writable_open)
+
+    assert cli.main(args) == 0
+    assert {p: _file_state(p) for p in (mail, readings)} == before
+    assert sorted(p.name for p in mail.parent.iterdir()) == [mail.name, readings.name]
+
+
+def test_a_store_behind_the_code_is_refused(
+    package: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args, _, readings = _store_args(package, tmp_path)
+    readings.unlink()
+    duckdb.connect(str(readings)).close()  # a DuckDB file with no schema_versions: version 0
+    before = _file_state(readings)
+
+    assert cli.main(args) == 1
+    err = capsys.readouterr().err
+    assert "readings store is not at schema version" in err
+    assert "Traceback" not in err and len(err.splitlines()) == 1
+    assert err.strip().removesuffix(str(readings)).count("/") == 0  # the store's path, no value
+    assert _file_state(readings) == before
+    assert not (readings.parent / "backups").exists()
+    assert not (tmp_path / "sims").exists()
