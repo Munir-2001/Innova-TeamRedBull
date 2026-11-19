@@ -47,19 +47,20 @@ _QTY_EPS = 0.01
 _FORMAT_FACTOR, _THOUSANDS = 100, 1000
 
 # Silver's confidence table: these levels are high (medium when the PO was entered after the
-# email); the next ones are medium; every other level is low.
+# email); the next ones are medium; every other level is low. One change from silver: a rule link
+# alone is medium. On the live replay of 18 Nov it was the only high level under 95% agreement
+# with silver (32 of 36), and the receipts could not tell the two picks apart (decisions 19 Nov).
 _HIGH_LEVELS = frozenset(
     {
         "llm_order+rule_link",
         "llm_order",
-        "rule_link",
         "thread_link",
         "supplier_item_qty",
         "supplier_item_unique",
     }
 )
 _MEDIUM_LEVELS = frozenset(
-    {"supplier_item_multi", "item_main_supplier_unique", "item_any_supplier_unique"}
+    {"rule_link", "supplier_item_multi", "item_main_supplier_unique", "item_any_supplier_unique"}
 )
 
 OrderKey = tuple[str, str, str]  # (a, s, n)

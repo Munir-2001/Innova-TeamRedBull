@@ -83,7 +83,7 @@ CASES = (
     ),
     Case("llm_order", _po("123", S3), ("llm_order", "high"), 123),
     Case("llm_order_after_email", _po("123", S3, ordered=AFTER), ("llm_order", "medium"), 123),
-    Case("rule_link", _po("123", S3), ("rule_link", "high"), rule=frozenset({ORDER_KEY})),
+    Case("rule_link", _po("123", S3), ("rule_link", "medium"), rule=frozenset({ORDER_KEY})),
     Case("thread_link", _po("123", S3), ("thread_link", "high"), thread=frozenset({ORDER_KEY})),
     Case(
         "supplier_item_qty",
