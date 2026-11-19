@@ -176,7 +176,7 @@ SELECT coalesce(max(seq), 0) + 1 FROM messages
 | Function | Lives in | What it does here |
 |---|---|---|
 | [`runner.py` → `run_nightly`](../../system/agent/src/innova_agent/nightly/runner.py#L295-L316) | `system/agent/src/innova_agent/nightly` | The nightly job runs its steps in order (export, extract, score, analytics) and keeps yesterday's package when one fails. |
-| [`extract.py` → `_select`](../../steps/s02_delay_event/extract.py#L415-L437) | `steps/s02_delay_event` | Only new emails are picked: not read yet, from outside Innova, sent on or before as_of, within the retry limit. |
+| [`extract.py` → `_select`](../../steps/s02_delay_event/extract.py#L416-L438) | `steps/s02_delay_event` | Only new emails are picked: not read yet, from outside Innova, sent on or before as_of, within the retry limit. |
 <!-- shared:end -->
 
 ## How to run
@@ -206,9 +206,9 @@ cd system/agent && uv run pytest tests/test_nightly_export.py tests/test_nightly
 - [`test_nightly_export.py::test_single_select_statements_pass`](../../system/agent/tests/test_nightly_export.py#L131-L144)
 - [`test_nightly_export.py::test_export_equals_the_original_package`](../../system/agent/tests/test_nightly_export.py#L54-L70)
 - [`test_nightly_export.py::test_values_are_coerced_to_the_contract_types`](../../system/agent/tests/test_nightly_export.py#L269-L278)
-- [`test_nightly_extract.py::test_maildir_source`](../../system/agent/tests/test_nightly_extract.py#L498-L507)
-- [`test_nightly_extract.py::test_messages_without_id_or_date`](../../system/agent/tests/test_nightly_extract.py#L473-L495)
-- [`test_nightly_extract.py::test_since_limit_and_system_prompt_file`](../../system/agent/tests/test_nightly_extract.py#L447-L470)
+- [`test_nightly_extract.py::test_maildir_source`](../../system/agent/tests/test_nightly_extract.py#L636-L645)
+- [`test_nightly_extract.py::test_messages_without_id_or_date`](../../system/agent/tests/test_nightly_extract.py#L611-L633)
+- [`test_nightly_extract.py::test_since_limit_and_system_prompt_file`](../../system/agent/tests/test_nightly_extract.py#L585-L608)
 - [`test_attachments.py::test_parse_message_reads_pdfs_only_when_asked`](../../system/agent/tests/test_attachments.py#L196-L212)
 - [`test_attachments.py::test_read_pdf_status`](../../system/agent/tests/test_attachments.py#L154-L166)
 - [`test_attachments.py::test_clean_pages`](../../system/agent/tests/test_attachments.py#L77-L146)
@@ -234,9 +234,9 @@ cd system/agent && uv run pytest tests/test_nightly_export.py tests/test_nightly
 | 2 | Every source query must be one SELECT (or WITH) statement; anything that could write is refused. | [`sqlguard.py` → `check_select`](../../steps/s01_email_in/sqlguard.py#L59-L76) | [`test_nightly_export.py::test_single_select_statements_pass`](../../system/agent/tests/test_nightly_export.py#L131-L144) | — |
 | 3 | Export reads the read-only views (PO lines, production, customers, BOM, pegging, delay_events) into a new package. | [`export.py` → `run_export`](../../steps/s01_email_in/export.py#L207-L246) | [`test_nightly_export.py::test_export_equals_the_original_package`](../../system/agent/tests/test_nightly_export.py#L54-L70) | `analysis/silver_pipeline/export_results.py` (pending) |
 | 4 | One parquet file per contract table plus MANIFEST.json, written next to the current package. | [`package.py` → `write_package`](../../steps/s01_email_in/package.py#L24-L59) | [`test_nightly_export.py::test_values_are_coerced_to_the_contract_types`](../../system/agent/tests/test_nightly_export.py#L269-L278) | — |
-| 5 | The mailbox is read from an .mbox file or a maildir folder, one raw message at a time. | [`mailbox.py` → `iter_messages`](../../steps/s01_email_in/mailbox.py#L143-L165) | [`test_nightly_extract.py::test_maildir_source`](../../system/agent/tests/test_nightly_extract.py#L498-L507) | — |
-| 6 | Each message becomes a MailMessage: message-id, thread, sent date, subject and plain-text body. | [`mailbox.py` → `parse_message`](../../steps/s01_email_in/mailbox.py#L83-L118) | [`test_nightly_extract.py::test_messages_without_id_or_date`](../../system/agent/tests/test_nightly_extract.py#L473-L495) | — |
-| 7 | Only new emails are picked: not read yet, from outside Innova, sent on or before as_of, within the retry limit. | [`extract.py` → `_select`](../../steps/s02_delay_event/extract.py#L415-L437) | [`test_nightly_extract.py::test_since_limit_and_system_prompt_file`](../../system/agent/tests/test_nightly_extract.py#L447-L470) | — |
+| 5 | The mailbox is read from an .mbox file or a maildir folder, one raw message at a time. | [`mailbox.py` → `iter_messages`](../../steps/s01_email_in/mailbox.py#L143-L165) | [`test_nightly_extract.py::test_maildir_source`](../../system/agent/tests/test_nightly_extract.py#L636-L645) | — |
+| 6 | Each message becomes a MailMessage: message-id, thread, sent date, subject and plain-text body. | [`mailbox.py` → `parse_message`](../../steps/s01_email_in/mailbox.py#L83-L118) | [`test_nightly_extract.py::test_messages_without_id_or_date`](../../system/agent/tests/test_nightly_extract.py#L611-L633) | — |
+| 7 | Only new emails are picked: not read yet, from outside Innova, sent on or before as_of, within the retry limit. | [`extract.py` → `_select`](../../steps/s02_delay_event/extract.py#L416-L438) | [`test_nightly_extract.py::test_since_limit_and_system_prompt_file`](../../system/agent/tests/test_nightly_extract.py#L585-L608) | — |
 | 8 | With `extract.read_pdfs` on (off by default until the evaluation run, #4), PDF attachments are read from their text layer (pdfplumber), page by page, only for the emails step 02 reads that night and the earlier messages of their threads. PDFs attached to the email are its own; PDFs inside a forwarded email are marked as context. | [`attachments.py` → `pdf_attachments`](../../steps/s01_email_in/attachments.py#L180-L192) | [`test_attachments.py::test_parse_message_reads_pdfs_only_when_asked`](../../system/agent/tests/test_attachments.py#L196-L212) | — |
 | 9 | The only filter is a page limit (60 pages, above the largest relevant PDF of the real mailbox); a PDF without usable text is marked unreadable, never guessed. | [`attachments.py` → `read_pdf`](../../steps/s01_email_in/attachments.py#L146-L162) | [`test_attachments.py::test_read_pdf_status`](../../system/agent/tests/test_attachments.py#L154-L166) | — |
 | 10 | Cleaning drops terms-and-conditions pages, repeated page headers, legal, bank and contact lines, but never a line with an item code, a date (any form of steps/shared/dates.py, the recogniser step 02 uses), a quantity or a PO reference. | [`attachments.py` → `clean_pages`](../../steps/s01_email_in/attachments.py#L111-L137) | [`test_attachments.py::test_clean_pages`](../../system/agent/tests/test_attachments.py#L77-L146) | — |

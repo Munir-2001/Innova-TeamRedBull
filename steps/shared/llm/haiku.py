@@ -195,8 +195,9 @@ class HaikuProvider:
 
     # ---- protocols ----------------------------------------------------------------------------
     def status(self) -> ProviderStatus:
-        """No network call: the provider exists only with a key and a clearance."""
-        return ProviderStatus(True, self.model, True, "cloud provider (not probed)")
+        """No network call: the provider exists only with a key and a clearance. `probed` is
+        false, so this answer is never taken as proof that the API is alive."""
+        return ProviderStatus(True, self.model, True, "cloud provider (not probed)", probed=False)
 
     def rephrase(self, text: str, language: str) -> str:
         """One call, no tools. The caller checks the facts and falls back to the template."""

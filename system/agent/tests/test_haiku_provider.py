@@ -89,6 +89,14 @@ TOOLS = [
 
 
 # ---------------------------------------------------------------- construction
+def test_status_is_not_a_probe() -> None:
+    """`status()` makes no call, so it says so: it is no proof that the API is alive."""
+    provider, client = _provider()
+    state = provider.status()
+    assert state.probed is False and state.reachable and state.model_available
+    assert client.messages.calls == []
+
+
 def test_needs_a_clearance() -> None:
     with pytest.raises(CloudLockError):
         HaikuProvider(SecretStr(FAKE_KEY), HAIKU_MODEL, object(), client=StubClient())  # type: ignore[arg-type]

@@ -33,6 +33,9 @@ class ProviderStatus:
     model: str
     model_available: bool
     detail: str = ""
+    probed: bool = True
+    """False when the status was answered without asking the server (the cloud provider): it is
+    then no proof that the provider is alive."""
 
 
 Message = dict[str, Any]

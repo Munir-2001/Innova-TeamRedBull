@@ -239,7 +239,9 @@ class ExtractConfig(_Strict):
         default=3,
         ge=1,
         description="this many emails in a row failing at the provider fail the step (the "
-        "provider is down); they are not stored and are read again on the next run",
+        "provider is down); they are not stored and are read again on the next run. Timeouts "
+        "with a provider proven alive are stored as the emails' failures instead (one group, "
+        "again after an answer): at most twice this many timeouts with no answer between them",
     )
     limit: int | None = Field(default=None, ge=1, description="max emails per run")
     since: date | None = Field(default=None, description="ignore emails sent before this date")
