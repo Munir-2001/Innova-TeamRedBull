@@ -20,7 +20,10 @@ Per email sent on or before `as_of` (its Rome date, `messages.sent_date`), in se
   value. A reading that no longer validates is given as unread and counted.
 
 Mail without a send date cannot be placed in send order: skipped and counted. `counts` holds
-the numbers of the last `emails` call; never ids, codes, dates or text.
+the numbers of the last `emails` call; never ids, codes, dates or text. Two of them describe the
+readings store as a whole, not the cut at `as_of`: `readings_for_key` (successful readings under
+the reader's key) and `reading_keys_in_store`. With them the events step tells "nothing read
+under this key" from "no delay today" (`package_events.write_delay_events`).
 """
 
 import json
@@ -151,6 +154,9 @@ class StoreEventInputs:
                 )
             )
         counts["emails"] = len(out)
+        per_key = self._readings.key_counts()
+        counts["readings_for_key"] = per_key.get(self._key, 0)
+        counts["reading_keys_in_store"] = len(per_key)
         counts["emails_without_date"] = self._mail.undated()
         self.counts = counts
         return out

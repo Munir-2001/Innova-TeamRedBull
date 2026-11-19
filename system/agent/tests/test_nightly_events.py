@@ -6,7 +6,7 @@ import json
 import os
 import shutil
 from collections.abc import Iterable
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -21,6 +21,7 @@ from innova_agent.machine import MachineLockError
 from innova_agent.nightly.runner import run_nightly
 from steps.s01_email_in.export import run_export
 from steps.s01_email_in.package import read_manifest
+from steps.s02_delay_event.extract import reading_key
 from steps.s02_delay_event.llm_v3 import V3Reading
 from steps.s03_po_line.delay_events import EVENT_COLUMNS, EmailInput
 from steps.s03_po_line.package_events import (
@@ -31,7 +32,7 @@ from steps.s03_po_line.package_events import (
 )
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import check_package
-from steps.shared.nightly.config import NightlyConfig, load_config
+from steps.shared.nightly.config import NightlyConfig, ReadingKeyConfig, load_config
 from tests.nightly_helpers import (
     OWN_DOMAIN,
     OpenLine,
@@ -213,6 +214,26 @@ def test_delay_events_carry_only_the_contracts_date_status(stored: str, contract
     row = {c: None for c in EVENT_COLUMNS} | {"date_status": stored}
     assert events_table([row]).column("date_status").to_pylist() == [contract]
     assert contract in cs.DELAY_EVENTS.enums["date_status"]
+
+
+@pytest.mark.parametrize("own", [True, False], ids=["the night's own key", "another key"])
+def test_the_events_counts_say_when_the_extract_key_differs(
+    source: Path, po: OpenLine, tmp_path: Path, own: bool
+) -> None:
+    cfg = load_config(_config(tmp_path, source, store=True, skip_events=True))
+    assert cfg.extract is not None
+    if own:
+        key = ReadingKeyConfig(**asdict(reading_key(cfg.extract)))
+        cfg = cfg.model_copy(
+            update={"delay_events": cfg.delay_events.model_copy(update={"reading_key": key})}
+        )
+
+    outcome = run_nightly(cfg, ("export",), AS_OF, events_reader=InMemoryEventInputs([_email(po)]))
+
+    assert outcome.ok, outcome.error
+    assert outcome.steps["events"]["extract_key_differs"] == int(not own)
+    record = next(r for r in _log(cfg) if r["step"] == "events")
+    assert record["counts"]["extract_key_differs"] == int(not own)
 
 
 def test_store_source_ignores_a_configured_delay_events_view(

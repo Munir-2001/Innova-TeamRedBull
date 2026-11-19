@@ -54,7 +54,7 @@ from innova_agent.pipeline.run import run_daily_triage
 from steps.s01_email_in.mail_store import MailStore
 from steps.s01_email_in.package import copy_package
 from steps.s02_delay_event.readings_store import ReadingKey, ReadingsStore
-from steps.s03_po_line.package_events import EventInputs, write_delay_events
+from steps.s03_po_line.package_events import EventInputs, EventsError, write_delay_events
 from steps.s03_po_line.store_inputs import StoreEventInputs
 from steps.shared.contract import schema as cs
 from steps.shared.data.contract_data import ContractData
@@ -484,7 +484,7 @@ def _run(args: argparse.Namespace) -> int:
             readings = ReadingsStore.read_only(readings_path)
             reader = StoreEventInputs(mail, readings, key)
         outcome = run_simulation(cfg, events_reader=reader, resume=args.resume)
-    except (SimError, FileNotFoundError, MigrationError) as exc:
+    except (SimError, FileNotFoundError, MigrationError, EventsError) as exc:
         print(exc, file=sys.stderr)
         return 1
     finally:

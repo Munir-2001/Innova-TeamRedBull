@@ -209,6 +209,13 @@ class ReadingsStore:
         names = [d[0] for d in cur.description]
         return [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
 
+    def key_counts(self) -> dict[ReadingKey, int]:
+        """Successful readings per key (`readings_latest`), over the whole store: counts only."""
+        rows = self._con.execute(
+            "SELECT provider, model, prompt_version, count(*) FROM readings_latest GROUP BY ALL"
+        ).fetchall()
+        return {ReadingKey(r[0], r[1], r[2]): int(r[3]) for r in rows}
+
     def lines(self, key: ReadingKey, message_id: str) -> list[Row]:
         cur = self._con.execute(
             f"SELECT * FROM reading_lines WHERE {_KEY_WHERE} AND message_id = ? ORDER BY line_no",  # noqa: S608
