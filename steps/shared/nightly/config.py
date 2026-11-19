@@ -227,7 +227,7 @@ class SenderConfig(_Strict):
 class ExtractConfig(_Strict):
     mailbox: MailboxConfig
     store: Path | None = Field(default=None, description="default: <output_root>/extraction/…")
-    provider: Literal["fake", "ollama"] = "fake"
+    provider: Literal["fake", "ollama", "haiku"] = "fake"
     model: str = "qwen2.5:14b"
     ollama_url: str = "http://localhost:11434"
     timeout_s: float = Field(default=600.0, gt=0)
@@ -269,6 +269,22 @@ class ExtractConfig(_Strict):
         description="legacy = the extraction store (extract.duckdb); v2 = the mail store and "
         "the readings store under stores.root, keyed by provider, model and prompt version",
     )
+
+    @model_validator(mode="after")
+    def _cloud_night(self) -> "ExtractConfig":
+        if self.provider != "haiku":
+            return self
+        # the default model is Ollama's: the readings would be filed under its name
+        if "model" not in self.model_fields_set:
+            raise ValueError("extract.provider haiku needs extract.model")
+        # the legacy store keys by message-id only: a cloud reading would mark the mail as read
+        # for every model
+        if self.readings == "legacy":
+            raise ValueError("haiku readings need extract.readings v2")
+        # "already read" is per key: the first night under a new key would send the whole mailbox
+        if self.limit is None and self.since is None:
+            raise ValueError("a cloud night must be bounded: set extract.limit or extract.since")
+        return self
 
     @property
     def context_window(self) -> int:

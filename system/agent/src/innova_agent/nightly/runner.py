@@ -40,8 +40,11 @@ from typing import Any
 
 import pyarrow.parquet as pq
 
+from innova_agent.agents import factory
+from innova_agent.config import get_settings
 from innova_agent.machine import (
     CONTRACT_MANIFEST,
+    CloudLockError,
     MachineLockError,
     ensure_allowed,
     ensure_package_allowed,
@@ -57,6 +60,7 @@ from steps.s03_po_line.package_events import EventInputs, EventsError, write_del
 from steps.s08_supplier_score.score import ScoreError, run_score
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import ContractError, check_package
+from steps.shared.llm.haiku import HaikuProvider
 from steps.shared.llm.provider import JsonExtractor
 from steps.shared.nightly.analytics import build_store
 from steps.shared.nightly.config import NightlyConfig, NightlyConfigError, ScoreConfig
@@ -82,6 +86,7 @@ SAFE_ERRORS = (
     ScoreError,
     MailboxError,
     MachineLockError,
+    CloudLockError,
     EventsError,
     ExtractError,
     RunLockedError,
@@ -292,6 +297,55 @@ def require_real_provider(
     )
 
 
+def require_cloud(
+    cfg: NightlyConfig, steps: tuple[str, ...], extractor: JsonExtractor | None
+) -> HaikuProvider | None:
+    """The cloud guard, before any step: the provider of an `extract` night with
+    `extract.provider: haiku` (agent `intake`), or None when the night uses no cloud or an
+    extractor is injected (tests, evals). Building it makes no network call. A refusal of the
+    guard raises `CloudLockError`; a missing SDK raises `NightlyConfigError`: both before the
+    export, so a night that cannot read does not build a package first."""
+    if "extract" not in steps or cfg.extract is None or cfg.extract.provider != "haiku":
+        return None
+    if extractor is not None:
+        return None
+    try:
+        return factory.cloud_provider("intake", get_settings(), model=cfg.extract.model)
+    except RuntimeError as exc:
+        if isinstance(exc.__cause__, ImportError):
+            raise NightlyConfigError(
+                "extract.provider haiku needs the optional 'cloud' extra: uv sync --extra cloud"
+            ) from None
+        raise
+
+
+def _cloud_counts(provider: HaikuProvider) -> dict[str, int]:
+    """Cloud use of the night for the extract step's counts; calls count failed ones too."""
+    usage = provider.usage
+    return {
+        "cloud_calls": usage.calls,
+        "cloud_input_tokens": usage.input_tokens,
+        "cloud_output_tokens": usage.output_tokens,
+    }
+
+
+def _cloud_record(provider: HaikuProvider) -> dict[str, Any]:
+    """The journal line's `cloud` field: who called, which model, under which consent (the
+    reference text, as in the audit rows; not a secret) and the use so far, so a failed step
+    shows it too."""
+    usage = provider.usage
+    return {
+        "cloud": {
+            "agent": provider.clearance.agent,
+            "model": provider.model,
+            "consent": provider.clearance.consent,
+            "calls": usage.calls,
+            "input_tokens": usage.input_tokens,
+            "output_tokens": usage.output_tokens,
+        }
+    }
+
+
 def run_nightly(
     cfg: NightlyConfig,
     steps: tuple[str, ...],
@@ -310,7 +364,10 @@ def run_nightly(
 
     With `originals_registry` the originals are verified first, after the lock and before any
     read; a missing or changed file fails the night (`current` kept). With `stores.root` the
-    night is recorded in `catalog.duckdb` (`RunCatalog`)."""
+    night is recorded in `catalog.duckdb` (`RunCatalog`).
+
+    With `extract.provider: haiku` the cloud provider is built before any step
+    (`require_cloud`); the extract step's counts and journal line then carry the cloud use."""
     _require_sections(cfg, steps)
     with exclusive(cfg.output_root / LOCK_FILE):
         return _run_locked(cfg, steps, as_of, extractor, events_reader)
@@ -330,19 +387,24 @@ def _run_locked(
     started_at = datetime.now(UTC)
     started = time.monotonic()
 
-    def step(name: str, action: Callable[[], dict[str, Any]]) -> None:
+    def step(
+        name: str,
+        action: Callable[[], dict[str, Any]],
+        record: Callable[[], dict[str, Any]] = dict,
+    ) -> None:
+        """`record` gives extra fields of the step's journal line, read when the step ends."""
         t0 = time.monotonic()
         try:
             counts = action()
         except Exception as exc:
             seconds = round(time.monotonic() - t0, 3)
-            journal.write(name, "failed", seconds=seconds, error=describe_error(exc))
+            journal.write(name, "failed", seconds=seconds, error=describe_error(exc), **record())
             catalog.step(name, "failed", {}, seconds)
             outcome.failed_step, outcome.error = name, describe_error(exc)
             raise
         seconds = round(time.monotonic() - t0, 3)
         outcome.steps[name] = counts
-        journal.write(name, "ok", seconds=seconds, counts=counts)
+        journal.write(name, "ok", seconds=seconds, counts=counts, **record())
         catalog.step(name, "ok", counts, seconds)
         log.info("nightly step done", extra={"step": name, "counts": counts})
 
@@ -375,6 +437,7 @@ def _run_locked(
         previous = current_package(cfg)
         require_machine(cfg, steps, previous)
         require_real_provider(cfg, steps, previous, extractor)
+        cloud = require_cloud(cfg, steps, extractor)
     except Exception:
         catalog.run(cfg, outcome, as_of, started_at)  # a refusal is recorded as failed
         raise
@@ -387,21 +450,24 @@ def _run_locked(
         if "extract" in steps and cfg.extract is not None:
             extract_cfg = cfg.extract
             linked = package if package is not None else previous
-            provider = extractor or build_extractor(extract_cfg)
-            step(
-                "extract",
-                lambda: (
-                    run_extract(
-                        extract_cfg,
-                        store_path=cfg.store_path,
-                        package_dir=linked,
-                        as_of=as_of,
-                        provider=provider,
-                        stores_root=cfg.stores.root,
-                        run_id=run_id,
-                    ).counts
-                ),
-            )
+            provider = extractor or cloud or build_extractor(extract_cfg)
+
+            def read() -> dict[str, Any]:
+                counts = run_extract(
+                    extract_cfg,
+                    store_path=cfg.store_path,
+                    package_dir=linked,
+                    as_of=as_of,
+                    provider=provider,
+                    stores_root=cfg.stores.root,
+                    run_id=run_id,
+                ).counts
+                return counts | _cloud_counts(cloud) if cloud is not None else counts
+
+            if cloud is None:
+                step("extract", read)
+            else:
+                step("extract", read, lambda: _cloud_record(cloud))
         if cfg.delay_events.source == "store" and package is not None:
             events_package = package
             step(

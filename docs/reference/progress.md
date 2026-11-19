@@ -308,3 +308,17 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - B1 (#52) One `agent_run` audit row per assistant answer (rules or model path; names, counts, trace hashes, `sim_id`; no text); the answer survives a database that is down.
 - B2 (#52) Email agent around `draft_supplier_email` (`AGENT_EMAIL_PROVIDER`, template fallback); same drafts while the setting is empty; one `agent_run` row per generated draft.
 - B3 (#51) Event page: decisions recorded in a simulation say so (it/en); `events-meta.sim_id`.
+
+## Adversarial build: audit fixes, the PDF reader behind the guard, Haiku in the nightly (19 Nov 2026, branch `unsupervised-build`)
+Analysis, review, then implementation (plans of 19 Nov); choices are in `decisions.md` under 2026-11-19.
+- W3-2 The cloud guard refuses a switch-like `CLOUD_LLM_CONSENT` (`false`, `0`, under 6 characters).
+- W3-3 The fake provider is refused on real data on every machine; the mailbox is under the machine lock.
+- W3-1 (T07) Timeouts of a provider proven alive are stored as the emails' failures, so a poison email stops after `max_attempts`.
+- W3-6 Migration guard: DuckDB splits and types the statements, the text rules run per statement; the select guard refuses dollar and escape strings.
+- W3-5 `simulate --source store` opens the readings store read-only.
+- W3-4 The events step fails when `delay_events.reading_key` has no reading while there is mail; `extract_key_differs` in its counts.
+- W3-7 Readings import: the batch id holds the reading key; a read-only pre-flight refuses reused export ids and an import after a v2 night.
+- W1 The confirmation PDF reader goes through `HaikuProvider.extract_json_pdfs` and the cloud guard as the Intake agent (one `agent_run` row per reading); the second client and `try_pdf_extractor.py` are deleted; the try script prints counts only.
+- W4 Confirmation check: verdict `not_checked`, an unreadable email update keeps the PDF value and is never `ok`, the price basis is read from the line amount.
+- W2 `extract.provider: haiku` in the nightly: built in the pre-flight through the guard, bounded, `readings: v2` only; cloud use in the step counts and the journal.
+- Not done: `.env.example` (still names the deleted script); the first real cloud calls (owner's runs); rows A(2) and G (second round).

@@ -22,7 +22,7 @@ def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
 
 
 def _run(args: argparse.Namespace) -> int:
-    from innova_agent.machine import MachineLockError
+    from innova_agent.machine import CloudLockError, MachineLockError
     from innova_agent.nightly.runner import NightlyError, run_nightly
     from steps.s02_delay_event.readings_store import ReadingKey
     from steps.s03_po_line.store_inputs import LazyStoreEventInputs
@@ -46,7 +46,14 @@ def _run(args: argparse.Namespace) -> int:
             outcome = run_nightly(cfg, steps, as_of)
         else:
             outcome = run_nightly(cfg, steps, as_of, events_reader=reader)
-    except (NightlyConfigError, NightlyError, MachineLockError, RunLockedError, ValueError) as exc:
+    except (
+        NightlyConfigError,
+        NightlyError,
+        MachineLockError,
+        CloudLockError,
+        RunLockedError,
+        ValueError,
+    ) as exc:
         print(f"nightly refused: {exc}", file=sys.stderr)
         return 2
     finally:

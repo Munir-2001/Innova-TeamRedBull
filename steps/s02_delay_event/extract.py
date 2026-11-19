@@ -17,6 +17,11 @@ is then read twice: once without PDFs, then the PDFs of the selected emails and 
 email = one transaction. A failure is stored with a reason code and retried on the next run up
 to `max_attempts`. Bodies, subjects and senders never go to logs or error codes: counts only.
 
+With `extract.provider: haiku` the runner hands in the cloud provider (same prompt, schema and
+cleaning). A model stop on one email (`model_stop:refusal`, `max_tokens`, `stop:<code>`) is that
+email's failure, stored at once; an API error stays a provider error. `ctx_full` is null there
+(it is about Ollama's window); `tokens_in` / `tokens_out` are stored with `readings: v2`.
+
 With `extract.readings: v2` the step writes our own stores under `stores.root` instead of the
 extraction store: every parsed message dated on or before `as_of` (or undated) goes into the mail
 store (first copy wins; with `read_pdfs` after the PDF pass, so a read email keeps its own PDF
@@ -27,6 +32,7 @@ per key. The link columns and candidates are not stored there: the `events` step
 
 import json
 import logging
+import re
 import time
 from collections import Counter
 from collections.abc import Iterable
@@ -88,10 +94,17 @@ class ExtractResult:
 
 
 def build_extractor(cfg: ExtractConfig) -> JsonExtractor:
-    """`provider: ollama` uses the local server (silver, GPU free); anything else the fake."""
+    """`provider: ollama` uses the local server (silver, GPU free), `fake` the fake. The cloud
+    provider is never built here: only the nightly runner builds it, through the cloud guard
+    (`runner.require_cloud`), so no other value can fall back to the fake and store empty
+    readings as read."""
     if cfg.provider == "ollama":
         return OllamaProvider(cfg.ollama_url, cfg.model, cfg.timeout_s, num_ctx=cfg.context_window)
-    return FakeProvider()
+    if cfg.provider == "fake":
+        return FakeProvider()
+    raise ExtractError(
+        "extract.provider haiku is built by the nightly runner through the cloud guard"
+    )
 
 
 def reading_key(cfg: ExtractConfig) -> ReadingKey:
@@ -371,6 +384,9 @@ def _read(job: _Job, msg: MailMessage, run: Row) -> tuple[Row, list[Row], list[R
     try:
         raw = job.provider.extract_json(job.system, prompt, SCHEMA, job.cfg.timeout_s)
     except Exception as exc:  # any provider failure is recorded, never its message
+        stop = getattr(exc, "reason", None)
+        if isinstance(stop, str) and _is_model_stop(stop):
+            raise ReadingError(f"{MODEL_STOP}:{stop}") from None
         raise ReadingError(f"{PROVIDER_ERROR}:{type(exc).__name__}") from None
     tokens: tuple[int, int] | None = getattr(job.provider, "last_tokens", None)
     reading = _parse(raw)
@@ -395,7 +411,12 @@ def _read(job: _Job, msg: MailMessage, run: Row) -> tuple[Row, list[Row], list[R
         "pdf_truncated": pdf_truncated,
         "prompt_chars": len(job.system) + len(prompt),
         "prompt_tokens": tokens[0] if tokens else None,
-        "ctx_full": sum(tokens) >= job.cfg.context_window if tokens else None,
+        # the window is Ollama's `num_ctx`: it says nothing about a cloud reading
+        "ctx_full": None
+        if job.cfg.provider == "haiku"
+        else (sum(tokens) >= job.cfg.context_window if tokens else None),
+        "tokens_in": tokens[0] if tokens else None,
+        "tokens_out": tokens[1] if tokens else None,
         "event_type": reading.event_type,
         "sender_role": reading.sender_role,
         "affects_delivery": reading.affects_delivery,
@@ -554,6 +575,11 @@ class _Failure:
 
 
 PROVIDER_ERROR = "provider_error"
+MODEL_STOP = "model_stop"
+# The model answered and stopped on this email (the cloud provider's `HaikuError.reason`).
+# `stop:` is followed by the API's stop reason, a lowercase code.
+_MODEL_STOPS = frozenset({"refusal", "max_tokens"})
+_STOP_CODE = re.compile(r"stop:[a-z_]+")
 # The server answered the connection and then took too long: `ReadTimeout` (httpx, Ollama),
 # `HaikuTimeout` / `APITimeoutError` (cloud), the builtin `TimeoutError`. `ConnectTimeout` and
 # `PoolTimeout` are left out on purpose: there the server could not be reached.
@@ -571,6 +597,13 @@ def _require_up(provider: JsonExtractor) -> None:
         raise ExtractError(
             f"provider {state.model} not available ({state.detail or 'unreachable'}); no email read"
         )
+
+
+def _is_model_stop(reason: str) -> bool:
+    """A provider error's `reason` that is this email's own failure: `refusal`, `max_tokens` or
+    `stop:<code>`. An `api:*` reason is not: a request the API rejects (schema, model id, a
+    parameter) is rejected for every email, so it stays a provider error and fails the step."""
+    return reason in _MODEL_STOPS or _STOP_CODE.fullmatch(reason) is not None
 
 
 def _is_timeout_reason(reason: str) -> bool:
