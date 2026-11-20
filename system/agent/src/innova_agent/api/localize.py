@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict
 from innova_agent.exports.labels import Lang, number, value
 from innova_agent.pipeline.models import DayItem
 from innova_agent.tools.models import ImpactLink
-from steps.s09_proposal.proposal import ACCEPT_REASON, CHASE_REASON
+from steps.s09_proposal.proposal import ACCEPT_REASON, ACCEPT_STOCK_REASON, CHASE_REASON
 
 LANGS: tuple[Lang, ...] = ("it", "en")
 
@@ -76,6 +76,11 @@ _FIXED_REASONS: dict[str, Localized] = {
         it="Verifica indipendente dalla giacenza: altre forniture coprono ogni fabbisogno "
         "prima della nuova data.",
         en="Stock-independent check: other supply covers every need before the new date.",
+    ),
+    ACCEPT_STOCK_REASON: Localized(
+        it="La giacenza (nostra stima) e le altre forniture coprono ogni fabbisogno prima "
+        "della nuova data.",
+        en="Stock on hand (our estimate) and other supply cover every need before the new date.",
     ),
     CHASE_REASON: Localized(
         it="La produzione slitterebbe, ma le date cliente reggono.",
