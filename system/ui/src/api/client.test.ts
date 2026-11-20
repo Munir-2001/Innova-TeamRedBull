@@ -1,0 +1,101 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { ApiError, api, errorOf } from "./client";
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+}
+
+function stubFetch(response: Response | Error) {
+  const mock = vi.fn(async (...args: [string, RequestInit]) => {
+    void args;
+    if (response instanceof Error) throw response;
+    return response.clone();
+  });
+  vi.stubGlobal("fetch", mock);
+  return mock;
+}
+
+describe("errorOf: a failed response becomes a code", () => {
+  it.each([
+    [401, { error: "unauthorized" }, "unauthorized"],
+    [403, { error: "forbidden" }, "forbidden"],
+    [404, { error: "not_found" }, "not_found"],
+    [409, { error: "changed" }, "changed"],
+    [422, { error: "after_data" }, "after_data"],
+    [422, { error: "refused" }, "refused"],
+    [400, { error: "bad_as_of" }, "bad_as_of"],
+    [400, { error: "bad_reason" }, "bad_reason"],
+    [503, { error: "data_unavailable" }, "data_unavailable"],
+    [504, { error: "timeout" }, "timeout"],
+    [502, { error: "agent_error" }, "agent_error"],
+    // an unknown code or no JSON: the status decides, a server text is never shown
+    [503, { error: "DATA_DIR /somewhere is locked" }, "data_unavailable"],
+    [500, { detail: "trace" }, "agent_error"],
+    [404, null, "not_found"],
+  ])("%s %j -> %s", async (status, body, code) => {
+    const error = await errorOf(jsonResponse(status, body));
+    expect(error.code).toBe(code);
+    expect(error.status).toBe(status);
+  });
+
+  it("an HTML error page is read by its status", async () => {
+    expect((await errorOf(new Response("<html>", { status: 503 }))).code).toBe("data_unavailable");
+  });
+});
+
+describe("the client", () => {
+  it("every data call carries the day and goes to /api/ui on this origin", async () => {
+    const fetchMock = stubFetch(jsonResponse(200, { items: [] }));
+    await api.events("2025-06-16", "announced");
+    await api.event("2025-06-16", "announced-22", "with_slip");
+    await api.links("2025-06-16", "announced-22", "announced");
+    await api.decisions("2025-06-16", "announced-22");
+    await api.draft("2025-06-16", "announced-22", "announced", "it");
+    const urls = fetchMock.mock.calls.map((c) => c[0]);
+    expect(urls).toEqual([
+      "/api/ui/events?as_of=2025-06-16&mode=announced",
+      "/api/ui/events/announced-22?as_of=2025-06-16&mode=with_slip",
+      "/api/ui/events/announced-22/links?as_of=2025-06-16&mode=announced",
+      "/api/ui/events/announced-22/decisions?as_of=2025-06-16",
+      "/api/ui/events/announced-22/draft?as_of=2025-06-16&mode=announced&lang=it",
+    ]);
+    for (const call of fetchMock.mock.calls) {
+      expect(call[1].credentials).toBe("same-origin");
+      expect(call[1].cache).toBe("no-store");
+    }
+  });
+
+  it("a decision is JSON without an actor; a draft use has no text", async () => {
+    const fetchMock = stubFetch(jsonResponse(200, { entry_id: 1 }));
+    await api.decide("2025-06-16", "announced-22", "announced", { planner_action: "reject", event_key: "ek-22", reason: "wrong line" });
+    await api.draftUse("2025-06-16", "announced-22", "announced", { kind: "draft_copied", language: "it", event_key: "ek-22" });
+    const [decision, use] = fetchMock.mock.calls.map((c) => c[1]);
+    expect(decision.method).toBe("POST");
+    expect((decision.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
+    expect(JSON.parse(decision.body as string)).toEqual({ planner_action: "reject", event_key: "ek-22", reason: "wrong line" });
+    expect(JSON.parse(use.body as string)).toEqual({ kind: "draft_copied", language: "it", event_key: "ek-22" });
+  });
+
+  it.each([
+    [jsonResponse(503, { error: "data_unavailable" }), "data_unavailable"],
+    [new TypeError("failed to fetch"), "network"],
+    [new Response(null, { status: 302, headers: { Location: "/login" } }), "unauthorized"],
+  ])("a failure is an ApiError with a code", async (response, code) => {
+    stubFetch(response);
+    await expect(api.me()).rejects.toMatchObject({ name: "ApiError", code });
+    await expect(api.me()).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("no answer in time is `timeout`", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))))),
+    );
+    const pending = expect(api.me()).rejects.toMatchObject({ code: "timeout" });
+    await vi.advanceTimersByTimeAsync(15_000);
+    await pending;
+    vi.useRealTimers();
+  });
+});

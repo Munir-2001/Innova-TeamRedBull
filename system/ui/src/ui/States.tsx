@@ -1,0 +1,73 @@
+import type { ErrorCode } from "../api/client";
+import type { Lang } from "../api/types";
+import { fill, fmtDay } from "../format";
+import { ui, type UiKey } from "../i18n";
+import { formatRoute, type Route } from "../route";
+import { Icon } from "./Icon";
+
+export function Loading({ lang }: { lang: Lang }) {
+  return (
+    <div className="board-empty" role="status" aria-busy="true">
+      <span>{ui[lang].loading}</span>
+    </div>
+  );
+}
+
+/** "our estimate": on every computed date and number, always. */
+export function Est({ lang }: { lang: Lang }) {
+  return <em className="estimate-mark">{ui[lang].estimate}</em>;
+}
+
+export function errorText(code: ErrorCode, lang: Lang, lastDay: string): string {
+  const key = `err_${code}` as UiKey;
+  const text = key in ui[lang] ? ui[lang][key] : ui[lang].err_bad_request;
+  return fill(text, { date: fmtDay(lastDay, lang) });
+}
+
+/**
+ * What the page shows for a failed call, with the way out: a day the data holds, Today for an
+ * item that left the list, a reload when the data changed, else a retry.
+ */
+export function ErrorState({
+  code,
+  lang,
+  lastDay,
+  route,
+  onRetry,
+}: {
+  code: ErrorCode;
+  lang: Lang;
+  /** the day to offer when the asked one is after the data */
+  lastDay: string;
+  route: Route;
+  onRetry: () => void;
+}) {
+  const t = ui[lang];
+  const wrongDay = code === "after_data" || code === "bad_as_of";
+  return (
+    <div className="board-empty error-state" role="alert">
+      <Icon name="clock" />
+      <span>{errorText(code, lang, lastDay)}</span>
+      {wrongDay && (
+        <a className="state-action" href={formatRoute({ ...route, asOf: lastDay })}>
+          {fill(t.goToDay, { date: fmtDay(lastDay, lang) })}
+        </a>
+      )}
+      {code === "not_found" && (
+        <a className="state-action" href={formatRoute({ page: "today", asOf: route.asOf, mode: route.mode })}>
+          {t.backToday}
+        </a>
+      )}
+      {code === "changed" && (
+        <button className="state-action" onClick={onRetry}>
+          {t.reload}
+        </button>
+      )}
+      {["timeout", "network", "agent_error", "data_unavailable"].includes(code) && (
+        <button className="state-action" onClick={onRetry}>
+          {t.retry}
+        </button>
+      )}
+    </div>
+  );
+}

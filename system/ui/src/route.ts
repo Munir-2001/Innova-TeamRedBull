@@ -1,0 +1,39 @@
+/** Hash routes without a router dependency: `#/`, `#/orders`, `#/events/<key>`, each with `?as_of=&mode=`. */
+import type { Mode } from "./api/types";
+
+export type Page = "today" | "orders" | "event";
+export type Route = { page: Page; key?: string; asOf?: string; mode: Mode };
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+/** `announced-<n>` / `predicted-<n>`, as the web's `isEventKey`. */
+export function isEventKey(key: string): boolean {
+  return /^(announced|predicted)-\d{1,12}$/.test(key);
+}
+
+export function isDay(value: string | null | undefined): value is string {
+  if (!value || !ISO.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(value);
+}
+
+/** Anything unknown is Today; a malformed day or mode is dropped (the server's default day applies). */
+export function parseRoute(hash: string): Route {
+  const [path = "", query = ""] = hash.replace(/^#/, "").split("?");
+  const params = new URLSearchParams(query);
+  const day = params.get("as_of");
+  const base = { asOf: isDay(day) ? day : undefined, mode: (params.get("mode") === "with_slip" ? "with_slip" : "announced") as Mode };
+  if (path === "/orders") return { page: "orders", ...base };
+  const event = /^\/events\/([^/]+)$/.exec(path);
+  if (event && isEventKey(event[1])) return { page: "event", key: event[1], ...base };
+  return { page: "today", ...base };
+}
+
+export function formatRoute(route: Route): string {
+  const path = route.page === "orders" ? "/orders" : route.page === "event" && route.key ? `/events/${route.key}` : "/";
+  const params = new URLSearchParams();
+  if (route.asOf) params.set("as_of", route.asOf);
+  if (route.mode !== "announced") params.set("mode", route.mode);
+  const qs = params.toString();
+  return `#${path}${qs ? `?${qs}` : ""}`;
+}
