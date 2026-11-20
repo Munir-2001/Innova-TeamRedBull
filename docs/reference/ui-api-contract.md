@@ -281,6 +281,13 @@ screen, in engine order. Optional paging (2 Nov, docs/reference/perf.md): `offse
 `limit` (1–5000, default: all); `total` = the event's links before paging. Without the two
 parameters the answer is unchanged (every link), so the web needs no change.
 
+### `GET /ui/customer-impact?as_of&mode&limit=1000` (20 Nov 2026; needs `view_customers`)
+Customer deliveries at risk (screen 4; the review's B6), read from the day's scoped run like `/ui/events` (same as_of, mode, scope and 404 rules). Every impact link that names a customer line, grouped by `(ca, cn, cr)`; never the v1 `/customer-deliveries` (final-value dates).
+`{as_of, mode, total, late, items: [{ca, cn, cr, customer, customer_due, new_completion, worst_slack, late, confidence, estimated, link_by_hand, links, items: [{key, event_key, source, order_code, supplier, urgency, late, estimated, link_by_hand}]}], scope}`
+- `late`: a hit link with a negative customer margin (the engine's `late_links`); `worst_slack` the tightest margin, `new_completion` the latest, `confidence` the weakest of the line's links; the line's `items` by engine priority.
+- Order: late first, then tightest margin, then due date. `total` and `late` count before `limit` (max 5000).
+- Every date and margin is our estimate. Read-only.
+
 ### `GET /ui/events/{key}/email-text?as_of&mode` (3 Nov, #12; off by default)
 `{ key, email_id, body }`: the text of the item's email from the optional contract table
 `email_bodies` (Part B9), read-only. **404 unless `SHOW_EMAIL_TEXT=true`** (agent setting,

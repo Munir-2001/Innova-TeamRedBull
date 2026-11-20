@@ -8,7 +8,19 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from innova_agent import __version__
-from innova_agent.api import admin, assistant, auth, demo, drafts, events, exports, health, sim, ui
+from innova_agent.api import (
+    admin,
+    assistant,
+    auth,
+    customers,
+    demo,
+    drafts,
+    events,
+    exports,
+    health,
+    sim,
+    ui,
+)
 from innova_agent.config import get_settings
 from innova_agent.logging_setup import configure_logging
 
@@ -48,6 +60,7 @@ def create_app() -> FastAPI:
     app.include_router(exports.router)
     app.include_router(admin.router)
     app.include_router(sim.router)
+    app.include_router(customers.router)
     return app
 
 
