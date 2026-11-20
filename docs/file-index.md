@@ -11,15 +11,15 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 03 · PO line](#step-03--po-line) | 16 |
 | [Step 04 · New date](#step-04--new-date) | 6 |
 | [Step 05 · Stock and other supply](#step-05--stock-and-other-supply) | 8 |
-| [Step 06 · Production orders](#step-06--production-orders) | 38 |
-| [Step 07 · Customer orders](#step-07--customer-orders) | 7 |
+| [Step 06 · Production orders](#step-06--production-orders) | 20 |
+| [Step 07 · Customer orders](#step-07--customer-orders) | 6 |
 | [Step 08 · Supplier score](#step-08--supplier-score) | 15 |
 | [Step 09 · Proposal](#step-09--proposal) | 26 |
-| [Step 10 · Planner decides](#step-10--planner-decides) | 66 |
+| [Step 10 · Planner decides](#step-10--planner-decides) | 51 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
-| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 134 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 86 |
-| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
+| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 76 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 82 |
+| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 41 |
 | [Docs and results](#docs-and-results) | 88 |
 
 ## Step 01 · Email in
@@ -137,24 +137,6 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/readmodel/store.py`](../system/agent/src/innova_agent/readmodel/store.py) | Read-only DuckDB / parquet access to the analytics store; its data signature | [`test_data_dir_paths.py`](../system/agent/tests/test_data_dir_paths.py), [`test_data_signature.py`](../system/agent/tests/test_data_signature.py), [`test_readmodel_scores.py`](../system/agent/tests/test_readmodel_scores.py) | `api/events.py`, `api/ui.py`, `nightly/runner.py` (+2) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/tools/impact.py`](../system/agent/src/innova_agent/tools/impact.py) | Tool: the engine's answer for one event | [`test_tools_impact.py`](../system/agent/tests/test_tools_impact.py) | `pipeline/run.py`, `tools/registry.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/agent/tests/readmodel_helpers.py`](../system/agent/tests/readmodel_helpers.py) | Test helper: hand-made line facts | — | — |
-| [`system/web/src/app/(app)/orders/[key]/page.tsx`](../system/web/src/app/%28app%29/orders/%5Bkey%5D/page.tsx) | Full-page PO line detail | — | — |
-| [`system/web/src/app/(app)/orders/loading.tsx`](../system/web/src/app/%28app%29/orders/loading.tsx) | Loading state of Orders at risk | — | — |
-| [`system/web/src/app/(app)/orders/page.tsx`](../system/web/src/app/%28app%29/orders/page.tsx) | Orders at risk: the PO line table, sorted by priority | — | — |
-| [`system/web/src/app/api/emails/[id]/route.ts`](../system/web/src/app/api/emails/%5Bid%5D/route.ts) | Route handler: one email text for the line timeline | — | — |
-| [`system/web/src/app/api/lines/[key]/route.ts`](../system/web/src/app/api/lines/%5Bkey%5D/route.ts) | Route handler: one PO line for the line sheet | — | — |
-| [`system/web/src/components/line-detail/carbon-stack.tsx`](../system/web/src/components/line-detail/carbon-stack.tsx) | Earlier promises shown as carbon copies | [`carbon-stack.test.tsx`](../system/web/tests/unit/carbon-stack.test.tsx) | — |
-| [`system/web/src/components/line-detail/detail-sheet.tsx`](../system/web/src/components/line-detail/detail-sheet.tsx) | The right-side sheet frame | — | — |
-| [`system/web/src/components/line-detail/line-actions.tsx`](../system/web/src/components/line-detail/line-actions.tsx) | Snooze / do-not-chase previews (local only) | — | — |
-| [`system/web/src/components/line-detail/line-detail-view.tsx`](../system/web/src/components/line-detail/line-detail-view.tsx) | The line detail body, with the follow-up preview | — | — |
-| [`system/web/src/components/line-detail/line-sheet.tsx`](../system/web/src/components/line-detail/line-sheet.tsx) | Side sheet opened by ?line=; fetches that one line | — | — |
-| [`system/web/src/components/line-detail/promise-chart.tsx`](../system/web/src/components/line-detail/promise-chart.tsx) | Chart of need date, promises and slips | — | — |
-| [`system/web/src/components/line-detail/timeline-feed.tsx`](../system/web/src/components/line-detail/timeline-feed.tsx) | ERP and email events of the line, email text on expand | — | — |
-| [`system/web/src/components/lines/line-columns.tsx`](../system/web/src/components/lines/line-columns.tsx) | PO line table columns and sort rules | — | — |
-| [`system/web/src/components/lines/line-row-actions.tsx`](../system/web/src/components/lines/line-row-actions.tsx) | Row actions on hover | — | — |
-| [`system/web/src/components/lines/lines-table.tsx`](../system/web/src/components/lines/lines-table.tsx) | The PO line table | — | — |
-| [`system/web/src/lib/filters.ts`](../system/web/src/lib/filters.ts) | Whitelist parsing of the Orders at risk URL filters | — | — |
-| [`system/web/src/lib/state-order.ts`](../system/web/src/lib/state-order.ts) | Sort order of the PO line states | — | — |
-| [`system/web/src/lib/state.ts`](../system/web/src/lib/state.ts) | PO line state labels and tones | — | — |
 
 ## Step 07 · Customer orders
 
@@ -165,8 +147,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`steps/s07_customer_orders/customer_links.py`](../steps/s07_customer_orders/customer_links.py) | Customer line of each hit production order: pegging as of the email date, else as-built | — | `steps/pipeline/build_links.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s07_customer_orders/margin.py`](../steps/s07_customer_orders/margin.py) | Customer slack, and the margin minus T2 per product family (MARGIN_T2=off gives the reference slack) | [`test_reference_margin.py`](../system/agent/tests/test_reference_margin.py) | `steps/pipeline/impact_event.py`, `steps/shared/data/base.py`, `steps/shared/data/contract_data.py` (+3) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s07_customer_orders/walkthrough.yaml`](../steps/s07_customer_orders/walkthrough.yaml) | Step 7 file: page, walkthrough or pipeline code | — | — |
-| [`system/web/src/app/(app)/customers/page.tsx`](../system/web/src/app/%28app%29/customers/page.tsx) | Customer deliveries at risk (screen 4, read-only for sales) | — | — |
-| [`system/web/src/components/customers/customer-deliveries-table.tsx`](../system/web/src/components/customers/customer-deliveries-table.tsx) | Customer deliveries at risk table | — | — |
+| [`system/agent/src/innova_agent/api/customers.py`](../system/agent/src/innova_agent/api/customers.py) | Customer deliveries at risk: the day's engine links by customer line (B6) | [`test_api_customers.py`](../system/agent/tests/test_api_customers.py) | `api/main.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 
 ## Step 08 · Supplier score
 
@@ -197,7 +178,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`steps/s09_proposal/draft.py`](../steps/s09_proposal/draft.py) | The supplier draft templates per action, in Italian or English | — | `tools/draft_supplier_email.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s09_proposal/proposal.py`](../steps/s09_proposal/proposal.py) | The action per event (accept, ask_partial, chase...) and the priority | — | `api/localize.py`, `steps/pipeline/impact_event.py`, `steps/shared/engine/invariants.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s09_proposal/urgency.py`](../steps/s09_proposal/urgency.py) | Urgency High / Medium / Low from the impact and the supplier score (30 Oct note) | — | `api/events_schemas.py`, `tools/models.py`, `tools/propose_action.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
-| [`steps/s09_proposal/value.py`](../steps/s09_proposal/value.py) | Step 9 file: page, walkthrough or pipeline code | — | `steps/s09_proposal/proposal.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`steps/s09_proposal/value.py`](../steps/s09_proposal/value.py) | Step 9 file: page, walkthrough or pipeline code | — | `api/customers.py`, `steps/s09_proposal/proposal.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s09_proposal/walkthrough.yaml`](../steps/s09_proposal/walkthrough.yaml) | Step 9 file: page, walkthrough or pipeline code | — | — |
 | [`system/agent/src/innova_agent/drafting.py`](../system/agent/src/innova_agent/drafting.py) | Draft text from facts; an LLM rephrase only if every fact is unchanged | [`test_drafting.py`](../system/agent/tests/test_drafting.py) | `tools/draft_supplier_email.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/agent/src/innova_agent/evals/__init__.py`](../system/agent/src/innova_agent/evals/__init__.py) | The fixed pipeline eval cases (test fixtures) | — | `evals/case_copies.py`, `evals/case_runner.py`, `evals/cases.py` · reached from: CLI `innova-agent` (make targets) |
@@ -208,12 +189,12 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/pipeline/__init__.py`](../system/agent/src/innova_agent/pipeline/__init__.py) | The daily run: the day's items through the tools in the fixed order | — | `pipeline/calls.py`, `pipeline/chain.py`, `pipeline/models.py` (+3) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/agent/src/innova_agent/pipeline/calls.py`](../system/agent/src/innova_agent/pipeline/calls.py) | Calls a tool through the registry and raises if it fails | — | `api/drafts.py`, `pipeline/chain.py`, `pipeline/triage.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/pipeline/chain.py`](../system/agent/src/innova_agent/pipeline/chain.py) | Flow 2: runs the tools for one item in the fixed order | — | `pipeline/run.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/pipeline/models.py`](../system/agent/src/innova_agent/pipeline/models.py) | Shapes of the daily run: DailyRun, DayItem, summary | — | `agents/analysis.py`, `api/demo.py`, `api/events.py` (+17) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`system/agent/src/innova_agent/pipeline/models.py`](../system/agent/src/innova_agent/pipeline/models.py) | Shapes of the daily run: DailyRun, DayItem, summary | — | `agents/analysis.py`, `api/customers.py`, `api/demo.py` (+18) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/agent/src/innova_agent/pipeline/options.py`](../system/agent/src/innova_agent/pipeline/options.py) | Knobs of the daily run (how predicted lines are picked) | — | `api/assistant.py`, `api/demo.py`, `api/events.py` (+10) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/pipeline/run.py`](../system/agent/src/innova_agent/pipeline/run.py) | run_daily_triage: the day's announced and predicted items through the engine, ranked | [`test_pipeline.py`](../system/agent/tests/test_pipeline.py) | `api/events.py`, `assistant/evals.py`, `bench.py` (+3) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/tools/context.py`](../system/agent/src/innova_agent/tools/context.py) | ToolContext: the data and decision log every tool runs against | — | `agents/analysis.py`, `agents/base.py`, `agents/email.py` (+23) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/agent/src/innova_agent/tools/draft_supplier_email.py`](../system/agent/src/innova_agent/tools/draft_supplier_email.py) | Tool: one supplier draft per action, Italian or English; never sent | [`test_supplier_drafts.py`](../system/agent/tests/test_supplier_drafts.py) | `api/drafts.py`, `tools/registry.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
-| [`system/agent/src/innova_agent/tools/models.py`](../system/agent/src/innova_agent/tools/models.py) | Pydantic input and output models of all nine tools | — | `agents/email.py`, `api/assistant.py`, `api/demo.py` (+25) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`system/agent/src/innova_agent/tools/models.py`](../system/agent/src/innova_agent/tools/models.py) | Pydantic input and output models of all nine tools | — | `agents/email.py`, `api/assistant.py`, `api/customers.py` (+26) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/agent/src/innova_agent/tools/propose_action.py`](../system/agent/src/innova_agent/tools/propose_action.py) | Tool: the engine's proposal with urgency and the rules that fired | — | `tools/registry.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/agent/src/innova_agent/tools/registry.py`](../system/agent/src/innova_agent/tools/registry.py) | The nine tools by name: schemas for the assistant and one traced call entry | — | `agents/base.py`, `agents/email.py`, `api/events.py` (+3) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/evals/assistant_tools.jsonl`](../system/evals/assistant_tools.jsonl) | Assistant questions with the tools and answer kind expected | — | — |
@@ -232,8 +213,8 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/api/assistant.py`](../system/agent/src/innova_agent/api/assistant.py) | POST /ui/events/{key}/assistant | — | `api/main.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/api/demo.py`](../system/agent/src/innova_agent/api/demo.py) | Demo cases and demo reset endpoints | [`test_api_demo.py`](../system/agent/tests/test_api_demo.py) | `api/main.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/api/drafts.py`](../system/agent/src/innova_agent/api/drafts.py) | The supplier draft per language, and logging its copy / open | [`test_supplier_profile.py`](../system/agent/tests/test_supplier_profile.py) | `api/main.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/api/events.py`](../system/agent/src/innova_agent/api/events.py) | Today and the event detail: items, links, decisions | [`test_api_email_text.py`](../system/agent/tests/test_api_email_text.py), [`test_api_events.py`](../system/agent/tests/test_api_events.py) | `api/admin.py`, `api/assistant.py`, `api/demo.py` (+5) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/api/events_schemas.py`](../system/agent/src/innova_agent/api/events_schemas.py) | Request and response shapes of the events endpoints | — | `api/admin.py`, `api/demo.py`, `api/events.py` (+2) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/api/events.py`](../system/agent/src/innova_agent/api/events.py) | Today and the event detail: items, links, decisions | [`test_api_email_text.py`](../system/agent/tests/test_api_email_text.py), [`test_api_events.py`](../system/agent/tests/test_api_events.py) | `api/admin.py`, `api/assistant.py`, `api/customers.py` (+6) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/api/events_schemas.py`](../system/agent/src/innova_agent/api/events_schemas.py) | Request and response shapes of the events endpoints | — | `api/admin.py`, `api/customers.py`, `api/demo.py` (+3) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/api/exports.py`](../system/agent/src/innova_agent/api/exports.py) | Today list and decision log as CSV or PDF | — | `api/main.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/api/localize.py`](../system/agent/src/innova_agent/api/localize.py) | Italian and English display text for engine strings, and the one-line reason | [`test_localize.py`](../system/agent/tests/test_localize.py), [`test_reason_line.py`](../system/agent/tests/test_reason_line.py) | `api/demo.py`, `api/events_schemas.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/api/sim.py`](../system/agent/src/innova_agent/api/sim.py) | Simulation status and clock endpoints | [`test_api_sim.py`](../system/agent/tests/test_api_sim.py) | `api/main.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
@@ -256,12 +237,10 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/exports/tables.py`](../system/agent/src/innova_agent/exports/tables.py) | Builds the exported tables (Today list, decision log, supplier KPIs) | [`test_exports.py`](../system/agent/tests/test_exports.py) | `api/exports.py`, `exports/render.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/sim_mode.py`](../system/agent/src/innova_agent/sim_mode.py) | Simulation mode in the app: reads the sim folder (counts), the clock as an append-only audit row | — | `api/assistant.py`, `api/drafts.py`, `api/events.py` (+1) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/tools/log_decision.py`](../system/agent/src/innova_agent/tools/log_decision.py) | Tool: appends the planner's accept / edit / reject to the audit log | [`test_tools_draft_log.py`](../system/agent/tests/test_tools_draft_log.py) | `tools/registry.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
-| [`system/web/src/app/(app)/events/[key]/page.tsx`](../system/web/src/app/%28app%29/events/%5Bkey%5D/page.tsx) | Delay event detail: impact tree, slack, proposal, draft, assistant | [`events.spec.ts`](../system/web/e2e/events.spec.ts) | — |
-| [`system/web/src/app/(app)/events/actions.ts`](../system/web/src/app/%28app%29/events/actions.ts) | Server actions: log the planner's decision | — | — |
-| [`system/web/src/app/(app)/page.tsx`](../system/web/src/app/%28app%29/page.tsx) | Today: one row per delay of the day, sorted by urgency and priority | [`console.spec.ts`](../system/web/e2e/console.spec.ts), [`perf.spec.ts`](../system/web/e2e/perf.spec.ts) | — |
-| [`system/web/src/app/(app)/simulation/actions.ts`](../system/web/src/app/%28app%29/simulation/actions.ts) | Server action: move the simulated day | — | — |
-| [`system/web/src/app/(app)/simulation/page.tsx`](../system/web/src/app/%28app%29/simulation/page.tsx) | Simulation page: run, events per day, day table | — | — |
-| [`system/web/src/app/api/exports/[kind]/route.ts`](../system/web/src/app/api/exports/%5Bkind%5D/route.ts) | Route handler: CSV / PDF download of the day's list or decision log | [`exports.spec.ts`](../system/web/e2e/exports.spec.ts) | — |
+| [`system/web/src/app/api/ui/admin/users/[id]/route.ts`](../system/web/src/app/api/ui/admin/users/%5Bid%5D/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/admin/users/route.ts`](../system/web/src/app/api/ui/admin/users/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/customers/route.ts`](../system/web/src/app/api/ui/customers/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/events/[key]/assistant/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/assistant/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/events/[key]/decisions/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/decisions/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/events/[key]/draft-use/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/draft-use/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/events/[key]/draft/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/draft/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
@@ -269,26 +248,13 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/src/app/api/ui/events/[key]/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/events/route.ts`](../system/web/src/app/api/ui/events/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/me/route.ts`](../system/web/src/app/api/ui/me/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
-| [`system/web/src/components/events/assistant-panel.tsx`](../system/web/src/components/events/assistant-panel.tsx) | Ask why, what if, which customers; read-only | — | — |
-| [`system/web/src/components/events/decision-log.tsx`](../system/web/src/components/events/decision-log.tsx) | The item's decision log; a decision recorded in a simulation names its run | [`decision-log.test.tsx`](../system/web/tests/unit/decision-log.test.tsx) | — |
-| [`system/web/src/components/events/decision-panel.tsx`](../system/web/src/components/events/decision-panel.tsx) | Accept / Edit / Reject the proposal; one audit entry each | — | — |
-| [`system/web/src/components/events/demo-panel.tsx`](../system/web/src/components/events/demo-panel.tsx) | Demo mode: replay day, demo cases, reset | [`demo.spec.ts`](../system/web/e2e/demo.spec.ts) | — |
-| [`system/web/src/components/events/draft-box.tsx`](../system/web/src/components/events/draft-box.tsx) | The supplier draft in IT or EN: show, copy, open in mail app; never sent | — | — |
-| [`system/web/src/components/events/event-badges.tsx`](../system/web/src/components/events/event-badges.tsx) | Source, urgency, action and link-source tags | — | — |
-| [`system/web/src/components/events/export-menu.tsx`](../system/web/src/components/events/export-menu.tsx) | CSV / PDF of the day's list and of the decision log | — | — |
-| [`system/web/src/components/events/impact-tree.tsx`](../system/web/src/components/events/impact-tree.tsx) | Level-1 demands with the higher-level orders under them | — | — |
-| [`system/web/src/components/events/replay-day-picker.tsx`](../system/web/src/components/events/replay-day-picker.tsx) | Pick the replay day of Today; kept in the URL | — | — |
-| [`system/web/src/components/events/today-counters.tsx`](../system/web/src/components/events/today-counters.tsx) | The day's counts, each one a URL filter | — | — |
-| [`system/web/src/components/events/today-list.tsx`](../system/web/src/components/events/today-list.tsx) | The day's items grouped by urgency, keyboard j/k/Enter | — | — |
-| [`system/web/src/components/sim/sim-chart.tsx`](../system/web/src/components/sim/sim-chart.tsx) | Simulation page: events per day chart | — | — |
-| [`system/web/src/components/sim/sim-days-table.tsx`](../system/web/src/components/sim/sim-days-table.tsx) | Simulation page: per-day counts table with Go | — | — |
-| [`system/web/src/lib/assistant.ts`](../system/web/src/lib/assistant.ts) | Helpers of the assistant panel | [`assistant.test.ts`](../system/web/tests/unit/assistant.test.ts) | — |
-| [`system/web/src/lib/demo.ts`](../system/web/src/lib/demo.ts) | Demo helpers: replay window, case links | [`demo.test.ts`](../system/web/tests/unit/demo.test.ts) | — |
-| [`system/web/src/lib/drafts.ts`](../system/web/src/lib/drafts.ts) | Draft helpers: language, copy text, mailto link | [`drafts.test.ts`](../system/web/tests/unit/drafts.test.ts) | — |
-| [`system/web/src/lib/events.ts`](../system/web/src/lib/events.ts) | Helpers for Today and the event detail: filters, grouping, labels, keys | [`events.test.ts`](../system/web/tests/unit/events.test.ts), [`reliability-reason.test.ts`](../system/web/tests/unit/reliability-reason.test.ts) | — |
-| [`system/web/src/lib/exports.ts`](../system/web/src/lib/exports.ts) | Export links and query checks | [`exports.test.ts`](../system/web/tests/unit/exports.test.ts) | — |
-| [`system/web/src/lib/sim.ts`](../system/web/src/lib/sim.ts) | Simulation helpers: stepper, band text, page rows | [`sim.test.ts`](../system/web/tests/unit/sim.test.ts) | — |
-| [`system/web/src/lib/ui-api.ts`](../system/web/src/lib/ui-api.ts) | The /api/ui door of the system/ui app: session, Origin, capability, required as_of, actor, error codes | [`ui-api.test.ts`](../system/web/tests/unit/ui-api.test.ts), [`ui-route-guards.test.ts`](../system/web/tests/unit/ui-route-guards.test.ts) | — |
+| [`system/web/src/app/api/ui/sign-out/route.ts`](../system/web/src/app/api/ui/sign-out/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/sim/clock/route.ts`](../system/web/src/app/api/ui/sim/clock/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/sim/route.ts`](../system/web/src/app/api/ui/sim/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/lib/drafts.ts`](../system/web/src/lib/drafts.ts) | The two draft uses logged (copy, open); nothing is sent | — | — |
+| [`system/web/src/lib/events.ts`](../system/web/src/lib/events.ts) | Event key and decision-reason rules of the /api/ui door | [`web-lib.test.ts`](../system/web/tests/unit/web-lib.test.ts) | — |
+| [`system/web/src/lib/sim.ts`](../system/web/src/lib/sim.ts) | Simulation clock: who moves it, to which days | — | — |
+| [`system/web/src/lib/ui-api.ts`](../system/web/src/lib/ui-api.ts) | The /api/ui door of the system/ui app: session, Origin, capability, screens by role, required as_of, actor, error codes | [`scoping.spec.ts`](../system/web/e2e/scoping.spec.ts), [`ui-api.test.ts`](../system/web/tests/unit/ui-api.test.ts), [`ui-route-guards.test.ts`](../system/web/tests/unit/ui-route-guards.test.ts) | — |
 
 ## Shared pipeline code (steps/shared)
 
@@ -314,7 +280,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`steps/shared/data/contract_data.py`](../steps/shared/data/contract_data.py) | ContractData: ChainData over a contract package | [`test_data_contract.py`](../system/agent/tests/test_data_contract.py), [`test_perf_equality.py`](../system/agent/tests/test_perf_equality.py), [`test_risk_scores.py`](../system/agent/tests/test_risk_scores.py) | `api/demo.py`, `api/events.py`, `api/exports.py` (+6) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/shared/data/lookup.py`](../steps/shared/data/lookup.py) | Fast per-line lookups of PO lines and stock used by ContractData | — | `steps/shared/data/contract_data.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/shared/data/pseudo_data.py`](../steps/shared/data/pseudo_data.py) | A ChainData that also knows the day's predicted pseudo-events | — | `assistant/context.py`, `pipeline/run.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`steps/shared/display.py`](../steps/shared/display.py) | Display formats: the PO line code and the template number format | — | `api/events_schemas.py`, `assistant/evals.py`, `assistant/templates.py` (+3) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`steps/shared/display.py`](../steps/shared/display.py) | Display formats: the PO line code and the template number format | — | `api/customers.py`, `api/events_schemas.py`, `assistant/evals.py` (+4) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/shared/engine/__init__.py`](../steps/shared/engine/__init__.py) | Pipeline code used by several steps | — | `steps/shared/engine/checks.py`, `steps/shared/engine/compare.py`, `steps/shared/engine/invariants.py` (+5) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/shared/engine/checks.py`](../steps/shared/engine/checks.py) | The links step's checks for report.md (counts and quantiles only) | — | `steps/shared/engine/run.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/shared/engine/compare.py`](../steps/shared/engine/compare.py) | Compares our run with silver's reference, aggregates only | [`test_reference_compare.py`](../system/agent/tests/test_reference_compare.py) | `cli.py` · reached from: CLI `innova-agent` (make targets) |
@@ -338,140 +304,82 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
-| [`system/agent/src/innova_agent/api/access.py`](../system/agent/src/innova_agent/api/access.py) | Who is asking, what they may do, which suppliers they may see | — | `api/admin.py`, `api/auth.py`, `api/demo.py` (+4) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/api/access.py`](../system/agent/src/innova_agent/api/access.py) | Who is asking, what they may do, which suppliers they may see | — | `api/admin.py`, `api/auth.py`, `api/customers.py` (+5) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/api/admin.py`](../system/agent/src/innova_agent/api/admin.py) | Admin: suppliers or buyer codes assigned to each user | — | `api/main.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/api/auth.py`](../system/agent/src/innova_agent/api/auth.py) | Internal endpoints the web uses to check credentials and the session | — | `api/main.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/api/health.py`](../system/agent/src/innova_agent/api/health.py) | GET /health: DB, Ollama and last import status | [`test_api.py`](../system/agent/tests/test_api.py) | `api/main.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/planners.py`](../system/agent/src/innova_agent/planners.py) | Planner assignments (supplier account, buyer code to user) | [`test_planners.py`](../system/agent/tests/test_planners.py) | `api/access.py`, `api/admin.py`, `api/ui.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/roles.py`](../system/agent/src/innova_agent/roles.py) | The one permission table: roles and capabilities | [`test_roles.py`](../system/agent/tests/test_roles.py) | `api/access.py`, `api/admin.py`, `api/auth.py` (+7) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/roles.py`](../system/agent/src/innova_agent/roles.py) | The one permission table: roles and capabilities | [`test_roles.py`](../system/agent/tests/test_roles.py) | `api/access.py`, `api/admin.py`, `api/auth.py` (+8) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/scoping.py`](../system/agent/src/innova_agent/scoping.py) | Per-planner scoping: filters the day's run to a buyer's suppliers | [`test_scoping.py`](../system/agent/tests/test_scoping.py) | `api/access.py`, `api/demo.py`, `api/events.py` (+1) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/users.py`](../system/agent/src/innova_agent/users.py) | User accounts and password checks (argon2id) | [`test_users_audit.py`](../system/agent/tests/test_users_audit.py) | `api/access.py`, `api/admin.py`, `api/auth.py` (+1) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/ui/.gitignore`](../system/ui/.gitignore) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/README.md`](../system/ui/README.md) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/eslint.config.mjs`](../system/ui/eslint.config.mjs) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/index.html`](../system/ui/index.html) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/package.json`](../system/ui/package.json) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/pnpm-lock.yaml`](../system/ui/pnpm-lock.yaml) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/App.test.tsx`](../system/ui/src/App.test.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/App.tsx`](../system/ui/src/App.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/api/client.test.ts`](../system/ui/src/api/client.test.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/api/client.ts`](../system/ui/src/api/client.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/api/session.ts`](../system/ui/src/api/session.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/api/types.ts`](../system/ui/src/api/types.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/api/useLoad.ts`](../system/ui/src/api/useLoad.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/format.ts`](../system/ui/src/format.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/i18n.ts`](../system/ui/src/i18n.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/index.css`](../system/ui/src/index.css) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/main.tsx`](../system/ui/src/main.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/pages/EventDetail.test.tsx`](../system/ui/src/pages/EventDetail.test.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/pages/EventDetail.tsx`](../system/ui/src/pages/EventDetail.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/pages/OrdersAtRisk.test.tsx`](../system/ui/src/pages/OrdersAtRisk.test.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/pages/OrdersAtRisk.tsx`](../system/ui/src/pages/OrdersAtRisk.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/pages/Today.test.tsx`](../system/ui/src/pages/Today.test.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/pages/Today.tsx`](../system/ui/src/pages/Today.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/pages/props.ts`](../system/ui/src/pages/props.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/route.test.ts`](../system/ui/src/route.test.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/route.ts`](../system/ui/src/route.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/test/fixtures.ts`](../system/ui/src/test/fixtures.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/test/setup.ts`](../system/ui/src/test/setup.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/ui/Badges.tsx`](../system/ui/src/ui/Badges.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/ui/Icon.tsx`](../system/ui/src/ui/Icon.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/ui/States.test.tsx`](../system/ui/src/ui/States.test.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/ui/States.tsx`](../system/ui/src/ui/States.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/src/vite-env.d.ts`](../system/ui/src/vite-env.d.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/tsconfig.json`](../system/ui/tsconfig.json) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/vite.config.ts`](../system/ui/vite.config.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/ui/vitest.config.ts`](../system/ui/vitest.config.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
-| [`system/web/src/app/(app)/error.tsx`](../system/web/src/app/%28app%29/error.tsx) | Error state of the screens | — | — |
-| [`system/web/src/app/(app)/forbidden/page.tsx`](../system/web/src/app/%28app%29/forbidden/page.tsx) | Page shown when a role may not open a screen | — | — |
-| [`system/web/src/app/(app)/layout.tsx`](../system/web/src/app/%28app%29/layout.tsx) | Signed-in layout: shell, as_of, user | [`screens.spec.ts`](../system/web/e2e/screens.spec.ts) | — |
-| [`system/web/src/app/(app)/loading.tsx`](../system/web/src/app/%28app%29/loading.tsx) | Loading state of the screens | — | — |
-| [`system/web/src/app/(app)/settings/actions.ts`](../system/web/src/app/%28app%29/settings/actions.ts) | Server actions: save planner assignments | — | — |
-| [`system/web/src/app/(app)/settings/assignments/page.tsx`](../system/web/src/app/%28app%29/settings/assignments/page.tsx) | Settings: planner assignments (admin, used when scoping is on) | [`scoping.spec.ts`](../system/web/e2e/scoping.spec.ts) | — |
-| [`system/web/src/app/(app)/settings/page.tsx`](../system/web/src/app/%28app%29/settings/page.tsx) | Settings: trigger thresholds (admin only) | — | — |
-| [`system/web/src/app/(app)/template.tsx`](../system/web/src/app/%28app%29/template.tsx) | Per-navigation wrapper of the screens | — | — |
+| [`system/ui/.gitignore`](../system/ui/.gitignore) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/README.md`](../system/ui/README.md) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/eslint.config.mjs`](../system/ui/eslint.config.mjs) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/index.html`](../system/ui/index.html) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/package.json`](../system/ui/package.json) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/pnpm-lock.yaml`](../system/ui/pnpm-lock.yaml) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/App.test.tsx`](../system/ui/src/App.test.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/App.tsx`](../system/ui/src/App.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/api/client.test.ts`](../system/ui/src/api/client.test.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/api/client.ts`](../system/ui/src/api/client.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/api/session.ts`](../system/ui/src/api/session.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/api/types.ts`](../system/ui/src/api/types.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/api/useLoad.ts`](../system/ui/src/api/useLoad.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/format.ts`](../system/ui/src/format.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/i18n.ts`](../system/ui/src/i18n.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/index.css`](../system/ui/src/index.css) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/main.tsx`](../system/ui/src/main.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/pages/Assistant.test.tsx`](../system/ui/src/pages/Assistant.test.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/pages/Assistant.tsx`](../system/ui/src/pages/Assistant.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/pages/Customers.test.tsx`](../system/ui/src/pages/Customers.test.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/pages/Customers.tsx`](../system/ui/src/pages/Customers.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/pages/EventDetail.test.tsx`](../system/ui/src/pages/EventDetail.test.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/pages/EventDetail.tsx`](../system/ui/src/pages/EventDetail.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/pages/OrdersAtRisk.test.tsx`](../system/ui/src/pages/OrdersAtRisk.test.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/pages/OrdersAtRisk.tsx`](../system/ui/src/pages/OrdersAtRisk.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/pages/Settings.test.tsx`](../system/ui/src/pages/Settings.test.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/pages/Settings.tsx`](../system/ui/src/pages/Settings.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/pages/Today.test.tsx`](../system/ui/src/pages/Today.test.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/pages/Today.tsx`](../system/ui/src/pages/Today.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | [`perf.spec.ts`](../system/web/e2e/perf.spec.ts) | — |
+| [`system/ui/src/pages/props.ts`](../system/ui/src/pages/props.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/route.test.ts`](../system/ui/src/route.test.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/route.ts`](../system/ui/src/route.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/test/fixtures.ts`](../system/ui/src/test/fixtures.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/test/setup.ts`](../system/ui/src/test/setup.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/ui/Badges.tsx`](../system/ui/src/ui/Badges.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/ui/Icon.tsx`](../system/ui/src/ui/Icon.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/ui/SimBand.test.tsx`](../system/ui/src/ui/SimBand.test.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/ui/SimBand.tsx`](../system/ui/src/ui/SimBand.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/ui/States.test.tsx`](../system/ui/src/ui/States.test.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/ui/States.tsx`](../system/ui/src/ui/States.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/vite-env.d.ts`](../system/ui/src/vite-env.d.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/tsconfig.json`](../system/ui/tsconfig.json) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/vite.config.ts`](../system/ui/vite.config.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/vitest.config.ts`](../system/ui/vitest.config.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/web/src/app/api/auth/[...nextauth]/route.ts`](../system/web/src/app/api/auth/%5B...nextauth%5D/route.ts) | Auth.js route handler | — | — |
-| [`system/web/src/app/api/search/route.ts`](../system/web/src/app/api/search/route.ts) | Route handler: search for the command palette | — | — |
+| [`system/web/src/app/auth.css`](../system/web/src/app/auth.css) | The sign-in and forbidden pages' styles, in the look of system/ui | [`tokens-contrast.test.ts`](../system/web/tests/unit/tokens-contrast.test.ts) | — |
 | [`system/web/src/app/favicon.ico`](../system/web/src/app/favicon.ico) | Browser tab icon | — | — |
-| [`system/web/src/app/fonts.ts`](../system/web/src/app/fonts.ts) | Geist font setup | — | — |
-| [`system/web/src/app/globals.css`](../system/web/src/app/globals.css) | Design tokens and global styles | [`tokens-contrast.test.ts`](../system/web/tests/unit/tokens-contrast.test.ts) | — |
-| [`system/web/src/app/layout.tsx`](../system/web/src/app/layout.tsx) | Root layout: fonts, theme, language | — | — |
+| [`system/web/src/app/forbidden/page.tsx`](../system/web/src/app/forbidden/page.tsx) | Page shown when a role may not open a path (in the system/ui look) | [`page-guards.test.ts`](../system/web/tests/unit/page-guards.test.ts) | — |
+| [`system/web/src/app/layout.tsx`](../system/web/src/app/layout.tsx) | Root layout of the sign-in and forbidden pages: language | — | — |
 | [`system/web/src/app/login/actions.ts`](../system/web/src/app/login/actions.ts) | Server action: sign in | — | — |
 | [`system/web/src/app/login/login-form.tsx`](../system/web/src/app/login/login-form.tsx) | The login form | — | — |
-| [`system/web/src/app/login/page.tsx`](../system/web/src/app/login/page.tsx) | Login page | — | — |
+| [`system/web/src/app/login/page.tsx`](../system/web/src/app/login/page.tsx) | Login page, in the look of system/ui | — | — |
 | [`system/web/src/app/session-ended/route.ts`](../system/web/src/app/session-ended/route.ts) | Signs out a session the agent no longer accepts | — | — |
 | [`system/web/src/auth.ts`](../system/web/src/auth.ts) | Auth.js setup: credentials sign-in through the agent, session with role | [`auth.spec.ts`](../system/web/e2e/auth.spec.ts) | — |
-| [`system/web/src/components/data/empty-state.tsx`](../system/web/src/components/data/empty-state.tsx) | The nothing-here block | — | — |
-| [`system/web/src/components/data/gap-badge.tsx`](../system/web/src/components/data/gap-badge.tsx) | Promise minus need in working days | — | — |
-| [`system/web/src/components/data/page-intro.tsx`](../system/web/src/components/data/page-intro.tsx) | The sentence and numbers at the top of each screen | — | — |
-| [`system/web/src/components/data/panel.tsx`](../system/web/src/components/data/panel.tsx) | A titled card section, linkable by anchor | — | — |
-| [`system/web/src/components/data/rel-date.tsx`](../system/web/src/components/data/rel-date.tsx) | A date both relative and absolute, superseded one struck through | — | — |
-| [`system/web/src/components/data/risk-bar.tsx`](../system/web/src/components/data/risk-bar.tsx) | Risk score meter | — | — |
-| [`system/web/src/components/data/skeletons.tsx`](../system/web/src/components/data/skeletons.tsx) | Loading placeholders in the final layout | — | — |
-| [`system/web/src/components/data/state.tsx`](../system/web/src/components/data/state.tsx) | State and tone dots and pills | — | — |
-| [`system/web/src/components/data/tick-field.tsx`](../system/web/src/components/data/tick-field.tsx) | The slim tick field the risk bar draws on | — | — |
-| [`system/web/src/components/providers/app-providers.tsx`](../system/web/src/components/providers/app-providers.tsx) | Language, theme and tooltip providers around the app | — | — |
-| [`system/web/src/components/settings/assignments-table.tsx`](../system/web/src/components/settings/assignments-table.tsx) | One row per user with supplier / buyer-code pickers | — | — |
-| [`system/web/src/components/settings/multi-select.tsx`](../system/web/src/components/settings/multi-select.tsx) | Searchable multi-select | — | — |
-| [`system/web/src/components/settings/thresholds-form.tsx`](../system/web/src/components/settings/thresholds-form.tsx) | Trigger thresholds (read-only) | — | — |
-| [`system/web/src/components/shell/app-shell.tsx`](../system/web/src/components/shell/app-shell.tsx) | Puts sidebar, top bar and content together | [`a11y.spec.ts`](../system/web/e2e/a11y.spec.ts) | — |
-| [`system/web/src/components/shell/as-of-picker.tsx`](../system/web/src/components/shell/as-of-picker.tsx) | Replay date picker, kept in the URL | — | — |
-| [`system/web/src/components/shell/command-palette.tsx`](../system/web/src/components/shell/command-palette.tsx) | Cmd-K search and commands | — | — |
-| [`system/web/src/components/shell/global-shortcuts.tsx`](../system/web/src/components/shell/global-shortcuts.tsx) | Keyboard shortcuts (g t, g r, /) | — | — |
-| [`system/web/src/components/shell/language-toggle.tsx`](../system/web/src/components/shell/language-toggle.tsx) | IT / EN and light / dark switches | — | — |
-| [`system/web/src/components/shell/mobile-nav.tsx`](../system/web/src/components/shell/mobile-nav.tsx) | Navigation sheet on small screens | — | — |
-| [`system/web/src/components/shell/replay-banner.tsx`](../system/web/src/components/shell/replay-banner.tsx) | Amber band whenever as_of is not today, or always in simulation mode | [`sim-band.test.tsx`](../system/web/tests/unit/sim-band.test.tsx) | — |
-| [`system/web/src/components/shell/shell-context.tsx`](../system/web/src/components/shell/shell-context.tsx) | Shares as_of, today and data facts with the shell parts | — | — |
-| [`system/web/src/components/shell/sidebar.tsx`](../system/web/src/components/shell/sidebar.tsx) | Navigation per role, keeping the replay date | — | — |
-| [`system/web/src/components/shell/sim-clock.tsx`](../system/web/src/components/shell/sim-clock.tsx) | The frame around every screen | — | — |
-| [`system/web/src/components/shell/theme-toggle.tsx`](../system/web/src/components/shell/theme-toggle.tsx) | Light / dark theme switch | — | — |
-| [`system/web/src/components/shell/top-bar.tsx`](../system/web/src/components/shell/top-bar.tsx) | Top bar: replay date, search, language toggle, mobile menu | — | — |
-| [`system/web/src/components/shell/use-as-of-href.ts`](../system/web/src/components/shell/use-as-of-href.ts) | Builds links that keep the replay date | — | — |
-| [`system/web/src/components/table/data-table.tsx`](../system/web/src/components/table/data-table.tsx) | The shared table: sticky header, virtual rows, j/k/Enter | — | — |
-| [`system/web/src/components/table/filter-chips.tsx`](../system/web/src/components/table/filter-chips.tsx) | URL-backed filter chips and saved views | — | — |
-| [`system/web/src/components/table/table-features.ts`](../system/web/src/components/table/table-features.ts) | Column options shared by every table | — | — |
-| [`system/web/src/components/ui/badge.tsx`](../system/web/src/components/ui/badge.tsx) | shadcn/ui badge | — | — |
-| [`system/web/src/components/ui/button.tsx`](../system/web/src/components/ui/button.tsx) | shadcn/ui button | — | — |
-| [`system/web/src/components/ui/calendar.tsx`](../system/web/src/components/ui/calendar.tsx) | shadcn/ui calendar | — | — |
-| [`system/web/src/components/ui/card.tsx`](../system/web/src/components/ui/card.tsx) | shadcn/ui card | — | — |
-| [`system/web/src/components/ui/command.tsx`](../system/web/src/components/ui/command.tsx) | shadcn/ui command menu | — | — |
-| [`system/web/src/components/ui/dialog.tsx`](../system/web/src/components/ui/dialog.tsx) | shadcn/ui dialog | — | — |
-| [`system/web/src/components/ui/dropdown-menu.tsx`](../system/web/src/components/ui/dropdown-menu.tsx) | shadcn/ui dropdown menu | — | — |
-| [`system/web/src/components/ui/input-group.tsx`](../system/web/src/components/ui/input-group.tsx) | shadcn/ui input group | — | — |
-| [`system/web/src/components/ui/input.tsx`](../system/web/src/components/ui/input.tsx) | shadcn/ui input | — | — |
-| [`system/web/src/components/ui/label.tsx`](../system/web/src/components/ui/label.tsx) | shadcn/ui label | — | — |
-| [`system/web/src/components/ui/popover.tsx`](../system/web/src/components/ui/popover.tsx) | shadcn/ui popover | — | — |
-| [`system/web/src/components/ui/sheet.tsx`](../system/web/src/components/ui/sheet.tsx) | shadcn/ui sheet | — | — |
-| [`system/web/src/components/ui/skeleton.tsx`](../system/web/src/components/ui/skeleton.tsx) | shadcn/ui skeleton | — | — |
-| [`system/web/src/components/ui/table.tsx`](../system/web/src/components/ui/table.tsx) | shadcn/ui table | — | — |
-| [`system/web/src/components/ui/textarea.tsx`](../system/web/src/components/ui/textarea.tsx) | shadcn/ui textarea | — | — |
-| [`system/web/src/components/ui/tooltip.tsx`](../system/web/src/components/ui/tooltip.tsx) | shadcn/ui tooltip | — | — |
-| [`system/web/src/lib/access.ts`](../system/web/src/lib/access.ts) | Route guard rules used by the proxy (pure) | [`access.test.ts`](../system/web/tests/unit/access.test.ts) | — |
+| [`system/web/src/components/auth/auth-card.tsx`](../system/web/src/components/auth/auth-card.tsx) | The card of the sign-in and forbidden pages | — | — |
+| [`system/web/src/lib/access.ts`](../system/web/src/lib/access.ts) | Route guard rules and the retired screens' /ui targets, used by the proxy (pure) | [`retired.spec.ts`](../system/web/e2e/retired.spec.ts), [`access.test.ts`](../system/web/tests/unit/access.test.ts) | — |
 | [`system/web/src/lib/agent.ts`](../system/web/src/lib/agent.ts) | Credential check and active-user fetch against the agent | [`agent.test.ts`](../system/web/tests/unit/agent.test.ts) | — |
-| [`system/web/src/lib/asof.ts`](../system/web/src/lib/asof.ts) | Today in Italy, and the as_of URL rules | [`asof-state-shortcuts.test.ts`](../system/web/tests/unit/asof-state-shortcuts.test.ts) | — |
-| [`system/web/src/lib/format.ts`](../system/web/src/lib/format.ts) | Every date and number shown in the UI (Italian or English format) | [`format-workdays.test.ts`](../system/web/tests/unit/format-workdays.test.ts) | — |
-| [`system/web/src/lib/i18n/client.tsx`](../system/web/src/lib/i18n/client.tsx) | UI language on the client (provider and hooks) | — | — |
-| [`system/web/src/lib/i18n/config.ts`](../system/web/src/lib/i18n/config.ts) | UI language: Italian default, cookie toggle | [`i18n.spec.ts`](../system/web/e2e/i18n.spec.ts) | — |
-| [`system/web/src/lib/i18n/day-picker.ts`](../system/web/src/lib/i18n/day-picker.ts) | Calendar locale | — | — |
+| [`system/web/src/lib/asof.ts`](../system/web/src/lib/asof.ts) | Today in Italy, and the as_of URL rules | — | — |
+| [`system/web/src/lib/i18n/config.ts`](../system/web/src/lib/i18n/config.ts) | UI language: Italian default, cookie toggle | — | — |
 | [`system/web/src/lib/i18n/en.ts`](../system/web/src/lib/i18n/en.ts) | The English dictionary | — | — |
 | [`system/web/src/lib/i18n/it.ts`](../system/web/src/lib/i18n/it.ts) | The Italian dictionary | — | — |
-| [`system/web/src/lib/i18n/messages/common.ts`](../system/web/src/lib/i18n/messages/common.ts) | Messages: common | — | — |
-| [`system/web/src/lib/i18n/messages/customers.ts`](../system/web/src/lib/i18n/messages/customers.ts) | Messages: Customer deliveries | — | — |
-| [`system/web/src/lib/i18n/messages/events.ts`](../system/web/src/lib/i18n/messages/events.ts) | Messages: Today and event detail | — | — |
-| [`system/web/src/lib/i18n/messages/orders.ts`](../system/web/src/lib/i18n/messages/orders.ts) | Messages: Orders at risk | — | — |
-| [`system/web/src/lib/i18n/messages/settings.ts`](../system/web/src/lib/i18n/messages/settings.ts) | Messages: Settings | — | — |
-| [`system/web/src/lib/i18n/messages/shell.ts`](../system/web/src/lib/i18n/messages/shell.ts) | Messages: shell | — | — |
-| [`system/web/src/lib/i18n/messages/sim.ts`](../system/web/src/lib/i18n/messages/sim.ts) | UI language: Italian and English | — | — |
-| [`system/web/src/lib/i18n/messages/table.ts`](../system/web/src/lib/i18n/messages/table.ts) | Messages: tables | — | — |
+| [`system/web/src/lib/i18n/messages/auth.ts`](../system/web/src/lib/i18n/messages/auth.ts) | UI language: Italian and English | — | — |
 | [`system/web/src/lib/i18n/server.ts`](../system/web/src/lib/i18n/server.ts) | UI language on the server | — | — |
-| [`system/web/src/lib/i18n/translate.ts`](../system/web/src/lib/i18n/translate.ts) | t() lookup with placeholders and plurals | [`i18n.test.tsx`](../system/web/tests/unit/i18n.test.tsx) | — |
-| [`system/web/src/lib/nav.ts`](../system/web/src/lib/nav.ts) | Sidebar order per role | [`roles-nav.test.ts`](../system/web/tests/unit/roles-nav.test.ts) | — |
+| [`system/web/src/lib/i18n/translate.ts`](../system/web/src/lib/i18n/translate.ts) | t() lookup with placeholders and plurals | [`i18n.test.ts`](../system/web/tests/unit/i18n.test.ts) | — |
 | [`system/web/src/lib/request-context.ts`](../system/web/src/lib/request-context.ts) | as_of of this request, validated | — | — |
 | [`system/web/src/lib/roles.ts`](../system/web/src/lib/roles.ts) | Role names of both role models, labels and route access | — | — |
-| [`system/web/src/lib/session.ts`](../system/web/src/lib/session.ts) | requireUser / requireAccess: every page's guard, role fresh from the agent | [`page-guards.test.ts`](../system/web/tests/unit/page-guards.test.ts) | — |
-| [`system/web/src/lib/shortcuts.ts`](../system/web/src/lib/shortcuts.ts) | Key-sequence matcher for the shortcuts | — | — |
-| [`system/web/src/lib/url-state.ts`](../system/web/src/lib/url-state.ts) | URL updates without a server round trip | — | — |
-| [`system/web/src/proxy.ts`](../system/web/src/proxy.ts) | First access check on every request; passes as_of to the layouts | — | — |
+| [`system/web/src/lib/session.ts`](../system/web/src/lib/session.ts) | requireUser / getApiUser: the page and route-handler guards, role fresh from the agent | — | — |
+| [`system/web/src/proxy.ts`](../system/web/src/proxy.ts) | First access check on every request; retired screens redirect to /ui | — | — |
 
 ## Shared plumbing (config, DB, contract reader, machine lock, fixtures)
 
@@ -489,10 +397,10 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/alembic/versions/0004_app_role.py`](../system/agent/alembic/versions/0004_app_role.py) | Postgres migrations (Alembic) | [`test_app_role.py`](../system/agent/tests/test_app_role.py) | — |
 | [`system/agent/alembic/versions/0005_follow_up_eml.py`](../system/agent/alembic/versions/0005_follow_up_eml.py) | Postgres migrations (Alembic) | — | — |
 | [`system/agent/alembic/versions/0006_role_model_v2.py`](../system/agent/alembic/versions/0006_role_model_v2.py) | Postgres migrations (Alembic) | — | — |
-| [`system/agent/src/innova_agent/__init__.py`](../system/agent/src/innova_agent/__init__.py) | Package marker | — | `agents/analysis.py`, `agents/base.py`, `agents/email.py` (+108) · reached from: API app (uvicorn `innova_agent.api.main:app`), Alembic migrations, CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`system/agent/src/innova_agent/__init__.py`](../system/agent/src/innova_agent/__init__.py) | Package marker | — | `agents/analysis.py`, `agents/base.py`, `agents/email.py` (+109) · reached from: API app (uvicorn `innova_agent.api.main:app`), Alembic migrations, CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/agent/src/innova_agent/agents/__init__.py`](../system/agent/src/innova_agent/agents/__init__.py) | Package marker: the LLM agents layer | — | `agents/analysis.py`, `agents/base.py`, `agents/email.py` (+3) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
-| [`system/agent/src/innova_agent/api/__init__.py`](../system/agent/src/innova_agent/api/__init__.py) | Package marker | — | `api/access.py`, `api/admin.py`, `api/assistant.py` (+13) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
-| [`system/agent/src/innova_agent/api/deps.py`](../system/agent/src/innova_agent/api/deps.py) | Shared dependencies: DB session, internal-token check | — | `api/access.py`, `api/admin.py`, `api/assistant.py` (+8) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/api/__init__.py`](../system/agent/src/innova_agent/api/__init__.py) | Package marker | — | `api/access.py`, `api/admin.py`, `api/assistant.py` (+14) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/api/deps.py`](../system/agent/src/innova_agent/api/deps.py) | Shared dependencies: DB session, internal-token check | — | `api/access.py`, `api/admin.py`, `api/assistant.py` (+9) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/api/main.py`](../system/agent/src/innova_agent/api/main.py) | Builds the FastAPI app and mounts every router | — | entry point: the API app (Dockerfile, compose) |
 | [`system/agent/src/innova_agent/assistant/__init__.py`](../system/agent/src/innova_agent/assistant/__init__.py) | Package marker | — | `assistant/answer.py`, `assistant/context.py`, `assistant/evals.py` (+8) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/agent/src/innova_agent/audit.py`](../system/agent/src/innova_agent/audit.py) | Writes the append-only audit log | — | `agents/base.py`, `api/admin.py`, `api/auth.py` (+6) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
@@ -550,16 +458,12 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/e2e/helpers.ts`](../system/web/e2e/helpers.ts) | e2e helpers: replay date, sign-in, Today rows | — | — |
 | [`system/web/e2e/lang.ts`](../system/web/e2e/lang.ts) | e2e helper: English-language cookie | — | — |
 | [`system/web/e2e/users.ts`](../system/web/e2e/users.ts) | e2e test users per role model (invented) | — | — |
-| [`system/web/src/lib/api/cached.ts`](../system/web/src/lib/api/cached.ts) | Per-request dedupe of agent calls | — | — |
 | [`system/web/src/lib/api/client.ts`](../system/web/src/lib/api/client.ts) | Every call to the agent API, server-side, parsed with zod | — | — |
 | [`system/web/src/lib/api/config.ts`](../system/web/src/lib/api/config.ts) | The agent URL and internal token (server env only) | — | — |
 | [`system/web/src/lib/api/events.ts`](../system/web/src/lib/api/events.ts) | zod schemas of the impact-events API | [`ui-stock-schema.test.ts`](../system/web/tests/unit/ui-stock-schema.test.ts) | — |
 | [`system/web/src/lib/api/schemas.ts`](../system/web/src/lib/api/schemas.ts) | zod schemas of the read API | — | — |
 | [`system/web/src/lib/api/sim.ts`](../system/web/src/lib/api/sim.ts) | Server-side calls to the agent API, parsed with zod | — | — |
 | [`system/web/src/lib/api/user-header.ts`](../system/web/src/lib/api/user-header.ts) | Sends the signed-in user's id to the agent | — | — |
-| [`system/web/src/lib/fixtures.ts`](../system/web/src/lib/fixtures.ts) | Invented data for the unit tests | [`fixtures-components.test.tsx`](../system/web/tests/unit/fixtures-components.test.tsx) | — |
-| [`system/web/src/lib/utils.ts`](../system/web/src/lib/utils.ts) | cn() class-name helper | — | — |
-| [`system/web/src/lib/workdays.ts`](../system/web/src/lib/workdays.ts) | Italian working days, mirroring steps/shared/workdays.py | — | — |
 | [`system/web/tests/unit/api-client-timeout.test.ts`](../system/web/tests/unit/api-client-timeout.test.ts) | Vitest unit test or setup | — | — |
 | [`system/web/tests/unit/server-only-stub.ts`](../system/web/tests/unit/server-only-stub.ts) | Stub for server-only imports in unit tests | — | — |
 | [`system/web/tests/unit/setup.ts`](../system/web/tests/unit/setup.ts) | Vitest setup | — | — |
@@ -601,7 +505,6 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/.gitignore`](../system/web/.gitignore) | Web build output kept out of git | — | — |
 | [`system/web/AGENTS.md`](../system/web/AGENTS.md) | Note for coding agents written by next dev | — | — |
 | [`system/web/Dockerfile`](../system/web/Dockerfile) | Production image of the web app | — | — |
-| [`system/web/components.json`](../system/web/components.json) | shadcn/ui generator settings | — | — |
 | [`system/web/eslint.config.mjs`](../system/web/eslint.config.mjs) | Lint rules | — | — |
 | [`system/web/next.config.ts`](../system/web/next.config.ts) | Next.js settings, including the security headers | [`ui.spec.ts`](../system/web/e2e/ui.spec.ts), [`security-headers.test.ts`](../system/web/tests/unit/security-headers.test.ts) | — |
 | [`system/web/package.json`](../system/web/package.json) | Web dependencies and scripts | — | — |

@@ -14,7 +14,6 @@ outputs:
 - API `GET /ui/events`, `GET /ui/events/{key}`, `/links`, `/draft` → the Today and event detail screens
 - API `POST /ui/events/{key}/assistant` → an answer whose every number comes from a tool
 - One `audit_log` row each
-- CSV and PDF exports
 entries:
 - order: 1
   description: 'API /ui/events: the day''s cards for one as_of, filtered by source.'
@@ -23,11 +22,12 @@ entries:
   test: system/agent/tests/test_api_events.py::test_cards_equal_the_daily_run
   produces: /ui/events
 - order: 2
-  description: 'Today page: one row per item, ranked by urgency, margin and priority, with the counters.'
-  path: system/web/src/app/(app)/page.tsx
-  symbol: TodayPage
-  test: system/web/e2e/events.spec.ts::Today ranks announced and predicted items with the summary, and
-    filters by source
+  description: 'Today (system/ui): the day''s items by planner group in the engine''s priority order,
+    with the counts by urgency.'
+  path: system/ui/src/pages/Today.tsx
+  symbol: Today
+  test: system/web/e2e/ui.spec.ts::Today shows the engine's items of the day, group by group, with their
+    marks
 - order: 3
   description: 'Assistant: rule-based answers to why, what if and which customers, every number from a
     tool.'
@@ -35,11 +35,11 @@ entries:
   symbol: answer
   test: system/agent/tests/test_assistant.py::test_why_states_urgency_action_and_numbers_from_the_tools
 - order: 4
-  description: 'Decision panel on the event detail: accept, edit or reject the proposal.'
-  path: system/web/src/components/events/decision-panel.tsx
-  symbol: DecisionPanel
-  test: 'system/web/e2e/events.spec.ts::an announced item: impact tree, late customer line, draft, and
-    Accept is logged'
+  description: 'Decision box on the event detail (system/ui): accept, edit or reject the proposal.'
+  path: system/ui/src/pages/EventDetail.tsx
+  symbol: DecisionBox
+  test: 'system/web/e2e/ui.spec.ts::an event opens with its impact tree and no draft call; accept adds
+    one decision row by the signed-in user'
   produces: /ui/events/{key}/decision
 - order: 5
   description: The decision goes through log_decision to one append-only audit_log row; nothing is sent.
