@@ -14,10 +14,16 @@ export type PlannerAction = "accept" | "edit" | "reject";
 export type Confidence = "high" | "medium" | "low";
 export type DraftUse = "draft_copied" | "draft_opened";
 
+/** The app's screens; the server decides which a role may open (`screens`) and enforces it. */
+export type Screen = "today" | "orders" | "event" | "customers" | "settings";
+
 export type Me = {
   name: string;
   role: string;
   capabilities: string[];
+  screens: Screen[];
+  /** simulation on and the role may move its clock (admin, mrp_controller) */
+  can_move_clock: boolean;
   scoped: boolean;
   locale: Lang;
   /** the day to open on: given by the server, never the browser clock */
@@ -182,3 +188,90 @@ export type SupplierDraft = {
 };
 
 export type DraftUseResponse = { entry_id: number; kind: DraftUse };
+
+/** One delay item that reaches a customer line. */
+export type CustomerLineItem = {
+  key: string;
+  event_key: string;
+  source: Source;
+  order_code: string;
+  supplier: string;
+  urgency: Urgency;
+  late: boolean;
+  estimated: boolean;
+  link_by_hand: boolean;
+};
+
+/** The day's engine links grouped by customer line; every date and margin is our estimate. */
+export type CustomerLine = {
+  ca: string | null;
+  cn: string;
+  cr: string | null;
+  customer: string | null;
+  customer_due: string | null;
+  new_completion: string | null;
+  worst_slack: number | null;
+  late: boolean;
+  confidence: Confidence | null;
+  estimated: boolean;
+  link_by_hand: boolean;
+  links: number;
+  items: CustomerLineItem[];
+};
+
+export type CustomerImpact = {
+  as_of: string;
+  mode: Mode;
+  total: number;
+  late: number;
+  items: CustomerLine[];
+  scope?: { suppliers: number; buyer_codes: number } | null;
+};
+
+export type WhatIf = { date: string; qty?: number };
+
+export type AssistantAnswer = {
+  kind: "why" | "what_if" | "customers" | "unknown";
+  text: string;
+  language: Lang;
+  tools_called: { name: string; input: Record<string, unknown> }[];
+  numbers_ok: boolean;
+  facts: Record<string, string | number | null>;
+  estimated: boolean;
+  source: "rules" | "llm";
+  fallback_reason: string | null;
+  model: string | null;
+};
+
+export type SimDay = {
+  day: string;
+  events: number;
+  announced: number;
+  predicted: number;
+  high: number;
+  medium: number;
+  low: number;
+  link_by_hand: number;
+};
+
+export type SimInfo =
+  | { enabled: false }
+  | { enabled: true; sim_id: string; start: string; end: string; status: string; days_total: number; days_done: number; days: SimDay[]; day: string };
+
+export type AssignedUser = {
+  id: number;
+  display_name: string;
+  email: string;
+  role: string;
+  scoped: boolean;
+  suppliers: string[];
+  buyer_codes: string[];
+};
+
+export type AdminUsers = {
+  role_model: "legacy" | "v2";
+  scoping: boolean;
+  users: AssignedUser[];
+  supplier_accounts: string[];
+  buyer_codes: string[];
+};

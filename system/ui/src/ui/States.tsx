@@ -34,6 +34,7 @@ export function ErrorState({
   lastDay,
   route,
   onRetry,
+  homeHref,
 }: {
   code: ErrorCode;
   lang: Lang;
@@ -41,6 +42,8 @@ export function ErrorState({
   lastDay: string;
   route: Route;
   onRetry: () => void;
+  /** a screen the role may open, offered on a 403 for a screen it may not */
+  homeHref?: string;
 }) {
   const t = ui[lang];
   const wrongDay = code === "after_data" || code === "bad_as_of";
@@ -56,6 +59,11 @@ export function ErrorState({
       {code === "not_found" && (
         <a className="state-action" href={formatRoute({ page: "today", asOf: route.asOf, mode: route.mode })}>
           {t.backToday}
+        </a>
+      )}
+      {code === "forbidden" && homeHref && (
+        <a className="state-action" href={homeHref}>
+          {t.goHome}
         </a>
       )}
       {code === "changed" && (

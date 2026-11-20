@@ -4,6 +4,10 @@
  * and a failure becomes a code the pages can localise.
  */
 import type {
+  AdminUsers,
+  AssignedUser,
+  AssistantAnswer,
+  CustomerImpact,
   DecisionResponse,
   DecisionsResponse,
   DraftUse,
@@ -15,7 +19,9 @@ import type {
   Me,
   Mode,
   PlannerAction,
+  SimInfo,
   SupplierDraft,
+  WhatIf,
 } from "./types";
 
 export const ERROR_CODES = [
@@ -122,5 +128,16 @@ export const api = {
   /** The kind and the language only; the draft text never leaves the browser. */
   draftUse: (asOf: string, key: string, mode: Mode, body: { kind: DraftUse; language: Lang; event_key: string }) =>
     call<DraftUseResponse>("POST", `/events/${enc(key)}/draft-use`, { as_of: asOf, mode }, body),
+  /** Read-only: the engine's tools answer (the agent logs names and counts, never the text). */
+  ask: (asOf: string, key: string, mode: Mode, body: { question: string; what_if?: WhatIf; lang: Lang }) =>
+    call<AssistantAnswer>("POST", `/events/${enc(key)}/assistant`, { as_of: asOf, mode }, body),
+  customers: (asOf: string, mode: Mode) => call<CustomerImpact>("GET", "/customers", { as_of: asOf, mode }),
+  sim: () => call<SimInfo>("GET", "/sim", {}),
+  /** Admin and mrp_controller: one audit row by the signed-in user. */
+  moveClock: (day: string) => call<{ day?: string }>("POST", "/sim/clock", {}, { day }),
+  users: () => call<AdminUsers>("GET", "/admin/users", {}),
+  assign: (id: number, body: { suppliers: string[]; buyer_codes: string[] }) =>
+    call<AssignedUser>("POST", `/admin/users/${id}`, {}, body),
+  signOut: () => call<{ ok: boolean }>("POST", "/sign-out", {}, {}),
 };
 export type Api = typeof api;

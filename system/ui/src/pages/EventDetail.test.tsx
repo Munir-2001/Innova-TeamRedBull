@@ -275,9 +275,10 @@ describe("event detail: states", () => {
     expect(screen.getByText(action)).toBeInTheDocument();
   });
 
-  it("links to the web app's assistant for this event and day", async () => {
+  it("has the assistant on the event, which asks nothing until a click", async () => {
     show();
-    expect(await screen.findByRole("link", { name: "Ask the assistant" })).toHaveAttribute("href", `/events/${KEY}?as_of=${DAY}`);
+    expect(await screen.findByRole("region", { name: "Ask about this delay" })).toBeInTheDocument();
+    expect(mocked.ask).not.toHaveBeenCalled();
   });
 
   it("is in Italian with the estimate label", async () => {

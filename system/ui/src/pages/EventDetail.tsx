@@ -10,6 +10,7 @@ import { formatRoute } from "../route";
 import { ByHandMark, SourceBadge, UrgencyBadge } from "../ui/Badges";
 import { Icon } from "../ui/Icon";
 import { ErrorState, Est, Loading, errorText } from "../ui/States";
+import { AssistantPanel } from "./Assistant";
 import type { PageProps } from "./props";
 
 /** Links drawn at once; a common part can feed hundreds of orders. */
@@ -539,12 +540,7 @@ export function EventDetail({ me, lang, asOf, mode, route, notify }: PageProps) 
           ))}
       </section>
 
-      <p className="elsewhere">
-        <a href={`/events/${key}?as_of=${encodeURIComponent(asOf)}${mode === "announced" ? "" : `&mode=${mode}`}`} title={t.webApp}>
-          <Icon name="spark" size={14} />
-          {t.assistant}
-        </a>
-      </p>
+      <AssistantPanel eventKey={key} asOf={asOf} mode={mode} lang={lang} defaultDate={arrival.arrivals[arrival.arrivals.length - 1]?.on ?? event.new_date} key={`${key}|${lang}`} />
     </div>
   );
 }
