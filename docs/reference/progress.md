@@ -354,3 +354,38 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 - Build: 0.02% of the 2025 stock-moving lines are dated by their creation day, 0.48% were edited after their document date (cannot be undone).
 
 **Not done:** the UI line (the API carries the fields); live stock in the nightly (#55); `.env.example` (owner's edit: `STOCK_MODE`, `STOCK_MAX_AGE_DAYS`); issue #1 text (owner posts it); Playwright not run in this session.
+
+## Iadi's frontend in the repo, on the engine and the live data (20 Nov 2026, branch `feat/ui`)
+`system/ui` = Iadi's Vite app (her layout, CSS and icons), served by the web at `/ui` behind the login. Three screens on the engine's output: Today, Delay event detail, Orders at risk. Decisions: `decisions.md` (20 Nov). How to run it: `system/ui/README.md`.
+
+- **Imported clean:** shell, icons, stylesheet. The mock data, the hard-coded user, the walkthrough and the retired pages were removed before the first commit (guard: 0 findings on that commit and on the tip).
+- **Door:** 7 route handlers under `/api/ui` (me, events, event, links, decisions GET + POST, draft, draft-use), all logic in `src/lib/ui-api.ts`.
+- **Served:** `/ui` and its files need a session; strict CSP on `/ui/*`; the HTML is never cached.
+- **Screens:** day picker limited to the data, banner (replay / simulation / test data), tabs by the engine's group, "our estimate" and "check the link by hand" marks, impact tree with source and confidence badges, margin per customer line, the API's stock line, decision with reason and log, draft on click with copy / open only.
+- **Tests:** `system/ui` Vitest 109 tests (7 files); web Vitest 517 tests, 109 of them new for the door (session, capability, strict bodies, Origin, as_of, error map, the route guard, the stock schema, headers, access); `e2e/ui.spec.ts` 9 tests on the generated fixtures incl. axe with 0 violations on the three screens (light theme).
+
+**Live check, counts only** (API on the live folder, `MACHINE=silver`, `STOCK_MODE=on`, provider fake; web with the bundle at `/ui`; script outside the repo, nothing saved):
+
+| Check | Result |
+|---|---|
+| store built into the new app folder | chain 92,771; emails 428; email links 816; predictions 70,010 |
+| `/ui/meta`, `/ui/events-meta` | 200, 200; `synthetic=false`; export date 31/12/2025; 14 tables |
+| `/ui` without / with a session; a bundle file without / with | 307 to the login / 200 with CSP and `no-store`; 307 / 200 |
+| `/api/ui/me` | default day = last complete day (31/12/2025); max day = export date |
+| today's date / no `as_of` | 422 `after_data` / 400 `bad_as_of` |
+| 26/11/2025 | 57 items (announced 11, predicted 46); High 4, Medium 7, Low 46; estimate marks 46; by-hand marks 3 |
+| 20/05/2025 | 57 items (9 + 48); High 11, Medium 5, Low 41; estimate marks 54; by-hand marks 6 |
+| 16/04/2025 | 59 items (9 + 50); High 4, Medium 1, Low 54; estimate marks 58; by-hand marks 0 |
+| the three days vs the agent's `/ui/events` | item count and summary equal on all three |
+| event with customers late | 747 links = total; 131 customer lines late = `customer_lines_hit`; stock unknown, with its line |
+| event with proposal accept | 41 links; 0 late; stock known, with its line |
+| event to check by hand | 0 links; no draft (refused before the email agent runs) |
+| one accept | +1 decision row with the session's user; a client actor 400; no Origin 403 |
+| time | first day run after an API start 9.4–11.6 s (3 measurements; the web's limit is 10 s); first run of another day 1.8–4.0 s |
+
+**Found on the live data:** the default day (the last complete day) has 0 items, so Today opens empty and the planner picks a day; the first call after an API start can time out once (retry works).
+
+**Full e2e run (both passes, generated fixtures):** 44 passed, 5 skipped, 2 failed. The 2 are older tests, not touched by this branch (`demo.spec.ts:78`, `events.spec.ts:160`): they count audit rows by the bare event id, and since 16 Nov a decision is stored under the stable event key. To fix in those specs.
+
+**Not done:** Customer deliveries and the assistant inside the SPA (S1, S2: links to the web app); dark theme; search box; mode switch; confirmations (#53); the compose stack on the live folder was not started (the web image was built and holds the bundle).
+
