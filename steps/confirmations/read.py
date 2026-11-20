@@ -1,10 +1,16 @@
 """Read one email's confirmation PDFs with the PDF extractor and normalize every value.
 
 Nothing is stored here (step 3). Wrong answers from the model never raise: they become a status.
+
+Lines check (deterministic): every Innova item code in the PDFs' own text layer must appear in
+some line read (its Innova item, supplier item or evidence). A code missing means lines were
+skipped: the documents are not usable (`codes_missing`) and step 3 must send them to a check,
+never treat them as "all ok". With `retry_missing` the reading is asked once more, naming the
+missing codes; the second reading is kept only when fewer codes are missing.
 """
 
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Literal
@@ -13,12 +19,17 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from steps.confirmations.normalize import (
+    THOUSAND,
     DateKind,
     Flag,
     Style,
     clean_currency,
     date_kind_from_label,
-    is_innova_item,
+    full_code_in,
+    innova_base,
+    innova_bases_in,
+    innova_code,
+    is_thousand_unit,
     normalize_unit,
     number_style,
     parse_date,
@@ -36,12 +47,16 @@ from steps.confirmations.schema import (
     RawOrderRef,
     RawReading,
 )
-from steps.s01_email_in.attachments import PdfText, relevance
+from steps.s01_email_in.attachments import PdfText, read_pdf, relevance
 from steps.shared.dates import explicit_dates
 from steps.shared.llm.anthropic import PdfExtractionError, PdfJsonExtractor
 
 Status = Literal["ok", "invalid_json", "schema_error", "extractor_error", "no_pdf"]
-ItemFix = Literal["swapped", "no_innova_code"]
+ItemFix = Literal["swapped", "no_innova_code", "drawing_suffix_stripped", "from_evidence"]
+# ok = every Innova code of the PDF text is in a line read; codes_missing = some are not;
+# no_text = a PDF sent has no readable text layer (a scan): nothing could be checked there
+LinesCheck = Literal["ok", "codes_missing", "no_text"]
+UnusableReason = Literal["not_a_confirmation", "no_lines", "codes_missing"]
 # label = one readable reference with a customer label; only_one = no labels, one readable
 # reference; ambiguous = more than one candidate; none = no readable candidate
 OrderRefSource = Literal["label", "only_one", "ambiguous", "none"]
@@ -75,11 +90,15 @@ class ConfirmationLine(BaseModel):
     order_ref: OrderRef | None
     innova_item: str | None
     supplier_item: str | None
-    item_fix: ItemFix | None  # swapped = the two codes came back in each other's place
-    quantity: NumberValue
+    # swapped = the two codes came back in each other's place; drawing_suffix_stripped = "-02" /
+    # "_05" after the code dropped; from_evidence = the full code taken from the line's evidence
+    item_fix: ItemFix | None
+    quantity: NumberValue  # in pieces: a thousands unit (TH) is already multiplied by 1000
     unit_text: str | None
     unit: str | None
-    unit_price: NumberValue
+    unit_converted: Literal["TH"] | None = None  # quantity x 1000, unit NR
+    unit_price: NumberValue  # as written (per thousand when unit_converted)
+    unit_price_per_piece: Decimal | None = None  # unit price / 1000, only when unit_converted
     discount: NumberValue
     line_amount: NumberValue
     date: DateValue
@@ -103,6 +122,11 @@ class ConfirmationDocument(BaseModel):
     number_style: Style | None
     lines: list[ConfirmationLine]
     coerced: dict[str, str]
+    # False: step 3 does not compare the lines (they are kept to be looked at)
+    usable: bool = False
+    unusable_reason: UnusableReason | None = None
+    lines_check: LinesCheck = "no_text"
+    missing_codes: list[str] = []  # Innova code bases in the PDF text with no line read
 
 
 class ConfirmationReading(BaseModel):
@@ -112,8 +136,12 @@ class ConfirmationReading(BaseModel):
     n_pdfs: int
     error_type: str | None = None  # the exception class only, never its message
     error_fields: list[str] = []  # "path: error type" per schema error, never the values
-    tokens: tuple[int, int] | None = None
+    tokens: tuple[int, int] | None = None  # both calls added up when retried
     documents: list[ConfirmationDocument] = []
+    lines_check: LinesCheck = "no_text"
+    missing_codes: list[str] = []
+    retried: bool = False  # a second reading was asked for the missing codes
+    retry_kept: bool = False  # ... and kept, because fewer codes were missing
 
 
 def select_pdfs(
@@ -211,33 +239,52 @@ def _date(
 
 
 def _items(
-    innova: str | None, supplier: str | None
+    innova: str | None, supplier: str | None, evidence: str | None = None
 ) -> tuple[str | None, str | None, ItemFix | None]:
+    """Innova and supplier item. In order: a clean Innova code where it belongs; a code in the
+    supplier field ("swapped"); then, when there is no code or only a drawing-suffixed one, the
+    one full code of the evidence with the same base ("from_evidence")."""
     innova = innova.strip() if innova and innova.strip() else None
     supplier = supplier.strip() if supplier and supplier.strip() else None
-    if is_innova_item(innova):
-        return innova, supplier, None
-    if is_innova_item(supplier):
-        return supplier, innova, "swapped"
+    code, code_fix = innova_code(innova)
+    fix: ItemFix | None = code_fix
+    if code is None:
+        other, other_fix = innova_code(supplier)
+        if other is not None:
+            code, fix, supplier, innova = other, other_fix or "swapped", innova, None
+    if code is None or fix == "drawing_suffix_stripped":
+        full = full_code_in(evidence, innova_base(code) if code else None)
+        if full is not None:
+            return full, supplier, "from_evidence"
+    if code is not None:
+        return code, supplier, fix
     if innova and supplier and innova.upper() == supplier.upper():
         innova = None  # the supplier's code copied into both fields: there is no Innova code
     return innova, supplier, "no_innova_code"
 
 
 def _line(raw: RawLine, style: Style | None, email_date: date) -> ConfirmationLine:
-    innova, supplier, fix = _items(raw.innova_item, raw.supplier_item)
-    label_kind = date_kind_from_label(raw.date_label)
     evidence = raw.evidence[:EVIDENCE_MAX] if raw.evidence else None
+    innova, supplier, fix = _items(raw.innova_item, raw.supplier_item, evidence)
+    label_kind = date_kind_from_label(raw.date_label)
     num = {f: raw.coerced.get(f) == "from_number" for f in NUMBER_FIELDS}
+    quantity = _number(raw.quantity_text, style, num["quantity_text"])
+    unit_price = _number(raw.unit_price_text, style, num["unit_price_text"])
+    thousands = is_thousand_unit(raw.unit_text)
+    if thousands and quantity.value is not None:
+        quantity = quantity.model_copy(update={"value": quantity.value * THOUSAND})
+    per_piece = unit_price.value / THOUSAND if thousands and unit_price.value is not None else None
     return ConfirmationLine(
         order_ref=_order_ref(raw.innova_order_ref) if raw.innova_order_ref else None,
         innova_item=innova,
         supplier_item=supplier,
         item_fix=fix,
-        quantity=_number(raw.quantity_text, style, num["quantity_text"]),
+        quantity=quantity,
         unit_text=raw.unit_text,
         unit=normalize_unit(raw.unit_text),
-        unit_price=_number(raw.unit_price_text, style, num["unit_price_text"]),
+        unit_converted="TH" if thousands else None,
+        unit_price=unit_price,
+        unit_price_per_piece=per_piece,
         discount=_number(raw.discount_text, style, num["discount_text"]),
         line_amount=_number(raw.line_amount_text, style, num["line_amount_text"]),
         date=_date(
@@ -289,21 +336,72 @@ def _error_fields(exc: ValidationError) -> list[str]:
     ]
 
 
-def read_confirmation(
-    pdfs: Sequence[tuple[str, bytes]],
+PdfTextReader = Callable[[bytes], str | None]
+
+
+def pdf_text(data: bytes) -> str | None:
+    """The PDF's own cleaned text layer (`attachments.read_pdf`); None when it has none."""
+    text = read_pdf(data, "attachment.pdf")
+    return text.text if text.status == "ok" else None
+
+
+def _covered(documents: Sequence[ConfirmationDocument]) -> set[str]:
+    """The code bases the lines read show, in any of their code fields or the evidence."""
+    out: set[str] = set()
+    for doc in documents:
+        for line in doc.lines:
+            for text in (line.innova_item, line.supplier_item, line.evidence):
+                out |= innova_bases_in(text)
+    return out
+
+
+def check_lines(
+    texts: Sequence[str | None], documents: Sequence[ConfirmationDocument]
+) -> tuple[LinesCheck, list[str]]:
+    """codes_missing (with the bases, sorted) when a code of the text has no line; else no_text
+    when a PDF had no text to check; else ok. One email's PDFs are checked together: the model
+    does not say which PDF a document came from."""
+    in_text = set().union(*(innova_bases_in(t) for t in texts if t))
+    missing = sorted(in_text - _covered(documents))
+    if missing:
+        return "codes_missing", missing
+    if not texts or any(not t for t in texts):
+        return "no_text", []
+    return "ok", []
+
+
+def _with_check(
+    doc: ConfirmationDocument, check: LinesCheck, missing: list[str]
+) -> ConfirmationDocument:
+    reason: UnusableReason | None = None
+    if doc.doc_type != "order_confirmation":
+        reason = "not_a_confirmation"
+    elif not doc.lines:
+        reason = "no_lines"
+    elif check == "codes_missing":
+        reason = "codes_missing"
+    return doc.model_copy(
+        update={
+            "usable": reason is None,
+            "unusable_reason": reason,
+            "lines_check": check,
+            "missing_codes": missing,
+        }
+    )
+
+
+def _call(
+    named: Sequence[tuple[str, bytes]],
     email_date: date,
     extractor: PdfJsonExtractor,
     timeout_s: float,
+    missing_codes: Sequence[str] = (),
 ) -> ConfirmationReading:
-    """One extractor call on the selected PDFs, validated and normalized. The PDFs go out under
-    neutral names (attachment-1.pdf, ...): file names can carry supplier names."""
-    model, n_pdfs = extractor.model, len(pdfs)
-    if not pdfs:
-        return ConfirmationReading(status="no_pdf", model=model, n_pdfs=n_pdfs)
-    named = [(f"attachment-{i}.pdf", data) for i, (_, data) in enumerate(pdfs, 1)]
+    """One extractor call, validated and normalized (no lines check yet)."""
+    model, n_pdfs = extractor.model, len(named)
     try:
         raw = extractor.extract_json_pdfs(
-            SYSTEM, user_text(email_date), named, READING_SCHEMA, timeout_s
+            SYSTEM, user_text(email_date, missing_codes), named, READING_SCHEMA, timeout_s
         )
     except (PdfExtractionError, httpx.HTTPError) as exc:
         return ConfirmationReading(
@@ -328,3 +426,47 @@ def read_confirmation(
     return ConfirmationReading(
         status="ok", tokens=tokens, documents=documents, model=model, n_pdfs=n_pdfs
     )
+
+
+def _add_tokens(*tokens: tuple[int, int] | None) -> tuple[int, int] | None:
+    known = [t for t in tokens if t]
+    return (sum(t[0] for t in known), sum(t[1] for t in known)) if known else None
+
+
+def _checked(reading: ConfirmationReading, texts: Sequence[str | None]) -> ConfirmationReading:
+    check, missing = check_lines(texts, reading.documents)
+    documents = [_with_check(d, check, missing) for d in reading.documents]
+    return reading.model_copy(
+        update={"documents": documents, "lines_check": check, "missing_codes": missing}
+    )
+
+
+def read_confirmation(
+    pdfs: Sequence[tuple[str, bytes]],
+    email_date: date,
+    extractor: PdfJsonExtractor,
+    timeout_s: float,
+    retry_missing: bool = True,
+    text_of: PdfTextReader = pdf_text,
+) -> ConfirmationReading:
+    """One extractor call on the selected PDFs (two when `retry_missing` and codes are missing),
+    validated, normalized and checked against the PDFs' text (`text_of`, pdfplumber by default).
+    The PDFs go out under neutral names (attachment-1.pdf, ...): file names can carry supplier
+    names."""
+    if not pdfs:
+        return ConfirmationReading(status="no_pdf", model=extractor.model, n_pdfs=0)
+    named = [(f"attachment-{i}.pdf", data) for i, (_, data) in enumerate(pdfs, 1)]
+    first = _call(named, email_date, extractor, timeout_s)
+    if first.status != "ok":
+        return first
+    texts = [text_of(data) for _, data in pdfs]
+    first = _checked(first, texts)
+    if not (retry_missing and first.lines_check == "codes_missing"):
+        return first
+    second = _call(named, email_date, extractor, timeout_s, first.missing_codes)
+    tokens = _add_tokens(first.tokens, second.tokens)
+    if second.status == "ok":
+        second = _checked(second, texts)
+        if len(second.missing_codes) < len(first.missing_codes):
+            return second.model_copy(update={"tokens": tokens, "retried": True, "retry_kept": True})
+    return first.model_copy(update={"tokens": tokens, "retried": True})
