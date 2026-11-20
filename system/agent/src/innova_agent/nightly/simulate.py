@@ -58,6 +58,7 @@ from steps.s03_po_line.package_events import EventInputs, EventsError, write_del
 from steps.s03_po_line.store_inputs import StoreEventInputs
 from steps.shared.contract import schema as cs
 from steps.shared.data.contract_data import ContractData
+from steps.shared.engine.schema import EngineConfig
 from steps.shared.nightly.config import ExtractConfig, NightlyConfigError, load_config
 from steps.shared.stores.core import MigrationError
 
@@ -132,6 +133,9 @@ def config_record(cfg: SimConfig) -> dict[str, Any]:
         "options": asdict(cfg.options),
         "margin_t2": settings.margin_t2,
         "workdays": settings.workdays,
+        "stock_mode": settings.stock_mode,
+        "stock_max_age_days": settings.stock_max_age_days,
+        "stock_overdue": EngineConfig().stock_overdue,
     }
     if cfg.source == "store" and cfg.extract is not None:
         record["linking"] = cfg.extract.linking.model_dump(mode="json")

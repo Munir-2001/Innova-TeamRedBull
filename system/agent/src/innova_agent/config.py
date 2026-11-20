@@ -138,6 +138,18 @@ class Settings(BaseSettings):
         description="'on': the ship days of a ship date are Italian working days; 'off' (default) "
         "= calendar days, as the reference (parity).",
     )
+    stock_mode: Literal["off", "on"] = Field(
+        default="off",
+        description="'on': the impact engine adds the stock on hand at the end of the as_of day "
+        "(stock_projection, our estimate) as one arrival, with and without the delay; 'off' "
+        "(default) = stock never read, unknown = worst case (parity).",
+    )
+    stock_max_age_days: int = Field(
+        default=3,
+        ge=0,
+        description="STOCK_MODE=on: stock is unknown when as_of is more than this many days after "
+        "the last day of stock_projection.",
+    )
     sim_root: str = Field(
         default="",
         description="Simulation mode (#51): the `innova-agent simulate --root` folder. With "
