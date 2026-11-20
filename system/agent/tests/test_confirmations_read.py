@@ -154,7 +154,7 @@ def _read(answer: dict[str, Any] | str) -> ConfirmationReading:
 
 def test_layout_a_italian_two_pages() -> None:
     reading = _read(LAYOUT_A)
-    assert reading.status == "ok" and reading.prompt_version == PROMPT_VERSION == "conf-v4"
+    assert reading.status == "ok" and reading.prompt_version == PROMPT_VERSION == "conf-v5"
     assert reading.n_pdfs == 2 and reading.model == "fake" and reading.error_fields == []
     (doc,) = reading.documents
     assert doc.number_style == "it"
