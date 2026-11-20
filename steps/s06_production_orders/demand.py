@@ -27,6 +27,19 @@ def _po_head(con: duckdb.DuckDBPyConnection) -> None:
         FROM production_orders GROUP BY a, s, n""")
 
 
+OPEN_COMPONENT_LINES = """
+        FROM events e
+        JOIN production_components c ON {item}
+        JOIN po_head h ON {order}
+        WHERE h.d_order <= e.as_of AND (h.t_completed IS NULL OR h.t_completed > e.as_of)
+          AND (c.d_issued IS NULL OR c.d_issued > e.as_of)""".format(
+    item=_eq("c.component=e.item"), order=_same("h", "c")
+)
+"""The component lines of the event item that are open on as_of: order released, not completed,
+line not fully issued. Level-1 demand takes those needed inside the window; the stock step
+(`s05.stock.overdue_demand`) takes those needed before it. One text, so the two never drift."""
+
+
 # Step 6 · Production orders:
 def _level_one(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
     """Component lines for the event item: order released at as_of, not fully issued at as_of,
@@ -37,11 +50,7 @@ def _level_one(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
                sum(c.qty_required) AS qty_needed, min(h.d_plan_end) - 1 AS need_date,
                bool_or(c.d_first_issue IS NOT NULL AND c.d_first_issue <= e.as_of) AS partly_issued,
                min(c.d_needed) AS need_date_final
-        FROM events e
-        JOIN production_components c ON {_eq("c.component=e.item")}
-        JOIN po_head h ON {_same("h", "c")}
-        WHERE h.d_order <= e.as_of AND (h.t_completed IS NULL OR h.t_completed > e.as_of)
-          AND (c.d_issued IS NULL OR c.d_issued > e.as_of)
+        {OPEN_COMPONENT_LINES}
           AND h.d_plan_end - 1 BETWEEN e.as_of - {int(cfg.lookback_days)}
                                    AND e.as_of + {int(cfg.horizon_days)}
         GROUP BY ALL""")  # noqa: S608

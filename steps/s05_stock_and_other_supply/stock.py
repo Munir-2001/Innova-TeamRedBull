@@ -25,16 +25,23 @@ The reading is unknown (the engine then keeps the worst case, stock = 0) when:
 The first rule that holds gives the note. A known reading is `ok`, or `negative` when the balance
 is below zero: it is returned as read, the engine counts it as 0 (`StockReading.usable`).
 
+Overdue demand (`overdue_demand`): component lines of the item that are open on as_of and were
+needed before the engine's window (`need < as_of - lookback_days`) are not in the event's demand
+list, yet they will draw on the same stock. They take it first: usable stock =
+`max(max(on_hand, 0) - overdue, 0)`. It is a netting of the stock only, with no age limit
+(pessimistic), and `cfg.stock_overdue = False` switches it off to measure it apart.
+
 Stock is applied to the delayed item only: stock of sub-assemblies and finished goods (levels
 2+, BOM demand) is not modelled, and demand is not split by warehouse.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 import duckdb
 import pyarrow as pa
 
+from steps.s06_production_orders.demand import OPEN_COMPONENT_LINES, _po_head
 from steps.shared.contract import schema as cs
 from steps.shared.engine.schema import EngineConfig
 from steps.shared.engine.sql import Columns, _eq, _same, _shape
@@ -180,9 +187,37 @@ def readings(table: pa.Table) -> dict[int, StockReading]:
 def stock_readings(
     con: duckdb.DuckDBPyConnection, events: pa.Table, cfg: EngineConfig, tables: tuple[str, ...]
 ) -> dict[int, StockReading]:
-    """What the runners pass to `impact_event`: one `StockReading` per event id. Call it only
-    with `cfg.stock_mode = on`."""
-    return readings(stock_supply(con, events, cfg, tables))
+    """What the runners pass to `impact_event`: one `StockReading` per event id, with the
+    overdue demand of the events whose stock is known. Call it only with `cfg.stock_mode = on`."""
+    out = readings(stock_supply(con, events, cfg, tables))
+    if not cfg.stock_overdue or not any(r.known for r in out.values()):
+        return out
+    overdue = {
+        int(r["event_id"]): float(r["qty"]) for r in overdue_demand(con, events, cfg).to_pylist()
+    }
+    return {
+        event_id: replace(r, overdue=overdue.get(event_id, 0.0)) if r.known else r
+        for event_id, r in out.items()
+    }
+
+
+OVERDUE_COLUMNS: Columns = (("event_id", pa.int64()), ("qty", pa.float64()))
+
+
+# Step 5 · Stock and other supply:
+def overdue_demand(con: duckdb.DuckDBPyConnection, events: pa.Table, cfg: EngineConfig) -> pa.Table:
+    """Per event, the open component demand of its item needed before the engine's window:
+    the same open lines as level-1 demand (`OPEN_COMPONENT_LINES`), need date (planned
+    completion - 1) before `as_of - lookback_days`. Events without any are left out."""
+    con.register("events", events)
+    _po_head(con)
+    sql = f"""
+        SELECT e.event_id, sum(c.qty_required) AS qty
+        {OPEN_COMPONENT_LINES}
+          AND h.d_plan_end - 1 < e.as_of - {int(cfg.lookback_days)}
+        GROUP BY 1 HAVING sum(c.qty_required) > 0
+        ORDER BY 1"""  # noqa: S608
+    return _shape(con.sql(sql).to_arrow_table(), OVERDUE_COLUMNS)
 
 
 # Step 5 · Stock and other supply:

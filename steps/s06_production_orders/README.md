@@ -57,7 +57,7 @@ The diagram box: **Production orders**: orders needing the item before the new d
 | File | Role | Key functions |
 |---|---|---|
 | [`bom.py`](../../steps/s06_production_orders/bom.py) | BOM where-used and BOM demand of open customer lines without a production order | [`_where_used`](../../steps/s06_production_orders/bom.py#L33-L50), [`_bom_links`](../../steps/s06_production_orders/bom.py#L54-L73) |
-| [`demand.py`](../../steps/s06_production_orders/demand.py) | Production orders needing the item as of the email date (level 1), production lead time | [`_level_one`](../../steps/s06_production_orders/demand.py#L31-L47) |
+| [`demand.py`](../../steps/s06_production_orders/demand.py) | Production orders needing the item as of the email date (level 1), production lead time | [`_level_one`](../../steps/s06_production_orders/demand.py#L44-L56) |
 | [`production.py`](../../steps/s06_production_orders/production.py) | New completion of each hit order and the levels above (extra vs baseline) | [`_propagate`](../../steps/s06_production_orders/production.py#L33-L51), [`_parent_extra`](../../steps/s06_production_orders/production.py#L55-L62), [`_new_completion`](../../steps/s06_production_orders/production.py#L24-L26) |
 <!-- scripts:end -->
 
@@ -139,7 +139,7 @@ SELECT a, s, n, arg_min(r, TRY_CAST(r AS INT)) AS r, any_value(item) AS item,
 FROM production_orders GROUP BY a, s, n
 ```
 
-[`demand.py` → `_level_one`](../../steps/s06_production_orders/demand.py#L31-L47) (line 34), reads `events`, `production_components`:
+[`demand.py` → `_level_one`](../../steps/s06_production_orders/demand.py#L44-L56) (line 47), reads —:
 
 ```sql
 CREATE OR REPLACE TEMP TABLE dem1 AS
@@ -147,17 +147,13 @@ SELECT e.event_id, 1 AS level, e.item AS need_item, c.a AS pa, c.s AS ps, c.n AS
        sum(c.qty_required) AS qty_needed, min(h.d_plan_end) - 1 AS need_date,
        bool_or(c.d_first_issue IS NOT NULL AND c.d_first_issue <= e.as_of) AS partly_issued,
        min(c.d_needed) AS need_date_final
-FROM events e
-JOIN production_components c ON {_eq('c.component=e.item')}
-JOIN po_head h ON {_same('h', 'c')}
-WHERE h.d_order <= e.as_of AND (h.t_completed IS NULL OR h.t_completed > e.as_of)
-  AND (c.d_issued IS NULL OR c.d_issued > e.as_of)
+{OPEN_COMPONENT_LINES}
   AND h.d_plan_end - 1 BETWEEN e.as_of - {int(cfg.lookback_days)}
                            AND e.as_of + {int(cfg.horizon_days)}
 GROUP BY ALL
 ```
 
-[`demand.py` → `_prod_lead_time`](../../steps/s06_production_orders/demand.py#L51-L69) (line 61), reads `events`, `production_orders`:
+[`demand.py` → `_prod_lead_time`](../../steps/s06_production_orders/demand.py#L60-L78) (line 70), reads `events`, `production_orders`:
 
 ```sql
 CREATE OR REPLACE TEMP TABLE prodlt AS
@@ -264,7 +260,7 @@ cd system/agent && uv run pytest tests/test_reference_links.py tests/test_refere
 | # | What happens | Function | Test | Silver script |
 |---|---|---|---|---|
 | 1 | Build the links: one row per event and affected demand (production order at any level, or BOM demand). | [`build_links.py` → `build_links`](../../steps/pipeline/build_links.py#L34-L51) | [`test_reference_links.py::test_fan_out`](../../system/agent/tests/test_reference_links.py#L180-L201) | `analysis/silver_pipeline/build_supply_demand_links.py` (pending) |
-| 2 | Level 1: released production orders that still need the item, need date = planned completion - 1. | [`demand.py` → `_level_one`](../../steps/s06_production_orders/demand.py#L31-L47) | [`test_reference_cases.py::test_component_issued_on_as_of_is_no_demand_for_that_item_only`](../../system/agent/tests/test_reference_cases.py#L538-L567) | `analysis/silver_pipeline/build_supply_demand_links.py` (pending) |
+| 2 | Level 1: released production orders that still need the item, need date = planned completion - 1. | [`demand.py` → `_level_one`](../../steps/s06_production_orders/demand.py#L44-L56) | [`test_reference_cases.py::test_component_issued_on_as_of_is_no_demand_for_that_item_only`](../../system/agent/tests/test_reference_cases.py#L538-L567) | `analysis/silver_pipeline/build_supply_demand_links.py` (pending) |
 | 3 | Climb: an order with no customer link whose item feeds another released order adds that order one level up. | [`customer_links.py` → `_climb`](../../steps/s07_customer_orders/customer_links.py#L43-L68) | [`test_reference_cases.py::test_level2_climb_reaches_the_parent_order`](../../system/agent/tests/test_reference_cases.py#L417-L439) | `analysis/silver_pipeline/build_supply_demand_links.py` (pending) |
 | 4 | Where-used: from the item up through every BOM valid on as_of (no phantom rule, as in silver's reference). | [`bom.py` → `_where_used`](../../steps/s06_production_orders/bom.py#L33-L50) | [`test_reference_cases.py::test_where_used_takes_only_the_bom_line_valid_on_as_of`](../../system/agent/tests/test_reference_cases.py#L624-L670) | `analysis/silver_pipeline/build_supply_demand_links.py` (pending) |
 | 5 | BOM demand: open customer lines with no released production order whose item's BOM holds the delayed item. | [`bom.py` → `_bom_links`](../../steps/s06_production_orders/bom.py#L54-L73) | [`test_reference_links.py::test_bom_only_customer_line`](../../system/agent/tests/test_reference_links.py#L259-L284) | `analysis/silver_pipeline/build_supply_demand_links.py` (pending) |
