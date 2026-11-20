@@ -46,7 +46,7 @@ from innova_agent.machine import MachineLockError
 from innova_agent.models import AuditLog
 from innova_agent.pipeline.models import DailyRun, DayItem
 from innova_agent.pipeline.options import PipelineOptions
-from innova_agent.pipeline.run import run_daily_triage
+from innova_agent.pipeline.run import last_day_with_items, run_daily_triage
 from innova_agent.readmodel.store import signature
 from innova_agent.roles import Capability
 from innova_agent.scoping import Scope, scoped_run
@@ -74,6 +74,7 @@ DataKey = tuple[str, tuple[tuple[str, float], ...]]
 _lock = threading.RLock()
 _data: dict[DataKey, ContractData] = {}
 _runs: OrderedDict[tuple[date, PipelineOptions], DailyRun] = OrderedDict()
+_item_days: dict[PipelineOptions, date | None] = {}
 
 
 def lock() -> threading.RLock:
@@ -88,6 +89,7 @@ def clear_caches() -> None:
             data.close()
         _data.clear()
         _runs.clear()
+        _item_days.clear()
 
 
 def get_data(settings: Annotated[Settings, Depends(get_settings)]) -> ContractData:
@@ -179,6 +181,14 @@ def item_of(run: DailyRun, key: str) -> DayItem:
     return found
 
 
+def item_day(data: ContractData, options: PipelineOptions) -> date | None:
+    """The cached `last_day_with_items` up to the package's last complete day."""
+    with _lock:
+        if options not in _item_days:
+            _item_days[options] = last_day_with_items(data, data.last_complete_day, options)
+        return _item_days[options]
+
+
 @router.get("/ui/events-meta", response_model=EventsMeta)
 def events_meta(data: DataDep, settings: Annotated[Settings, Depends(get_settings)]) -> EventsMeta:
     options = PipelineOptions.from_settings(settings)
@@ -186,6 +196,7 @@ def events_meta(data: DataDep, settings: Annotated[Settings, Depends(get_setting
         export_date=data.export_date,
         data_through=data.data_through,
         last_complete_day=data.last_complete_day,
+        last_day_with_items=item_day(data, options),
         synthetic=data.synthetic,
         demo_available=data.synthetic or settings.demo_real_data,
         show_email_text=settings.show_email_text and "email_bodies" in data.tables,

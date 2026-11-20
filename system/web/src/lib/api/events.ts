@@ -112,6 +112,8 @@ export const EventsMeta = z.object({
   data_through: isoDate.nullable().optional(),
   /** the last day the package holds in full; Today's default day does not use it (yet) */
   last_complete_day: isoDate.optional(),
+  /** the last day on or before last_complete_day with an item: the default day of /ui (null: none) */
+  last_day_with_items: isoDate.nullable().optional(),
   synthetic: z.boolean(),
   tables: z.array(z.string()),
   risk: z.object({ scored_by: z.string(), selection: z.string() }),

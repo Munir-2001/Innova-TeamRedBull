@@ -204,8 +204,11 @@ class EventsMeta(Out):
     data_through: date | None = Field(
         default=None, description="latest order/receipt/completion/shipment date of the export"
     )
-    last_complete_day: date = Field(
-        description="the last day the package holds in full (Today's default day is unchanged)"
+    last_complete_day: date = Field(description="the last day the package holds in full")
+    last_day_with_items: date | None = Field(
+        default=None,
+        description="the last day on or before last_complete_day with at least one item "
+        "(the default day of system/ui's Today); None when no day has one",
     )
     synthetic: bool
     show_email_text: bool = Field(

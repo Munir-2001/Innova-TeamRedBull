@@ -134,11 +134,13 @@ export function maxAsOf(today: string, exportDate: string, simDay?: string): str
 
 /**
  * The day the SPA opens on, given once by `/api/ui/me` (never the browser clock): the simulated
- * day, else the last complete day of the package, never after today. On the live export "today"
- * is after the data, and the agent refuses it.
+ * day, else the agent's last day with items (an export's last complete day can be empty, and
+ * Today would open on nothing), else the last complete day; never after the last complete day
+ * or today. On the live export "today" is after the data, and the agent refuses it.
  */
-export function defaultAsOf(today: string, exportDate: string, lastComplete?: string, simDay?: string): string {
-  return simDay ?? earlier(today, lastComplete ?? exportDate);
+export function defaultAsOf(today: string, exportDate: string, lastComplete?: string, simDay?: string, itemDay?: string | null): string {
+  const complete = lastComplete ?? exportDate;
+  return simDay ?? earlier(today, earlier(complete, itemDay ?? complete));
 }
 
 /** `as_of` is required on every data call: no fallback to today. */
@@ -151,7 +153,7 @@ export function uiAsOf(raw: string | null, max: string): string {
 async function dataDays() {
   const [meta, sim] = await Promise.all([api.eventsMeta(), getSimClock()]);
   const today = todayInRome();
-  return { meta, sim, max: maxAsOf(today, meta.export_date, sim?.day), fallback: defaultAsOf(today, meta.export_date, meta.last_complete_day, sim?.day) };
+  return { meta, sim, max: maxAsOf(today, meta.export_date, sim?.day), fallback: defaultAsOf(today, meta.export_date, meta.last_complete_day, sim?.day, meta.last_day_with_items) };
 }
 
 // ---------------------------------------------------------------- params
