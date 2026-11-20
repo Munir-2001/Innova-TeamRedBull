@@ -3902,3 +3902,271 @@ a.tabbed-case-row {
   color: #56635e;
   font-size: 10px;
 }
+
+/* event detail */
+a.detail-close {
+  width: max-content;
+  text-decoration: none;
+}
+.event-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px 18px;
+  padding: 14px 16px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.event-facts dd {
+  font-size: 11px;
+}
+.arrival-part {
+  display: block;
+}
+.link-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.link-badges i {
+  padding: 1px 5px;
+  color: #4b5753;
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 650;
+  background: #eaf0ed;
+  border-radius: 4px;
+}
+ul.impact-cascade {
+  padding: 0;
+  list-style: none;
+}
+.links-count {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  color: #56635e;
+  font-size: 10px;
+}
+.customer-lines {
+  width: 100%;
+  margin-top: 14px;
+  font-size: 11px;
+  border-collapse: collapse;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.customer-lines caption {
+  padding: 8px 2px;
+  color: #4b5753;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: left;
+}
+.customer-lines th,
+.customer-lines td {
+  padding: 8px 12px;
+  text-align: left;
+  border-top: 1px solid #edf1ef;
+}
+.customer-lines thead th {
+  color: #56635e;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  background: #f8faf9;
+  border-top: 0;
+}
+.customer-lines small {
+  color: #63716b;
+  font-weight: 400;
+}
+.trace-list {
+  margin: 4px 0 0 16px;
+  font-size: 10px;
+  line-height: 1.6;
+  list-style: disc;
+}
+.decision-box {
+  margin-top: 12px;
+  overflow: hidden;
+  background: white;
+  border: 1px solid #cfddd7;
+  border-radius: 12px;
+}
+.decision-reason {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  color: #56635e;
+  font-size: 10px;
+  font-weight: 650;
+}
+.decision-reason textarea {
+  min-height: 54px;
+  padding: 9px;
+  color: var(--ink);
+  font-size: 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.draft-actions button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.inline-alert {
+  margin: 10px 0;
+  padding: 9px 12px;
+  color: #3c4844;
+  font-size: 11px;
+  background: #f4f7f6;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.inline-alert[role="alert"] {
+  color: #8c2f26;
+  background: #fbe9e6;
+  border-color: #f1cdc7;
+}
+.decision-log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  font-size: 11px;
+  list-style: none;
+}
+.decision-log li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 9px 12px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.decision-log li span {
+  color: #56635e;
+}
+.decision-log li p {
+  flex-basis: 100%;
+}
+.elsewhere a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  color: var(--green-dark);
+  font-size: 11px;
+  font-weight: 700;
+}
+.event-facts > div {
+  grid-template-columns: 1fr;
+  gap: 2px;
+}
+.event-facts dd {
+  overflow: visible;
+  white-space: normal;
+}
+.nothing-sent {
+  margin-top: 10px;
+  color: #56635e;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+/* Orders at risk: a real table (column and row headers) with the prototype's row look */
+.risk-grid {
+  width: 100%;
+  min-width: 970px;
+  border-collapse: collapse;
+}
+.risk-grid th,
+.risk-grid td {
+  padding: 13px 12px;
+  color: #3f4b47;
+  font-size: 11px;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid #edf1ef;
+}
+.risk-grid thead th {
+  color: #56635e;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  background: #f8faf9;
+  border-top: 0;
+}
+.risk-grid tbody th a {
+  color: var(--green-dark);
+  font-weight: 700;
+}
+.risk-grid small {
+  display: block;
+  margin-top: 3px;
+  color: #63716b;
+  font-size: 9px;
+}
+.risk-grid .by-hand-mark {
+  margin-top: 4px;
+}
+
+/* ---- Contrast: the prototype's greys and badge colours, darkened to pass WCAG AA (4.5:1) on the
+   three screens; hues and layout unchanged (checked by axe in system/web/e2e/ui.spec.ts) ---- */
+.application .language-switch button,
+.application .inbox-tabs button,
+.application .detail-close {
+  color: #56635e;
+}
+.application .language-switch button.active {
+  color: #315e55;
+}
+.application .inbox-list-head span,
+.application .inbox-list-head small,
+.application .tabbed-case-supplier small,
+.application .tabbed-case-summary small,
+.application .detail-label,
+.application .email-meta dt,
+.application .impact-node small,
+.application .impact-node div > span,
+.application .metric-row small,
+.application .table-title p,
+.application .board-empty,
+.application .user-card small,
+.application .draft-head span,
+.application .message-count {
+  color: #56635e;
+}
+.application .priority-badge.high,
+.application .impact-node > b.late,
+.application .outcome.late {
+  color: #a3352a;
+}
+.application .priority-badge.medium {
+  color: #7d4f08;
+}
+.application .priority-badge.low {
+  color: #2f5f54;
+}
+.application .source-badge.model {
+  color: #365a8f;
+}
+.application .source-badge.email,
+.application .impact-node > b.safe,
+.application .outcome.safe {
+  color: #146248;
+}
+.application .draft-actions .reject {
+  color: #8c3d33;
+}
+.application .inbox-tabs button span {
+  color: #3f4b47;
+}
+.application .inbox-tabs button.active span {
+  color: #315e55;
+}
