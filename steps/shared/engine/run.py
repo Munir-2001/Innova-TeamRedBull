@@ -34,7 +34,12 @@ from steps.s05_stock_and_other_supply.supply import other_supply
 from steps.s07_customer_orders.margin import NO_TERMS, MarginTerms, load_margin_terms
 from steps.shared.contract.reader import ContractPackage, open_contract
 from steps.shared.engine.checks import link_checks
-from steps.shared.engine.invariants import CHECKS, InvariantError, check_invariants
+from steps.shared.engine.invariants import (
+    CHECKS,
+    InvariantError,
+    check_invariants,
+    checks_for,
+)
 from steps.shared.engine.schema import (
     IMPACT_EVENT_COLUMNS,
     IMPACT_LINK_COLUMNS,
@@ -100,7 +105,7 @@ def run_reference(
     finally:
         con.close()
     impact_links, impact_events = _impact_all(events, links, other, cfg, history, margin, stock)
-    problems = tuple(check_invariants(events, links, impact_links, impact_events))
+    problems = tuple(check_invariants(events, links, impact_links, impact_events, cfg.stock_mode))
     backtest = _backtest(impact_links, impact_events)
     result = RunResult(
         events,
@@ -328,9 +333,10 @@ def _cell(value: object) -> str:
     return str(value).replace("|", "\\|").replace("\n", " ")
 
 
-def _invariant_lines(problems: tuple[str, ...]) -> list[str]:
+def _invariant_lines(problems: tuple[str, ...], stock_mode: str) -> list[str]:
     if not problems:
-        return [f"all {len(CHECKS)} passed"]
+        stock = len(checks_for(stock_mode)) - len(CHECKS)
+        return [f"all {len(CHECKS)} passed, and the {stock} stock checks"]
     return [f"- {problem}" for problem in problems]
 
 
@@ -382,7 +388,7 @@ def render_report(result: RunResult, package: ContractPackage, cfg: EngineConfig
         *_stock_section(result),
         "## Invariants",
         "",
-        *_invariant_lines(result.invariant_problems),
+        *_invariant_lines(result.invariant_problems, cfg.stock_mode),
         "",
     ]
     return "\n".join(lines)

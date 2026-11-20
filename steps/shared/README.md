@@ -34,9 +34,9 @@ Whole files that serve more than one box of the diagram. They are not split: eac
 | `data/contract_data.py` | [`ContractData.stock_readings_for`](../../steps/shared/data/contract_data.py#L248-L254) | 5 Stock and other supply |
 | `data/contract_data.py` | [`ContractData.stock_supply`](../../steps/shared/data/contract_data.py#L244-L245) | 5 Stock and other supply |
 | `data/contract_data.py` | [`ContractData.supplier_language`](../../steps/shared/data/contract_data.py#L403-L404) | 9 Proposal |
-| `engine/run.py` | [`_impact_all`](../../steps/shared/engine/run.py#L146-L178) | 5 Stock and other supply |
-| `engine/run.py` | [`_reslip_history`](../../steps/shared/engine/run.py#L126-L130) | 8 Supplier score |
-| `engine/run.py` | [`_stock_facts`](../../steps/shared/engine/run.py#L182-L201) | 5 Stock and other supply |
-| `engine/run.py` | [`run_reference`](../../steps/shared/engine/run.py#L73-L121) | 6 Production orders |
+| `engine/run.py` | [`_impact_all`](../../steps/shared/engine/run.py#L151-L183) | 5 Stock and other supply |
+| `engine/run.py` | [`_reslip_history`](../../steps/shared/engine/run.py#L131-L135) | 8 Supplier score |
+| `engine/run.py` | [`_stock_facts`](../../steps/shared/engine/run.py#L187-L206) | 5 Stock and other supply |
+| `engine/run.py` | [`run_reference`](../../steps/shared/engine/run.py#L78-L126) | 6 Production orders |
 | `llm/provider.py` | [`OllamaProvider.extract_json`](../../steps/shared/llm/provider.py#L253-L279) | 2 Delay event |
 <!-- shared:end -->

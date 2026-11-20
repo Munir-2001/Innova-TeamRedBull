@@ -20,6 +20,11 @@ The rules recompute what `build_impact_v0.py` derives from its own columns:
   0.0 (no demand at all) or round(1 / 999, 3) (the reference's 999-day urgency)
 - nothing after as_of: no demand ordered after it, no production completed or customer line
   shipped on or before it (unless the link is `already_shipped`)
+- stock (post-parity, #1; `STOCK_CHECKS`): the stock given to the demands is never negative and
+  recomputes from its parts (`greatest(greatest(stock_on_hand, 0) - stock_overdue_qty, 0)`); the
+  balance is of a day on or before as_of; known <=> `stock_note` is `ok` / `negative`, and
+  `negative` <=> the balance is below zero; with STOCK_MODE=off all five columns are null
+  (`STOCK_OFF`, checked when the run says its mode)
 """
 
 from dataclasses import dataclass
@@ -27,8 +32,9 @@ from dataclasses import dataclass
 import duckdb
 import pyarrow as pa
 
+from steps.s05_stock_and_other_supply.stock import STOCK_NOTES
 from steps.s09_proposal.proposal import NO_HIT_URGENCY_DAYS
-from steps.shared.engine.schema import PROPOSALS, T2_SOURCES
+from steps.shared.engine.schema import PROPOSALS, STOCK_EVENT_COLUMNS, T2_SOURCES
 
 PRIORITY_TOLERANCE = 5e-4 + 1e-9  # round(x, 3) on either side, plus float noise
 NO_HIT_PRIORITY = round(1 / NO_HIT_URGENCY_DAYS, 3)  # reference: (1 + 0) * (1 + 0) / 999 days
@@ -185,30 +191,90 @@ CHECKS: tuple[Check, ...] = (
 )
 
 
+_STOCK_NOTE_LIST = ", ".join(f"'{n}'" for n in STOCK_NOTES)
+_STOCK_KNOWN = "stock_note IN ('ok', 'negative')"
+
+STOCK_CHECKS: tuple[Check, ...] = (
+    Check("stock_qty_negative", "SELECT count(*) FROM impact_events WHERE stock_qty < 0"),
+    Check(
+        "stock_overdue_qty_negative",
+        "SELECT count(*) FROM impact_events WHERE stock_overdue_qty < 0",
+    ),
+    Check("stock_day_after_as_of", "SELECT count(*) FROM impact_events WHERE stock_day > as_of"),
+    Check(
+        "stock_qty_recompute",
+        """SELECT count(*) FROM impact_events
+           WHERE stock_on_hand IS NOT NULL AND stock_qty IS DISTINCT FROM
+                 greatest(greatest(stock_on_hand, 0) - coalesce(stock_overdue_qty, 0), 0)""",
+    ),
+    Check(
+        "stock_note_unknown",
+        f"SELECT count(*) FROM impact_events WHERE stock_note NOT IN ({_STOCK_NOTE_LIST})",  # noqa: S608
+    ),
+    Check(
+        # known <=> ok / negative; an unknown row carries no balance, day or overdue quantity
+        "stock_known_note",
+        f"""SELECT count(*) FROM impact_events
+            WHERE (stock_qty IS NOT NULL) IS DISTINCT FROM coalesce({_STOCK_KNOWN}, false)
+               OR (stock_on_hand IS NOT NULL) IS DISTINCT FROM (stock_qty IS NOT NULL)
+               OR (stock_qty IS NULL
+                   AND (stock_day IS NOT NULL OR stock_overdue_qty IS NOT NULL))""",  # noqa: S608
+    ),
+    Check(
+        "stock_note_negative",
+        """SELECT count(*) FROM impact_events
+           WHERE coalesce(stock_note = 'negative', false)
+                 IS DISTINCT FROM coalesce(stock_on_hand < 0, false)""",
+    ),
+)
+
+STOCK_OFF = Check(
+    "stock_columns_with_mode_off",
+    "SELECT count(*) FROM impact_events WHERE "  # noqa: S608
+    + " OR ".join(f"{c} IS NOT NULL" for c in STOCK_EVENT_COLUMNS),
+)
+"""Run only when the caller says the mode is off: the tables alone do not know the mode."""
+
+
+def checks_for(stock_mode: str | None) -> tuple[Check, ...]:
+    """Every check of a run: the reference's, the stock ones, and `STOCK_OFF` with the mode
+    off."""
+    return (*CHECKS, *STOCK_CHECKS, *((STOCK_OFF,) if stock_mode == "off" else ()))
+
+
 def _count(con: duckdb.DuckDBPyConnection, sql: str) -> int:
     row = con.execute(sql).fetchone()
     return int(row[0]) if row else 0
 
 
 def check_invariants(
-    events: pa.Table, links: pa.Table, impact_links: pa.Table, impact_events: pa.Table
+    events: pa.Table,
+    links: pa.Table,
+    impact_links: pa.Table,
+    impact_events: pa.Table,
+    stock_mode: str | None = None,
 ) -> list[str]:
-    """Every broken invariant as "name: N rows"; an empty list means all hold."""
+    """Every broken invariant as "name: N rows"; an empty list means all hold. `stock_mode` =
+    the mode the tables were built with (`off` adds the all-null check); None = not known."""
     con = duckdb.connect()
     try:
         con.register("events", events)
         con.register("links", links)
         con.register("impact_links", impact_links)
         con.register("impact_events", impact_events)
-        counts = [(check.name, _count(con, check.sql)) for check in CHECKS]
+        counts = [(check.name, _count(con, check.sql)) for check in checks_for(stock_mode)]
     finally:
         con.close()
     return [f"{name}: {n} rows" for name, n in counts if n > 0]
 
 
 def assert_invariants(
-    events: pa.Table, links: pa.Table, impact_links: pa.Table, impact_events: pa.Table
+    events: pa.Table,
+    links: pa.Table,
+    impact_links: pa.Table,
+    impact_events: pa.Table,
+    stock_mode: str | None = None,
 ) -> None:
-    problems = check_invariants(events, links, impact_links, impact_events)
+    problems = check_invariants(events, links, impact_links, impact_events, stock_mode)
     if problems:
         raise InvariantError(tuple(problems))
