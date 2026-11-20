@@ -27,6 +27,7 @@ from datetime import date
 from typing import Any, Protocol
 
 from steps.s04_new_date.arrival import Arrival, History
+from steps.s05_stock_and_other_supply.stock import StockReading
 from steps.s07_customer_orders.margin import MarginTerms
 from steps.shared.engine.schema import EngineConfig
 
@@ -94,6 +95,16 @@ class ChainData(Protocol):
 
     def other_supply(self, event_id: int) -> list[Arrival]:
         """Other open PO lines for the event's item at its email date: (arrival, qty)."""
+        ...
+
+    def stock_supply(self, event_id: int) -> StockReading | None:
+        """The event's stock reading at its email date (`s05.stock`: the delayed line's
+        warehouse, or why it is unknown); None with STOCK_MODE=off, where stock is never read."""
+        ...
+
+    def stock_readings_for(self, events: list[Row]) -> dict[int, StockReading]:
+        """The stock readings of rows given in the `events` shape (the predicted pseudo-events),
+        by event id; empty with STOCK_MODE=off."""
         ...
 
     def reslip_history(self) -> tuple[History, ...]:
