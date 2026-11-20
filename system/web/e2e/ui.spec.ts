@@ -1,6 +1,31 @@
-import { expect, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
 
 import { signIn } from "./helpers";
+import { USERS } from "./users";
+
+/** The synthetic anchor day (announced and predicted items). */
+const ANCHOR = "2025-06-16";
+/** An announced item of the anchor day with customer lines late (generated test data). */
+const EVENT = "announced-22";
+/** A synthetic day with an announced item whose email → PO link needs a planner check. */
+const LINK_BY_HAND_DAY = "2025-06-19";
+
+type Card = { key: string; source: string; link_by_hand: boolean; estimated: boolean; group?: string; priority: number };
+type Events = { items: Card[]; summary: { announced: number; predicted: number; by_urgency: Record<string, number> } };
+
+async function eventsOf(page: Page, day: string): Promise<Events> {
+  const response = await page.request.get(`/api/ui/events?as_of=${day}`);
+  expect(response.status()).toBe(200);
+  return (await response.json()) as Events;
+}
+
+/** axe on WCAG 2 A/AA rules (colour contrast included), light theme. */
+async function violations(page: Page) {
+  await page.waitForLoadState("networkidle");
+  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  return result.violations.map((v) => ({ rule: v.id, impact: v.impact, nodes: v.nodes.slice(0, 3).map((n) => n.target.join(" ")) }));
+}
 
 /** The system/ui app (Iadi's frontend) served at /ui/ from public/ui (make ui-build), behind the session. */
 test.describe("system/ui behind the login", () => {
@@ -33,5 +58,111 @@ test.describe("system/ui behind the login", () => {
     expect(headers["x-frame-options"]).toBe("DENY");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     expect(errors).toEqual([]);
+  });
+
+  test("Today shows the engine's items of the day, group by group, with their marks", async ({ page }) => {
+    await signIn(page, "planner");
+    await page.goto(`/ui#/?as_of=${ANCHOR}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+    await expect(page.getByLabel("Day")).toHaveValue(ANCHOR);
+    await expect(page.getByRole("note")).toContainText("Generated test data");
+    const { items, summary } = await eventsOf(page, ANCHOR);
+    expect(items.length).toBe(summary.announced + summary.predicted);
+    const rows = page.locator("a[data-row]");
+    let shown = 0;
+    let estimates = 0;
+    for (const tab of await page.getByRole("tablist", { name: "Planner groups" }).getByRole("tab").all()) {
+      await tab.click();
+      shown += await rows.count();
+      estimates += await rows.filter({ hasText: "our estimate" }).count();
+    }
+    expect(shown).toBe(items.length);
+    expect(estimates).toBe(items.filter((c) => c.estimated).length);
+    for (const urgency of ["High", "Medium", "Low"]) {
+      await expect(page.locator(`li[data-urgency="${urgency}"] b`)).toHaveText(String(summary.by_urgency[urgency] ?? 0));
+    }
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test("a day after the data is refused with a way back; no browser-clock default", async ({ page }) => {
+    await signIn(page, "planner");
+    const me = (await (await page.request.get("/api/ui/me")).json()) as { default_as_of: string; max_as_of: string; locale: string };
+    expect(me.locale).toBe("en");
+    expect(me.default_as_of <= me.max_as_of).toBe(true);
+    expect((await page.request.get("/api/ui/events")).status()).toBe(400);
+    const late = await page.request.get("/api/ui/events?as_of=2099-01-01");
+    expect(late.status()).toBe(422);
+    expect(await late.json()).toEqual({ error: "after_data" });
+    await page.goto("/ui#/?as_of=2099-01-01");
+    await expect(page.getByRole("alert")).toContainText("This day is after the data");
+    await page.getByRole("link", { name: /^Go to / }).click();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("an event opens with its impact tree and no draft call; accept adds one decision row by the signed-in user", async ({ page }) => {
+    const draftCalls: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/draft")) draftCalls.push(request.url());
+    });
+    await signIn(page, "planner");
+    await page.goto(`/ui#/?as_of=${ANCHOR}`);
+    await expect(page.locator("a[data-row]").first()).toBeVisible();
+    await page.goto(`/ui#/events/${EVENT}?as_of=${ANCHOR}`);
+    const tree = page.getByRole("list", { name: "Component → production → customer" });
+    await expect(tree).toBeVisible();
+    const links = (await (await page.request.get(`/api/ui/events/${EVENT}/links?as_of=${ANCHOR}`)).json()) as { total: number };
+    await expect(page.getByTestId("links-count")).toHaveText(new RegExp(`of ${links.total}\\s*$`));
+    await expect(page.getByTestId("nothing-sent")).toBeVisible();
+    await expect(page.getByTestId("stock-line")).toHaveCount(0); // the e2e agent runs STOCK_MODE=off
+    expect(await violations(page)).toEqual([]);
+    expect(draftCalls).toEqual([]);
+
+    const log = page.locator("li[data-decision]");
+    await expect(page.getByRole("region", { name: "Decision log" }).getByRole("status")).toHaveCount(0);
+    const before = await log.count();
+    await page.getByRole("button", { name: "Accept" }).click();
+    await expect(page.getByText("Decision recorded")).toBeVisible();
+    await expect(log).toHaveCount(before + 1);
+    await expect(log.last()).toContainText(USERS.planner.email);
+    await expect(log.last()).toContainText("Accept");
+
+    // the draft comes on the click only, as a draft: copy / open, nothing else
+    await page.getByRole("button", { name: "Show draft" }).click();
+    await expect(page.getByRole("textbox", { name: "Draft text" })).not.toHaveValue("");
+    expect(draftCalls).toHaveLength(1);
+    await expect(page.getByRole("button", { name: "Copy draft" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open in mail app" })).toBeVisible();
+  });
+
+  test("a link to check by hand: the mark, the impact, no draft", async ({ page }) => {
+    await signIn(page, "planner");
+    const { items } = await eventsOf(page, LINK_BY_HAND_DAY);
+    const byHand = items.find((c) => c.link_by_hand);
+    expect(byHand).toBeDefined();
+    await page.goto(`/ui#/events/${byHand!.key}?as_of=${LINK_BY_HAND_DAY}`);
+    await expect(page.getByTestId("no-draft")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Show draft" })).toHaveCount(0);
+    await expect(page.getByTestId("links-count")).toBeVisible();
+  });
+
+  test("a POST without a same-origin Origin or with a client actor is refused", async ({ page }) => {
+    await signIn(page, "planner");
+    const url = `/api/ui/events/${EVENT}/decisions?as_of=${ANCHOR}`;
+    const detail = (await (await page.request.get(`/api/ui/events/${EVENT}?as_of=${ANCHOR}`)).json()) as { event_key: string };
+    const body = { planner_action: "accept", event_key: detail.event_key };
+    const foreign = await page.request.post(url, { data: body, headers: { Origin: "https://evil.example" } });
+    expect([foreign.status(), await foreign.json()]).toEqual([403, { error: "forbidden" }]);
+    const origin = new URL(page.url()).origin;
+    const actor = await page.request.post(url, { data: { ...body, actor: "boss@innova.example" }, headers: { Origin: origin } });
+    expect([actor.status(), await actor.json()]).toEqual([400, { error: "bad_body" }]);
+    const form = await page.request.post(url, { form: { planner_action: "accept" }, headers: { Origin: origin } });
+    expect(form.status()).toBe(403);
+  });
+
+  test("/api/ui/me gives the capabilities, never the user's email", async ({ page }) => {
+    await signIn(page, "planner");
+    const me = (await (await page.request.get("/api/ui/me")).json()) as { capabilities: string[]; name: string };
+    expect(me.capabilities).toContain("act_on_events");
+    expect(JSON.stringify(me)).not.toContain(USERS.planner.email);
   });
 });
