@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     "coverage/**",
     "test-results/**",
     "playwright-report/**",
+    // the system/ui bundle (make ui-build): built output, linted in its own folder
+    "public/ui/**",
   ]),
 ]);
 
