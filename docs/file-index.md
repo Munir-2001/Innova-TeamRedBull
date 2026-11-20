@@ -18,7 +18,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 10 · Planner decides](#step-10--planner-decides) | 58 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 98 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 81 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 82 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
 | [Docs and results](#docs-and-results) | 88 |
 
@@ -120,7 +120,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`steps/s06_production_orders/README.md`](../steps/s06_production_orders/README.md) | Step 6 file: page, walkthrough or pipeline code | — | — |
 | [`steps/s06_production_orders/__init__.py`](../steps/s06_production_orders/__init__.py) | Step 6 file: page, walkthrough or pipeline code | — | `steps/s06_production_orders/bom.py`, `steps/s06_production_orders/demand.py`, `steps/s06_production_orders/production.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s06_production_orders/bom.py`](../steps/s06_production_orders/bom.py) | BOM where-used and BOM demand of open customer lines without a production order | — | `steps/pipeline/build_links.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
-| [`steps/s06_production_orders/demand.py`](../steps/s06_production_orders/demand.py) | Production orders needing the item as of the email date (level 1), production lead time | [`test_reference_prodlt.py`](../system/agent/tests/test_reference_prodlt.py) | `steps/pipeline/build_links.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`steps/s06_production_orders/demand.py`](../steps/s06_production_orders/demand.py) | Production orders needing the item as of the email date (level 1), production lead time | [`test_reference_prodlt.py`](../system/agent/tests/test_reference_prodlt.py) | `steps/pipeline/build_links.py`, `steps/s05_stock_and_other_supply/stock.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s06_production_orders/production.py`](../steps/s06_production_orders/production.py) | New completion of each hit order and the levels above (extra vs baseline) | — | `steps/pipeline/impact_event.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s06_production_orders/walkthrough.yaml`](../steps/s06_production_orders/walkthrough.yaml) | Step 6 file: page, walkthrough or pipeline code | — | — |
 | [`system/agent/src/innova_agent/api/ui.py`](../system/agent/src/innova_agent/api/ui.py) | Read API behind Orders at risk and Customer deliveries (v1 origin) | [`test_lines_scope_all.py`](../system/agent/tests/test_lines_scope_all.py), [`test_search_wildcards.py`](../system/agent/tests/test_search_wildcards.py), [`test_ui_api.py`](../system/agent/tests/test_ui_api.py) | `api/events.py`, `api/main.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
@@ -493,6 +493,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/tests/test_sender_key.py`](../system/agent/tests/test_sender_key.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_sender_map.py`](../system/agent/tests/test_sender_map.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_engine.py`](../system/agent/tests/test_stock_engine.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_stock_invariants.py`](../system/agent/tests/test_stock_invariants.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_reader.py`](../system/agent/tests/test_stock_reader.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_run.py`](../system/agent/tests/test_stock_run.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_settings.py`](../system/agent/tests/test_stock_settings.py) | pytest test or helper (generated test fixtures only) | — | — |
