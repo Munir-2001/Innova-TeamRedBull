@@ -1,0 +1,26 @@
+import type { Lang } from "./api/types";
+
+const INTL: Record<Lang, string> = { it: "it-IT", en: "en-GB" };
+
+/** A day as the locale writes it. Dates are dates: no time, no time zone shift. */
+export function fmtDay(iso: string | null | undefined, lang: Lang): string {
+  if (!iso) return "—";
+  const date = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat(INTL[lang], { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(date);
+}
+
+export function fmtNum(value: number | null | undefined, lang: Lang, digits = 0): string {
+  if (value === null || value === undefined) return "—";
+  return new Intl.NumberFormat(INTL[lang], { maximumFractionDigits: digits }).format(value);
+}
+
+export function fmtPct(share: number | null | undefined, lang: Lang): string {
+  if (share === null || share === undefined) return "—";
+  return `${fmtNum(share * 100, lang)}%`;
+}
+
+/** `{name}` placeholders of a dictionary text. */
+export function fill(text: string, vars: Record<string, string | number>): string {
+  return text.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));
+}

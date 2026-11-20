@@ -1,12 +1,108 @@
-import { render, screen } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
+import { ApiError, api } from "./api/client";
+import { session } from "./api/session";
+import { makeMe } from "./test/fixtures";
 
-it("renders the shell in Italian", () => {
-  const fetchMock = vi.fn();
-  vi.stubGlobal("fetch", fetchMock);
-  render(<App />);
-  expect(screen.getByRole("heading", { level: 1, name: "Oggi" })).toBeInTheDocument();
-  expect(fetchMock).not.toHaveBeenCalled();
+vi.mock("./api/client", async (original) => {
+  const real = await original<typeof import("./api/client")>();
+  return { ...real, api: Object.fromEntries(Object.keys(real.api).map((name) => [name, vi.fn()])) };
+});
+
+const mocked = vi.mocked(api);
+
+beforeEach(() => {
+  for (const call of Object.values(mocked)) call.mockReset();
+  mocked.events.mockReturnValue(new Promise(() => {}));
+  vi.spyOn(session, "goToLogin").mockImplementation(() => {});
+});
+
+describe("the shell", () => {
+  it("asks who is signed in first: no data call before the answer", () => {
+    mocked.me.mockReturnValue(new Promise(() => {}));
+    render(<App />);
+    expect(screen.getByText("Caricamento…").closest('[aria-busy="true"]')).not.toBeNull();
+    expect(mocked.me).toHaveBeenCalledTimes(1);
+    expect(mocked.events).not.toHaveBeenCalled();
+    // Italian until the server says otherwise
+    expect(screen.getByRole("navigation", { name: "Principale" })).toBeInTheDocument();
+  });
+
+  it("opens on the server's day (never the browser clock), limited to the data", async () => {
+    mocked.me.mockResolvedValue(makeMe({ default_as_of: "2025-12-30", max_as_of: "2025-12-31" }));
+    render(<App />);
+    const picker = await screen.findByLabelText("Day");
+    expect(picker).toHaveValue("2025-12-30");
+    expect(picker).toHaveAttribute("max", "2025-12-31");
+  });
+
+  it("a day in the link wins over the default", async () => {
+    window.location.hash = "#/?as_of=2025-03-04";
+    mocked.me.mockResolvedValue(makeMe());
+    render(<App />);
+    expect(await screen.findByLabelText("Day")).toHaveValue("2025-03-04");
+  });
+
+  it.each([
+    [{ synthetic: false }, /^Replay on the data export of 31\/12\/2025\. Every computed date and number is our estimate\.$/],
+    [{ synthetic: true }, /^Generated test data/],
+    [{ synthetic: false, sim: { id: "sim-1", day: "2025-03-04" } }, /^Simulation sim-1: the simulated day is 04\/03\/2025\.$/],
+  ])("says what the data is: %j", async (over, text) => {
+    mocked.me.mockResolvedValue(makeMe(over));
+    render(<App />);
+    expect(await screen.findByRole("note")).toHaveTextContent(text);
+  });
+
+  it.each([
+    [["act_on_events", "view_customers"], true],
+    [["act_on_events"], false],
+  ])("navigation by capability %j: customer deliveries %s", async (capabilities, shown) => {
+    mocked.me.mockResolvedValue(makeMe({ capabilities }));
+    render(<App />);
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    await screen.findByLabelText("Day");
+    expect(nav).toHaveTextContent("Today");
+    expect(nav).toHaveTextContent("Orders at risk");
+    const link = screen.queryByRole("link", { name: "Customer deliveries" });
+    if (shown) expect(link).toHaveAttribute("href", "/customers?as_of=2025-06-16");
+    else expect(link).toBeNull();
+  });
+
+  it("takes the language from the server and keeps the choice in the web app's cookie", async () => {
+    mocked.me.mockResolvedValue(makeMe({ locale: "it" }));
+    render(<App />);
+    await screen.findByLabelText("Giorno");
+    expect(document.documentElement.lang).toBe("it");
+    await userEvent.click(screen.getByRole("button", { name: "EN" }));
+    expect(await screen.findByLabelText("Day")).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("en");
+    expect(document.cookie).toContain("innova_lang=en");
+  });
+
+  it("a session that ended goes to the login", async () => {
+    mocked.me.mockRejectedValue(new ApiError("unauthorized", 401));
+    render(<App />);
+    await waitFor(() => expect(session.goToLogin).toHaveBeenCalledTimes(1));
+  });
+
+  it("data that cannot be opened is said so, with a retry: never an empty list", async () => {
+    mocked.me.mockRejectedValueOnce(new ApiError("data_unavailable", 503)).mockResolvedValue(makeMe());
+    render(<App />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("I dati non sono disponibili in questo momento.");
+    await userEvent.click(screen.getByRole("button", { name: "Riprova" }));
+    expect(await screen.findByLabelText("Day")).toBeInTheDocument();
+    expect(mocked.me).toHaveBeenCalledTimes(2);
+  });
+
+  it("the navigation keeps the day of the link", async () => {
+    window.location.hash = "#/orders?as_of=2025-03-04";
+    mocked.me.mockResolvedValue(makeMe());
+    render(<App />);
+    await screen.findByLabelText("Day");
+    expect(screen.getByRole("link", { name: "Today" })).toHaveAttribute("href", "#/?as_of=2025-03-04");
+    expect(screen.getByRole("link", { name: "Orders at risk" })).toHaveAttribute("aria-current", "page");
+  });
 });
