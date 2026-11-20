@@ -36,10 +36,13 @@ from innova_agent.api.events_schemas import (
     EventsResponse,
     GroupFilter,
     LinksResponse,
+    MrpProposal,
+    MrpResponse,
     RiskMeta,
     ScopeInfo,
     SourceFilter,
 )
+from innova_agent.api.items import describe
 from innova_agent.api.ui import as_of_param
 from innova_agent.config import Settings, get_settings
 from innova_agent.demo import latest_reset_id
@@ -61,7 +64,8 @@ from innova_agent.tools.context import (
     decision_entity_ids,
     po_line_changed,
 )
-from innova_agent.tools.models import ArrivalMode, LogDecisionOutput
+from innova_agent.tools.models import ArrivalMode, ImpactLink, LogDecisionOutput
+from steps.s09_proposal.value import late_links
 from steps.shared.contract.reader import ContractError
 from steps.shared.data.contract_data import ContractData, open_data
 from steps.shared.llm.provider import build_provider
@@ -231,6 +235,7 @@ def events_meta(data: DataDep, settings: Annotated[Settings, Depends(get_setting
 def events(
     run: RunDep,
     scope: ScopeDep,
+    settings: Annotated[Settings, Depends(get_settings)],
     mode: ArrivalMode = "announced",
     source: SourceFilter = "all",
     group: GroupFilter = "all",
@@ -241,21 +246,27 @@ def events(
         for i in run.items
         if (source == "all" or i.source == source) and (group == "all" or i.group == group)
     ]
+    shown = kept[:limit]
     return EventsResponse(
         as_of=run.as_of,
         mode=mode,
         summary=run.summary,
-        items=tuple(EventCard.of(i) for i in kept[:limit]),
+        items=tuple(EventCard.of(i) for i in shown),
         scope=None
         if scope is None
         else ScopeInfo(suppliers=len(scope.suppliers), buyer_codes=len(scope.buyer_codes)),
+        item_descriptions=describe(settings.data_dir, (i.event.item for i in shown)),
     )
 
 
 @router.get("/ui/events/{key}", response_model=EventDetail)
-def event_detail(key: str, run: RunDep) -> EventDetail:
-    """The run's item, unchanged, plus `text` (it/en display text of its English strings)."""
-    return EventDetail.of(item_of(run, key))
+def event_detail(
+    key: str, run: RunDep, settings: Annotated[Settings, Depends(get_settings)]
+) -> EventDetail:
+    """The run's item, unchanged, plus `text` (it/en display text of its English strings) and
+    the description of its item."""
+    item = item_of(run, key)
+    return EventDetail.of(item, describe(settings.data_dir, [item.event.item]))
 
 
 @router.get("/ui/events/{key}/email-text", response_model=EmailText)
@@ -286,23 +297,86 @@ MAX_LINKS_PAGE = 5000
 def event_links(
     key: str,
     run: RunDep,
+    settings: Annotated[Settings, Depends(get_settings)],
     mode: ArrivalMode = "announced",
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int | None, Query(ge=1, le=MAX_LINKS_PAGE)] = None,
 ) -> LinksResponse:
     """The item's impact links in engine order; optional paging (`offset`, `limit`), all of
-    them by default. `total` counts them before paging."""
+    them by default. `total` and the customer-line counts are over all links, before paging."""
     item = item_of(run, key)
     links = item.impact.links
     end = None if limit is None else offset + limit
+    page = links[offset:end]
+    lines, late = customer_line_counts(links)
     return LinksResponse(
         as_of=run.as_of,
         mode=mode,
         key=item.key,
         event_id=item.event_id,
         event_key=item.event_key,
-        items=links[offset:end],
+        items=page,
         total=len(links),
+        customer_lines_total=lines,
+        customer_lines_late=late,
+        item_descriptions=describe(
+            settings.data_dir, (code for x in page for code in (x.need_item, x.prod_item))
+        ),
+    )
+
+
+def customer_line_counts(links: tuple[ImpactLink, ...]) -> tuple[int, int]:
+    """(distinct customer lines, of which late) over the links; late is the engine's one rule
+    (`late_links`: a hit link with a negative margin), as Customer deliveries counts it."""
+    lines: dict[tuple[str | None, str, str | None], bool] = {}
+    for link in links:
+        if link.cn is None:
+            continue
+        key = (link.ca, link.cn, link.cr)
+        late = bool(late_links([{"hit": link.hit, "customer_slack": link.customer_slack}]))
+        lines[key] = lines.get(key, False) or late
+    return len(lines), sum(lines.values())
+
+
+@router.get("/ui/events/{key}/mrp", response_model=MrpResponse)
+def event_mrp(key: str, run: RunDep, data: DataDep) -> MrpResponse:
+    """Cyberplan's proposal for the production orders of the item's links (`mrp_moves`, the
+    latest move message exported on or before as_of), next to our estimate of their new
+    completion. Two separate numbers: the engine never reads `mrp_moves`."""
+    item = item_of(run, key)
+    ours: dict[str, ImpactLink] = {}
+    for link in item.impact.links:
+        if link.prod_code is None:
+            continue
+        seen = ours.get(link.prod_code)
+        if seen is None or (link.new_completion or date.min) > (seen.new_completion or date.min):
+            ours[link.prod_code] = link
+    with _lock:
+        moves = data.mrp_moves(ours, run.as_of)
+    items = []
+    for code in sorted(ours):
+        move = moves.get(code.strip().upper())
+        if move is None:
+            continue
+        link = ours[code]
+        items.append(
+            MrpProposal(
+                prod_code=code,
+                prod_item=link.prod_item,
+                new_completion=link.new_completion,
+                mrp_due=move["proposed_due"],
+                mrp_start=move["proposed_start"],
+                mrp_qty=move["qty"],
+                mrp_exported_on=move["exported_on"],
+            )
+        )
+    return MrpResponse(
+        as_of=run.as_of,
+        key=item.key,
+        event_key=item.event_key,
+        orders=len(ours),
+        with_proposal=len(items),
+        items=tuple(items),
     )
 
 

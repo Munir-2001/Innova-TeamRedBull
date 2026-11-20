@@ -20,6 +20,7 @@ output-equality tests compare the two.
 
 from bisect import bisect_left
 from collections import OrderedDict, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -416,6 +417,34 @@ class ContractData:
             "SELECT body FROM email_bodies WHERE upper(trim(email_id)) = ?", [norm(email_id)]
         ).fetchall()
         return str(rows[0][0]) if rows else None
+
+    # Step 6 · Production orders (the MRP's own proposal, beside our estimate):
+    def mrp_moves(self, codes: Iterable[str | None], as_of: date) -> dict[str, Row]:
+        """The latest Cyberplan move message (`mrp_moves`, ORDER_MOD_HIS) per production-order
+        code, among those exported on or before `as_of` (`EXPDATE <= as_of`, contract B2): the
+        MRP's proposed start, due date and quantity, by normalised code. A code without one is
+        left out. The engine never reads it: the event detail shows it next to our estimate."""
+        wanted = sorted({c for c in (norm(x) for x in codes) if c})
+        if not wanted:
+            return {}
+        rows = self._rows(
+            """WITH m AS (
+                   SELECT upper(trim(CODE)) AS code, ID,
+                          try_cast(STDATE AS TIMESTAMP)::DATE AS proposed_start,
+                          try_cast(DUEDATE AS TIMESTAMP)::DATE AS proposed_due,
+                          try_cast(QTY AS DOUBLE) AS qty,
+                          try_cast(EXPDATE AS TIMESTAMP)::DATE AS exported_on
+                   FROM mrp_moves
+                   WHERE upper(trim(CODE)) IN (SELECT unnest(?::VARCHAR[])))
+               SELECT code, proposed_start, proposed_due, qty, exported_on FROM m
+               WHERE exported_on <= ? AND proposed_due IS NOT NULL
+               QUALIFY row_number() OVER (
+                   PARTITION BY code
+                   ORDER BY exported_on DESC, try_cast(ID AS BIGINT) DESC NULLS LAST,
+                            ID DESC) = 1""",
+            [wanted, as_of],
+        )
+        return {str(r["code"]): r for r in rows}
 
     # Step 9 · Proposal:
     def supplier_language(self, supplier: str) -> str | None:

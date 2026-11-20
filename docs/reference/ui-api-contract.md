@@ -138,6 +138,13 @@ Body `{ suppliers: string[] /* 8 digits, known accounts */, buyer_codes: string[
 the user's assignment → `AssignedUser`. Unknown account or bad format 422, unknown user 404. One
 audit row `planner_assignment.update` with the counts only.
 
+### `PUT /ui/admin/users/{user_id}/role` (20 Nov 2026; needs `manage_users`)
+Body `{ role }` → `AssignedUser` (the role in the running model's names). The role must belong to
+`ROLE_MODEL` (legacy: planner, controller, admin; v2: buyer, mrp_controller, sales, admin), else
+422; stored in the v2 names. The caller's own role → 409 (the caller stays admin, so an admin
+always remains); unknown or inactive user 404. One audit row `user.role_change` with
+`{from, to}` (stored names) when the role changes; none when it is the same.
+
 ## Impact events (#11)
 
 The day's items of the daily run (`pipeline.run.run_daily_triage`): **announced** delays (a
@@ -287,6 +294,25 @@ Customer deliveries at risk (screen 4; the review's B6), read from the day's sco
 - `late`: a hit link with a negative customer margin (the engine's `late_links`); `worst_slack` the tightest margin, `new_completion` the latest, `confidence` the weakest of the line's links; the line's `items` by engine priority.
 - Order: late first, then tightest margin, then due date. `total` and `late` count before `limit` (max 5000).
 - Every date and margin is our estimate. Read-only.
+
+Since 20 Nov 2026 the answer also carries `customer_lines_total` and `customer_lines_late`: the
+distinct customer lines `(ca, cn, cr)` of **all** the event's links and how many are late by the
+engine's rule (`late_links`), whatever the page; and `item_descriptions`, the description of each
+`need_item` / `prod_item` on the page (see below).
+
+**Item descriptions (20 Nov 2026).** `/ui/events`, `/ui/events/{key}` and `.../links` carry
+`item_descriptions: {code: description}` for the item codes they show, read from the optional
+`DATA_DIR/reference/items.parquet` (`item`, `description`; the same file the v1 read model
+names). No file → `{}`. Presentation only, never logged.
+
+### `GET /ui/events/{key}/mrp?as_of&mode` (20 Nov 2026)
+Cyberplan's proposal next to our estimate (CLAUDE.md: shown side by side, never mixed).
+`{ as_of, key, event_key, orders, with_proposal, items: [{ prod_code, prod_item, new_completion,
+mrp_due, mrp_start, mrp_qty, mrp_exported_on }] }`. For every production order of the item's
+links (`orders`), the latest `mrp_moves` (ORDER_MOD_HIS) message with `EXPDATE ≤ as_of` (Part B2;
+ties: the highest `ID`); orders without one are left out (`with_proposal` = the rows).
+`new_completion` = our estimate (the latest of the order's links); `mrp_*` = Cyberplan's values
+as exported. The engine never reads `mrp_moves`. Same 404 / scope rules as the detail.
 
 ### `GET /ui/events/{key}/email-text?as_of&mode` (3 Nov, #12; off by default)
 `{ key, email_id, body }`: the text of the item's email from the optional contract table

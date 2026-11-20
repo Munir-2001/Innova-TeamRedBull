@@ -68,5 +68,5 @@ flowchart LR
 | [7 Customer orders](s07_customer_orders/README.md) | Computes the margin of each customer line served: due date minus new completion minus T2. | [`margin.py` → `apply_t2`](../steps/s07_customer_orders/margin.py#L108-L115) | done |
 | [8 Supplier score](s08_supplier_score/README.md) | Scores the supplier (late share, mean delay, p80 re-slip); in parallel the risk model lists likely-late lines. | [`supplier_history.py` → `run`](../system/agent/src/innova_agent/tools/supplier_history.py#L15-L31) | done |
 | [9 Proposal](s09_proposal/README.md) | Proposes the action, urgency, priority and a draft reply; ranks the day's list. | [`propose_action.py` → `run`](../system/agent/src/innova_agent/tools/propose_action.py#L33-L50) | partial |
-| [10 Planner decides](s10_planner_decides/README.md) | Shows Today and the event detail; the planner accepts, edits or rejects, and every decision goes to the audit log. | [`events.py` → `event_decision`](../system/agent/src/innova_agent/api/events.py#L309-L350) | done |
+| [10 Planner decides](s10_planner_decides/README.md) | Shows Today and the event detail; the planner accepts, edits or rejects, and every decision goes to the audit log. | [`events.py` → `event_decision`](../system/agent/src/innova_agent/api/events.py#L383-L424) | done |
 <!-- boxes:end -->
