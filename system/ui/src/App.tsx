@@ -6,6 +6,7 @@ import { useLoad } from "./api/useLoad";
 import { fill, fmtDay } from "./format";
 import { ui } from "./i18n";
 import { EventDetail } from "./pages/EventDetail";
+import { OrdersAtRisk } from "./pages/OrdersAtRisk";
 import type { PageProps } from "./pages/props";
 import { Today } from "./pages/Today";
 import { formatRoute, isDay, parseRoute, type Page, type Route } from "./route";
@@ -37,28 +38,10 @@ function DataBanner({ me, lang }: { me: Me; lang: Lang }) {
   );
 }
 
-function Placeholder({ lang, route }: PageProps) {
-  const t = ui[lang];
-  return (
-    <>
-      <section className="welcome">
-        <div>
-          <span className="page-kicker">{t.subtitle}</span>
-          <h1>{t[TITLE[route.page]]}</h1>
-        </div>
-      </section>
-      <div className="board-empty">
-        <Icon name="check" />
-        <span>{t.nothing}</span>
-      </div>
-    </>
-  );
-}
-
 function PageView(props: PageProps) {
   if (props.route.page === "today") return <Today {...props} />;
   if (props.route.page === "event") return <EventDetail {...props} key={`${props.route.key}|${props.asOf}|${props.mode}`} />;
-  return <Placeholder {...props} />;
+  return <OrdersAtRisk {...props} />;
 }
 
 export default function App() {
