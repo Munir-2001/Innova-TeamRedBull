@@ -17,6 +17,7 @@ const mocked = vi.mocked(api);
 beforeEach(() => {
   for (const call of Object.values(mocked)) call.mockReset();
   mocked.events.mockReturnValue(new Promise(() => {}));
+  mocked.sim.mockReturnValue(new Promise(() => {}));
   vi.spyOn(session, "goToLogin").mockImplementation(() => {});
 });
 
@@ -57,18 +58,51 @@ describe("the shell", () => {
   });
 
   it.each([
-    [["act_on_events", "view_customers"], true],
-    [["act_on_events"], false],
-  ])("navigation by capability %j: customer deliveries %s", async (capabilities, shown) => {
-    mocked.me.mockResolvedValue(makeMe({ capabilities }));
+    [["today", "orders", "event", "customers"], ["Today", "Orders at risk", "Customer deliveries"]],
+    [["today", "orders", "event"], ["Today", "Orders at risk"]],
+    [["today", "orders", "event", "customers", "settings"], ["Today", "Orders at risk", "Customer deliveries", "Settings"]],
+    [["customers"], ["Customer deliveries"]],
+  ] as const)("navigation by the server's screens %j", async (screens, labels) => {
+    window.location.hash = "#/customers";
+    mocked.me.mockResolvedValue(makeMe({ screens: [...screens] }));
+    mocked.customers.mockReturnValue(new Promise(() => {}));
     render(<App />);
     const nav = await screen.findByRole("navigation", { name: "Main" });
     await screen.findByLabelText("Day");
-    expect(nav).toHaveTextContent("Today");
-    expect(nav).toHaveTextContent("Orders at risk");
-    const link = screen.queryByRole("link", { name: "Customer deliveries" });
-    if (shown) expect(link).toHaveAttribute("href", "/customers?as_of=2025-06-16");
-    else expect(link).toBeNull();
+    expect(Array.from(nav.querySelectorAll("a")).map((a) => a.textContent)).toEqual([...labels]);
+  });
+
+  it("sales opens on Customer deliveries, never on Today", async () => {
+    mocked.me.mockResolvedValue(makeMe({ role: "sales", capabilities: ["export", "view_customers"], screens: ["customers"] }));
+    mocked.customers.mockReturnValue(new Promise(() => {}));
+    render(<App />);
+    await waitFor(() => expect(window.location.hash).toBe("#/customers"));
+    expect(mocked.events).not.toHaveBeenCalled();
+  });
+
+  it("a screen the role may not open says so, with a way to its own", async () => {
+    window.location.hash = "#/orders?as_of=2025-03-04";
+    mocked.me.mockResolvedValue(makeMe({ role: "sales", screens: ["customers"] }));
+    render(<App />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your role may not do this.");
+    expect(screen.getByRole("link", { name: "Go to your start page" })).toHaveAttribute("href", "#/customers?as_of=2025-03-04");
+    expect(mocked.events).not.toHaveBeenCalled();
+  });
+
+  it("signs out through the server, then opens the login", async () => {
+    mocked.me.mockResolvedValue(makeMe());
+    mocked.signOut.mockResolvedValue({ ok: true });
+    const goToSignIn = vi.spyOn(session, "goToSignIn").mockImplementation(() => {});
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(goToSignIn).toHaveBeenCalledTimes(1));
+    expect(mocked.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the role", async () => {
+    mocked.me.mockResolvedValue(makeMe({ role: "buyer" }));
+    render(<App />);
+    expect(await screen.findByTestId("current-role")).toHaveTextContent("buyer");
   });
 
   it("takes the language from the server and keeps the choice in the web app's cookie", async () => {

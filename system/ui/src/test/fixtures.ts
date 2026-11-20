@@ -8,6 +8,8 @@ export function makeMe(over: Partial<Me> = {}): Me {
     name: "Test Planner",
     role: "planner",
     capabilities: ["act_on_events", "approve_drafts", "export", "view_customers"],
+    screens: ["today", "orders", "event", "customers"],
+    can_move_clock: false,
     scoped: false,
     locale: "en",
     default_as_of: DAY,

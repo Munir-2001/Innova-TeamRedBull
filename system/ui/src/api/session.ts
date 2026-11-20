@@ -1,6 +1,14 @@
 /** Where the app goes when the session ended; an object so a test can watch it. */
 export const session = {
+  /**
+   * Through /session-ended, which clears the cookie first: a user deactivated since sign-in still
+   * holds a valid cookie, and the login page would send them straight back here.
+   */
   goToLogin(): void {
+    window.location.assign("/session-ended");
+  },
+  /** After signing out: the login page, back to /ui once signed in again. */
+  goToSignIn(): void {
     window.location.assign("/login?callbackUrl=%2Fui");
   },
   /** Hands a draft to the planner's own mail program; the tool itself has no way to mail anything. */

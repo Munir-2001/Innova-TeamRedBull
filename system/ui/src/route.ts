@@ -1,7 +1,12 @@
-/** Hash routes without a router dependency: `#/`, `#/orders`, `#/events/<key>`, each with `?as_of=&mode=`. */
+/**
+ * Hash routes without a router dependency: `#/`, `#/orders`, `#/events/<key>`, `#/customers`,
+ * `#/settings`, each with `?as_of=&mode=`.
+ */
 import type { Mode } from "./api/types";
 
-export type Page = "today" | "orders" | "event";
+export type Page = "today" | "orders" | "event" | "customers" | "settings";
+
+const PATHS: Partial<Record<Page, string>> = { orders: "/orders", customers: "/customers", settings: "/settings" };
 export type Route = { page: Page; key?: string; asOf?: string; mode: Mode };
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -23,14 +28,15 @@ export function parseRoute(hash: string): Route {
   const params = new URLSearchParams(query);
   const day = params.get("as_of");
   const base = { asOf: isDay(day) ? day : undefined, mode: (params.get("mode") === "with_slip" ? "with_slip" : "announced") as Mode };
-  if (path === "/orders") return { page: "orders", ...base };
+  const page = (Object.keys(PATHS) as Page[]).find((p) => PATHS[p] === path);
+  if (page) return { page, ...base };
   const event = /^\/events\/([^/]+)$/.exec(path);
   if (event && isEventKey(event[1])) return { page: "event", key: event[1], ...base };
   return { page: "today", ...base };
 }
 
 export function formatRoute(route: Route): string {
-  const path = route.page === "orders" ? "/orders" : route.page === "event" && route.key ? `/events/${route.key}` : "/";
+  const path = route.page === "event" && route.key ? `/events/${route.key}` : (PATHS[route.page] ?? "/");
   const params = new URLSearchParams();
   if (route.asOf) params.set("as_of", route.asOf);
   if (route.mode !== "announced") params.set("mode", route.mode);

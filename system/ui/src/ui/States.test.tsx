@@ -48,11 +48,11 @@ describe("the dictionary", () => {
     expect(Object.keys(ui.it).sort()).toEqual(Object.keys(ui.en).sort());
   });
 
-  it("no label speaks of sending, except the line that says nothing is sent", () => {
+  it("no label speaks of sending, except the lines that say nothing is sent", () => {
     const sending = /\b(sent|send|sends|sending|invia\w*)\b/i;
     for (const lang of ["it", "en"] as const) {
       const hits = Object.entries(ui[lang]).filter(([, text]) => sending.test(text));
-      expect(hits.map(([key]) => key)).toEqual(["nothingSent"]);
+      expect(hits.map(([key]) => key)).toEqual(["nothingSent", "assistantFooter"]);
     }
   });
 });

@@ -4053,15 +4053,6 @@ ul.impact-cascade {
 .decision-log li p {
   flex-basis: 100%;
 }
-.elsewhere a {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 14px;
-  color: var(--green-dark);
-  font-size: 11px;
-  font-weight: 700;
-}
 .event-facts > div {
   grid-template-columns: 1fr;
   gap: 2px;
@@ -4169,4 +4160,186 @@ ul.impact-cascade {
 }
 .application .inbox-tabs button.active span {
   color: #315e55;
+}
+
+/* ---- Additions for the whole app in this look (20 Nov): sign-out, simulation band, customer
+   deliveries, settings, the assistant panel. Same tokens as above; the prototype's rules are unchanged. ---- */
+.sign-out {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 9px 9px;
+  color: #3c4844;
+  font-size: 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+.sign-out:hover {
+  background: var(--green-soft);
+}
+.nav-closed .sign-out b {
+  display: none;
+}
+.sim-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 10px 14px;
+  color: #23443b;
+  font-size: 11px;
+  background: #e8f2ee;
+  border: 1px solid #c8ddd5;
+  border-radius: 9px;
+}
+.sim-band > div:first-of-type {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.sim-clock {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.sim-clock label,
+.assistant-whatif label,
+.assignment-edit label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #3c4844;
+  font-size: 10px;
+  font-weight: 650;
+}
+.sim-clock input,
+.assistant-whatif input,
+.assistant-ask input,
+.assignment-edit textarea {
+  padding: 6px 9px;
+  color: var(--ink);
+  font-size: 12px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.state-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.welcome .read-only-note,
+.read-only-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 5px 10px;
+  color: #3c4844;
+  font-size: 11px;
+  background: #f4f7f6;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.customer-grid th[scope="row"] strong,
+.customer-grid th[scope="row"] small,
+.users-grid td small {
+  display: block;
+}
+.line-delays {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.line-delays li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.assignment-edit {
+  margin-top: 6px;
+  font-size: 11px;
+}
+.assignment-edit summary {
+  color: var(--green-dark);
+  font-weight: 650;
+  cursor: pointer;
+}
+.assignment-edit label {
+  margin: 8px 0;
+}
+.assignment-edit textarea {
+  min-height: 64px;
+  font-family: ui-monospace, monospace;
+}
+.assistant-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.assistant-quick,
+.assistant-whatif,
+.assistant-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 0 16px;
+}
+.assistant-ask input {
+  flex: 1;
+  min-width: 200px;
+}
+.assistant-section .state-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.assistant-answer {
+  margin: 0 16px;
+  padding: 12px 14px;
+  background: #f4f7f6;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.assistant-text {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 12px;
+  white-space: pre-line;
+}
+.assistant-meta {
+  margin: 0 16px;
+  color: #56635e;
+  font-size: 11px;
+}
+.assistant-answer .assistant-meta {
+  margin: 4px 0;
+}
+.assistant-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 14px;
+  margin: 8px 0;
+  font-size: 11px;
+}
+.assistant-facts div {
+  display: contents;
+}
+.assistant-facts dt {
+  color: #56635e;
+}
+.assistant-facts dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
