@@ -109,13 +109,22 @@ describe("uiAsOf: as_of is required, never defaults to today", () => {
 
 describe("the default and the last day", () => {
   it.each([
-    // today, export, last complete, sim day -> default, max
-    ["2026-11-20", "2025-12-31", "2025-12-30", undefined, "2025-12-30", "2025-12-31"],
-    ["2026-11-20", "2025-12-31", undefined, undefined, "2025-12-31", "2025-12-31"],
-    ["2025-06-16", "2025-12-31", "2025-12-30", undefined, "2025-06-16", "2025-06-16"],
-    ["2026-11-20", "2025-12-31", "2025-12-30", "2025-03-04", "2025-03-04", "2025-03-04"],
-  ])("today %s, export %s, complete %s, sim %s -> %s (max %s)", (today, exportDate, complete, sim, fallback, max) => {
-    expect(defaultAsOf(today, exportDate, complete, sim)).toBe(fallback);
+    // today, export, last complete, sim day, last day with items -> default, max
+    ["2026-11-20", "2025-12-31", "2025-12-30", undefined, undefined, "2025-12-30", "2025-12-31"],
+    ["2026-11-20", "2025-12-31", undefined, undefined, undefined, "2025-12-31", "2025-12-31"],
+    ["2025-06-16", "2025-12-31", "2025-12-30", undefined, undefined, "2025-06-16", "2025-06-16"],
+    ["2026-11-20", "2025-12-31", "2025-12-30", "2025-03-04", undefined, "2025-03-04", "2025-03-04"],
+    // the last complete day is empty: open on the last day with items
+    ["2026-11-20", "2025-12-31", "2025-12-31", undefined, "2025-12-17", "2025-12-17", "2025-12-31"],
+    ["2026-11-20", "2025-12-31", undefined, undefined, "2025-12-17", "2025-12-17", "2025-12-31"],
+    // no day has items: the last complete day
+    ["2026-11-20", "2025-12-31", "2025-12-30", undefined, null, "2025-12-30", "2025-12-31"],
+    // never after the last complete day, never after today; the simulated day wins
+    ["2026-11-20", "2025-12-31", "2025-12-30", undefined, "2025-12-31", "2025-12-30", "2025-12-31"],
+    ["2025-06-16", "2025-12-31", "2025-12-30", undefined, "2025-12-17", "2025-06-16", "2025-06-16"],
+    ["2026-11-20", "2025-12-31", "2025-12-30", "2025-03-04", "2025-12-17", "2025-03-04", "2025-03-04"],
+  ])("today %s, export %s, complete %s, sim %s, item day %s -> %s (max %s)", (today, exportDate, complete, sim, itemDay, fallback, max) => {
+    expect(defaultAsOf(today, exportDate, complete, sim, itemDay)).toBe(fallback);
     expect(maxAsOf(today, exportDate, sim)).toBe(max);
   });
 });
@@ -351,6 +360,14 @@ describe("/api/ui/me", () => {
       synthetic: true,
       sim: null,
     });
+  });
+
+  it("opens on the agent's last day with items when the last complete day is empty", async () => {
+    mocks.api.eventsMeta.mockResolvedValue({ ...META, last_complete_day: "2025-12-31", last_day_with_items: "2025-12-17" });
+    const body = (await (await me(get("/api/ui/me"), noParams)).json()) as Record<string, unknown>;
+    expect(body.default_as_of).toBe("2025-12-17");
+    expect(body.last_complete_day).toBe("2025-12-31");
+    expect(body.max_as_of).toBe("2025-12-31");
   });
 
   it("Italian without the cookie; the simulated day in simulation mode; no email in the body", async () => {

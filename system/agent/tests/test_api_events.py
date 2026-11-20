@@ -19,7 +19,7 @@ from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
 from innova_agent.models import AuditLog
 from innova_agent.pipeline.models import DailyRun
-from innova_agent.pipeline.run import run_daily_triage
+from innova_agent.pipeline.run import last_day_with_items, run_daily_triage
 from innova_agent.tools.context import DECISION_ACTION
 from steps.s03_po_line.groups import PLANNER_GROUPS, planner_group
 from steps.shared.data.contract_data import ContractData
@@ -120,6 +120,31 @@ def test_meta(client: TestClient) -> None:
     assert meta["data_through"] is None and meta["last_complete_day"] == meta["export_date"]
     assert meta["synthetic"] is True and "delay_events" in meta["tables"]
     assert meta["risk"] == {"scored_by": "tuned_train_only", "selection": "top_k=50"}
+    # the fixtures' last day still has open predicted lines: Today opens on it
+    assert meta["last_day_with_items"] == meta["last_complete_day"]
+
+
+def test_meta_default_day_is_the_last_day_with_items(
+    package_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No predicted line (top_k=0): the last complete day is empty, the default day is the last
+    email day before it, computed once per data version."""
+    monkeypatch.setenv("RISK_TOP_K", "0")
+    calls: list[date] = []
+
+    def counted(data: Any, through: date, options: Any) -> date | None:
+        calls.append(through)
+        return last_day_with_items(data, through, options)
+
+    monkeypatch.setattr(events_api, "last_day_with_items", counted)
+    for c in _client(package_dir, monkeypatch):
+        first = get(c, "/ui/events-meta", as_of=None)
+        again = get(c, "/ui/events-meta", as_of=None)
+        day = first["last_day_with_items"]
+        assert day is not None and day < first["last_complete_day"] and again == first
+        assert get(c, "/ui/events", as_of=day)["items"]
+        assert not get(c, "/ui/events", as_of=first["last_complete_day"])["items"]
+        assert calls == [date.fromisoformat(first["last_complete_day"])]
 
 
 # ---------------------------------------------------------------- the list equals the run
