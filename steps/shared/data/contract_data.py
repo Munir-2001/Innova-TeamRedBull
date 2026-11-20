@@ -31,6 +31,7 @@ from innova_agent.config import get_settings
 from steps.pipeline.build_links import build_links
 from steps.s03_po_line.events import build_events
 from steps.s04_new_date.arrival import Arrival, History
+from steps.s05_stock_and_other_supply.stock import StockReading, stock_readings
 from steps.s05_stock_and_other_supply.supply import other_supply
 from steps.s07_customer_orders.margin import MarginTerms, load_margin_terms
 from steps.shared.contract import schema as cs
@@ -74,6 +75,7 @@ class _Engine:
     by_id: dict[int, Row] = field(default_factory=dict)
     links: dict[int, list[Row]] = field(default_factory=lambda: defaultdict(list))
     other: dict[int, list[Arrival]] = field(default_factory=lambda: defaultdict(list))
+    stock: dict[int, StockReading] = field(default_factory=dict)  # empty with STOCK_MODE=off
 
 
 class ContractData:
@@ -189,7 +191,14 @@ class ContractData:
         for row in other.to_pylist():
             if row["arr"] is not None:  # reference: `if pd.notna(r.arr)`
                 built.other[int(row["event_id"])].append((row["arr"], float(row["qty"])))
+        built.stock = self._stock_readings(events)
         return built
+
+    def _stock_readings(self, events: pa.Table) -> dict[int, StockReading]:
+        """The stock table is opened only in stock mode: `off` never reads it."""
+        if self._cfg.stock_mode != "on" or events.num_rows == 0:
+            return {}
+        return stock_readings(self._con, events, self._cfg, self._package.tables)
 
     def _built(self) -> _Engine:
         if self._engine is None:
@@ -230,6 +239,19 @@ class ContractData:
     # Step 5 · Stock and other supply:
     def other_supply(self, event_id: int) -> list[Arrival]:
         return list(self._built().other.get(int(event_id), []))
+
+    # Step 5 · Stock and other supply:
+    def stock_supply(self, event_id: int) -> StockReading | None:
+        return self._built().stock.get(int(event_id))
+
+    # Step 5 · Stock and other supply:
+    def stock_readings_for(self, events: list[Row]) -> dict[int, StockReading]:
+        if self._cfg.stock_mode != "on" or not events:
+            return {}
+        self._built()  # the package's own events first: cached before the views are reused
+        schema = arrow_schema(EVENT_COLUMNS)
+        shaped = [{name: e.get(name) for name in schema.names} for e in events]
+        return self._stock_readings(pa.Table.from_pylist(shaped, schema=schema))
 
     # Step 8 · Supplier score:
     def reslip_history(self) -> tuple[History, ...]:

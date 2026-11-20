@@ -174,3 +174,23 @@ def readings(table: pa.Table) -> dict[int, StockReading]:
         )
         for r in table.to_pylist()
     }
+
+
+# Step 5 · Stock and other supply:
+def stock_readings(
+    con: duckdb.DuckDBPyConnection, events: pa.Table, cfg: EngineConfig, tables: tuple[str, ...]
+) -> dict[int, StockReading]:
+    """What the runners pass to `impact_event`: one `StockReading` per event id. Call it only
+    with `cfg.stock_mode = on`."""
+    return readings(stock_supply(con, events, cfg, tables))
+
+
+# Step 5 · Stock and other supply:
+def stock_span(
+    con: duckdb.DuckDBPyConnection, tables: tuple[str, ...]
+) -> tuple[date | None, date | None]:
+    """(first `snapshot_on`, last `day`) of the stock table, for the run report."""
+    if cs.STOCK_PROJECTION.name not in tables:
+        return None, None
+    rows = con.execute("SELECT min(snapshot_on), max(day) FROM stock_projection").fetchall()
+    return rows[0][0], rows[0][1]

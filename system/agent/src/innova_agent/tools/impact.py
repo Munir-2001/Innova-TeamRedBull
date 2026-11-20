@@ -76,6 +76,8 @@ def run(ctx: ToolContext, inp: ImpactInput) -> ImpactOutput:
         cfg,
         slip,
         ctx.data.margin_terms() if cfg.margin_t2 != "off" else NO_TERMS,
+        # the what-if keeps the event's stock: only the delayed line's arrival is replaced
+        ctx.data.stock_supply(inp.event_id),
     )
     return ImpactOutput(
         as_of=event["as_of"],
