@@ -17,7 +17,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 09 · Proposal](#step-09--proposal) | 26 |
 | [Step 10 · Planner decides](#step-10--planner-decides) | 66 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
-| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 126 |
+| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 129 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 84 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
 | [Docs and results](#docs-and-results) | 88 |
@@ -362,11 +362,14 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/ui/src/i18n.ts`](../system/ui/src/i18n.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/index.css`](../system/ui/src/index.css) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/main.tsx`](../system/ui/src/main.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/src/pages/Today.test.tsx`](../system/ui/src/pages/Today.test.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/src/pages/Today.tsx`](../system/ui/src/pages/Today.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/pages/props.ts`](../system/ui/src/pages/props.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/route.test.ts`](../system/ui/src/route.test.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/route.ts`](../system/ui/src/route.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/test/fixtures.ts`](../system/ui/src/test/fixtures.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/test/setup.ts`](../system/ui/src/test/setup.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/src/ui/Badges.tsx`](../system/ui/src/ui/Badges.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/ui/Icon.tsx`](../system/ui/src/ui/Icon.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/ui/States.test.tsx`](../system/ui/src/ui/States.test.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/ui/States.tsx`](../system/ui/src/ui/States.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |

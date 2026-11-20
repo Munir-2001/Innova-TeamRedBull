@@ -3860,3 +3860,45 @@
   opacity: 0;
   pointer-events: none;
 }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+a.tabbed-case-row {
+  color: inherit;
+  text-decoration: none;
+}
+.row-marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.row-marks .estimate-mark {
+  margin-left: 0;
+  font-size: 9px;
+}
+.urgency-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 12px 17px 0;
+  font-size: 11px;
+  list-style: none;
+}
+.urgency-counts li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.scope-note {
+  padding: 8px 17px 0;
+  color: #56635e;
+  font-size: 10px;
+}

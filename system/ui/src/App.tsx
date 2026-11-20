@@ -6,6 +6,7 @@ import { useLoad } from "./api/useLoad";
 import { fill, fmtDay } from "./format";
 import { ui } from "./i18n";
 import type { PageProps } from "./pages/props";
+import { Today } from "./pages/Today";
 import { formatRoute, isDay, parseRoute, type Page, type Route } from "./route";
 import { Icon } from "./ui/Icon";
 import { ErrorState, Loading } from "./ui/States";
@@ -54,6 +55,7 @@ function Placeholder({ lang, route }: PageProps) {
 }
 
 function PageView(props: PageProps) {
+  if (props.route.page === "today") return <Today {...props} />;
   return <Placeholder {...props} />;
 }
 
