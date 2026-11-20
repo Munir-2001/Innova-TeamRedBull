@@ -780,6 +780,7 @@ tests:
   system/web/e2e/i18n.spec.ts: system/web/src/lib/i18n/config.ts
   system/web/e2e/scoping.spec.ts: "system/web/src/app/(app)/settings/assignments/page.tsx"
   system/web/e2e/a11y.spec.ts: system/web/src/components/shell/app-shell.tsx
+  system/web/e2e/ui.spec.ts: system/web/next.config.ts
   # shared-plumbing
   system/agent/tests/test_cli.py: system/agent/src/innova_agent/cli.py
   system/agent/tests/test_logging.py: system/agent/src/innova_agent/logging_setup.py
