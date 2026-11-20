@@ -17,7 +17,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 09 · Proposal](#step-09--proposal) | 26 |
 | [Step 10 · Planner decides](#step-10--planner-decides) | 58 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
-| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 98 |
+| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 110 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 84 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
 | [Docs and results](#docs-and-results) | 88 |
@@ -338,6 +338,18 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/roles.py`](../system/agent/src/innova_agent/roles.py) | The one permission table: roles and capabilities | [`test_roles.py`](../system/agent/tests/test_roles.py) | `api/access.py`, `api/admin.py`, `api/auth.py` (+7) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/scoping.py`](../system/agent/src/innova_agent/scoping.py) | Per-planner scoping: filters the day's run to a buyer's suppliers | [`test_scoping.py`](../system/agent/tests/test_scoping.py) | `api/access.py`, `api/demo.py`, `api/events.py` (+1) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/users.py`](../system/agent/src/innova_agent/users.py) | User accounts and password checks (argon2id) | [`test_users_audit.py`](../system/agent/tests/test_users_audit.py) | `api/access.py`, `api/admin.py`, `api/auth.py` (+1) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`system/ui/.gitignore`](../system/ui/.gitignore) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/index.html`](../system/ui/index.html) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/package.json`](../system/ui/package.json) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/pnpm-lock.yaml`](../system/ui/pnpm-lock.yaml) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/src/App.tsx`](../system/ui/src/App.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/src/i18n.ts`](../system/ui/src/i18n.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/src/index.css`](../system/ui/src/index.css) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/src/main.tsx`](../system/ui/src/main.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/src/ui/Icon.tsx`](../system/ui/src/ui/Icon.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/src/vite-env.d.ts`](../system/ui/src/vite-env.d.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/tsconfig.json`](../system/ui/tsconfig.json) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/vite.config.ts`](../system/ui/vite.config.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/web/src/app/(app)/error.tsx`](../system/web/src/app/%28app%29/error.tsx) | Error state of the screens | — | — |
 | [`system/web/src/app/(app)/forbidden/page.tsx`](../system/web/src/app/%28app%29/forbidden/page.tsx) | Page shown when a role may not open a screen | — | — |
 | [`system/web/src/app/(app)/layout.tsx`](../system/web/src/app/%28app%29/layout.tsx) | Signed-in layout: shell, as_of, user | [`screens.spec.ts`](../system/web/e2e/screens.spec.ts) | — |
