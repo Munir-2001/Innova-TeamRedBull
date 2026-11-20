@@ -155,7 +155,7 @@ test.describe("Today and the delay event detail (impact events)", () => {
 
     expect(
       sql(
-        `SELECT count(*) FROM audit_log WHERE entity_type = 'delay_event' AND action = 'decision_logged' AND entity_id = '${Number(eventId)}' AND details->>'planner_action' = 'accept'`,
+        `SELECT count(*) FROM audit_log WHERE entity_type = 'delay_event' AND action = 'decision_logged' AND details->>'event_id' = '${Number(eventId)}' AND entity_id = details->>'event_key' AND details->>'planner_action' = 'accept'`,
       ),
     ).toBe("1");
   });

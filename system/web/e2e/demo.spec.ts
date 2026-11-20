@@ -73,7 +73,7 @@ test.describe("Demo mode (synthetic package)", () => {
     await expect(page.getByText("Demo: no demand hit")).toHaveCount(0);
     expect(
       sql(
-        `SELECT count(*) FROM audit_log WHERE entity_type = 'delay_event' AND action = 'decision_logged' AND entity_id = '${Number(eventId)}' AND details->>'reason' = 'Demo: no demand hit'`,
+        `SELECT count(*) FROM audit_log WHERE entity_type = 'delay_event' AND action = 'decision_logged' AND details->>'event_id' = '${Number(eventId)}' AND entity_id = details->>'event_key' AND details->>'reason' = 'Demo: no demand hit'`,
       ),
     ).toBe("1");
     expect(Number(sql(`SELECT count(*) FROM audit_log WHERE entity_type = 'demo' AND action = 'demo_reset'`))).toBeGreaterThanOrEqual(1);
