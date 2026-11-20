@@ -14,10 +14,12 @@ import {
   DraftUseResponse,
   SupplierDraft,
   DecisionsResponse,
+  EmailText,
   EventDetail,
   EventsMeta,
   EventsResponse,
   LinksResponse,
+  MrpResponse,
   type ArrivalMode,
   type PlannerAction,
   type WhatIfInput,
@@ -101,6 +103,10 @@ export const api = {
   eventLinks: (asOf: string, key: string, mode: ArrivalMode) =>
     get(`/ui/events/${enc(key)}/links`, LinksResponse, { as_of: asOf, mode }),
   eventDecisions: (asOf: string, key: string) => get(`/ui/events/${enc(key)}/decisions`, DecisionsResponse, { as_of: asOf }),
+  // the email's text: 404 unless SHOW_EMAIL_TEXT is on and the package holds email_bodies
+  eventEmailText: (asOf: string, key: string, mode: ArrivalMode) => get(`/ui/events/${enc(key)}/email-text`, EmailText, { as_of: asOf, mode }),
+  // Cyberplan's proposal per production order of the event (mrp_moves known at as_of)
+  eventMrp: (asOf: string, key: string, mode: ArrivalMode) => get(`/ui/events/${enc(key)}/mrp`, MrpResponse, { as_of: asOf, mode }),
   // `event_key` = the item the page showed: 409 when the route key names another event since a new night
   eventDecide: (asOf: string, key: string, mode: ArrivalMode, body: { planner_action: PlannerAction; event_key: string; reason: string; actor: string }) =>
     post(`/ui/events/${enc(key)}/decision`, DecisionResponse, body, { as_of: asOf, mode }),
@@ -113,6 +119,8 @@ export const api = {
   assignments: () => get("/ui/admin/assignments", Assignments),
   setAssignments: (userId: number, body: { suppliers: string[]; buyer_codes: string[] }) =>
     send("PUT", `/ui/admin/assignments/${userId}`, AssignedUser, body),
+  // one audit row with the old and the new role; 409 on the caller's own role
+  setRole: (userId: number, role: string) => send("PUT", `/ui/admin/users/${userId}/role`, AssignedUser, { role }),
   // simulation mode (#51, #54): `{ enabled: false }` unless the agent has SIM_ROOT and SIM_ID
   sim: () => get("/ui/sim", SimInfo),
   simClock: () => get("/ui/sim/clock", SimClock),

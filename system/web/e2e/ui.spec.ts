@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+import { sql } from "./global-setup";
 import { signIn } from "./helpers";
 import { PASSWORD, USERS } from "./users";
 
@@ -114,6 +115,15 @@ test.describe("system/ui behind the login", () => {
     await expect(page.getByTestId("links-count")).toHaveText(new RegExp(`of ${links.total}\\s*$`));
     await expect(page.getByTestId("nothing-sent")).toBeVisible();
     await expect(page.getByTestId("stock-line")).toHaveCount(0); // the e2e agent runs STOCK_MODE=off
+    // customer lines: the server's counts over all links; Cyberplan's proposal in its own section
+    const counts = (await (await page.request.get(`/api/ui/events/${EVENT}/links?as_of=${ANCHOR}`)).json()) as { customer_lines_total: number; customer_lines_late: number };
+    await expect(page.getByTestId("customer-lines-caption")).toContainText(`late: ${counts.customer_lines_late} of ${counts.customer_lines_total}`);
+    const mrp = (await (await page.request.get(`/api/ui/events/${EVENT}/mrp?as_of=${ANCHOR}`)).json()) as { orders: number; with_proposal: number };
+    await expect(page.getByTestId("mrp-count")).toHaveText(`with a proposal: ${mrp.with_proposal} of ${mrp.orders} production orders`);
+    // SHOW_EMAIL_TEXT is off in e2e: no email box, and the route answers not_found
+    await expect(page.getByTestId("email-box")).toHaveCount(0);
+    const text = await page.request.get(`/api/ui/events/${EVENT}/email-text?as_of=${ANCHOR}`);
+    expect([text.status(), await text.json()]).toEqual([404, { error: "not_found" }]);
     expect(await violations(page)).toEqual([]);
     expect(draftCalls).toEqual([]);
 
@@ -218,6 +228,25 @@ test.describe("system/ui behind the login", () => {
     await expect(users.filter({ hasText: USERS.planner.name })).toContainText("planner");
     await expect(users.filter({ hasText: USERS.admin.name })).toContainText("admin");
     expect(await violations(page)).toEqual([]);
+  });
+
+  test("Settings (admin): a role changes and changes back, one audit row each; never the admin's own", async ({ page }) => {
+    await signIn(page, "admin");
+    await page.goto("/ui#/settings");
+    const rowsBefore = Number(sql("SELECT count(*) FROM audit_log WHERE action = 'user.role_change'"));
+    const select = page.getByLabel(`Change the role of ${USERS.controller.name}`);
+    const save = page.locator("tr[data-user]", { hasText: USERS.controller.name }).getByRole("button", { name: "Save role" });
+    await select.selectOption("planner");
+    await save.click();
+    await expect(page.getByText("Role saved")).toBeVisible();
+    await expect(select).toHaveValue("planner");
+    await select.selectOption("controller");
+    await save.click();
+    await expect(select).toHaveValue("controller");
+    await expect.poll(() => Number(sql("SELECT count(*) FROM audit_log WHERE action = 'user.role_change'"))).toBe(rowsBefore + 2);
+    await page.getByLabel(`Change the role of ${USERS.admin.name}`).selectOption("planner");
+    await page.locator("tr[data-user]", { hasText: USERS.admin.name }).getByRole("button", { name: "Save role" }).click();
+    await expect(page.getByText("You cannot change your own role.")).toBeVisible();
   });
 
   test("a planner gets 403 on the settings data and a refusal on the screen", async ({ page }) => {

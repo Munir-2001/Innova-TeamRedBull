@@ -241,6 +241,10 @@ export type AssistantBody = z.infer<typeof AssistantBody>;
 
 export const SimClockBody = z.strictObject({ day: z.string() });
 
+/** Every role of both models; the agent accepts only those of the running model (422 otherwise). */
+export const ROLE_NAMES = ["buyer", "mrp_controller", "sales", "admin", "planner", "controller"] as const;
+export const RoleBody = z.strictObject({ role: z.enum(ROLE_NAMES) });
+
 const SUPPLIER = /^\d{8}$/;
 const BUYER_CODE = /^[A-Za-z0-9]{1,20}$/;
 /** As the agent's limits (`api/admin.py`): an entry that does not fit is a 400, never dropped. */
@@ -285,6 +289,7 @@ export async function getMe({ user, request }: Ctx<Record<string, never>>) {
     last_complete_day: meta.last_complete_day ?? null,
     synthetic: meta.synthetic,
     sim: sim ? { id: sim.sim_id, day: sim.day } : null,
+    show_email_text: meta.show_email_text === true,
   };
 }
 
@@ -304,6 +309,20 @@ export async function getEventLinks({ url, params }: Ctx<KeyParams>) {
   const key = keyOf(params);
   const mode = modeOf(url);
   return api.eventLinks(await asOfOf(url), key, mode);
+}
+
+/** The email's text, only while SHOW_EMAIL_TEXT is on (else the agent's 404 becomes `not_found`). */
+export async function getEventEmailText({ url, params }: Ctx<KeyParams>) {
+  const key = keyOf(params);
+  const mode = modeOf(url);
+  return api.eventEmailText(await asOfOf(url), key, mode);
+}
+
+/** Cyberplan's proposal per production order of the event, beside our estimate (never mixed). */
+export async function getEventMrp({ url, params }: Ctx<KeyParams>) {
+  const key = keyOf(params);
+  const mode = modeOf(url);
+  return api.eventMrp(await asOfOf(url), key, mode);
 }
 
 export async function getEventDecisions({ url, params }: Ctx<KeyParams>) {
@@ -382,6 +401,13 @@ export async function postAdminAssignment({ request, params }: Ctx<{ id: string 
   if (!/^\d{1,12}$/.test(params.id)) throw new UiError("bad_param");
   const body = await bodyOf(request, AssignmentBody);
   return api.setAssignments(Number(params.id), { suppliers: [...new Set(body.suppliers)], buyer_codes: [...new Set(body.buyer_codes)] });
+}
+
+/** Change one user's role (admin); the agent refuses the caller's own role and writes one audit row. */
+export async function postAdminRole({ request, params }: Ctx<{ id: string }>) {
+  if (!/^\d{1,12}$/.test(params.id)) throw new UiError("bad_param");
+  const { role } = await bodyOf(request, RoleBody);
+  return api.setRole(Number(params.id), role);
 }
 
 /** Ends the session (the Auth.js cookie); the SPA then opens the login page. */

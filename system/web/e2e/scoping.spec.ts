@@ -33,7 +33,7 @@ test("the admin assigns a supplier to a buyer", async ({ page }) => {
   await expect(page.locator("tr[data-user]").filter({ hasText: "E2E Sales" })).toContainText("sees every supplier");
   await buyer.getByText("Edit the assignment of E2E Buyer").click();
   await buyer.getByLabel("Supplier accounts (8 digits, one per line)").fill(supplier);
-  await buyer.getByRole("button", { name: "Save" }).click();
+  await buyer.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Assignment saved" })).toBeVisible();
   await expect(buyer.getByTestId("assigned")).toHaveText("1 suppliers, 0 buyer codes");
 });
