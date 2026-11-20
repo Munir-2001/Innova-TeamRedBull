@@ -389,3 +389,5 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 
 **Not done:** Customer deliveries and the assistant inside the SPA (S1, S2: links to the web app); dark theme; search box; mode switch; confirmations (#53); the compose stack on the live folder was not started (the web image was built and holds the bundle).
 
+
+**20 Nov, fixes:** the 2 e2e failures were pre-existing on `unsupervised-build` (tests counted by the bare event id) and are fixed; e2e 46 passed, 5 skipped + scoping 3 passed. Today opens on the last day with items (live: 30/12/2025, 4 items). The engine is built at API start: on the live data the first day call answers in 0.0 s once warm, `/api/ui/me` waits ≤ ~9 s right after a start (30 s limit). Live smoke 71/71.
