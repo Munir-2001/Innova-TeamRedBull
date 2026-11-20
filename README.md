@@ -82,6 +82,7 @@ make setup           # Python and Node dependencies, Playwright browser
 make hooks           # once per clone: the real-data guard runs before every commit
 make whereami        # check: contract package real, ✓ allowed
 make dev             # the full stack: web on http://localhost:3000, API docs on :8000/docs
+                     # Iadi's frontend (system/ui) is served by the web at /ui, behind the same login
 ```
 
 `make test` must pass before any merge; `make help` lists every command.
