@@ -81,6 +81,7 @@ rules:
   - {glob: "system/web/src/components/settings/*", home: app-shell, role: "Settings part"}
   - {glob: "system/web/src/components/providers/*", home: app-shell, role: "App-wide React providers"}
   - {glob: "system/web/src/lib/i18n/*", home: app-shell, role: "UI language: Italian and English"}
+  - {glob: "system/ui/*", home: app-shell, role: "Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk"}
 
   # --- shared-plumbing -------------------------------------------------------------------------
   - {glob: "system/agent/src/innova_agent/fixtures/*", home: shared-plumbing, role: "Test fixture generator"}
