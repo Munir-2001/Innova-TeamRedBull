@@ -5,6 +5,10 @@
   codes to choose from; and the two settings (`role_model`, `scoping`).
 - `PUT /ui/admin/assignments/{user_id}`: replace that user's suppliers and buyer codes. One
   append-only audit row with the counts (no account list in the log).
+- `PUT /ui/admin/users/{user_id}/role`: change that user's role to one of the running model's
+  roles (stored in the v2 names). One append-only audit row with the old and the new role. An
+  admin cannot change their own role (409): the caller stays admin, so the app never loses
+  its last admin.
 
 Both need the caller (`X-User-Id`) to have `manage_users` (401 without the header, 403 without
 the capability). Assignments are stored whatever `PLANNER_SCOPING` says; they filter only when
@@ -23,7 +27,7 @@ from innova_agent.api.access import SettingsDep, UserDep, as_model
 from innova_agent.api.deps import SessionDep, require_internal_token
 from innova_agent.api.events import DataDep
 from innova_agent.api.events_schemas import Out
-from innova_agent.models import User
+from innova_agent.models import Role, User
 from innova_agent.users import AuthenticatedUser
 
 router = APIRouter(tags=["admin"], dependencies=[Depends(require_internal_token)])
@@ -70,6 +74,10 @@ class AssignmentRequest(Out):
     buyer_codes: list[Annotated[str, Field(pattern=BUYER_CODE_PATTERN)]] = Field(
         default_factory=list, max_length=MAX_BUYER_CODES
     )
+
+
+class RoleRequest(Out):
+    role: Role
 
 
 def _assigned(user: AuthenticatedUser, session: SessionDep) -> AssignedUser:
@@ -144,6 +152,44 @@ def set_assignments(
             entity_type="user",
             entity_id=str(user_id),
             details={"suppliers": len(set(body.suppliers)), "buyer_codes": len(body.buyer_codes)},
+        )
+        return _assigned(target, session)
+    except SQLAlchemyError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
+
+
+@router.put("/ui/admin/users/{user_id}/role", response_model=AssignedUser)
+def set_role(
+    user_id: int, body: RoleRequest, caller: AdminDep, session: SessionDep, settings: SettingsDep
+) -> AssignedUser:
+    """Change one active user's role (admin). The role must belong to the running model
+    (`ROLE_MODEL`): 422 otherwise. 409 on the caller's own role."""
+    if body.role not in roles.MODEL_ROLES[settings.role_model]:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "not a role of this model")
+    if user_id == caller.id:
+        raise HTTPException(status.HTTP_409_CONFLICT, "an admin cannot change their own role")
+    try:
+        row = session.get(User, user_id)
+        if row is None or not row.is_active:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no active user")
+        before = roles.stored_role(row.role)
+        after = roles.stored_role(body.role)
+        if after != before:
+            row.role = after
+            session.flush()
+            audit.record(
+                session,
+                actor=f"user:{caller.id}",
+                action="user.role_change",
+                entity_type="user",
+                entity_id=str(user_id),
+                details={"from": before.value, "to": after.value},
+            )
+        target = as_model(
+            AuthenticatedUser(
+                id=row.id, email=row.email, display_name=row.display_name, role=row.role
+            ),
+            settings,
         )
         return _assigned(target, session)
     except SQLAlchemyError as exc:

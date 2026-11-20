@@ -215,8 +215,10 @@ def test_detail_and_links(client: TestClient, anchor_run: DailyRun, source: str)
     detail = get(client, f"/ui/events/{key}")
     assert detail["key"] == key and detail["source"] == source
     assert tuple(detail["tools_called"]) == item.tools_called
-    # the machine fields are byte-identical to the run's item; `text` only adds display text
+    # the machine fields are byte-identical to the run's item; `text` and `item_descriptions`
+    # only add display text (no item reference in the synthetic package: no description)
     text = detail.pop("text")
+    assert detail.pop("item_descriptions") == {}
     assert detail == item.model_dump(mode="json")
     assert text["reason"] == reason_text(item.proposal.reason).model_dump()
     assert text["trace"] == [trace_text(line).model_dump() for line in item.proposal.trace]
