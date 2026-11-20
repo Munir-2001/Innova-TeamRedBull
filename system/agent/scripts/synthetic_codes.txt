@@ -61,3 +61,7 @@ R202500005361  # web unit test events
 90000003  # invented supplier account in the linking tests (test_link_levels.py, test_sender_map.py, test_delay_events_builder.py)
 90000004  # invented supplier account in the linking tests (test_link_levels.py, test_sender_map.py, test_delay_events_builder.py)
 80000002  # invented supplier account in the linking tests (test_link_levels.py, test_sender_map.py, test_delay_events_builder.py)
+
+# --- system/ui Settings test (invented supplier accounts) ---
+10000001  # system/ui/src/pages/Settings.test.tsx
+10000002  # system/ui/src/pages/Settings.test.tsx

@@ -4,16 +4,19 @@ import { agent } from "./global-setup";
 import { EN_COOKIE } from "./lang";
 import { PASSWORD, USERS } from "./users";
 
+/** Sign-in in Iadi's look, the landing on /ui, sign-out, the session-ended and forbidden pages. */
 async function signIn(page: Page, email: string, password = PASSWORD) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-test("unauthenticated visitors are sent to the login page", async ({ page }) => {
+test("unauthenticated visitors are sent to the login page, in the app's look", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveURL(/\/login\?callbackUrl=%2F$/);
-  await expect(page.getByText("Supplier follow-up", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/login\?callbackUrl=%2Fui(#.*)?$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+  await expect(page.getByText("INNOVA", { exact: true })).toBeVisible();
+  await expect(page.locator(".auth-card")).toHaveCSS("border-radius", "18px");
 });
 
 test("wrong password shows an error and stays on login", async ({ page }) => {
@@ -23,54 +26,43 @@ test("wrong password shows an error and stays on login", async ({ page }) => {
   await expect(page).toHaveURL(/\/login/);
 });
 
-test("planner signs in, sees the shell without Settings, and is blocked from it", async ({ page }) => {
-  await page.goto("/");
+test("a planner lands on /ui with Today, Orders at risk and Customer deliveries, no Settings", async ({ page }) => {
+  await page.goto("/login");
   await signIn(page, USERS.planner.email);
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
-  await expect(page.getByTestId("current-user")).toHaveText(USERS.planner.name);
+  await expect(page).toHaveURL(/\/ui(#.*)?$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
   await expect(page.getByTestId("current-role")).toHaveText("planner");
   const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link")).toHaveText([
-    /^Today/,
-    /^Orders at risk/,
-    /^Customer deliveries/,
-  ]);
-  await nav.getByRole("link", { name: "Customer deliveries" }).click();
-  await expect(page.getByRole("heading", { name: "Customer deliveries" })).toBeVisible();
-
-  await page.goto("/settings");
-  await expect(page).toHaveURL(/\/forbidden$/);
-  await expect(page.getByText(/cannot open that page/)).toBeVisible();
+  await expect(nav.getByRole("link")).toHaveText(["Today", "Orders at risk", "Customer deliveries"]);
+  // a signed-in visit to the login page goes back to the app
+  await page.goto("/login");
+  await expect(page).toHaveURL(/\/ui(#.*)?$/);
 });
 
-test("admin sees Settings and can sign out", async ({ page }) => {
+test("an admin sees Settings and signs out", async ({ page }) => {
   await page.goto("/login");
   await signIn(page, USERS.admin.email);
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" }).click();
-  await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login/);
-  await page.goto("/orders");
-  await expect(page).toHaveURL(/\/login\?callbackUrl=%2Forders$/);
+  const me = await page.request.get("/api/ui/me", { maxRedirects: 0 });
+  expect(me.status()).toBe(401);
+  await page.goto("/ui");
+  await expect(page).toHaveURL(/\/login\?callbackUrl=%2Fui(#.*)?$/);
 });
 
-test("login returns to the requested page but never to another origin", async ({ page }) => {
-  await page.goto("/customers");
-  await signIn(page, USERS.planner.email);
-  await expect(page).toHaveURL(/\/customers$/);
-
-  await page.context().clearCookies();
-  await page.context().addCookies([EN_COOKIE]); // keep the English UI the assertions read
+test("login never returns to another origin", async ({ page }) => {
   await page.goto("/login?callbackUrl=https://evil.example/");
   await signIn(page, USERS.planner.email);
-  await expect(page).toHaveURL(/localhost:3010\/$/);
+  await expect(page).toHaveURL(/localhost:3010\/ui(#.*)?$/);
 });
 
-test("deactivating a user ends their session on the next page load", async ({ page }) => {
+test("deactivating a user ends their session on the next call, in the app's look", async ({ page }) => {
   await page.goto("/login");
   await signIn(page, USERS.revoked.email);
-  await expect(page.getByRole("heading", { name: "Today" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
 
   agent([
     "python", "-c",
@@ -79,11 +71,24 @@ test("deactivating a user ends their session on the next page load", async ({ pa
     USERS.revoked.email,
   ]);
 
-  await page.goto("/orders");
+  await page.reload();
   await expect(page).toHaveURL(/\/login\?ended=1$/);
-  await expect(page.getByText("Your session ended")).toBeVisible();
-  await page.goto("/");
+  await expect(page.getByRole("status")).toHaveText("Your session ended. Sign in again.");
+  await page.goto("/ui");
   await expect(page).toHaveURL(/\/login/);
+});
+
+test("a path no role may open shows the forbidden page in the app's look", async ({ page, context }) => {
+  await context.addCookies([EN_COOKIE]);
+  await page.goto("/login");
+  await signIn(page, USERS.planner.email);
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  await page.goto("/no-such-screen");
+  await expect(page).toHaveURL(/\/forbidden$/);
+  await expect(page.getByRole("heading", { level: 1, name: "No access" })).toBeVisible();
+  await expect(page.getByText(/cannot open that page/)).toBeVisible();
+  await page.getByRole("link", { name: "Back to the app" }).click();
+  await expect(page).toHaveURL(/\/ui(#.*)?$/);
 });
 
 test("API routes answer 401 instead of redirecting", async ({ request }) => {

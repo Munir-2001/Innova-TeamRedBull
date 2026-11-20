@@ -6,28 +6,14 @@ import { z } from "zod";
 import { agentConfig } from "@/lib/api/config";
 import { userHeader } from "@/lib/api/user-header";
 
-import {
-  CustomerDeliveriesPage,
-  EmailBody,
-  Health,
-  LineDetail,
-  LinesPage,
-  AssignedUser,
-  Assignments,
-  PlannersPage,
-  Meta,
-  SearchResult,
-  SettingsOverview,
-} from "@/lib/api/schemas";
+import { AssignedUser, Assignments } from "@/lib/api/schemas";
 import {
   AssistantAnswer,
+  CustomerImpactResponse,
   DecisionResponse,
   DraftUseResponse,
   SupplierDraft,
   DecisionsResponse,
-  DemoCasesResponse,
-  DemoResetResponse,
-  EmailText,
   EventDetail,
   EventsMeta,
   EventsResponse,
@@ -107,15 +93,6 @@ function post<T extends z.ZodType>(path: string, schema: T, body: unknown, param
 const enc = encodeURIComponent;
 
 export const api = {
-  meta: () => get("/ui/meta", Meta),
-  health: () => get("/health", Health),
-  lines: (asOf: string, filters: Params = {}) => get("/lines", LinesPage, { as_of: asOf, ...filters }),
-  line: (asOf: string, key: string) => get(`/lines/${enc(key)}`, LineDetail, { as_of: asOf }),
-  email: (asOf: string, id: number) => get(`/emails/${id}`, EmailBody, { as_of: asOf }),
-  planners: () => get("/planners", PlannersPage, {}),
-  customerDeliveries: (asOf: string) => get("/customer-deliveries", CustomerDeliveriesPage, { as_of: asOf }),
-  search: (asOf: string, q: string) => get("/search", SearchResult, { as_of: asOf, q }),
-  settings: (asOf: string) => get("/settings/overview", SettingsOverview, { as_of: asOf }),
   // impact events (#11): the day's announced and predicted items
   eventsMeta: () => get("/ui/events-meta", EventsMeta, {}, META_TIMEOUT_MS),
   events: (asOf: string, mode: ArrivalMode, source: string) =>
@@ -124,14 +101,9 @@ export const api = {
   eventLinks: (asOf: string, key: string, mode: ArrivalMode) =>
     get(`/ui/events/${enc(key)}/links`, LinksResponse, { as_of: asOf, mode }),
   eventDecisions: (asOf: string, key: string) => get(`/ui/events/${enc(key)}/decisions`, DecisionsResponse, { as_of: asOf }),
-  // the email's text (#12): only with SHOW_EMAIL_TEXT on (404 otherwise); never logged or exported
-  eventEmailText: (asOf: string, key: string) => get(`/ui/events/${enc(key)}/email-text`, EmailText, { as_of: asOf }),
   // `event_key` = the item the page showed: 409 when the route key names another event since a new night
   eventDecide: (asOf: string, key: string, mode: ArrivalMode, body: { planner_action: PlannerAction; event_key: string; reason: string; actor: string }) =>
     post(`/ui/events/${enc(key)}/decision`, DecisionResponse, body, { as_of: asOf, mode }),
-  // demo mode (#12): synthetic package only (409 otherwise)
-  demoCases: () => get("/ui/demo-cases", DemoCasesResponse),
-  demoReset: (actor: string) => post("/ui/demo/reset", DemoResetResponse, { actor }),
   // supplier draft per language (#12 step 4): drafts only, nothing is ever sent
   eventDraft: (asOf: string, key: string, mode: ArrivalMode, lang: Locale) =>
     get(`/ui/events/${enc(key)}/draft`, SupplierDraft, { as_of: asOf, mode, lang }),
@@ -146,6 +118,8 @@ export const api = {
   simClock: () => get("/ui/sim/clock", SimClock),
   // admin and mrp_controller only (403 otherwise); one appended audit row, nothing else written
   setSimClock: (day: string, actor: string) => post("/ui/sim/clock", SimClock, { day, actor }),
+  // customer deliveries at risk (B6): the day's engine links by customer line (view_customers)
+  customerImpact: (asOf: string, mode: ArrivalMode) => get("/ui/customer-impact", CustomerImpactResponse, { as_of: asOf, mode, limit: 5000 }),
   eventAssistant: (asOf: string, key: string, mode: ArrivalMode, body: { question: string; what_if?: WhatIfInput; lang?: Locale; actor?: string }) =>
     post(`/ui/events/${enc(key)}/assistant`, AssistantAnswer, body, { as_of: asOf, mode }),
 };

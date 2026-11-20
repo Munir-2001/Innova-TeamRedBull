@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { signIn } from "./helpers";
-import { USERS } from "./users";
+import { PASSWORD, USERS } from "./users";
 
 /** The synthetic anchor day (announced and predicted items). */
 const ANCHOR = "2025-06-16";
@@ -31,7 +31,7 @@ async function violations(page: Page) {
 test.describe("system/ui behind the login", () => {
   test("without a session the page and its bundle redirect to the login", async ({ page, request }) => {
     await page.goto("/ui");
-    await expect(page).toHaveURL(/\/login\?callbackUrl=%2Fui$/);
+    await expect(page).toHaveURL(/\/login\?callbackUrl=%2Fui(#.*)?$/);
     for (const path of ["/ui/index.html", "/ui/assets/index.js", "/ui/assets/index.css"]) {
       const response = await request.get(path, { maxRedirects: 0 });
       expect([302, 307], path).toContain(response.status());
@@ -179,10 +179,94 @@ test.describe("system/ui behind the login", () => {
     await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Today" })).toHaveAttribute("href", `#/?as_of=${ANCHOR}`);
   });
 
+  test("the assistant on the event answers from the engine's tools (rules, fake provider)", async ({ page }) => {
+    await signIn(page, "planner");
+    await page.goto(`/ui#/events/${EVENT}?as_of=${ANCHOR}`);
+    const panel = page.getByRole("region", { name: "Ask about this delay" });
+    await expect(panel).toBeVisible();
+    await panel.getByRole("button", { name: "Why this proposal?" }).click();
+    await expect(panel.getByTestId("assistant-answer")).toContainText("Tools used:");
+    await expect(panel.getByTestId("assistant-source")).toContainText("Answered by the rules");
+    await panel.getByRole("button", { name: /What if it arrives/ }).click();
+    await expect(panel.getByTestId("assistant-answer")).toBeVisible();
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test("Customer deliveries: the engine's links by customer line, read-only, with the API's counts", async ({ page }) => {
+    await signIn(page, "planner");
+    await page.goto(`/ui#/customers?as_of=${ANCHOR}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Customer deliveries" })).toBeVisible();
+    const data = (await (await page.request.get(`/api/ui/customers?as_of=${ANCHOR}`)).json()) as { total: number; late: number; items: { late: boolean }[] };
+    expect(data.total).toBeGreaterThan(0);
+    const rows = page.locator("tr[data-row]");
+    await expect(rows).toHaveCount(data.items.length);
+    await expect(page.locator('tr[data-late="true"]')).toHaveCount(data.items.filter((l) => l.late).length);
+    await expect(page.locator('[data-tile="late"] b')).toHaveText(String(data.late));
+    await expect(page.getByTestId("read-only")).toBeVisible();
+    await expect(page.getByRole("columnheader", { name: /Margin/ })).toContainText("our estimate");
+    expect(await violations(page)).toEqual([]);
+    // a planner opens the delay behind the first line
+    await rows.first().getByRole("link").first().click();
+    await expect(page.getByTestId("links-count")).toBeVisible();
+  });
+
+  test("Settings (admin): users and roles", async ({ page }) => {
+    await signIn(page, "admin");
+    await page.goto("/ui#/settings");
+    await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+    const users = page.locator("tr[data-user]");
+    await expect(users.filter({ hasText: USERS.planner.name })).toContainText("planner");
+    await expect(users.filter({ hasText: USERS.admin.name })).toContainText("admin");
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test("a planner gets 403 on the settings data and a refusal on the screen", async ({ page }) => {
+    await signIn(page, "planner");
+    const denied = await page.request.get("/api/ui/admin/users");
+    expect([denied.status(), await denied.json()]).toEqual([403, { error: "forbidden" }]);
+    await page.goto("/ui#/settings");
+    await expect(page.getByRole("alert")).toContainText("Your role may not do this.");
+  });
+
+  test("no console error or warning across the screens", async ({ page }) => {
+    const problems: string[] = [];
+    page.on("console", (m) => {
+      if (m.type() === "error" || m.type() === "warning") problems.push(`${m.type()}: ${m.text().slice(0, 200)}`);
+    });
+    page.on("pageerror", (e) => problems.push(`pageerror: ${e.message.slice(0, 200)}`));
+    await signIn(page, "admin");
+    for (const hash of [`#/?as_of=${ANCHOR}`, `#/orders?as_of=${ANCHOR}`, `#/events/${EVENT}?as_of=${ANCHOR}`, `#/customers?as_of=${ANCHOR}`, "#/settings"]) {
+      await page.goto(`/ui${hash}`);
+      await page.waitForLoadState("networkidle");
+    }
+    expect([...new Set(problems)]).toEqual([]);
+  });
+
   test("/api/ui/me gives the capabilities, never the user's email", async ({ page }) => {
     await signIn(page, "planner");
     const me = (await (await page.request.get("/api/ui/me")).json()) as { capabilities: string[]; name: string };
     expect(me.capabilities).toContain("act_on_events");
+    expect((me as unknown as { screens: string[] }).screens).toEqual(["today", "orders", "event", "customers"]);
     expect(JSON.stringify(me)).not.toContain(USERS.planner.email);
+  });
+});
+
+test.describe("Italian by default", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("the login and the app start in Italian; the toggle switches both", async ({ page }) => {
+    await page.goto("/login");
+    await expect(page.locator("html")).toHaveAttribute("lang", "it");
+    await expect(page.getByRole("heading", { level: 1, name: "Accedi" })).toBeVisible();
+    await page.getByLabel("Email").fill(USERS.planner.email);
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Accedi" }).click();
+    await expect(page.getByRole("navigation", { name: "Principale" })).toBeVisible();
+    await page.goto(`/ui#/customers?as_of=${ANCHOR}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Consegne clienti" })).toBeVisible();
+    await page.getByRole("button", { name: "EN" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Customer deliveries" })).toBeVisible();
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
   });
 });

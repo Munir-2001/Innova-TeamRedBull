@@ -23,18 +23,13 @@ const ALL: readonly Role[] = ROLES;
 
 /**
  * Every app route and the roles allowed on it. Deny by default: a route missing here is
- * forbidden for everyone, so a new screen cannot ship without a deliberate role decision.
+ * forbidden for everyone. The screens inside /ui are decided per role by `screensFor`
+ * (`lib/ui-api.ts`) and enforced on every `/api/ui/*` data route.
  * A key matches itself and its sub-paths ("/" matches only itself).
  */
 export const ROUTE_ROLES: Readonly<Record<string, readonly Role[]>> = {
-  "/": ALL,
-  "/orders": ALL,
-  "/events": ALL, // delay event detail, opened from Today
-  "/customers": ALL,
+  "/ui": ALL, // the system/ui app (public/ui), the only frontend: its HTML, scripts and styles need a session
   "/forbidden": ALL,
-  "/ui": ALL, // the system/ui bundle (public/ui): its HTML, scripts and styles need a session
-  "/simulation": ["admin", "mrp_controller", "controller"], // simulation mode only (#51); controller = mrp_controller (legacy)
-  "/settings": ["admin"], // includes /settings/assignments (supplier assignments)
 };
 
 function matches(pathname: string, route: string): boolean {
