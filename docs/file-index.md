@@ -18,7 +18,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 10 · Planner decides](#step-10--planner-decides) | 58 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 98 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 83 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 84 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
 | [Docs and results](#docs-and-results) | 88 |
 
@@ -498,6 +498,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/tests/test_stock_reader.py`](../system/agent/tests/test_stock_reader.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_run.py`](../system/agent/tests/test_stock_run.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_settings.py`](../system/agent/tests/test_stock_settings.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_stock_tools.py`](../system/agent/tests/test_stock_tools.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_working_days_engine.py`](../system/agent/tests/test_working_days_engine.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/tools_helpers.py`](../system/agent/tests/tools_helpers.py) | Test helper: shared fixture package for tool tests | — | — |
 | [`system/web/e2e/global-setup.ts`](../system/web/e2e/global-setup.ts) | e2e setup: fresh test DB and one user per role | — | — |
