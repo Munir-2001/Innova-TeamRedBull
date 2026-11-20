@@ -22,6 +22,7 @@ function show(detail: Detail = makeDetail(), links: ImpactLink[] = [makeLink(1)]
   mocked.event.mockResolvedValue(detail);
   if (!mocked.links.getMockImplementation()) mocked.links.mockResolvedValue({ key: KEY, items: links, total: links.length });
   if (!mocked.decisions.getMockImplementation()) mocked.decisions.mockResolvedValue({ key: KEY, items: [] });
+  if (!mocked.mrp.getMockImplementation()) mocked.mrp.mockResolvedValue({ key: KEY, orders: links.length, with_proposal: 0, items: [] });
   return render(<EventDetail me={makeMe()} lang="en" asOf={DAY} mode="announced" route={ROUTE} notify={notify} {...over} />);
 }
 
@@ -286,5 +287,88 @@ describe("event detail: states", () => {
     const summary = await screen.findByRole("region", { name: "Riepilogo evento" });
     expect(within(summary).getAllByText("nostra stima")).toHaveLength(2);
     expect(screen.getByTestId("nothing-sent")).toHaveTextContent("Nulla viene inviato dallo strumento: decidi tu cosa esce dalla tua casella.");
+  });
+});
+
+describe("event detail: live data (descriptions, server totals, email text, Cyberplan)", () => {
+  it("shows the item description next to the code, on the event and in the tree", async () => {
+    mocked.links.mockResolvedValue({ key: KEY, items: [makeLink(1)], total: 1, item_descriptions: { "COMP-1": "Invented component", "FG-1": "Invented product" } });
+    show(makeDetail({ item_descriptions: { "ITEM-1": "Invented item" } }));
+    const summary = await screen.findByRole("region", { name: "Event summary" });
+    expect(within(summary).getByTestId("item-description")).toHaveTextContent("Invented item");
+    const path = await waitFor(() => {
+      const found = document.querySelector("li[data-link]");
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    expect(path).toHaveTextContent("Invented component");
+    expect(path).toHaveTextContent("FG-1 · Invented product");
+  });
+
+  it("no description: the code alone", async () => {
+    show();
+    const summary = await screen.findByRole("region", { name: "Event summary" });
+    expect(within(summary).queryByTestId("item-description")).toBeNull();
+  });
+
+  it("the customer-line counts are the server's, never a page's", async () => {
+    mocked.links.mockResolvedValue({ key: KEY, items: [makeLink(1)], total: 40, customer_lines_total: 5, customer_lines_late: 3 });
+    show();
+    const caption = await screen.findByTestId("customer-lines-caption");
+    expect(caption).toHaveTextContent("late: 3 of 5");
+    expect(caption).toHaveTextContent("lines shown: 1 of 5");
+  });
+
+  it("the email text: no box while the switch is off, nor for a predicted item", async () => {
+    show();
+    await screen.findByRole("region", { name: "Event summary" });
+    expect(screen.queryByTestId("email-box")).toBeNull();
+    for (const call of Object.values(mocked)) call.mockReset();
+    show(makeDetail({ source: "predicted" }), [makeLink(1)], { me: makeMe({ show_email_text: true }) });
+    await screen.findAllByRole("region", { name: "Event summary" });
+    expect(screen.queryByTestId("email-box")).toBeNull();
+    expect(mocked.emailText).not.toHaveBeenCalled();
+  });
+
+  it("the email text: asked on the click only, shown read-only, hidden again", async () => {
+    mocked.emailText.mockResolvedValue({ key: KEY, email_id: "1", body: "Invented email text\nsecond line" });
+    show(makeDetail(), [makeLink(1)], { me: makeMe({ show_email_text: true }) });
+    const box = await screen.findByTestId("email-box");
+    expect(mocked.emailText).not.toHaveBeenCalled();
+    await userEvent.click(within(box).getByRole("button", { name: "Show the email" }));
+    expect(await screen.findByTestId("email-text")).toHaveTextContent("Invented email text");
+    expect(mocked.emailText).toHaveBeenCalledWith(DAY, KEY, "announced");
+    expect(screen.queryByRole("textbox", { name: /email/i })).toBeNull(); // read-only, not editable
+    await userEvent.click(within(box).getByRole("button", { name: "Hide the email" }));
+    expect(screen.queryByTestId("email-text")).toBeNull();
+  });
+
+  it("the email text: an error is a message, not a crash", async () => {
+    mocked.emailText.mockRejectedValue(new ApiError("not_found", 404));
+    show(makeDetail(), [makeLink(1)], { me: makeMe({ show_email_text: true }) });
+    await userEvent.click(await screen.findByRole("button", { name: "Show the email" }));
+    expect(await within(screen.getByTestId("email-box")).findByRole("alert")).toBeInTheDocument();
+  });
+
+  it("Cyberplan's proposal sits in its own column next to our estimate", async () => {
+    mocked.mrp.mockResolvedValue({
+      key: KEY,
+      orders: 2,
+      with_proposal: 1,
+      items: [{ prod_code: "PROD-TEST-1", prod_item: "FG-1", new_completion: "2025-07-05", mrp_due: "2025-07-10", mrp_start: "2025-07-01", mrp_qty: 4, mrp_exported_on: "2025-06-12" }],
+    });
+    show();
+    const section = await screen.findByTestId("mrp-section");
+    expect(await within(section).findByTestId("mrp-count")).toHaveTextContent("with a proposal: 1 of 2 production orders");
+    expect(within(section).getByTestId("our-estimate")).toHaveTextContent("05/07/2025");
+    expect(within(section).getByTestId("mrp-due")).toHaveTextContent("10/07/2025");
+    expect(within(section).getByRole("columnheader", { name: /our estimate/ })).toBeInTheDocument();
+    expect(mocked.mrp).toHaveBeenCalledWith(DAY, KEY, "announced");
+  });
+
+  it("no Cyberplan message known on the day: says so", async () => {
+    show();
+    const section = await screen.findByTestId("mrp-section");
+    expect(await within(section).findByText(/No Cyberplan move message is known/)).toBeInTheDocument();
   });
 });

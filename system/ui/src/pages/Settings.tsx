@@ -25,6 +25,56 @@ export function roleLabel(role: string, lang: Lang): string {
   return key in ui[lang] ? ui[lang][key] : role;
 }
 
+/** The roles the running model knows (the agent refuses any other). */
+export const MODEL_ROLES: Record<"legacy" | "v2", readonly string[]> = {
+  legacy: ["planner", "controller", "admin"],
+  v2: ["buyer", "mrp_controller", "sales", "admin"],
+};
+
+/** Change one user's role (admin): the server writes one audit row and refuses the admin's own role. */
+function RoleForm({ user, roles, lang, onSaved }: { user: AssignedUser; roles: readonly string[]; lang: Lang; onSaved: (saved: AssignedUser) => void }) {
+  const t = ui[lang];
+  const [role, setRole] = useState(user.role);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = () => {
+    setPending(true);
+    setError(null);
+    api.setRole(user.id, role).then(
+      (saved) => {
+        setPending(false);
+        onSaved(saved);
+      },
+      (failure: unknown) => {
+        setPending(false);
+        const code = failure instanceof ApiError ? failure.code : "agent_error";
+        setError(code === "changed" ? t.ownRole : errorText(code, lang, ""));
+      },
+    );
+  };
+
+  return (
+    <div className="role-edit">
+      <select aria-label={fill(t.changeRole, { name: user.display_name })} value={role} onChange={(event) => setRole(event.target.value)}>
+        {roles.map((name) => (
+          <option value={name} key={name}>
+            {roleLabel(name, lang)}
+          </option>
+        ))}
+      </select>
+      <button className="state-action" disabled={pending || role === user.role} onClick={save}>
+        {pending ? t.saving : t.saveRole}
+      </button>
+      {error && (
+        <p className="inline-alert" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** The supplier accounts and buyer codes of one scoped user; the server and the agent check them again. */
 function AssignmentForm({ user, lang, onSaved }: { user: AssignedUser; lang: Lang; onSaved: (saved: AssignedUser) => void }) {
   const t = ui[lang];
@@ -127,7 +177,19 @@ export function Settings({ me, lang, route, notify }: PageProps) {
                     <tr key={user.id} data-user={user.id}>
                       <th scope="row">{user.display_name}</th>
                       <td>{user.email}</td>
-                      <td>{roleLabel(user.role, lang)}</td>
+                      <td>
+                        {roleLabel(user.role, lang)}
+                        <RoleForm
+                          user={user}
+                          roles={MODEL_ROLES[users.data.role_model]}
+                          lang={lang}
+                          key={`${user.id}|${user.role}`}
+                          onSaved={(next) => {
+                            setSaved((all) => ({ ...all, [next.id]: next }));
+                            notify(t.roleSaved);
+                          }}
+                        />
+                      </td>
                       <td>
                         {user.scoped ? (
                           <>

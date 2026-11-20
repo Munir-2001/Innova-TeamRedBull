@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api } from "../api/client";
 import type { EventCard, PlannerGroup } from "../api/types";
 import { useLoad } from "../api/useLoad";
-import { fill, fmtDay, fmtPct } from "../format";
+import { describe, fill, fmtDay, fmtPct } from "../format";
 import { ui } from "../i18n";
 import { formatRoute } from "../route";
 import { ByHandMark, SourceBadge, UrgencyBadge } from "../ui/Badges";
@@ -38,6 +38,7 @@ export function Today({ me, lang, asOf, mode, route }: PageProps) {
       {events.state === "ok" &&
         (() => {
           const { items, summary, scope } = events.data;
+          const descriptions = events.data.item_descriptions;
           const total = summary.announced + summary.predicted;
           if (items.length === 0) {
             return (
@@ -101,7 +102,7 @@ export function Today({ me, lang, asOf, mode, route }: PageProps) {
                       </span>
                       <span className="tabbed-case-supplier">
                         <strong>{card.supplier}</strong>
-                        <small>{card.item ? `${card.order_code} · ${card.item}` : card.order_code}</small>
+                        <small>{[card.order_code, card.item, describe(card.item, descriptions)].filter(Boolean).join(" · ")}</small>
                       </span>
                       <span className="tabbed-case-summary">
                         <strong>{card.reason_line?.[lang] ?? t[card.action]}</strong>

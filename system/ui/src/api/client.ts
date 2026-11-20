@@ -12,12 +12,14 @@ import type {
   DecisionsResponse,
   DraftUse,
   DraftUseResponse,
+  EmailText,
   EventDetail,
   EventsResponse,
   Lang,
   LinksResponse,
   Me,
   Mode,
+  MrpResponse,
   PlannerAction,
   SimInfo,
   SupplierDraft,
@@ -119,6 +121,9 @@ export const api = {
   event: (asOf: string, key: string, mode: Mode) => call<EventDetail>("GET", `/events/${enc(key)}`, { as_of: asOf, mode }),
   links: (asOf: string, key: string, mode: Mode) => call<LinksResponse>("GET", `/events/${enc(key)}/links`, { as_of: asOf, mode }),
   decisions: (asOf: string, key: string) => call<DecisionsResponse>("GET", `/events/${enc(key)}/decisions`, { as_of: asOf }),
+  /** Only on the planner's click, and only while the server's switch is on. */
+  emailText: (asOf: string, key: string, mode: Mode) => call<EmailText>("GET", `/events/${enc(key)}/email-text`, { as_of: asOf, mode }),
+  mrp: (asOf: string, key: string, mode: Mode) => call<MrpResponse>("GET", `/events/${enc(key)}/mrp`, { as_of: asOf, mode }),
   /** No actor in the body: the server takes it from the session. */
   decide: (asOf: string, key: string, mode: Mode, body: { planner_action: PlannerAction; event_key: string; reason: string }) =>
     call<DecisionResponse>("POST", `/events/${enc(key)}/decisions`, { as_of: asOf, mode }, body),
@@ -138,6 +143,8 @@ export const api = {
   users: () => call<AdminUsers>("GET", "/admin/users", {}),
   assign: (id: number, body: { suppliers: string[]; buyer_codes: string[] }) =>
     call<AssignedUser>("POST", `/admin/users/${id}`, {}, body),
+  /** Admin: one audit row with the old and the new role; never the caller's own role. */
+  setRole: (id: number, role: string) => call<AssignedUser>("POST", `/admin/users/${id}/role`, {}, { role }),
   signOut: () => call<{ ok: boolean }>("POST", "/sign-out", {}, {}),
 };
 export type Api = typeof api;

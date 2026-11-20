@@ -87,3 +87,36 @@ describe("Settings: users, roles and supplier assignments", () => {
     expect(roleLabel("other", "it")).toBe("other");
   });
 });
+
+describe("Settings: roles", () => {
+  it("changes a role through the server, then shows the saved role", async () => {
+    mocked.users.mockResolvedValue(USERS);
+    mocked.setRole.mockResolvedValue({ ...USERS.users[1], role: "sales", scoped: false });
+    show();
+    const select = await screen.findByLabelText("Change the role of Test Buyer");
+    expect(within(select).getAllByRole("option").map((o) => o.getAttribute("value"))).toEqual(["buyer", "mrp_controller", "sales", "admin"]);
+    await userEvent.selectOptions(select, "sales");
+    await userEvent.click(within(select.closest(".role-edit") as HTMLElement).getByRole("button", { name: "Save role" }));
+    expect(mocked.setRole).toHaveBeenCalledWith(2, "sales");
+    await waitFor(() => expect(notify).toHaveBeenCalledWith("Role saved"));
+    const row = screen.getByLabelText("Change the role of Test Buyer").closest("tr") as HTMLElement;
+    expect(row).toHaveTextContent("sees every supplier"); // sales is not a scoped role
+  });
+
+  it("the server refuses the admin's own role: says so", async () => {
+    mocked.users.mockResolvedValue(USERS);
+    mocked.setRole.mockRejectedValue(new ApiError("changed", 409));
+    show();
+    const select = await screen.findByLabelText("Change the role of Test Admin");
+    await userEvent.selectOptions(select, "buyer");
+    await userEvent.click(within(select.closest(".role-edit") as HTMLElement).getByRole("button", { name: "Save role" }));
+    expect(await screen.findByText("You cannot change your own role.")).toBeInTheDocument();
+  });
+
+  it("the legacy model offers the legacy roles", async () => {
+    mocked.users.mockResolvedValue({ ...USERS, role_model: "legacy", users: [{ ...USERS.users[0], role: "admin" }, { ...USERS.users[1], role: "planner" }] });
+    show();
+    const select = await screen.findByLabelText("Change the role of Test Buyer");
+    expect(within(select).getAllByRole("option").map((o) => o.getAttribute("value"))).toEqual(["planner", "controller", "admin"]);
+  });
+});
