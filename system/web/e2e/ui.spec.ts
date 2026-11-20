@@ -159,6 +159,26 @@ test.describe("system/ui behind the login", () => {
     expect(form.status()).toBe(403);
   });
 
+  test("Orders at risk lists every item of the day by priority, with the summary's counts", async ({ page }) => {
+    await signIn(page, "planner");
+    await page.goto(`/ui#/orders?as_of=${ANCHOR}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Orders at risk" })).toBeVisible();
+    const { items, summary } = await eventsOf(page, ANCHOR);
+    const rows = page.locator("tr[data-row]");
+    await expect(rows).toHaveCount(items.length);
+    const top = [...items].sort((a, b) => b.priority - a.priority)[0];
+    await expect(rows.first()).toHaveAttribute("data-row", top.key);
+    await expect(page.locator('tr[data-source="announced"]')).toHaveCount(summary.announced);
+    await expect(page.locator('tr[data-source="predicted"]')).toHaveCount(summary.predicted);
+    await expect(page.locator('[data-tile="total"] b')).toHaveText(String(summary.announced + summary.predicted));
+    expect(await violations(page)).toEqual([]);
+    // a row opens its event, and the navigation keeps the day
+    await rows.first().getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`#/events/${top.key}\\?as_of=${ANCHOR}$`));
+    await expect(page.getByTestId("links-count")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Today" })).toHaveAttribute("href", `#/?as_of=${ANCHOR}`);
+  });
+
   test("/api/ui/me gives the capabilities, never the user's email", async ({ page }) => {
     await signIn(page, "planner");
     const me = (await (await page.request.get("/api/ui/me")).json()) as { capabilities: string[]; name: string };
