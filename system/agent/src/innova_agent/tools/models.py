@@ -167,7 +167,11 @@ class StockAndSupplyInput(Strict):
     item: str
     as_of: date
     until: date | None = Field(default=None, description="keep lines due on or before this")
-    exclude: PoLineRef | None = Field(default=None, description="the delayed line itself")
+    exclude: PoLineRef | None = Field(
+        default=None,
+        description="the delayed line itself; with STOCK_MODE=on its delivery warehouse is the "
+        "one whose stock is read",
+    )
 
 
 class SupplyLine(Strict):
@@ -180,8 +184,23 @@ class SupplyLine(Strict):
 
 class StockAndSupplyOutput(ToolOutput):
     item: str
-    stock: float | None = Field(description="free stock at as_of; null = unknown")
+    stock: float | None = Field(
+        description="free stock at as_of; null = unknown. With STOCK_MODE=on: what the engine "
+        "gives to the demands (our estimate, after the clamp at 0 and the overdue needs)"
+    )
     stock_known: bool
+    stock_on_hand: float | None = Field(
+        default=None, description="STOCK_MODE=on: the balance as read (may be negative)"
+    )
+    stock_overdue_qty: float | None = Field(
+        default=None, description="STOCK_MODE=on: open demand overdue at as_of, served first"
+    )
+    stock_day: date | None = Field(default=None, description="STOCK_MODE=on: day of the balance")
+    stock_note: str | None = Field(
+        default=None,
+        description="STOCK_MODE=on: ok / negative (counted as 0) / unknown_<why>; null = the "
+        "engine does not read stock (STOCK_MODE=off)",
+    )
     supply: tuple[SupplyLine, ...]
 
 

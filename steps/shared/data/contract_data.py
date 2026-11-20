@@ -100,6 +100,7 @@ class ContractData:
         self._lookup: Lookup | None = None if fast else BASELINE
         self._received: dict[str | None, tuple[list[date], list[tuple[date, date]]]] = {}
         self._stock: dict[tuple[str | None, date], float | None] = {}
+        self._readings: dict[tuple[Any, ...], StockReading] = {}
         self._risk: OrderedDict[tuple[date, str], list[Row]] = OrderedDict()
         self._pseudo: OrderedDict[tuple[tuple[Any, ...], ...], EngineTables] = OrderedDict()
         self._supplier_languages: dict[str, str] | None = None
@@ -198,7 +199,13 @@ class ContractData:
         """The stock table is opened only in stock mode: `off` never reads it."""
         if self._cfg.stock_mode != "on" or events.num_rows == 0:
             return {}
-        return stock_readings(self._con, events, self._cfg, self._package.tables)
+        out = stock_readings(self._con, events, self._cfg, self._package.tables)
+        if self._fast:
+            # a reading depends on (item, day, PO line) alone: the tool's later read of the
+            # same event (`stock_reading`) is answered from here, not by one query per event
+            for e in events.select(["event_id", "item", "as_of", "a", "s", "n", "r"]).to_pylist():
+                self._readings[_reading_key(e["item"], e["as_of"], e)] = out[int(e["event_id"])]
+        return out
 
     def _built(self) -> _Engine:
         if self._engine is None:
@@ -243,6 +250,17 @@ class ContractData:
     # Step 5 · Stock and other supply:
     def stock_supply(self, event_id: int) -> StockReading | None:
         return self._built().stock.get(int(event_id))
+
+    # Step 5 · Stock and other supply:
+    def stock_reading(self, item: str, as_of: date, key: PoLineKey | None) -> StockReading | None:
+        if self._cfg.stock_mode != "on":
+            return None
+        a, s, n, r = key if key is not None else (None, None, None, None)
+        row = {"event_id": 0, "as_of": as_of, "item": item, "a": a, "s": s, "n": n, "r": r}
+        memo = _reading_key(item, as_of, row)
+        if self._fast and memo in self._readings:
+            return self._readings[memo]
+        return self.stock_readings_for([row])[0]
 
     # Step 5 · Stock and other supply:
     def stock_readings_for(self, events: list[Row]) -> dict[int, StockReading]:
@@ -427,6 +445,11 @@ class ContractData:
             "ORDER BY 1"
         )
         return tuple(str(r["s"]) for r in rows)
+
+
+def _reading_key(item: str | None, as_of: date, line: Row) -> tuple[Any, ...]:
+    # a missing series is '' on a PO line ref and may be null on an event row: one key for both
+    return (norm(item), as_of, *(norm(line[c]) or "" for c in ("a", "s", "n", "r")))
 
 
 def _remember[K, V](memo: "OrderedDict[K, V]", key: K, value: V) -> None:
