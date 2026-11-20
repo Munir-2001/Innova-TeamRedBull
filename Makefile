@@ -16,6 +16,7 @@ endif
 
 AGENT := system/agent
 WEB := system/web
+UI := system/ui
 DATA_DIR ?= $(AGENT)/var/synthetic
 export DATA_DIR := $(abspath $(DATA_DIR))
 COMPOSE := docker compose
@@ -33,7 +34,7 @@ $(foreach kv,$(PROFILE_VARS),$(eval $(PROFILE_TARGETS): export $(kv)))
 endif
 
 .PHONY: help setup env need-env whereami dev down reload-data logs db-up db-shell data-shell migrate seed-synthetic contract-check create-admin \
-        test test-agent test-web test-e2e lint import screenshots impact-run impact-compare eval-cases \
+        test test-agent test-web test-ui ui-build test-e2e lint import screenshots impact-run impact-compare eval-cases \
         eval-assistant seed-real bench bench-web nightly step-docs step-docs-check trace check hooks \
         guard link-replay simulate sim-compare readings-import
 
@@ -73,6 +74,7 @@ whereami: ## Machine profile, DATA_DIR, synthetic/real marker and flags (no data
 setup: env ## Install agent + web dependencies and the Playwright browser
 	cd $(AGENT) && uv sync
 	cd $(WEB) && pnpm install && pnpm exec playwright install chromium
+	cd $(UI) && pnpm install
 
 # Fail early with the fix instead of a wall of DB auth errors (no .env = no DB password).
 need-env:
@@ -125,15 +127,23 @@ create-admin: ## Create an admin user: make create-admin EMAIL=... NAME=... (pro
 	@test -n "$(EMAIL)" -a -n "$(NAME)" || (echo "usage: make create-admin EMAIL=... NAME=..." && exit 1)
 	$(COMPOSE) run --rm -it agent-api innova-agent create-user --email "$(EMAIL)" --name "$(NAME)" --role admin
 
-lint: ## Lint and type-check both apps
+lint: ## Lint and type-check the agent, the web and the UI
 	cd $(AGENT) && uv run ruff check src tests scripts ../silver ../../steps && uv run ruff format --check src tests scripts alembic ../silver ../../steps && uv run mypy src scripts ../../steps && uv run mypy --strict ../silver/export_results.py
 	cd $(WEB) && pnpm lint && pnpm typecheck
+	cd $(UI) && pnpm lint && pnpm typecheck
 
 test-agent: db-up ## pytest (unit + Postgres integration), coverage >= 80%
 	cd $(AGENT) && uv run pytest
 
 test-web: ## Vitest unit tests, coverage >= 80%
 	cd $(WEB) && pnpm test
+
+test-ui: ## Vitest unit tests of system/ui (generated fixtures only)
+	cd $(UI) && pnpm test
+
+# The web serves the bundle from its public folder (git-ignored): one build for dev, Docker and e2e.
+ui-build: ## Build system/ui into system/web/public/ui (served at /ui/ behind the login)
+	cd $(UI) && pnpm install --frozen-lockfile && pnpm build
 
 # The e2e/screenshot data dir must hold the analytics store with its synthetic marker (MANIFEST.json,
 # which MACHINE=laptop requires) AND the current contract package
@@ -144,7 +154,7 @@ test-e2e: db-up ## Playwright: auth, roles and every screen against a real agent
 	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(CURDIR)/$(AGENT)/var/synthetic
 	cd $(WEB) && pnpm test:e2e
 
-test: need-env lint step-docs-check test-agent test-web test-e2e ## Everything a phase must pass
+test: need-env lint step-docs-check test-agent test-web test-ui test-e2e ## Everything a phase must pass
 
 screenshots: db-up ## Light/dark screenshots (synthetic data) into docs/screenshots; LANG=en for English (default it)
 	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(CURDIR)/$(AGENT)/var/synthetic
