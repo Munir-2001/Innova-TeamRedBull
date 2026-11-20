@@ -170,7 +170,15 @@ IMPACT_EVENT_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     # post-parity: value of the delay (`s09_proposal.value`), as exported, null when unknown
     ("value_customers_late", F64),
     ("value_po_delayed", F64),
+    # post-parity (stock, #1; `s05.stock`), all null with STOCK_MODE=off: the stock the engine
+    # gave to the demands (after the clamp at 0 and the overdue demand; null = unknown), the
+    # balance as read (may be negative), the overdue open demand served first, the day of the
+    # balance, and `ok` / `negative` / `unknown_<why>`
+    *_cols("stock_qty stock_on_hand stock_overdue_qty", F64),
+    ("stock_day", DATE),
+    ("stock_note", STR),
 )
+STOCK_EVENT_COLUMNS = ("stock_qty", "stock_on_hand", "stock_overdue_qty", "stock_day", "stock_note")
 
 
 def arrow_schema(columns: tuple[tuple[str, pa.DataType], ...]) -> pa.Schema:

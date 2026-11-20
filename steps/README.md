@@ -19,7 +19,7 @@ flowchart LR
   end
   subgraph MEASURE["MEASURE THE IMPACT (ERP data)"]
     direction TB
-    B5["<b>5 Stock and other supply</b><br/>in: po_lines, The delayed arrivals from step 04;…,…<br/>scripts: allocate.py, shortage.py, supply.py<br/>SQL on: events, po_lines<br/>out: other supply per event, Per demand: cover date with and…,…"]
+    B5["<b>5 Stock and other supply</b><br/>in: po_lines, The delayed arrivals from step 04;…,…<br/>scripts: allocate.py, shortage.py, stock.py, supply.py<br/>SQL on: events, po_lines, stock_projection<br/>out: other supply per event, Per demand: cover date with and…,…"]
     B6["<b>6 Production orders</b><br/>in: events, production_orders, production_components<br/>scripts: bom.py, demand.py, production.py<br/>SQL on: bom_line, events, item_master, prod_to_customer<br/>out: supply_demand_links, New completion per production…"]
     B7["<b>7 Customer orders</b><br/>in: mrp_pegging, prod_to_customer, customer_lines<br/>scripts: customer_links.py, margin.py<br/>SQL on: customer_lines, events, item_master, mrp_pegging<br/>out: supply_demand_links, impact_links"]
   end

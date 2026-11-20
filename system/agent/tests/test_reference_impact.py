@@ -22,6 +22,7 @@ from steps.shared.engine.schema import (
     IMPACT_EVENT_COLUMNS,
     IMPACT_LINK_COLUMNS,
     LINK_COLUMNS,
+    STOCK_EVENT_COLUMNS,
     EngineConfig,
 )
 
@@ -35,6 +36,7 @@ RISK = EngineConfig(arrival="risk")
 SUPPLIER = "21001010"
 
 Row = dict[str, Any]
+NO_STOCK: Row = dict.fromkeys(STOCK_EVENT_COLUMNS)  # the stock columns: null with STOCK_MODE=off
 
 
 def ev(**over: Any) -> Row:
@@ -284,6 +286,7 @@ def test_fan_out_counts_and_proposal() -> None:
         "max_delay_working_days": 12,  # Mon 26 Jan -> Wed 11 Feb 2026
         "value_customers_late": None,  # the hand-built links carry no line value
         "value_po_delayed": None,
+        **NO_STOCK,
     }
 
 
@@ -575,6 +578,7 @@ def test_no_links_gives_the_fixed_accept_row() -> None:
         "max_delay_working_days": 0,
         "value_customers_late": 0.0,
         "value_po_delayed": None,
+        **NO_STOCK,
     }
 
 

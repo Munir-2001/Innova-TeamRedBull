@@ -14,7 +14,12 @@ from innova_agent.api.localize import (
     risk_reason_text,
     trace_text,
 )
-from steps.s09_proposal.proposal import ACCEPT_REASON, CHASE_REASON, NO_DEMAND_REASON
+from steps.s09_proposal.proposal import (
+    ACCEPT_REASON,
+    ACCEPT_STOCK_REASON,
+    CHASE_REASON,
+    NO_DEMAND_REASON,
+)
 
 L = Localized
 
@@ -35,6 +40,14 @@ L = Localized
                 it="Verifica indipendente dalla giacenza: altre forniture coprono ogni fabbisogno "
                 "prima della nuova data.",
                 en=ACCEPT_REASON,
+            ),
+        ),
+        (
+            ACCEPT_STOCK_REASON,
+            L(
+                it="La giacenza (nostra stima) e le altre forniture coprono ogni fabbisogno "
+                "prima della nuova data.",
+                en=ACCEPT_STOCK_REASON,
             ),
         ),
         (

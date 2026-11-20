@@ -273,6 +273,22 @@ class ImpactSummary(Strict):
     value_po_delayed: float | None = Field(
         default=None, description="PO line value x delayed qty / ordered qty; null = unknown"
     )
+    stock_qty: float | None = Field(
+        default=None,
+        description="stock on hand the engine gave to the demands (our estimate; after the "
+        "clamp at 0 and the overdue needs); null = unknown or STOCK_MODE=off",
+    )
+    stock_on_hand: float | None = Field(
+        default=None, description="the balance as read (may be negative); null = unknown"
+    )
+    stock_overdue_qty: float | None = Field(
+        default=None, description="open demand overdue at as_of, served from the stock first"
+    )
+    stock_day: date | None = Field(default=None, description="the day of the stock balance")
+    stock_note: str | None = Field(
+        default=None,
+        description="ok / negative (counted as 0) / unknown_<why>; null = STOCK_MODE=off",
+    )
 
 
 class ImpactOutput(ToolOutput):
