@@ -38,7 +38,14 @@ import {
 } from "@/lib/api/events";
 import { SimClock, SimInfo } from "@/lib/api/sim";
 
-const TIMEOUT_MS = 10_000;
+export const TIMEOUT_MS = 10_000;
+/**
+ * `/ui/events-meta` alone may wait for the package's engine to be built once per data version
+ * (~11-13 s on the live package: at API start, while the agent's warm-up holds it, or after a
+ * new package). Every `/api/ui/*` call reads it first, so it alone gets a longer limit; the
+ * day's runs keep TIMEOUT_MS.
+ */
+export const META_TIMEOUT_MS = 30_000;
 
 export class AgentError extends Error {
   constructor(
@@ -67,12 +74,12 @@ export function buildQuery(params: Params): string {
   return s ? `?${s}` : "";
 }
 
-async function get<T extends z.ZodType>(path: string, schema: T, params: Params = {}): Promise<z.infer<T>> {
+async function get<T extends z.ZodType>(path: string, schema: T, params: Params = {}, timeoutMs = TIMEOUT_MS): Promise<z.infer<T>> {
   const { baseUrl, token } = agentConfig();
   const response = await fetch(`${baseUrl}${path}${buildQuery(params)}`, {
     headers: { "X-Internal-Token": token, ...(await userHeader()) },
     cache: "no-store",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (response.status === 404) throw new NotFoundError(`${path} not found`, 404);
   if (!response.ok) throw new AgentError(`agent ${path} failed with status ${response.status}`, response.status);
@@ -110,7 +117,7 @@ export const api = {
   search: (asOf: string, q: string) => get("/search", SearchResult, { as_of: asOf, q }),
   settings: (asOf: string) => get("/settings/overview", SettingsOverview, { as_of: asOf }),
   // impact events (#11): the day's announced and predicted items
-  eventsMeta: () => get("/ui/events-meta", EventsMeta),
+  eventsMeta: () => get("/ui/events-meta", EventsMeta, {}, META_TIMEOUT_MS),
   events: (asOf: string, mode: ArrivalMode, source: string) =>
     get("/ui/events", EventsResponse, { as_of: asOf, mode, source, limit: 1000 }),
   event: (asOf: string, key: string, mode: ArrivalMode) => get(`/ui/events/${enc(key)}`, EventDetail, { as_of: asOf, mode }),

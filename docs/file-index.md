@@ -18,7 +18,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 10 · Planner decides](#step-10--planner-decides) | 66 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 134 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 85 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 86 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
 | [Docs and results](#docs-and-results) | 88 |
 
@@ -560,6 +560,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/src/lib/fixtures.ts`](../system/web/src/lib/fixtures.ts) | Invented data for the unit tests | [`fixtures-components.test.tsx`](../system/web/tests/unit/fixtures-components.test.tsx) | — |
 | [`system/web/src/lib/utils.ts`](../system/web/src/lib/utils.ts) | cn() class-name helper | — | — |
 | [`system/web/src/lib/workdays.ts`](../system/web/src/lib/workdays.ts) | Italian working days, mirroring steps/shared/workdays.py | — | — |
+| [`system/web/tests/unit/api-client-timeout.test.ts`](../system/web/tests/unit/api-client-timeout.test.ts) | Vitest unit test or setup | — | — |
 | [`system/web/tests/unit/server-only-stub.ts`](../system/web/tests/unit/server-only-stub.ts) | Stub for server-only imports in unit tests | — | — |
 | [`system/web/tests/unit/setup.ts`](../system/web/tests/unit/setup.ts) | Vitest setup | — | — |
 

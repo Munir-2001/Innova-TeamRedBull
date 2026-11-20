@@ -10,6 +10,7 @@ Caches: one `ContractData` per data version (`readmodel.store.signature`), and a
 runs themselves (the package's DuckDB connection is not shared between threads).
 """
 
+import logging
 import threading
 from collections import OrderedDict
 from dataclasses import replace
@@ -66,6 +67,7 @@ from steps.shared.data.contract_data import ContractData, open_data
 from steps.shared.llm.provider import build_provider
 
 router = APIRouter(tags=["events"], dependencies=[Depends(require_internal_token)])
+log = logging.getLogger(__name__)
 
 MAX_RUNS = 32
 MAX_LIMIT = 1000
@@ -187,6 +189,25 @@ def item_day(data: ContractData, options: PipelineOptions) -> date | None:
         if options not in _item_days:
             _item_days[options] = last_day_with_items(data, data.last_complete_day, options)
         return _item_days[options]
+
+
+def warm_up(settings: Settings) -> None:
+    """Open the package, find Today's default day and run it once, so the first planner call
+    reads cached results. On the live package the first read builds the engine's links for
+    every delay event (~9.5 s, most of it the customer-link climb), more than the web's 10 s
+    limit allows on top of the day's run. Run in a background thread at API start (`api.main`);
+    a request that arrives meanwhile waits on the lock and then reads the same caches, never
+    builds them twice (the web gives `/ui/events-meta`, the call that waits, a longer limit)."""
+    try:
+        data = get_data(settings)
+    except HTTPException as exc:  # no or invalid package: every endpoint answers this 503 itself
+        log.info("warm-up skipped: the package is unavailable (%s)", exc.status_code)
+        return
+    options = PipelineOptions.from_settings(settings)  # mode announced, as the SPA opens
+    day = item_day(data, options)
+    if day is not None:
+        day_run(data, day, options, settings)
+    log.info("warm-up done")
 
 
 @router.get("/ui/events-meta", response_model=EventsMeta)
