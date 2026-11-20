@@ -391,3 +391,5 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 
 
 **20 Nov, fixes:** the 2 e2e failures were pre-existing on `unsupervised-build` (tests counted by the bare event id) and are fixed; e2e 46 passed, 5 skipped + scoping 3 passed. Today opens on the last day with items (live: 30/12/2025, 4 items). The engine is built at API start: on the live data the first day call answers in 0.0 s once warm, `/api/ui/me` waits ≤ ~9 s right after a start (30 s limit). Live smoke 71/71.
+
+**20 Nov, the whole app in Iadi's UI (`feat/ui`):** `system/ui` at `/ui` is the only frontend. New in the SPA: Customer deliveries (engine links by customer line, new agent endpoint `GET /ui/customer-impact`), the assistant panel on the event, Settings (users, roles, supplier assignments), the simulation band with the clock, sign-out; navigation and data by role (sales: Customer deliveries only, refused server-side elsewhere). Login, session-ended and forbidden pages in the same look. The old `system/web` screens are removed and their URLs redirect to `/ui`. Checks: see `plans_2026-11-20/ui/03-implementation.md` "Whole app in Iadi's UI".
