@@ -33,7 +33,12 @@ export type Me = {
   last_complete_day: string | null;
   synthetic: boolean;
   sim: { id: string; day: string } | null;
+  /** the email text may be shown (SHOW_EMAIL_TEXT on and email_bodies in the package) */
+  show_email_text?: boolean;
 };
+
+/** Item code -> description from the item reference; absent or empty without it. */
+export type Descriptions = Record<string, string>;
 
 export type RunSummary = {
   as_of: string;
@@ -79,6 +84,7 @@ export type EventsResponse = {
   summary: RunSummary;
   items: EventCard[];
   scope?: { suppliers: number; buyer_codes: number } | null;
+  item_descriptions?: Descriptions;
 };
 
 export type ImpactLink = {
@@ -105,7 +111,32 @@ export type ImpactLink = {
   confidence: Confidence | null;
 };
 
-export type LinksResponse = { key: string; items: ImpactLink[]; total: number };
+export type LinksResponse = {
+  key: string;
+  items: ImpactLink[];
+  total: number;
+  /** the server's counts over all the event's links (never a page's); absent from an older agent */
+  customer_lines_total?: number;
+  customer_lines_late?: number;
+  item_descriptions?: Descriptions;
+};
+
+/** The email's text, read-only (only while the server's switch is on). */
+export type EmailText = { key: string; email_id: string; body: string };
+
+/** Cyberplan's proposal per production order of the event, beside our estimate: two numbers, never mixed. */
+export type MrpProposal = {
+  prod_code: string;
+  prod_item: string | null;
+  /** our estimate */
+  new_completion: string | null;
+  /** Cyberplan (MRP) */
+  mrp_due: string;
+  mrp_start: string | null;
+  mrp_qty: number | null;
+  mrp_exported_on: string;
+};
+export type MrpResponse = { key: string; orders: number; with_proposal: number; items: MrpProposal[] };
 
 export type StockNote = string | null;
 
@@ -162,6 +193,7 @@ export type EventDetail = {
     trace: string[];
   };
   text: { reason: Localized; reason_line: Localized | null; trace: Localized[] };
+  item_descriptions?: Descriptions;
 };
 
 export type DecisionEntry = {

@@ -2,9 +2,9 @@ import { useState } from "react";
 
 import { ApiError, api, type ErrorCode } from "../api/client";
 import { session } from "../api/session";
-import type { DraftUse, EventDetail as Detail, ImpactLink, Lang, PlannerAction, SupplierDraft } from "../api/types";
+import type { Descriptions, DraftUse, EmailText, EventDetail as Detail, ImpactLink, Lang, PlannerAction, SupplierDraft } from "../api/types";
 import { useLoad } from "../api/useLoad";
-import { fill, fmtDay, fmtNum, fmtPct } from "../format";
+import { describe, fill, fmtDay, fmtNum, fmtPct } from "../format";
 import { ui, type UiKey } from "../i18n";
 import { formatRoute } from "../route";
 import { ByHandMark, SourceBadge, UrgencyBadge } from "../ui/Badges";
@@ -46,9 +46,11 @@ export function customerLines(links: ImpactLink[]): CustomerLine[] {
   return [...lines.values()].sort((a, b) => Number(b.late) - Number(a.late) || (a.slack ?? Infinity) - (b.slack ?? Infinity));
 }
 
-function LinkPath({ link, lang }: { link: ImpactLink; lang: Lang }) {
+function LinkPath({ link, lang, descriptions }: { link: ImpactLink; lang: Lang; descriptions?: Descriptions }) {
   const t = ui[lang];
   const late = isLate(link);
+  const needText = describe(link.need_item, descriptions);
+  const prodText = describe(link.prod_item, descriptions);
   return (
     <li className="impact-path" data-link data-late={late}>
       <div className="impact-node shipment-node">
@@ -58,6 +60,7 @@ function LinkPath({ link, lang }: { link: ImpactLink; lang: Lang }) {
         <div>
           <small>{t.component}</small>
           <strong>{link.need_item ?? "—"}</strong>
+          {needText && <span data-testid="item-description">{needText}</span>}
           <span>
             {t.need} {fmtDay(link.need_date, lang)} → {t.cover} {fmtDay(link.cover_new, lang)}
             <Est lang={lang} />
@@ -77,7 +80,7 @@ function LinkPath({ link, lang }: { link: ImpactLink; lang: Lang }) {
         <div>
           <small>{t.production}</small>
           <strong>{link.prod_code ?? "—"}</strong>
-          <span>{link.prod_item ?? "—"}</span>
+          <span>{prodText ? `${link.prod_item} · ${prodText}` : (link.prod_item ?? "—")}</span>
           <span>
             {t.plannedEnd} {fmtDay(link.d_plan_end, lang)} → {t.newCompletion} {fmtDay(link.new_completion, lang)}
             <Est lang={lang} />
@@ -122,6 +125,125 @@ function LinkPath({ link, lang }: { link: ImpactLink; lang: Lang }) {
         )}
       </div>
     </li>
+  );
+}
+
+type EmailState = { state: "idle" } | { state: "loading" } | { state: "ok"; email: EmailText } | { state: "error"; code: ErrorCode };
+
+/**
+ * The supplier's email as received, read-only, asked for on the planner's click only and only
+ * when the server says the text may be shown (SHOW_EMAIL_TEXT). It stays on this page: never
+ * copied, stored or logged here.
+ */
+function EmailBox({ detail, lang, asOf, mode }: { detail: Detail } & Pick<PageProps, "lang" | "asOf" | "mode">) {
+  const t = ui[lang];
+  const [box, setBox] = useState<EmailState>({ state: "idle" });
+
+  const show = () => {
+    setBox({ state: "loading" });
+    api.emailText(asOf, detail.key, mode).then(
+      (email) => setBox({ state: "ok", email }),
+      (error: unknown) => setBox({ state: "error", code: error instanceof ApiError ? error.code : "agent_error" }),
+    );
+  };
+
+  return (
+    <section className="detail-section" aria-label={t.emailTitle} data-testid="email-box">
+      <div className="detail-section-title">
+        <div>
+          <span className="detail-label">{t.emailTitle}</span>
+        </div>
+        {box.state === "ok" ? (
+          <button className="state-action" onClick={() => setBox({ state: "idle" })}>
+            {t.hideEmail}
+          </button>
+        ) : (
+          box.state !== "loading" && (
+            <button className="state-action" onClick={show}>
+              {t.showEmail}
+            </button>
+          )
+        )}
+      </div>
+      {box.state === "loading" && <Loading lang={lang} />}
+      {box.state === "error" && (
+        <p className="inline-alert" role="alert">
+          {errorText(box.code, lang, asOf)}
+        </p>
+      )}
+      {box.state === "ok" && (
+        <>
+          <p className="links-count">{t.emailReadOnly}</p>
+          <pre className="email-text" data-testid="email-text">
+            {box.email.body}
+          </pre>
+        </>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Cyberplan's own proposal for the production orders of the event (its move messages known on
+ * the day), in its own columns next to our estimate: the two are never mixed into one number.
+ */
+function MrpSection({ eventKey, lang, asOf, mode, descriptions }: { eventKey: string; descriptions?: Descriptions } & Pick<PageProps, "lang" | "asOf" | "mode">) {
+  const t = ui[lang];
+  const mrp = useLoad(`mrp|${eventKey}|${asOf}|${mode}`, () => api.mrp(asOf, eventKey, mode));
+  return (
+    <section className="detail-section" aria-label={t.mrpTitle} data-testid="mrp-section">
+      <div className="detail-section-title">
+        <div>
+          <span className="detail-label">{t.mrpTitle}</span>
+        </div>
+        {mrp.state === "ok" && (
+          <span className="message-count" data-testid="mrp-count">
+            {fill(t.mrpCount, { n: mrp.data.with_proposal, total: mrp.data.orders })}
+          </span>
+        )}
+      </div>
+      <p className="links-count">{t.mrpNote}</p>
+      {mrp.state === "loading" && <Loading lang={lang} />}
+      {mrp.state === "error" && (
+        <p className="inline-alert" role="alert">
+          {errorText(mrp.code, lang, asOf)}
+        </p>
+      )}
+      {mrp.state === "ok" &&
+        (mrp.data.items.length === 0 ? (
+          <p className="inline-alert">{t.mrpNone}</p>
+        ) : (
+          <table className="customer-lines mrp-table">
+            <thead>
+              <tr>
+                <th scope="col">{t.colProdOrder}</th>
+                <th scope="col">
+                  {t.colOurEstimate} <Est lang={lang} />
+                </th>
+                <th scope="col">{t.colMrpDue}</th>
+                <th scope="col">{t.colMrpStart}</th>
+                <th scope="col">{t.colMrpExported}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {mrp.data.items.map((row) => {
+                const text = describe(row.prod_item, descriptions);
+                return (
+                  <tr key={row.prod_code} data-mrp-row>
+                    <th scope="row">
+                      {row.prod_code} <small>{[row.prod_item, text].filter(Boolean).join(" · ")}</small>
+                    </th>
+                    <td data-testid="our-estimate">{fmtDay(row.new_completion, lang)}</td>
+                    <td data-testid="mrp-due">{fmtDay(row.mrp_due, lang)}</td>
+                    <td>{fmtDay(row.mrp_start, lang)}</td>
+                    <td>{fmtDay(row.mrp_exported_on, lang)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ))}
+    </section>
   );
 }
 
@@ -359,7 +481,10 @@ export function EventDetail({ me, lang, asOf, mode, route, notify }: PageProps) 
           </div>
         </div>
         <dl className="email-meta event-facts">
-          <Fact label={t.item}>{event.item ?? "—"}</Fact>
+          <Fact label={t.item}>
+            {event.item ?? "—"}
+            {describe(event.item, item.item_descriptions) && <small data-testid="item-description"> · {describe(event.item, item.item_descriptions)}</small>}
+          </Fact>
           <Fact label={t.qty}>{fmtNum(event.qty_used, lang, 2)}</Fact>
           <Fact label={t.originalPromise}>{fmtDay(event.d_original, lang)}</Fact>
           <Fact label={t.newDate}>{fmtDay(event.new_date, lang)}</Fact>
@@ -391,6 +516,8 @@ export function EventDetail({ me, lang, asOf, mode, route, notify }: PageProps) 
         </dl>
       </section>
 
+      {me.show_email_text && item.source === "announced" && <EmailBox detail={item} lang={lang} asOf={asOf} mode={mode} key={item.event_key} />}
+
       <section className="detail-section" aria-label={t.impact}>
         <div className="detail-section-title">
           <div>
@@ -409,6 +536,9 @@ export function EventDetail({ me, lang, asOf, mode, route, notify }: PageProps) 
             const all = links.data.items;
             const total = links.data.total || all.length;
             const lines = customerLines(all);
+            // the server counts over every link of the event; a page's rows never set the numbers
+            const linesTotal = links.data.customer_lines_total ?? lines.length;
+            const linesLate = links.data.customer_lines_late ?? summary.customer_lines_hit;
             return (
               <>
                 {all.length === 0 ? (
@@ -419,7 +549,7 @@ export function EventDetail({ me, lang, asOf, mode, route, notify }: PageProps) 
                 ) : (
                   <ul className="impact-cascade" aria-label={t.impactTitle}>
                     {all.slice(0, linksShown).map((link, index) => (
-                      <LinkPath link={link} lang={lang} key={index} />
+                      <LinkPath link={link} lang={lang} descriptions={links.data.item_descriptions} key={index} />
                     ))}
                   </ul>
                 )}
@@ -433,8 +563,9 @@ export function EventDetail({ me, lang, asOf, mode, route, notify }: PageProps) 
                 </p>
                 {lines.length > 0 && (
                   <table className="customer-lines">
-                    <caption>
-                      {t.customerLines} · {fill(t.customerLinesCount, { late: lines.filter((line) => line.late).length, total: lines.length })}
+                    <caption data-testid="customer-lines-caption">
+                      {t.customerLines} · {fill(t.customerLinesCount, { late: linesLate, total: linesTotal })}
+                      {lines.length < linesTotal && <> · {fill(t.customerLinesShown, { n: lines.length, total: linesTotal })}</>}
                     </caption>
                     <thead>
                       <tr>
@@ -465,6 +596,8 @@ export function EventDetail({ me, lang, asOf, mode, route, notify }: PageProps) 
             );
           })()}
       </section>
+
+      <MrpSection eventKey={key} lang={lang} asOf={asOf} mode={mode} descriptions={links.state === "ok" ? links.data.item_descriptions : undefined} />
 
       <section className="detail-section suggested-section" aria-label={t.proposal}>
         <div className="detail-section-title">

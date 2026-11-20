@@ -1,6 +1,6 @@
 import { api } from "../api/client";
 import { useLoad } from "../api/useLoad";
-import { fill, fmtDay, fmtNum, fmtPct } from "../format";
+import { describe, fill, fmtDay, fmtNum, fmtPct } from "../format";
 import { ui } from "../i18n";
 import { formatRoute } from "../route";
 import { ByHandMark, SourceBadge, UrgencyBadge } from "../ui/Badges";
@@ -34,6 +34,7 @@ export function OrdersAtRisk({ me, lang, asOf, mode, route }: PageProps) {
           const total = summary.announced + summary.predicted;
           // the engine's number decides the order; equal priorities keep the engine's order
           const items = [...events.data.items].sort((a, b) => b.priority - a.priority);
+          const descriptions = events.data.item_descriptions;
           const tiles = [
             { id: "total", tone: "red", icon: "package", value: total, label: t.openRisks },
             { id: "announced", tone: "amber", icon: "mail", value: summary.announced, label: t.announcedByEmail },
@@ -104,6 +105,7 @@ export function OrdersAtRisk({ me, lang, asOf, mode, route }: PageProps) {
                             <td>{card.supplier}</td>
                             <td>
                               <strong>{card.item ?? "—"}</strong>
+                              {describe(card.item, descriptions) && <small data-testid="item-description">{describe(card.item, descriptions)}</small>}
                               <small>{t[card.action]}</small>
                             </td>
                             <td>{fmtDay(card.d_original, lang)}</td>

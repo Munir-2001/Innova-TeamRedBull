@@ -20,6 +20,11 @@ export function fmtPct(share: number | null | undefined, lang: Lang): string {
   return `${fmtNum(share * 100, lang)}%`;
 }
 
+/** The item's description from the item reference (absent: none, the code stands alone). */
+export function describe(code: string | null | undefined, descriptions: Record<string, string> | undefined): string | null {
+  return code ? (descriptions?.[code] ?? null) : null;
+}
+
 /** `{name}` placeholders of a dictionary text. */
 export function fill(text: string, vars: Record<string, string | number>): string {
   return text.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));

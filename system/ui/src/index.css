@@ -4343,3 +4343,36 @@ ul.impact-cascade {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* live data (20 Nov): the email as received, Cyberplan's proposal table, the role picker */
+.email-text {
+  max-height: 360px;
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  overflow: auto;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f8faf9;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.mrp-table td {
+  font-variant-numeric: tabular-nums;
+}
+.role-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+}
+.role-edit select {
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
