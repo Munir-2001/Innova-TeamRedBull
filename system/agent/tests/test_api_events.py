@@ -430,3 +430,44 @@ def test_same_day_runs_once(client: TestClient, monkeypatch: pytest.MonkeyPatch)
     assert len(calls) == 1 and second["summary"] == first["summary"]
     get(client, "/ui/events", mode="with_slip")
     assert len(calls) == 2
+
+
+# ---------------------------------------------------------------- warm-up at API start
+def test_warm_up_runs_the_default_day_once(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from innova_agent.config import get_settings
+
+    calls: list[date] = []
+
+    def counted(*args: Any, **kwargs: Any) -> DailyRun:
+        calls.append(args[1])
+        return run_daily_triage(*args, **kwargs)
+
+    monkeypatch.setattr(events_api, "run_daily_triage", counted)
+    events_api.warm_up(get_settings())
+    day = get(client, "/ui/events-meta", as_of=None)["last_day_with_items"]
+    assert calls == [date.fromisoformat(day)]
+    assert get(client, "/ui/events", as_of=day)["items"]
+    assert len(calls) == 1  # the planner's first call reads the warm run
+
+
+def test_warm_up_without_a_package_does_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from innova_agent.config import get_settings
+
+    for _ in _client(tmp_path, monkeypatch):
+        events_api.warm_up(get_settings())  # no raise: the endpoints answer 503 themselves
+
+
+def test_api_start_warms_up_in_the_background(
+    package_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    started = threading.Event()
+    monkeypatch.setattr(events_api, "warm_up", lambda _settings: started.set())
+    for c in _client(package_dir, monkeypatch):
+        with c:  # the lifespan runs on enter
+            assert started.wait(5)
