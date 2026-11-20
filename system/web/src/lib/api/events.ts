@@ -167,6 +167,8 @@ export const LinksResponse = z.object({
   event_id: z.number().int(),
   event_key: z.string().optional(),
   items: z.array(ImpactLink),
+  /** links of the event before paging; an older agent sends none */
+  total: z.number().int().default(0),
 });
 
 const ArrivalPart = z.object({ on: isoDate, qty: z.number() });
@@ -215,6 +217,18 @@ export const EventDetail = z.object({
     })
     .nullable()
     .default(null),
+  /** the engine's stock reading of the event item (STOCK_MODE); optional so an older agent still parses */
+  supply: z
+    .object({
+      stock: z.number().nullable(),
+      stock_known: z.boolean(),
+      stock_on_hand: z.number().nullable().default(null),
+      stock_overdue_qty: z.number().nullable().default(null),
+      stock_day: isoDate.nullable().default(null),
+      /** ok / negative (counted as 0) / unknown_<why>; null = the engine does not read stock */
+      stock_note: z.string().nullable().default(null),
+    })
+    .optional(),
   arrival: z.object({
     mode: ArrivalMode,
     d_original: isoDate.nullable(),
@@ -238,6 +252,12 @@ export const EventDetail = z.object({
       value_customers_late: z.number().nullable().default(null),
       /** PO line value x delayed qty / ordered qty; null = unknown */
       value_po_delayed: z.number().nullable().default(null),
+      /** what the engine gave to the demands (our estimate); null = unknown or STOCK_MODE=off */
+      stock_qty: z.number().nullable().default(null),
+      stock_on_hand: z.number().nullable().default(null),
+      stock_overdue_qty: z.number().nullable().default(null),
+      stock_day: isoDate.nullable().default(null),
+      stock_note: z.string().nullable().default(null),
     }),
   }),
   proposal: z.object({

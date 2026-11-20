@@ -57,6 +57,7 @@ rules:
   - {glob: "system/web/src/app/(app)/page.tsx", home: step-10, role: "Today screen (screen 1)"}
   - {glob: "system/web/src/app/(app)/events/*", home: step-10, role: "Delay event detail (screens 2 and 5)"}
   - {glob: "system/web/src/app/api/exports/*", home: step-10, role: "Route handler: CSV / PDF download"}
+  - {glob: "system/web/src/app/api/ui/*", home: step-10, role: "Route handler of the system/ui app (JSON; one uiRoute each)"}
   - {glob: "system/web/src/components/events/*", home: step-10, role: "Part of Today or the event detail"}
 
   # --- app-shell -------------------------------------------------------------------------------
@@ -423,6 +424,7 @@ overrides:
   system/web/src/components/events/replay-day-picker.tsx: {role: "Pick the replay day of Today; kept in the URL"}
   system/web/src/lib/events.ts: {home: step-10, role: "Helpers for Today and the event detail: filters, grouping, labels, keys"}
   system/web/src/lib/assistant.ts: {home: step-10, role: "Helpers of the assistant panel"}
+  system/web/src/lib/ui-api.ts: {home: step-10, role: "The /api/ui door of the system/ui app: session, Origin, capability, required as_of, actor, error codes"}
   system/web/src/lib/drafts.ts: {home: step-10, role: "Draft helpers: language, copy text, mailto link"}
   system/web/src/lib/exports.ts: {home: step-10, role: "Export links and query checks"}
   system/web/src/lib/demo.ts: {home: step-10, role: "Demo helpers: replay window, case links"}
@@ -801,5 +803,8 @@ tests:
   # run-and-deploy
   system/agent/tests/test_export_results.py: system/silver/export_results.py
   system/web/tests/unit/security-headers.test.ts: system/web/next.config.ts
+  system/web/tests/unit/ui-api.test.ts: system/web/src/lib/ui-api.ts
+  system/web/tests/unit/ui-route-guards.test.ts: system/web/src/lib/ui-api.ts
+  system/web/tests/unit/ui-stock-schema.test.ts: system/web/src/lib/api/events.ts
   # docs-and-results
   system/web/e2e/screenshots.spec.ts: docs/reference/presentation/README.md

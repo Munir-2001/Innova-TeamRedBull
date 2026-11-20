@@ -1,0 +1,372 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => {
+  class AgentError extends Error {
+    constructor(
+      message: string,
+      readonly status: number,
+    ) {
+      super(message);
+    }
+  }
+  class NotFoundError extends AgentError {}
+  return {
+    AgentError,
+    NotFoundError,
+    getApiUser: vi.fn(),
+    getSimClock: vi.fn(),
+    api: {
+      eventsMeta: vi.fn(),
+      events: vi.fn(),
+      event: vi.fn(),
+      eventLinks: vi.fn(),
+      eventDecisions: vi.fn(),
+      eventDecide: vi.fn(),
+      eventDraft: vi.fn(),
+      eventDraftUse: vi.fn(),
+    },
+  };
+});
+
+vi.mock("@/lib/session", () => ({ getApiUser: mocks.getApiUser }));
+vi.mock("@/lib/request-context", () => ({ getSimClock: mocks.getSimClock }));
+vi.mock("@/lib/api/client", () => ({ AgentError: mocks.AgentError, NotFoundError: mocks.NotFoundError, api: mocks.api }));
+
+import {
+  DecisionBody,
+  DraftUseBody,
+  UI_ERRORS,
+  UiError,
+  decisionAgentBody,
+  defaultAsOf,
+  draftUseAgentBody,
+  errorCode,
+  getEvent,
+  getEventDecisions,
+  getEventDraft,
+  getEventLinks,
+  getEvents,
+  getMe,
+  isJson,
+  maxAsOf,
+  postEventDecision,
+  postEventDraftUse,
+  sameOrigin,
+  uiAsOf,
+  uiRoute,
+} from "@/lib/ui-api";
+
+const BASE = "http://localhost:3000";
+const DAY = "2025-06-16";
+const KEY = "announced-22";
+const PLANNER = { id: "7", name: "Test Planner", email: "planner@e2e.example", role: "planner", capabilities: ["act_on_events", "approve_drafts"], scoped: false };
+const READER = { ...PLANNER, email: "reader@e2e.example", capabilities: ["export"] };
+const META = { export_date: "2025-12-31", last_complete_day: "2025-12-30", synthetic: true };
+
+function get(path: string, headers: Record<string, string> = {}): Request {
+  return new Request(`${BASE}${path}`, { headers: { host: "localhost:3000", ...headers } });
+}
+
+function post(path: string, body: unknown, headers: Record<string, string> = {}): Request {
+  return new Request(`${BASE}${path}`, {
+    method: "POST",
+    headers: { host: "localhost:3000", origin: BASE, "content-type": "application/json", ...headers },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+const noParams = { params: Promise.resolve({}) };
+const keyParams = (key = KEY) => ({ params: Promise.resolve({ key }) });
+
+async function codeOf(response: Response): Promise<[number, unknown]> {
+  return [response.status, ((await response.json()) as { error?: unknown }).error];
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.getApiUser.mockResolvedValue(PLANNER);
+  mocks.getSimClock.mockResolvedValue(null);
+  mocks.api.eventsMeta.mockResolvedValue(META);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+describe("uiAsOf: as_of is required, never defaults to today", () => {
+  it.each([
+    [null, "bad_as_of"],
+    ["", "bad_as_of"],
+    ["today", "bad_as_of"],
+    ["2025-02-30", "bad_as_of"],
+    ["2025-6-1", "bad_as_of"],
+    ["2026-01-01", "after_data"],
+  ])("%s -> %s", (raw, code) => {
+    expect(() => uiAsOf(raw, "2025-12-31")).toThrowError(new UiError(code as "bad_as_of"));
+  });
+
+  it.each(["2025-12-31", "2025-01-01"])("%s passes", (raw) => {
+    expect(uiAsOf(raw, "2025-12-31")).toBe(raw);
+  });
+});
+
+describe("the default and the last day", () => {
+  it.each([
+    // today, export, last complete, sim day -> default, max
+    ["2026-11-20", "2025-12-31", "2025-12-30", undefined, "2025-12-30", "2025-12-31"],
+    ["2026-11-20", "2025-12-31", undefined, undefined, "2025-12-31", "2025-12-31"],
+    ["2025-06-16", "2025-12-31", "2025-12-30", undefined, "2025-06-16", "2025-06-16"],
+    ["2026-11-20", "2025-12-31", "2025-12-30", "2025-03-04", "2025-03-04", "2025-03-04"],
+  ])("today %s, export %s, complete %s, sim %s -> %s (max %s)", (today, exportDate, complete, sim, fallback, max) => {
+    expect(defaultAsOf(today, exportDate, complete, sim)).toBe(fallback);
+    expect(maxAsOf(today, exportDate, sim)).toBe(max);
+  });
+});
+
+describe("errorCode: a status becomes a code, never the agent's text", () => {
+  it.each([
+    [new mocks.AgentError("the lock message names a path", 503), "GET", "data_unavailable"],
+    [new mocks.AgentError("x", 403), "GET", "forbidden"],
+    [new mocks.NotFoundError("x", 404), "GET", "not_found"],
+    [new mocks.AgentError("x", 409), "POST", "changed"],
+    [new mocks.AgentError("x", 422), "GET", "after_data"],
+    [new mocks.AgentError("x", 422), "POST", "refused"],
+    [new mocks.AgentError("x", 401), "GET", "agent_error"],
+    [new mocks.AgentError("x", 500), "GET", "agent_error"],
+    [Object.assign(new Error("x"), { name: "TimeoutError" }), "GET", "timeout"],
+    [Object.assign(new Error("x"), { name: "AbortError" }), "GET", "timeout"],
+    [new UiError("bad_key"), "GET", "bad_key"],
+    [new Error("schema drift"), "GET", "agent_error"],
+    ["not an error", "GET", "agent_error"],
+  ] as const)("%s on %s -> %s", (error, method, code) => {
+    expect(errorCode(error, method)).toBe(code);
+  });
+});
+
+describe("POST checks: Origin and content type", () => {
+  it.each([
+    [{ origin: BASE }, true],
+    [{}, false],
+    [{ origin: "https://evil.example" }, false],
+    [{ origin: "null" }, false],
+    [{ origin: "https://localhost:3000" }, false],
+    [{ origin: "https://app.innova.example", "x-forwarded-host": "app.innova.example", "x-forwarded-proto": "https" }, true],
+    [{ origin: "https://evil.example", "x-forwarded-host": "app.innova.example", "x-forwarded-proto": "https" }, false],
+  ])("origin %j -> %s", (headers, expected) => {
+    expect(sameOrigin(new Request(`${BASE}/api/ui/x`, { method: "POST", headers: { host: "localhost:3000", ...headers } }))).toBe(expected);
+  });
+
+  it("no Host header -> refused", () => {
+    expect(sameOrigin(new Request(`${BASE}/api/ui/x`, { method: "POST", headers: { origin: BASE } }))).toBe(false);
+  });
+
+  it.each([
+    ["application/json", true],
+    ["application/json; charset=utf-8", true],
+    ["application/x-www-form-urlencoded", false],
+    ["text/plain", false],
+    [undefined, false],
+  ])("content type %s -> %s", (type, expected) => {
+    expect(isJson(new Request(`${BASE}/api/ui/x`, { method: "POST", headers: type ? { "content-type": type } : {} }))).toBe(expected);
+  });
+});
+
+describe("request bodies are strict and the actor is the session's", () => {
+  it("builds the decision body field by field", () => {
+    const body = DecisionBody.parse({ planner_action: "reject", event_key: "k1", reason: "  wrong line " });
+    expect(decisionAgentBody(PLANNER, body)).toEqual({ planner_action: "reject", event_key: "k1", reason: "wrong line", actor: PLANNER.email });
+  });
+
+  it.each([
+    [{ planner_action: "accept", event_key: "k1", actor: "someone@else.example" }],
+    [{ planner_action: "accept", event_key: "k1", extra: 1 }],
+    [{ planner_action: "send", event_key: "k1" }],
+    [{ planner_action: "accept", event_key: "" }],
+    [{ planner_action: "accept" }],
+    [{ planner_action: "edit", event_key: "k1", reason: "x".repeat(501) }],
+  ])("refuses %j", (raw) => {
+    expect(DecisionBody.safeParse(raw).success).toBe(false);
+  });
+
+  it.each(["edit", "reject"] as const)("%s needs a reason", (action) => {
+    expect(() => decisionAgentBody(PLANNER, DecisionBody.parse({ planner_action: action, event_key: "k1", reason: "  " }))).toThrowError(new UiError("bad_reason"));
+  });
+
+  it("accept needs none", () => {
+    expect(decisionAgentBody(PLANNER, DecisionBody.parse({ planner_action: "accept", event_key: "k1" })).reason).toBe("");
+  });
+
+  it("the draft-use body has no text field and no client actor", () => {
+    expect(DraftUseBody.safeParse({ kind: "draft_copied", language: "it", event_key: "k1", body: "text" }).success).toBe(false);
+    expect(DraftUseBody.safeParse({ kind: "draft_copied", language: "it", event_key: "k1", actor: "a@b.example" }).success).toBe(false);
+    expect(DraftUseBody.safeParse({ kind: "draft_sent", language: "it", event_key: "k1" }).success).toBe(false);
+    expect(draftUseAgentBody(PLANNER, DraftUseBody.parse({ kind: "draft_opened", language: "en", event_key: "k1" }))).toEqual({
+      kind: "draft_opened",
+      language: "en",
+      event_key: "k1",
+      actor: PLANNER.email,
+    });
+  });
+});
+
+describe("uiRoute", () => {
+  const events = uiRoute({ name: "events" }, getEvents);
+  const decide = uiRoute<{ key: string }>({ name: "event-decision", method: "POST", capability: "act_on_events" }, postEventDecision);
+  const draft = uiRoute<{ key: string }>({ name: "event-draft", capability: "act_on_events" }, getEventDraft);
+  const draftUse = uiRoute<{ key: string }>({ name: "event-draft-use", method: "POST", capability: "act_on_events" }, postEventDraftUse);
+
+  it("401 without an active user, before any agent call", async () => {
+    mocks.getApiUser.mockResolvedValue(null);
+    expect(await codeOf(await events(get(`/api/ui/events?as_of=${DAY}`), noParams))).toEqual([401, "unauthorized"]);
+    expect(await codeOf(await decide(post(`/api/ui/events/${KEY}/decisions?as_of=${DAY}`, { planner_action: "accept", event_key: "k1" }), keyParams()))).toEqual([401, "unauthorized"]);
+    for (const call of Object.values(mocks.api)) expect(call).not.toHaveBeenCalled();
+  });
+
+  it("answers with the data and no-store", async () => {
+    mocks.api.events.mockResolvedValue({ items: [] });
+    const response = await events(get(`/api/ui/events?as_of=${DAY}&mode=with_slip`), noParams);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({ items: [] });
+    expect(mocks.api.events).toHaveBeenCalledWith(DAY, "with_slip", "all");
+  });
+
+  it.each([
+    ["/api/ui/events", 400, "bad_as_of"],
+    ["/api/ui/events?as_of=yesterday", 400, "bad_as_of"],
+    ["/api/ui/events?as_of=2026-11-20", 422, "after_data"],
+    [`/api/ui/events?as_of=${DAY}&mode=risk`, 400, "bad_param"],
+  ])("%s -> %s %s, the engine is not asked", async (path, status, code) => {
+    expect(await codeOf(await events(get(path), noParams))).toEqual([status, code]);
+    expect(mocks.api.events).not.toHaveBeenCalled();
+  });
+
+  it("in simulation mode the last day is the simulated day", async () => {
+    mocks.getSimClock.mockResolvedValue({ enabled: true, sim_id: "s1", start: "2025-03-01", end: "2025-03-31", day: "2025-03-04" });
+    expect(await codeOf(await events(get("/api/ui/events?as_of=2025-03-05"), noParams))).toEqual([422, "after_data"]);
+    mocks.api.events.mockResolvedValue({ items: [] });
+    expect((await events(get("/api/ui/events?as_of=2025-03-04"), noParams)).status).toBe(200);
+  });
+
+  it("an agent failure leaves as a code: no message, no path", async () => {
+    mocks.api.eventsMeta.mockRejectedValue(new mocks.AgentError("DATA_DIR /somewhere/real is locked", 503));
+    const response = await events(get(`/api/ui/events?as_of=${DAY}`), noParams);
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe('{"error":"data_unavailable"}');
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(console.error).toHaveBeenCalledWith("ui-api events: data_unavailable");
+  });
+
+  it("an unknown failure is 502 agent_error, not a thrown 500", async () => {
+    mocks.api.events.mockRejectedValue(new Error("parse"));
+    expect(await codeOf(await events(get(`/api/ui/events?as_of=${DAY}`), noParams))).toEqual([502, "agent_error"]);
+  });
+
+  it("a failing user lookup is an error code too", async () => {
+    mocks.getApiUser.mockRejectedValue(Object.assign(new Error("slow"), { name: "TimeoutError" }));
+    expect(await codeOf(await events(get(`/api/ui/events?as_of=${DAY}`), noParams))).toEqual([504, "timeout"]);
+  });
+
+  it("a decision carries the session's actor and the validated fields only", async () => {
+    mocks.api.eventDecide.mockResolvedValue({ entry_id: 1 });
+    const response = await decide(post(`/api/ui/events/${KEY}/decisions?as_of=${DAY}`, { planner_action: "edit", event_key: "k1", reason: " partial first " }), keyParams());
+    expect(response.status).toBe(200);
+    expect(mocks.api.eventDecide).toHaveBeenCalledWith(DAY, KEY, "announced", { planner_action: "edit", event_key: "k1", reason: "partial first", actor: PLANNER.email });
+  });
+
+  it.each([
+    ["a client actor", { planner_action: "accept", event_key: "k1", actor: "boss@innova.example" }, {}, 400, "bad_body"],
+    ["no reason on reject", { planner_action: "reject", event_key: "k1" }, {}, 400, "bad_reason"],
+    ["broken JSON", "{", {}, 400, "bad_body"],
+    ["no Origin", { planner_action: "accept", event_key: "k1" }, { origin: "" }, 403, "forbidden"],
+    ["a foreign Origin", { planner_action: "accept", event_key: "k1" }, { origin: "https://evil.example" }, 403, "forbidden"],
+    ["a form content type", "planner_action=accept", { "content-type": "application/x-www-form-urlencoded" }, 403, "forbidden"],
+  ])("a decision with %s is refused", async (_name, body, headers, status, code) => {
+    const request = post(`/api/ui/events/${KEY}/decisions?as_of=${DAY}`, body, headers);
+    if ("origin" in headers && headers.origin === "") request.headers.delete("origin");
+    expect(await codeOf(await decide(request, keyParams()))).toEqual([status, code]);
+    expect(mocks.api.eventDecide).not.toHaveBeenCalled();
+  });
+
+  it("a user without the capability gets 403 before the agent is asked", async () => {
+    mocks.getApiUser.mockResolvedValue(READER);
+    expect(await codeOf(await decide(post(`/api/ui/events/${KEY}/decisions?as_of=${DAY}`, { planner_action: "accept", event_key: "k1" }), keyParams()))).toEqual([403, "forbidden"]);
+    expect(await codeOf(await draft(get(`/api/ui/events/${KEY}/draft?as_of=${DAY}`), keyParams()))).toEqual([403, "forbidden"]);
+    for (const call of Object.values(mocks.api)) expect(call).not.toHaveBeenCalled();
+  });
+
+  it("a stale page gets 409 changed", async () => {
+    mocks.api.eventDecide.mockRejectedValue(new mocks.AgentError("x", 409));
+    expect(await codeOf(await decide(post(`/api/ui/events/${KEY}/decisions?as_of=${DAY}`, { planner_action: "accept", event_key: "k1" }), keyParams()))).toEqual([409, "changed"]);
+  });
+
+  it.each(["announced-22x", "22", "../meta", "predicted-"])("the key %s is refused", async (key) => {
+    const detail = uiRoute<{ key: string }>({ name: "event" }, getEvent);
+    expect(await codeOf(await detail(get(`/api/ui/events/x?as_of=${DAY}`), keyParams(key)))).toEqual([400, "bad_key"]);
+    expect(mocks.api.event).not.toHaveBeenCalled();
+  });
+
+  it("detail, links and decisions pass the day, the key and the mode", async () => {
+    mocks.api.event.mockResolvedValue({ key: KEY });
+    mocks.api.eventLinks.mockResolvedValue({ items: [], total: 0 });
+    mocks.api.eventDecisions.mockResolvedValue({ items: [] });
+    await uiRoute<{ key: string }>({ name: "event" }, getEvent)(get(`/api/ui/events/${KEY}?as_of=${DAY}`), keyParams());
+    await uiRoute<{ key: string }>({ name: "event-links" }, getEventLinks)(get(`/api/ui/events/${KEY}/links?as_of=${DAY}&mode=with_slip`), keyParams());
+    await uiRoute<{ key: string }>({ name: "event-decisions" }, getEventDecisions)(get(`/api/ui/events/${KEY}/decisions?as_of=${DAY}`), keyParams());
+    expect(mocks.api.event).toHaveBeenCalledWith(DAY, KEY, "announced");
+    expect(mocks.api.eventLinks).toHaveBeenCalledWith(DAY, KEY, "with_slip");
+    expect(mocks.api.eventDecisions).toHaveBeenCalledWith(DAY, KEY);
+  });
+
+  it("the draft language is the param, else the cookie, else Italian", async () => {
+    mocks.api.eventDraft.mockResolvedValue({ drafted: true });
+    await draft(get(`/api/ui/events/${KEY}/draft?as_of=${DAY}&lang=en`), keyParams());
+    await draft(get(`/api/ui/events/${KEY}/draft?as_of=${DAY}`, { cookie: "a=b; innova_lang=en" }), keyParams());
+    await draft(get(`/api/ui/events/${KEY}/draft?as_of=${DAY}`), keyParams());
+    expect(mocks.api.eventDraft.mock.calls.map((c) => c[3])).toEqual(["en", "en", "it"]);
+    expect(await codeOf(await draft(get(`/api/ui/events/${KEY}/draft?as_of=${DAY}&lang=de`), keyParams()))).toEqual([400, "bad_param"]);
+  });
+
+  it("a draft use is logged with the session's actor and no text", async () => {
+    mocks.api.eventDraftUse.mockResolvedValue({ entry_id: 2, kind: "draft_copied" });
+    const response = await draftUse(post(`/api/ui/events/${KEY}/draft-use?as_of=${DAY}`, { kind: "draft_copied", language: "it", event_key: "k1" }), keyParams());
+    expect(response.status).toBe(200);
+    expect(mocks.api.eventDraftUse).toHaveBeenCalledWith(DAY, KEY, "announced", { kind: "draft_copied", language: "it", event_key: "k1", actor: PLANNER.email });
+    expect(await codeOf(await draftUse(post(`/api/ui/events/${KEY}/draft-use?as_of=${DAY}`, { kind: "draft_copied", language: "it", event_key: "k1", body: "the text" }), keyParams()))).toEqual([400, "bad_body"]);
+  });
+});
+
+describe("/api/ui/me", () => {
+  const me = uiRoute({ name: "me" }, getMe);
+
+  it("gives the role, the language and the day to open on: the last complete day, not today", async () => {
+    const response = await me(get("/api/ui/me", { cookie: "innova_lang=en" }), noParams);
+    expect(await response.json()).toEqual({
+      name: PLANNER.name,
+      role: "planner",
+      capabilities: PLANNER.capabilities,
+      scoped: false,
+      locale: "en",
+      default_as_of: "2025-12-30",
+      max_as_of: "2025-12-31",
+      export_date: "2025-12-31",
+      last_complete_day: "2025-12-30",
+      synthetic: true,
+      sim: null,
+    });
+  });
+
+  it("Italian without the cookie; the simulated day in simulation mode; no email in the body", async () => {
+    mocks.getSimClock.mockResolvedValue({ enabled: true, sim_id: "s1", start: "2025-03-01", end: "2025-03-31", day: "2025-03-04" });
+    const text = await (await me(get("/api/ui/me"), noParams)).text();
+    const body = JSON.parse(text) as Record<string, unknown>;
+    expect(body.locale).toBe("it");
+    expect(body.default_as_of).toBe("2025-03-04");
+    expect(body.max_as_of).toBe("2025-03-04");
+    expect(body.sim).toEqual({ id: "s1", day: "2025-03-04" });
+    expect(text).not.toContain(PLANNER.email);
+  });
+});
+
+describe("every error code has a status", () => {
+  it("statuses are 4xx or 5xx", () => {
+    for (const status of Object.values(UI_ERRORS)) expect(status).toBeGreaterThanOrEqual(400);
+  });
+});
