@@ -29,34 +29,68 @@ _YEAR = r"(20\d{2})"
 _REF_YEAR_FIRST = re.compile(rf"(?<![\w/]){_YEAR}\s*/\s*(\d{{2,10}})(?![\w/])")
 _REF_YEAR_LAST = re.compile(rf"(?<![\w/])(\d{{2,10}})\s*/\s*{_YEAR}(?![\w/])")
 _REF_SERIES = re.compile(r"(?<![\w/])(\d{2,10})(?:\s*/\s*([A-Za-z]{1,3}))?(?![\w/])")
+# "9.146", "12.345", "1.234.567": groups of three digits after a dot are one whole number
+_THOUSANDS = re.compile(r"(?<![\w.,])\d{1,3}(?:\.\d{3})+(?![\w,]|\.\d)")
 
-INNOVA_ITEM = re.compile(r"^(?:\d{4})?N\d{6}[A-Z](?:\d{3})?$")
+# Innova item codes: N + 6 digits + 1 letter (the base), optional 3-digit suffix, optional 4 digits
+# before the N; any case. A drawing / revision number after the code ("-02", "_05") is not part
+# of it.
+_BASE = r"N\d{6}[A-Z]"
+INNOVA_ITEM = re.compile(rf"(?:\d{{4}})?{_BASE}(?:\d{{3}})?", re.IGNORECASE)
+_INNOVA_DRAWING = re.compile(
+    rf"((?:\d{{4}})?{_BASE}(?:\d{{3}})?)\s*[-_]\s*\d{{1,3}}", re.IGNORECASE
+)
+_INNOVA_IN_TEXT = re.compile(
+    rf"(?<![A-Za-z0-9])(?:\d{{4}})?({_BASE})(\d{{3}})?(?![A-Za-z0-9])", re.IGNORECASE
+)
+ItemCodeFix = Literal["drawing_suffix_stripped"]
 
 UNIT_ALIASES = {"PZ": "NR", "PCS": "NR", "NR": "NR", "N.": "NR", "PEZZI": "NR"}
+# thousands of pieces: the quantity is multiplied by 1000, the unit becomes NR
+THOUSAND_UNITS = frozenset({"TH", "MIGL", "1000"})
+THOUSAND = Decimal(1000)
 
 # date_label (lower case) -> kind; a label matching both kinds, or none, says nothing
 DATE_LABEL_WORDS: dict[DateKind, tuple[str, ...]] = {
-    "ship": ("evas", "sped", "dispatch", "ship", "versand", "partenza"),
+    "ship": (
+        "evas",
+        "sped",
+        "dispatch",
+        "ship",
+        "versand",
+        "partenza",
+        "ritiro",
+        "pick up",
+        "pickup",
+        "pick-up",
+    ),
     "delivery": ("cons", "deliver", "arriv", "liefer", "resa"),
 }
 
 
-# Labels written next to a header reference (lower case). The customer's (Innova's) order: kept;
-# the supplier's own numbers: dropped. Entries match at the start of a word and may continue
-# ("vs. rif" -> "Vs. riferimento"); entries of two letters or fewer ("po") must be a whole word.
+# Labels written next to a header reference. The customer's (Innova's) order: kept; the
+# supplier's own numbers: dropped. Labels and entries are compared normalized (`_norm_label`:
+# lower case, one kind of apostrophe, punctuation as spaces), so "N.d’ord.cliente" equals
+# "n d'ord cliente". Entries match at the start of a word and may continue ("vs rif" ->
+# "Vs. riferimento"); entries of two letters or fewer ("po") must be a whole word.
+# Customer entries are checked first: what they match is taken out of the label before the
+# supplier entries are checked ("Nr. Documento Esterno" is customer although "documento" is a
+# supplier entry). A label with both "ord" and "cliente" is the customer's.
 CUSTOMER_REF_LABELS = (
-    "vs. rif",
     "vs rif",
     "vostro rif",
-    "vs. ordine",
     "vs ordine",
+    "vs ord",
     "vostro ordine",
     "riferimenti",
-    "rif. ordine",
+    "rif ordine",
     "your order",
     "your ref",
+    "your p order",
     "customer order",
     "order no",
+    "ordine fornitore",  # written by the supplier: Innova's order to them
+    "documento esterno",
     "po",
 )
 SUPPLIER_REF_LABELS = (
@@ -64,11 +98,19 @@ SUPPLIER_REF_LABELS = (
     "offer",
     "preventivo",
     "nostro",
-    "ns.",
+    "ns",
     "our ref",
     "documento",
     "codice cliente",
+    "cod cliente",
+    "nr cliente",
     "customer code",
+    "customer no",
+    "n d'ord",
+    "conferma",
+    "confirmation",
+    "intestatario",
+    "destinazione",
 )
 RefLabelKind = Literal["customer", "supplier"]
 
@@ -157,10 +199,12 @@ def parse_order_ref(text: str | None) -> OrderRefParts | None:
     "473/C from 27.10.2025" -> 473, C, 2025-10-27; "O 2025/8036" or "8036/2025" -> 8036, year 2025.
     Next to "/", four digits from 2000 to 2099 are the year, 1-3 letters the series. The date is
     kept only when exactly one full date is written. A number with letters glued before it
-    ("AB12345") is not a reference. Not checked against the ERP here."""
+    ("AB12345") is not a reference. Groups of three digits after a dot are one number
+    ("9.146" -> 9146). Not checked against the ERP here."""
     if text is None:
         return None
     without_dates = NUMERIC.sub(" ", text)
+    without_dates = _THOUSANDS.sub(lambda m: m.group(0).replace(".", ""), without_dates)
     dates = {d for m in NUMERIC.finditer(text) for d in explicit_dates(m.group(0), date.min)}
     when = next(iter(dates)) if len(dates) == 1 else None
     if match := _REF_YEAR_FIRST.search(without_dates):
@@ -172,18 +216,38 @@ def parse_order_ref(text: str | None) -> OrderRefParts | None:
     return None
 
 
-def _label_has(label: str, entry: str) -> bool:
+_APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "`": "'", "´": "'"})
+_LABEL_PUNCT = re.compile(r"[^\w'/]+")
+
+
+def _norm_label(text: str) -> str:
+    return " ".join(_LABEL_PUNCT.sub(" ", text.lower().translate(_APOSTROPHES)).split())
+
+
+def _label_pattern(entry: str) -> re.Pattern[str]:
+    entry = _norm_label(entry)
     end = r"(?![a-z0-9])" if len(entry) <= 2 else ""
-    return re.search(rf"(?<![a-z0-9]){re.escape(entry)}{end}", label) is not None
+    return re.compile(rf"(?<![a-z0-9]){re.escape(entry)}{end}")
+
+
+_CUSTOMER_PATTERNS = tuple(_label_pattern(e) for e in CUSTOMER_REF_LABELS)
+_SUPPLIER_PATTERNS = tuple(_label_pattern(e) for e in SUPPLIER_REF_LABELS)
+_ORD, _CLIENTE = _label_pattern("ord"), _label_pattern("cliente")
 
 
 def ref_label_kind(label: str | None) -> RefLabelKind | None:
-    """customer / supplier when the label names exactly one of the two; else None."""
+    """customer / supplier when the label names exactly one of the two; else None.
+    Customer entries first, then the supplier entries on what they left (see the tables)."""
     if not label or not label.strip():
         return None
-    low = " ".join(label.lower().split())
-    customer = any(_label_has(low, e) for e in CUSTOMER_REF_LABELS)
-    supplier = any(_label_has(low, e) for e in SUPPLIER_REF_LABELS)
+    low = _norm_label(label)
+    if _ORD.search(low) and _CLIENTE.search(low):
+        return "customer"
+    rest, customer = low, False
+    for pattern in _CUSTOMER_PATTERNS:
+        if pattern.search(rest):
+            customer, rest = True, pattern.sub(" ", rest)
+    supplier = any(p.search(rest) for p in _SUPPLIER_PATTERNS)
     if customer == supplier:
         return None
     return "customer" if customer else "supplier"
@@ -201,17 +265,75 @@ def clean_currency(text: str | None) -> str | None:
     return s if _CURRENCY.fullmatch(s) else None
 
 
+def _unit_key(text: str) -> str:
+    return text.strip().upper().rstrip(".") or text.strip().upper()
+
+
 def normalize_unit(text: str | None) -> str | None:
-    """Upper case and trimmed; piece aliases become NR; empty -> None."""
+    """Upper case and trimmed; piece aliases and thousands (TH, MIGL, 1000) become NR;
+    empty -> None. A thousands unit also needs the quantity converted (`is_thousand_unit`)."""
     if text is None or not text.strip():
         return None
     unit = text.strip().upper()
+    if _unit_key(unit) in THOUSAND_UNITS:
+        return "NR"
     return UNIT_ALIASES.get(unit, unit)
 
 
+def is_thousand_unit(text: str | None) -> bool:
+    """TH, MIGL or 1000 (any case, a trailing dot allowed): the quantity counts thousands."""
+    return bool(text) and _unit_key(str(text)) in THOUSAND_UNITS
+
+
+def innova_code(text: str | None) -> tuple[str | None, ItemCodeFix | None]:
+    """The Innova item code a field holds, upper case: "n123456a" -> N123456A. A drawing or
+    revision number after it ("N123456B-02", "N123456H_05") is dropped and flagged
+    `drawing_suffix_stripped`. Anything else -> (None, None)."""
+    if not text or not text.strip():
+        return None, None
+    s = text.strip()
+    if INNOVA_ITEM.fullmatch(s):
+        return s.upper(), None
+    if match := _INNOVA_DRAWING.fullmatch(s):
+        return match.group(1).upper(), "drawing_suffix_stripped"
+    return None, None
+
+
 def is_innova_item(text: str | None) -> bool:
-    """N + 6 digits + 1 letter, optional 3-digit suffix, optional 4 digits before the N."""
-    return bool(text) and bool(INNOVA_ITEM.match(str(text).strip().upper()))
+    """N + 6 digits + 1 letter, optional 3-digit suffix, optional 4 digits before the N; any
+    case. With a drawing suffix ("-02") it is not a clean code: see `innova_code`."""
+    return bool(text) and INNOVA_ITEM.fullmatch(str(text).strip()) is not None
+
+
+def innova_base(code: str) -> str | None:
+    """The N + 6 digits + letter part of a code (no prefix, no suffix), upper case."""
+    match = _INNOVA_IN_TEXT.search(code)
+    return match.group(1).upper() if match else None
+
+
+def innova_codes_in(text: str | None) -> list[str]:
+    """Every Innova code written in a text, upper case, in order, each once ("N123456B-02"
+    gives N123456B: the drawing number is not part of it)."""
+    if not text:
+        return []
+    found = (m.group(0).upper() for m in _INNOVA_IN_TEXT.finditer(text))
+    return list(dict.fromkeys(found))
+
+
+def innova_bases_in(text: str | None) -> set[str]:
+    """The base of every Innova code written in a text (for the missing-lines check)."""
+    if not text:
+        return set()
+    return {m.group(1).upper() for m in _INNOVA_IN_TEXT.finditer(text)}
+
+
+def full_code_in(text: str | None, base: str | None = None) -> str | None:
+    """The one complete Innova code of a text: with `base`, the one code of that base that has
+    the 3-digit suffix; without, the one code written. None when there is none or more than one."""
+    codes = innova_codes_in(text)
+    if base is not None:
+        codes = [c for c in codes if innova_base(c) == base and not c.endswith(base)]
+    return codes[0] if len(codes) == 1 else None
 
 
 def date_kind_from_label(label: str | None) -> DateKind | None:
