@@ -174,8 +174,8 @@ contract-check: ## Validate the data-contract package in DATA_DIR/contract (docs
 	cd $(AGENT) && uv run innova-agent contract-check --data-dir "$(DATA_DIR)"
 
 OUT ?= $(CURDIR)/system/agent/var/impact
-impact-run: ## Run the reference impact engine on DATA_DIR/contract into OUT (parquet + report.md, aggregates only)
-	cd $(AGENT) && uv run innova-agent impact-run --data-dir "$(DATA_DIR)" --out "$(OUT)"
+impact-run: ## Run the reference impact engine on DATA_DIR/contract into OUT (parquet + report.md, aggregates only) [STOCK=off|on]
+	cd $(AGENT) && uv run innova-agent impact-run --data-dir "$(DATA_DIR)" --out "$(OUT)" $(if $(STOCK),--stock $(STOCK),)
 
 impact-compare: ## Compare two impact runs: make impact-compare OURS=<dir> REF=<dir or .duckdb>
 	@test -n "$(OURS)" -a -n "$(REF)" || (echo "usage: make impact-compare OURS=... REF=..." && exit 1)

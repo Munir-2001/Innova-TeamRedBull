@@ -82,10 +82,15 @@ class ContractData:
     def __init__(
         self, data_dir: Path, cfg: EngineConfig | None = None, *, fast: bool = True
     ) -> None:
-        # the app's engine settings: the T2 margin from MARGIN_T2 (default median, #7) and the
-        # ship days from WORKDAYS (default off)
+        # the app's engine settings: the T2 margin from MARGIN_T2 (default median, #7), the
+        # ship days from WORKDAYS (default off) and the stock from STOCK_MODE (default off)
         settings = get_settings()
-        self._cfg = cfg or EngineConfig(margin_t2=settings.margin_t2, workdays=settings.workdays)
+        self._cfg = cfg or EngineConfig(
+            margin_t2=settings.margin_t2,
+            workdays=settings.workdays,
+            stock_mode=settings.stock_mode,
+            stock_max_age_days=settings.stock_max_age_days,
+        )
         self._fast = fast
         self._package, self._con = open_contract(Path(data_dir), materialize=fast)
         self._engine: _Engine | None = None
