@@ -15,9 +15,9 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 07 · Customer orders](#step-07--customer-orders) | 7 |
 | [Step 08 · Supplier score](#step-08--supplier-score) | 15 |
 | [Step 09 · Proposal](#step-09--proposal) | 26 |
-| [Step 10 · Planner decides](#step-10--planner-decides) | 58 |
+| [Step 10 · Planner decides](#step-10--planner-decides) | 66 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
-| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 110 |
+| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 114 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 84 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
 | [Docs and results](#docs-and-results) | 88 |
@@ -262,6 +262,13 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/src/app/(app)/simulation/actions.ts`](../system/web/src/app/%28app%29/simulation/actions.ts) | Server action: move the simulated day | — | — |
 | [`system/web/src/app/(app)/simulation/page.tsx`](../system/web/src/app/%28app%29/simulation/page.tsx) | Simulation page: run, events per day, day table | — | — |
 | [`system/web/src/app/api/exports/[kind]/route.ts`](../system/web/src/app/api/exports/%5Bkind%5D/route.ts) | Route handler: CSV / PDF download of the day's list or decision log | [`exports.spec.ts`](../system/web/e2e/exports.spec.ts) | — |
+| [`system/web/src/app/api/ui/events/[key]/decisions/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/decisions/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/events/[key]/draft-use/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/draft-use/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/events/[key]/draft/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/draft/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/events/[key]/links/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/links/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/events/[key]/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/events/route.ts`](../system/web/src/app/api/ui/events/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/me/route.ts`](../system/web/src/app/api/ui/me/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/components/events/assistant-panel.tsx`](../system/web/src/components/events/assistant-panel.tsx) | Ask why, what if, which customers; read-only | — | — |
 | [`system/web/src/components/events/decision-log.tsx`](../system/web/src/components/events/decision-log.tsx) | The item's decision log; a decision recorded in a simulation names its run | [`decision-log.test.tsx`](../system/web/tests/unit/decision-log.test.tsx) | — |
 | [`system/web/src/components/events/decision-panel.tsx`](../system/web/src/components/events/decision-panel.tsx) | Accept / Edit / Reject the proposal; one audit entry each | — | — |
@@ -281,6 +288,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/src/lib/events.ts`](../system/web/src/lib/events.ts) | Helpers for Today and the event detail: filters, grouping, labels, keys | [`events.test.ts`](../system/web/tests/unit/events.test.ts), [`reliability-reason.test.ts`](../system/web/tests/unit/reliability-reason.test.ts) | — |
 | [`system/web/src/lib/exports.ts`](../system/web/src/lib/exports.ts) | Export links and query checks | [`exports.test.ts`](../system/web/tests/unit/exports.test.ts) | — |
 | [`system/web/src/lib/sim.ts`](../system/web/src/lib/sim.ts) | Simulation helpers: stepper, band text, page rows | [`sim.test.ts`](../system/web/tests/unit/sim.test.ts) | — |
+| [`system/web/src/lib/ui-api.ts`](../system/web/src/lib/ui-api.ts) | The /api/ui door of the system/ui app: session, Origin, capability, required as_of, actor, error codes | [`ui-api.test.ts`](../system/web/tests/unit/ui-api.test.ts), [`ui-route-guards.test.ts`](../system/web/tests/unit/ui-route-guards.test.ts) | — |
 
 ## Shared pipeline code (steps/shared)
 
@@ -339,17 +347,21 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/scoping.py`](../system/agent/src/innova_agent/scoping.py) | Per-planner scoping: filters the day's run to a buyer's suppliers | [`test_scoping.py`](../system/agent/tests/test_scoping.py) | `api/access.py`, `api/demo.py`, `api/events.py` (+1) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/users.py`](../system/agent/src/innova_agent/users.py) | User accounts and password checks (argon2id) | [`test_users_audit.py`](../system/agent/tests/test_users_audit.py) | `api/access.py`, `api/admin.py`, `api/auth.py` (+1) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/ui/.gitignore`](../system/ui/.gitignore) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/eslint.config.mjs`](../system/ui/eslint.config.mjs) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/index.html`](../system/ui/index.html) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/package.json`](../system/ui/package.json) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/pnpm-lock.yaml`](../system/ui/pnpm-lock.yaml) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/src/App.test.tsx`](../system/ui/src/App.test.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/App.tsx`](../system/ui/src/App.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/i18n.ts`](../system/ui/src/i18n.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/index.css`](../system/ui/src/index.css) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/main.tsx`](../system/ui/src/main.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/src/test/setup.ts`](../system/ui/src/test/setup.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/ui/Icon.tsx`](../system/ui/src/ui/Icon.tsx) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/src/vite-env.d.ts`](../system/ui/src/vite-env.d.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/tsconfig.json`](../system/ui/tsconfig.json) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/ui/vite.config.ts`](../system/ui/vite.config.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
+| [`system/ui/vitest.config.ts`](../system/ui/vitest.config.ts) | Iadi's frontend (Vite app served by the web at /ui/): Today, event detail, Orders at risk | — | — |
 | [`system/web/src/app/(app)/error.tsx`](../system/web/src/app/%28app%29/error.tsx) | Error state of the screens | — | — |
 | [`system/web/src/app/(app)/forbidden/page.tsx`](../system/web/src/app/%28app%29/forbidden/page.tsx) | Page shown when a role may not open a screen | — | — |
 | [`system/web/src/app/(app)/layout.tsx`](../system/web/src/app/%28app%29/layout.tsx) | Signed-in layout: shell, as_of, user | [`screens.spec.ts`](../system/web/e2e/screens.spec.ts) | — |
@@ -520,7 +532,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/src/lib/api/cached.ts`](../system/web/src/lib/api/cached.ts) | Per-request dedupe of agent calls | — | — |
 | [`system/web/src/lib/api/client.ts`](../system/web/src/lib/api/client.ts) | Every call to the agent API, server-side, parsed with zod | — | — |
 | [`system/web/src/lib/api/config.ts`](../system/web/src/lib/api/config.ts) | The agent URL and internal token (server env only) | — | — |
-| [`system/web/src/lib/api/events.ts`](../system/web/src/lib/api/events.ts) | zod schemas of the impact-events API | — | — |
+| [`system/web/src/lib/api/events.ts`](../system/web/src/lib/api/events.ts) | zod schemas of the impact-events API | [`ui-stock-schema.test.ts`](../system/web/tests/unit/ui-stock-schema.test.ts) | — |
 | [`system/web/src/lib/api/schemas.ts`](../system/web/src/lib/api/schemas.ts) | zod schemas of the read API | — | — |
 | [`system/web/src/lib/api/sim.ts`](../system/web/src/lib/api/sim.ts) | Server-side calls to the agent API, parsed with zod | — | — |
 | [`system/web/src/lib/api/user-header.ts`](../system/web/src/lib/api/user-header.ts) | Sends the signed-in user's id to the agent | — | — |
