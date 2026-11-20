@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 import { signIn, todayRows } from "./helpers";
 
 /**
- * Today page load on the real-scale synthetic package (`make bench-web`; skipped otherwise).
+ * Today (system/ui) page load on the real-scale synthetic package (`make bench-web`; skipped otherwise).
  * Times `page.goto` until the ranked list is visible: the first load of a day (the agent builds
  * the day's run) and repeated loads (cached run). Aggregates only, written to PERF_OUT.
  * Runs on `next dev`, so the very first load also compiles the page: it is reported apart.
@@ -29,7 +29,8 @@ test.describe("Today page load (perf)", () => {
     const rows = todayRows(page);
     const load = async (day: string): Promise<number> => {
       const start = Date.now();
-      await page.goto(`/?as_of=${day}`);
+      await page.goto(`/ui#/?as_of=${day}`);
+      await page.reload(); // a new hash alone would not reload the app
       await expect(rows.first()).toBeVisible({ timeout: 120_000 });
       return (Date.now() - start) / 1000;
     };

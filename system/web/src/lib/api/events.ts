@@ -292,10 +292,6 @@ export const EventDetail = z.object({
 });
 export type EventDetail = z.infer<typeof EventDetail>;
 
-/** The email's text (optional email_bodies table), only when SHOW_EMAIL_TEXT is on. */
-export const EmailText = z.object({ key: z.string(), email_id: z.string(), body: z.string() });
-export type EmailText = z.infer<typeof EmailText>;
-
 export const DecisionResponse = z.object({
   entry_id: z.number().int(),
   logged_at: z.string(),
@@ -378,41 +374,46 @@ export const AssistantAnswer = z.object({
 });
 export type AssistantAnswer = z.infer<typeof AssistantAnswer>;
 
-// ---------------------------------------------------------------- demo mode (synthetic package only)
-export const DEMO_ROLES = ["announced", "predicted", "high_customer_impact", "accept"] as const;
-export const DemoRole = z.enum(DEMO_ROLES);
-export type DemoRole = z.infer<typeof DemoRole>;
+// ---------------------------------------------------------------- customer deliveries at risk (B6)
+export const CONFIDENCES = ["high", "medium", "low"] as const;
 
-export const DemoCase = z.object({
-  role: DemoRole,
-  label: z.string(),
-  label_text: Localized,
+/** One delay item that reaches a customer line (`GET /ui/customer-impact`). */
+export const CustomerLineItem = z.object({
   key: z.string(),
-  event_id: z.number().int(),
-  event_key: z.string().optional(),
-  as_of: isoDate,
+  event_key: z.string(),
   source: Source,
+  order_code: z.string(),
+  supplier: z.string(),
   urgency: Urgency,
-  action: Proposal,
-  customer_lines_hit: z.number().int(),
+  late: z.boolean(),
+  estimated: z.boolean(),
+  link_by_hand: z.boolean(),
 });
-export type DemoCase = z.infer<typeof DemoCase>;
 
-export const DemoCasesResponse = z.object({
-  missing: z.array(DemoRole).default([]),
-  real_data: z.boolean().default(false),
-  anchor: isoDate,
-  window_start: isoDate,
-  window_end: isoDate,
-  cases: z.array(DemoCase),
+/** The day's engine links grouped by customer line; every date and margin is our estimate. */
+export const CustomerLine = z.object({
+  ca: z.string().nullable(),
+  cn: z.string(),
+  cr: z.string().nullable(),
+  customer: z.string().nullable(),
+  customer_due: isoDate.nullable(),
+  new_completion: isoDate.nullable(),
+  worst_slack: z.number().nullable(),
+  late: z.boolean(),
+  confidence: z.enum(CONFIDENCES).nullable(),
+  estimated: z.boolean(),
+  link_by_hand: z.boolean(),
+  links: z.number().int(),
+  items: z.array(CustomerLineItem),
 });
-export type DemoCasesResponse = z.infer<typeof DemoCasesResponse>;
+export type CustomerLine = z.infer<typeof CustomerLine>;
 
-export const DemoResetResponse = z.object({
-  entry_id: z.number().int(),
-  logged_at: z.string(),
-  anchor: isoDate,
-  keys: z.array(z.string()),
-  hidden: z.number().int(),
+export const CustomerImpactResponse = z.object({
+  as_of: isoDate,
+  mode: ArrivalMode,
+  total: z.number().int(),
+  late: z.number().int(),
+  items: z.array(CustomerLine),
+  scope: z.object({ suppliers: z.number().int(), buyer_codes: z.number().int() }).nullable().optional(),
 });
-export type DemoResetResponse = z.infer<typeof DemoResetResponse>;
+export type CustomerImpactResponse = z.infer<typeof CustomerImpactResponse>;

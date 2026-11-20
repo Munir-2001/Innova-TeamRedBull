@@ -1,0 +1,164 @@
+/*
+ * The sign-in, session-ended and forbidden pages in the look of system/ui (Iadi's design): the
+ * same colours, grid background, card and button. The app itself is the system/ui bundle at /ui;
+ * nothing else of system/web renders a screen.
+ */
+:root {
+  --green: #3f7569;
+  --green-dark: #315e55;
+  --green-soft: #edf3f1;
+  --ink: #202927;
+  --muted: #5f6a66;
+  --line: #e1e6e4;
+  --high: #a9473e;
+  color: #1d2b27;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background:
+    linear-gradient(rgb(42 116 91 / 3%) 1px, transparent 1px) 0 0 / 44px 44px,
+    linear-gradient(90deg, rgb(42 116 91 / 3%) 1px, transparent 1px) 0 0 / 44px 44px,
+    radial-gradient(circle at 82% 2%, #d6f2e4 0, transparent 29%),
+    #f4f8f6;
+}
+
+.auth-page {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 16px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 32px 28px 28px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 18px 50px rgb(24 73 57 / 8%);
+}
+
+.auth-brand {
+  display: block;
+  margin-bottom: 22px;
+  color: var(--green);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+}
+
+.auth-kicker {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.auth-card h1 {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.auth-card p {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.auth-field input {
+  height: 42px;
+  padding: 0 12px;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+  font-size: 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.auth-field input:focus-visible,
+.auth-button:focus-visible,
+.auth-link:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.auth-button {
+  display: inline-flex;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 4px;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  background: var(--green);
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.auth-button:hover {
+  background: var(--green-dark);
+}
+
+.auth-button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.auth-note {
+  padding: 10px 12px;
+  color: var(--ink);
+  font-size: 13px;
+  background: var(--green-soft);
+  border-radius: 10px;
+}
+
+.auth-error {
+  margin: 0;
+  color: var(--high);
+  font-size: 13px;
+}
+
+.auth-link {
+  color: var(--green-dark);
+  font-size: 14px;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}

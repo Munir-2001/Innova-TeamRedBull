@@ -9,15 +9,17 @@ import "server-only";
 
 import { z } from "zod";
 
+import { signOut } from "@/auth";
 import { AgentError, api } from "@/lib/api/client";
-import { MODES, PLANNER_ACTIONS, type ArrivalMode } from "@/lib/api/events";
+import { MODES, PLANNER_ACTIONS, WhatIfInput, type ArrivalMode } from "@/lib/api/events";
 import { isRealDate, todayInRome } from "@/lib/asof";
 import { DRAFT_USES } from "@/lib/drafts";
 import { REASON_MAX, decisionError, isEventKey } from "@/lib/events";
 import { LOCALES, LOCALE_COOKIE, isLocale, resolveLocale, type Locale } from "@/lib/i18n/config";
 import { makeT } from "@/lib/i18n/translate";
 import { getSimClock } from "@/lib/request-context";
-import { can, type Capability } from "@/lib/roles";
+import { can, type Capability, type Role } from "@/lib/roles";
+import { canMoveClock, isSimDay } from "@/lib/sim";
 import { getApiUser, type CurrentUser } from "@/lib/session";
 
 /** Every error body is `{ error: <code> }` with this status; the SPA localises the code. */
@@ -98,14 +100,34 @@ export function isJson(request: Request): boolean {
   return (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase() === "application/json";
 }
 
+// ---------------------------------------------------------------- screens by role
+/** The screens of the app (system/ui). Each `/api/ui/*` data route belongs to one. */
+export const SCREENS = ["today", "orders", "event", "customers", "settings"] as const;
+export type Screen = (typeof SCREENS)[number];
+
+/**
+ * What a role may open, decided here and enforced on every data route (the SPA only hides what
+ * this denies): sales reads Customer deliveries and nothing else; the planner roles (and the
+ * legacy read-only controller) get Today, Orders at risk and the event detail, plus Customer
+ * deliveries with `view_customers`; Settings needs `manage_users` (admin).
+ */
+export function screensFor(user: { role: Role; capabilities: readonly string[] }): Screen[] {
+  const customers = can(user, "view_customers");
+  if (user.role === "sales") return customers ? ["customers"] : [];
+  const screens: Screen[] = ["today", "orders", "event"];
+  if (customers) screens.push("customers");
+  if (can(user, "manage_users")) screens.push("settings");
+  return screens;
+}
+
 type Ctx<P> = { user: CurrentUser; request: Request; url: URL; params: P };
-type Options = { name: string; method?: Method; capability?: Capability };
+type Options = { name: string; method?: Method; capability?: Capability; screen?: Screen };
 
 /**
  * The one wrapper of every `/api/ui/*` handler: 401 without an active user (before any data
  * call: the agent checks capabilities only when it gets a user id), Origin and content type on
- * POST, the capability pre-check, `no-store`, and errors as codes. Logs the route name and the
- * code only.
+ * POST, the capability and screen pre-checks, `no-store`, and errors as codes. Logs the route
+ * name and the code only.
  */
 export function uiRoute<P = Record<string, never>>(options: Options, handler: (ctx: Ctx<P>) => Promise<unknown>) {
   const method = options.method ?? "GET";
@@ -115,6 +137,7 @@ export function uiRoute<P = Record<string, never>>(options: Options, handler: (c
       if (!user) throw new UiError("unauthorized");
       if (method === "POST" && !(sameOrigin(request) && isJson(request))) throw new UiError("forbidden");
       if (options.capability && !can(user, options.capability)) throw new UiError("forbidden");
+      if (options.screen && !screensFor(user).includes(options.screen)) throw new UiError("forbidden");
       return json(await handler({ user, request, url: new URL(request.url), params: await context.params }), 200);
     } catch (error) {
       const code = errorCode(error, method);
@@ -207,12 +230,35 @@ export const DraftUseBody = z.strictObject({
 });
 export type DraftUseBody = z.infer<typeof DraftUseBody>;
 
+export const ASSISTANT_QUESTION_MAX = 500;
+
+export const AssistantBody = z.strictObject({
+  question: z.string().trim().min(1).max(ASSISTANT_QUESTION_MAX),
+  what_if: WhatIfInput.strict().optional(),
+  lang: z.enum(LOCALES).optional(),
+});
+export type AssistantBody = z.infer<typeof AssistantBody>;
+
+export const SimClockBody = z.strictObject({ day: z.string() });
+
+const SUPPLIER = /^\d{8}$/;
+const BUYER_CODE = /^[A-Za-z0-9]{1,20}$/;
+/** As the agent's limits (`api/admin.py`): an entry that does not fit is a 400, never dropped. */
+export const AssignmentBody = z.strictObject({
+  suppliers: z.array(z.string().regex(SUPPLIER)).max(5000),
+  buyer_codes: z.array(z.string().regex(BUYER_CODE)).max(200),
+});
+
 const EN = makeT("en");
 
 /** The agent's decision body, field by field; the actor is the signed-in user. */
 export function decisionAgentBody(user: Pick<CurrentUser, "email">, body: DecisionBody) {
   if (decisionError(body.planner_action, body.reason, EN) !== null) throw new UiError("bad_reason");
   return { planner_action: body.planner_action, event_key: body.event_key, reason: body.reason.trim(), actor: user.email };
+}
+
+export function assistantAgentBody(user: Pick<CurrentUser, "email">, body: AssistantBody, fallback: Locale) {
+  return { question: body.question, ...(body.what_if ? { what_if: body.what_if } : {}), lang: body.lang ?? fallback, actor: user.email };
 }
 
 export function draftUseAgentBody(user: Pick<CurrentUser, "email">, body: DraftUseBody) {
@@ -229,6 +275,8 @@ export async function getMe({ user, request }: Ctx<Record<string, never>>) {
     name: user.name,
     role: user.role,
     capabilities: user.capabilities,
+    screens: screensFor(user),
+    can_move_clock: sim !== null && canMoveClock(user.role),
     scoped: user.scoped,
     locale: cookieLocale(request),
     default_as_of: fallback,
@@ -289,4 +337,55 @@ export async function postEventDraftUse({ user, request, url, params }: Ctx<KeyP
   const mode = modeOf(url);
   const body = draftUseAgentBody(user, await bodyOf(request, DraftUseBody));
   return api.eventDraftUse(await asOfOf(url), key, mode, body);
+}
+
+/** Ask the assistant about one item: rule-based answers from the engine's tools (or the model
+ * loop the agent runs, provider behind its interface). Read-only; the agent appends one
+ * `agent_run` audit row (names and counts, never the question or the answer). */
+export async function postEventAssistant({ user, request, url, params }: Ctx<KeyParams>) {
+  const key = keyOf(params);
+  const mode = modeOf(url);
+  const body = assistantAgentBody(user, await bodyOf(request, AssistantBody), cookieLocale(request));
+  return api.eventAssistant(await asOfOf(url), key, mode, body);
+}
+
+/** Customer deliveries at risk: the day's engine links grouped by customer line (B6). */
+export async function getCustomers({ url }: Ctx<Record<string, never>>) {
+  const mode = modeOf(url);
+  return api.customerImpact(await asOfOf(url), mode);
+}
+
+/** The simulation's range, status and per-day counts, with its clock; `{enabled:false}` when off. */
+export async function getSim() {
+  const [info, clock] = await Promise.all([api.sim(), getSimClock()]);
+  if (!info.enabled || !clock) return { enabled: false as const };
+  return { ...info, day: clock.day };
+}
+
+/** Move the simulated day (admin, mrp_controller): one appended audit row by the signed-in user. */
+export async function postSimClock({ user, request }: Ctx<Record<string, never>>) {
+  if (!canMoveClock(user.role)) throw new UiError("forbidden");
+  const { day } = await bodyOf(request, SimClockBody);
+  const clock = await getSimClock();
+  if (!clock) throw new UiError("not_found");
+  if (!isSimDay(day, clock)) throw new UiError("bad_body");
+  return api.setSimClock(day, user.email);
+}
+
+/** Users, their roles and supplier assignments (admin; the agent checks `manage_users` again). */
+export async function getAdminUsers() {
+  return api.assignments();
+}
+
+/** Replace one user's supplier accounts and buyer codes; the agent writes one audit row. */
+export async function postAdminAssignment({ request, params }: Ctx<{ id: string }>) {
+  if (!/^\d{1,12}$/.test(params.id)) throw new UiError("bad_param");
+  const body = await bodyOf(request, AssignmentBody);
+  return api.setAssignments(Number(params.id), { suppliers: [...new Set(body.suppliers)], buyer_codes: [...new Set(body.buyer_codes)] });
+}
+
+/** Ends the session (the Auth.js cookie); the SPA then opens the login page. */
+export async function postSignOut() {
+  await signOut({ redirect: false });
+  return { ok: true };
 }

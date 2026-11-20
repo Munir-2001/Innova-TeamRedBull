@@ -15,7 +15,14 @@ const mocks = vi.hoisted(() => {
     NotFoundError,
     getApiUser: vi.fn(),
     getSimClock: vi.fn(),
+    signOut: vi.fn(),
     api: {
+      customerImpact: vi.fn(),
+      eventAssistant: vi.fn(),
+      sim: vi.fn(),
+      setSimClock: vi.fn(),
+      assignments: vi.fn(),
+      setAssignments: vi.fn(),
       eventsMeta: vi.fn(),
       events: vi.fn(),
       event: vi.fn(),
@@ -29,6 +36,7 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock("@/lib/session", () => ({ getApiUser: mocks.getApiUser }));
+vi.mock("@/auth", () => ({ signOut: mocks.signOut }));
 vi.mock("@/lib/request-context", () => ({ getSimClock: mocks.getSimClock }));
 vi.mock("@/lib/api/client", () => ({ AgentError: mocks.AgentError, NotFoundError: mocks.NotFoundError, api: mocks.api }));
 
@@ -46,11 +54,19 @@ import {
   getEventDraft,
   getEventLinks,
   getEvents,
+  getAdminUsers,
+  getCustomers,
   getMe,
+  getSim,
   isJson,
   maxAsOf,
+  postAdminAssignment,
+  postEventAssistant,
   postEventDecision,
   postEventDraftUse,
+  postSignOut,
+  postSimClock,
+  screensFor,
   sameOrigin,
   uiAsOf,
   uiRoute,
@@ -351,6 +367,8 @@ describe("/api/ui/me", () => {
       name: PLANNER.name,
       role: "planner",
       capabilities: PLANNER.capabilities,
+      screens: ["today", "orders", "event"],
+      can_move_clock: false,
       scoped: false,
       locale: "en",
       default_as_of: "2025-12-30",
@@ -385,5 +403,175 @@ describe("/api/ui/me", () => {
 describe("every error code has a status", () => {
   it("statuses are 4xx or 5xx", () => {
     for (const status of Object.values(UI_ERRORS)) expect(status).toBeGreaterThanOrEqual(400);
+  });
+});
+
+const SALES = { ...PLANNER, email: "sales@e2e.example", role: "sales", capabilities: ["export", "view_customers"] };
+const ADMIN = { ...PLANNER, email: "admin@e2e.example", role: "admin", capabilities: ["act_on_events", "manage_users", "view_customers"] };
+const SIM = { enabled: true, sim_id: "s1", start: "2025-03-01", end: "2025-03-31", day: "2025-03-04" };
+
+describe("screens by role: enforced on the data routes, not only hidden", () => {
+  it.each([
+    ["sales", SALES, ["customers"]],
+    ["sales without view_customers", { ...SALES, capabilities: [] }, []],
+    ["planner", PLANNER, ["today", "orders", "event"]],
+    ["buyer", { ...PLANNER, role: "buyer", capabilities: ["act_on_events", "view_customers"] }, ["today", "orders", "event", "customers"]],
+    ["mrp_controller", { ...PLANNER, role: "mrp_controller", capabilities: ["act_on_events", "view_customers"] }, ["today", "orders", "event", "customers"]],
+    ["legacy controller (read-only)", { ...PLANNER, role: "controller", capabilities: ["export", "view_customers"] }, ["today", "orders", "event", "customers"]],
+    ["admin", ADMIN, ["today", "orders", "event", "customers", "settings"]],
+  ] as const)("%s", (_name, user, want) => {
+    expect(screensFor(user as Parameters<typeof screensFor>[0])).toEqual(want);
+  });
+
+  const events = uiRoute({ name: "events", screen: "today" }, getEvents);
+  const event = uiRoute<{ key: string }>({ name: "event", screen: "event" }, getEvent);
+  const customers = uiRoute({ name: "customers", capability: "view_customers", screen: "customers" }, getCustomers);
+  const admin = uiRoute({ name: "admin-users", capability: "manage_users", screen: "settings" }, getAdminUsers);
+
+  it("sales gets 403 on Today and the event, before the engine is asked, and reads the customers", async () => {
+    mocks.getApiUser.mockResolvedValue(SALES);
+    expect(await codeOf(await events(get(`/api/ui/events?as_of=${DAY}`), noParams))).toEqual([403, "forbidden"]);
+    expect(await codeOf(await event(get(`/api/ui/events/${KEY}?as_of=${DAY}`), keyParams()))).toEqual([403, "forbidden"]);
+    expect(mocks.api.events).not.toHaveBeenCalled();
+    expect(mocks.api.event).not.toHaveBeenCalled();
+    mocks.api.customerImpact.mockResolvedValue({ total: 0, items: [] });
+    expect((await customers(get(`/api/ui/customers?as_of=${DAY}&mode=with_slip`), noParams)).status).toBe(200);
+    expect(mocks.api.customerImpact).toHaveBeenCalledWith(DAY, "with_slip");
+  });
+
+  it("customers need the day like every data call", async () => {
+    mocks.getApiUser.mockResolvedValue(SALES);
+    expect(await codeOf(await customers(get("/api/ui/customers"), noParams))).toEqual([400, "bad_as_of"]);
+    expect(await codeOf(await customers(get("/api/ui/customers?as_of=2026-11-20"), noParams))).toEqual([422, "after_data"]);
+    expect(mocks.api.customerImpact).not.toHaveBeenCalled();
+  });
+
+  it("settings are for admins only", async () => {
+    expect(await codeOf(await admin(get("/api/ui/admin/users"), noParams))).toEqual([403, "forbidden"]);
+    mocks.getApiUser.mockResolvedValue(ADMIN);
+    mocks.api.assignments.mockResolvedValue({ users: [] });
+    expect((await admin(get("/api/ui/admin/users"), noParams)).status).toBe(200);
+  });
+
+  it("/api/ui/me lists the screens and whether the clock moves", async () => {
+    mocks.getApiUser.mockResolvedValue(SALES);
+    const me = uiRoute({ name: "me" }, getMe);
+    const body = (await (await me(get("/api/ui/me"), noParams)).json()) as Record<string, unknown>;
+    expect(body.screens).toEqual(["customers"]);
+    expect(body.can_move_clock).toBe(false);
+    mocks.getApiUser.mockResolvedValue(ADMIN);
+    mocks.getSimClock.mockResolvedValue(SIM);
+    const admins = (await (await me(get("/api/ui/me"), noParams)).json()) as Record<string, unknown>;
+    expect(admins.can_move_clock).toBe(true);
+  });
+});
+
+describe("assistant", () => {
+  const ask = uiRoute<{ key: string }>({ name: "event-assistant", method: "POST", screen: "event" }, postEventAssistant);
+  const url = `/api/ui/events/${KEY}/assistant?as_of=${DAY}`;
+
+  it("asks with the session's actor, the trimmed question and the cookie's language", async () => {
+    mocks.api.eventAssistant.mockResolvedValue({ text: "ok" });
+    const response = await ask(post(url, { question: "  why?  " }, { cookie: "innova_lang=en" }), keyParams());
+    expect(response.status).toBe(200);
+    expect(mocks.api.eventAssistant).toHaveBeenCalledWith(DAY, KEY, "announced", { question: "why?", lang: "en", actor: PLANNER.email });
+  });
+
+  it("passes a what-if as given, with the asked language", async () => {
+    mocks.api.eventAssistant.mockResolvedValue({ text: "ok" });
+    await ask(post(url, { question: "what if", what_if: { date: "2025-07-01", qty: 5 }, lang: "it" }), keyParams());
+    expect(mocks.api.eventAssistant).toHaveBeenCalledWith(DAY, KEY, "announced", { question: "what if", what_if: { date: "2025-07-01", qty: 5 }, lang: "it", actor: PLANNER.email });
+  });
+
+  it.each([
+    ["an empty question", { question: "   " }],
+    ["a long question", { question: "x".repeat(501) }],
+    ["a client actor", { question: "why", actor: "boss@innova.example" }],
+    ["a bad what-if day", { question: "why", what_if: { date: "soon" } }],
+    ["an extra what-if field", { question: "why", what_if: { date: "2025-07-01", note: "x" } }],
+    ["another language", { question: "why", lang: "de" }],
+  ])("%s is refused", async (_name, body) => {
+    expect(await codeOf(await ask(post(url, body), keyParams()))).toEqual([400, "bad_body"]);
+    expect(mocks.api.eventAssistant).not.toHaveBeenCalled();
+  });
+
+  it("sales may not ask (no event screen)", async () => {
+    mocks.getApiUser.mockResolvedValue(SALES);
+    expect(await codeOf(await ask(post(url, { question: "why" }), keyParams()))).toEqual([403, "forbidden"]);
+  });
+});
+
+describe("simulation", () => {
+  const sim = uiRoute({ name: "sim" }, getSim);
+  const clock = uiRoute({ name: "sim-clock", method: "POST" }, postSimClock);
+
+  it("off: enabled false, without the clock", async () => {
+    mocks.api.sim.mockResolvedValue({ enabled: false });
+    expect(await (await sim(get("/api/ui/sim"), noParams)).json()).toEqual({ enabled: false });
+  });
+
+  it("on: the run with the clock's day", async () => {
+    mocks.getSimClock.mockResolvedValue(SIM);
+    mocks.api.sim.mockResolvedValue({ enabled: true, sim_id: "s1", start: "2025-03-01", end: "2025-03-31", days: [] });
+    expect(await (await sim(get("/api/ui/sim"), noParams)).json()).toEqual({ enabled: true, sim_id: "s1", start: "2025-03-01", end: "2025-03-31", days: [], day: "2025-03-04" });
+  });
+
+  it("an admin moves the clock as themself", async () => {
+    mocks.getApiUser.mockResolvedValue(ADMIN);
+    mocks.getSimClock.mockResolvedValue(SIM);
+    mocks.api.setSimClock.mockResolvedValue({ enabled: true, day: "2025-03-10" });
+    expect((await clock(post("/api/ui/sim/clock", { day: "2025-03-10" }), noParams)).status).toBe(200);
+    expect(mocks.api.setSimClock).toHaveBeenCalledWith("2025-03-10", ADMIN.email);
+  });
+
+  it.each([
+    ["a planner", PLANNER, SIM, { day: "2025-03-10" }, 403, "forbidden"],
+    ["a day outside the run", ADMIN, SIM, { day: "2025-04-01" }, 400, "bad_body"],
+    ["a client actor", ADMIN, SIM, { day: "2025-03-10", actor: "x@y.example" }, 400, "bad_body"],
+    ["simulation off", ADMIN, null, { day: "2025-03-10" }, 404, "not_found"],
+  ])("%s is refused", async (_name, user, simClock, body, status, code) => {
+    mocks.getApiUser.mockResolvedValue(user);
+    mocks.getSimClock.mockResolvedValue(simClock);
+    expect(await codeOf(await clock(post("/api/ui/sim/clock", body), noParams))).toEqual([status, code]);
+    expect(mocks.api.setSimClock).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin assignments", () => {
+  const assign = uiRoute<{ id: string }>({ name: "admin-assignment", method: "POST", capability: "manage_users", screen: "settings" }, postAdminAssignment);
+  const idParams = (id: string) => ({ params: Promise.resolve({ id }) });
+
+  it("replaces a user's suppliers and buyer codes, without duplicates", async () => {
+    mocks.getApiUser.mockResolvedValue(ADMIN);
+    mocks.api.setAssignments.mockResolvedValue({ id: 3 });
+    const body = { suppliers: ["12345678", "12345678"], buyer_codes: ["AB1"] };
+    expect((await assign(post("/api/ui/admin/users/3", body), idParams("3"))).status).toBe(200);
+    expect(mocks.api.setAssignments).toHaveBeenCalledWith(3, { suppliers: ["12345678"], buyer_codes: ["AB1"] });
+  });
+
+  it.each([
+    ["a malformed account", "3", { suppliers: ["1234"], buyer_codes: [] }, 400, "bad_body"],
+    ["a bad user id", "x", { suppliers: [], buyer_codes: [] }, 400, "bad_param"],
+    ["an extra field", "3", { suppliers: [], buyer_codes: [], role: "admin" }, 400, "bad_body"],
+  ])("%s is refused", async (_name, id, body, status, code) => {
+    mocks.getApiUser.mockResolvedValue(ADMIN);
+    expect(await codeOf(await assign(post(`/api/ui/admin/users/${id}`, body), idParams(id)))).toEqual([status, code]);
+    expect(mocks.api.setAssignments).not.toHaveBeenCalled();
+  });
+
+  it("a planner may not", async () => {
+    expect(await codeOf(await assign(post("/api/ui/admin/users/3", { suppliers: [], buyer_codes: [] }), idParams("3")))).toEqual([403, "forbidden"]);
+  });
+});
+
+describe("sign-out", () => {
+  const out = uiRoute({ name: "sign-out", method: "POST" }, postSignOut);
+
+  it("ends the session without a redirect, and needs our Origin", async () => {
+    expect(await (await out(post("/api/ui/sign-out", {}), noParams)).json()).toEqual({ ok: true });
+    expect(mocks.signOut).toHaveBeenCalledWith({ redirect: false });
+    mocks.signOut.mockClear();
+    expect(await codeOf(await out(post("/api/ui/sign-out", {}, { origin: "https://evil.example" }), noParams))).toEqual([403, "forbidden"]);
+    expect(mocks.signOut).not.toHaveBeenCalled();
   });
 });

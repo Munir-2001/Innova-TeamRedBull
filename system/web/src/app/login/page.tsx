@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { AuthCard } from "@/components/auth/auth-card";
 import { safeRedirectPath } from "@/lib/access";
 import { getT } from "@/lib/i18n/server";
 
@@ -14,21 +14,17 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { callbackUrl, ended } = await searchParams;
   const t = await getT();
   return (
-    <main className="flex flex-1 items-center justify-center bg-muted/40 px-4 py-16">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle>{t("login.title")}</CardTitle>
-          <CardDescription>{t("login.description")}</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {ended ? (
-            <p className="text-sm text-muted-foreground">
-              {t("login.ended")}
-            </p>
-          ) : null}
-          <LoginForm callbackUrl={safeRedirectPath(callbackUrl)} />
-        </CardContent>
-      </Card>
-    </main>
+    <AuthCard kicker={t("login.kicker")} title={t("login.title")}>
+      <p>{t("login.description")}</p>
+      {ended ? (
+        <p className="auth-note" role="status">
+          {t("login.ended")}
+        </p>
+      ) : null}
+      <LoginForm
+        callbackUrl={safeRedirectPath(callbackUrl)}
+        labels={{ email: t("login.email"), password: t("login.password"), submit: t("login.submit"), pending: t("login.pending") }}
+      />
+    </AuthCard>
   );
 }

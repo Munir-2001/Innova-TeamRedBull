@@ -1,3 +1,3 @@
 import { getEvent, uiRoute } from "@/lib/ui-api";
 
-export const GET = uiRoute({ name: "event" }, getEvent);
+export const GET = uiRoute({ name: "event", screen: "event" }, getEvent);

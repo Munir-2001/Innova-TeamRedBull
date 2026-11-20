@@ -34,11 +34,21 @@ describe("every /api/ui route handler is a uiRoute", () => {
     expect(imports[0]).toMatch(/from "@\/lib\/ui-api";$/);
   });
 
-  it.each(files.map((f) => [path.relative(API_DIR, f), f]))("%s: a POST names a capability", (_name, file) => {
+  /** POSTs whose check is not a capability: the read-only assistant (event screen), the
+   * simulation clock (a role check in its handler), and signing out. */
+  const OWN_CHECK = ["events/[key]/assistant/route.ts", "sim/clock/route.ts", "sign-out/route.ts"];
+
+  it.each(files.map((f) => [path.relative(API_DIR, f), f]))("%s: a POST names a capability", (name, file) => {
     const source = readFileSync(file, "utf8");
     for (const line of source.split("\n").filter((l) => l.startsWith("export const POST"))) {
       expect(line).toContain('method: "POST"');
-      expect(line).toContain("capability:");
+      if (!OWN_CHECK.includes(name)) expect(line).toContain("capability:");
     }
+  });
+
+  it.each(files.map((f) => [path.relative(API_DIR, f), f]))("%s: a data route names its screen", (name, file) => {
+    const source = readFileSync(file, "utf8");
+    if (["me/route.ts", "sim/route.ts", "sim/clock/route.ts", "sign-out/route.ts"].includes(name)) return;
+    for (const line of source.split("\n").filter((l) => l.startsWith("export const"))) expect(line, name).toContain("screen:");
   });
 });
