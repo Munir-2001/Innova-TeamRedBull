@@ -480,7 +480,7 @@ Keys and links: delay_events (a, s, n, r) -> po_lines; po_lines.item = productio
 ## B5. Tables the engine needs that silver does not export yet
 | Table | Status | Until then |
 |---|---|---|
-| stock_projection (item, warehouse, day, on_hand, safety_stock) | blocked (Innova) | **stock-unknown mode**: free stock = 0, results flagged `stock_unknown` |
+| stock_projection (snapshot_on, item, warehouse, day, on_hand, safety_stock) | **reconstructed for 2025 on silver (20 Nov 2026, #1), see B15**; a current-stock view for live use is not exported yet (#55) | optional table, read only with `STOCK_MODE=on` (default `off`): absent, too old or not usable for the event = **stock unknown**, free stock = 0, the reason in `impact_events.stock_note` |
 | risk_scores (as_of, a, s, n, r, scored_by, p_late, expected_slip_days, top_reasons, model_version) | **shape agreed (31 Oct, columns `scored_by` / `model_version` added 2 Nov, #3), see B6**; risk model v2 built on silver (1 Nov, PR-AUC 0.674); fixture scores in the test fixture generator; silver's export in the contract format pending | optional table: absent = email delays only |
 | ship-to-arrival days | reference engine uses ship date + 3 days | constant 3 days, as the reference |
 | T terms per product family (arrival → production end, production end → shipment) | **shape agreed 3 Nov (#7), see B8**: T1 stays the engine rule (need = planned completion − 1 day), T2 per family in `time_terms`; family in `item_master.ar_famprod`; silver's export pending | optional: absent table or family = T2 of 0 (the reference slack) |
@@ -602,3 +602,26 @@ The contract carries no email text (privacy rule). For the on-prem or demo run o
 - `export_date` = `data_through` when the data ends more than `export.fresh_within_days` (default 7) before `run_date`, else `run_date`. An ERP copy that stopped (e.g. at 31 Dec 2025) then stamps its real end, and the app refuses later days with its "data ends" notice instead of showing empty days.
 - Both fields are optional for the reader: older manifests and silver's exports still open. When present they must be ISO dates (`data_through` may be null) and `data_through` is never after `export_date`.
 
+## B15. Stock on hand: `stock_projection` rows and the engine's stock columns (app side, 20 Nov 2026, #1)
+**Setting.** `STOCK_MODE=off|on`, default `off` in the engine and in the app; `STOCK_MAX_AGE_DAYS`, default 3. With `off` the table is never opened and the outputs equal the reference on every earlier column (parity, G1, CI and every test run with `off`).
+
+**What a row means.** One row = the balance of `item` in `warehouse` at the end of `day`, as known on `snapshot_on`. `day > snapshot_on` is a projection made on `snapshot_on`. The engine reads, for an event, the latest `snapshot_on <= as_of` of the item in the delayed PO line's delivery warehouse, then its latest `day <= as_of`: a row taken or dated after `as_of` is never read. Balances are end-of-day: a movement dated `as_of` is in.
+
+**The reconstructed 2025 table** (built on the data machine, outside git; the package manifest carries a `stock` block with the counts):
+- every row has `snapshot_on = day`: one opening row per item × warehouse on 31/12/2024, one row per day the balance changed, none after 31/12/2025, none for 2024;
+- a movement counts on `greatest(document date, creation day)`, so a document posted late is not known before it exists; later edits of a line cannot be undone, so the balance is **"ERP stock as last edited", our estimate**, never "what the planner saw";
+- warehouses: the main one and the subcontractor warehouses, derived from the data; negative balances are kept as they are; items with a line in another unit than their own are left out (no row = unknown); `safety_stock` is null.
+
+**Engine output.** Five columns at the end of `impact_events`, all null with `STOCK_MODE=off`:
+
+| column | type | meaning |
+|---|---|---|
+| stock_qty | DOUBLE | the stock the engine gave to the demands: `max(max(stock_on_hand, 0) - stock_overdue_qty, 0)`; null = unknown. When > 0 it is one arrival on `as_of`, in the run with the delay and in the baseline |
+| stock_on_hand | DOUBLE | the balance as read; may be negative |
+| stock_overdue_qty | DOUBLE | open component demand of the item needed before the engine's window (`need < as_of - 7`), served from the stock first; 0 when none |
+| stock_day | DATE | the day of the balance, never after `as_of` |
+| stock_note | VARCHAR | `ok`, `negative` (counted as 0), or why the stock is unknown: `unknown_no_table`, `unknown_before_anchor`, `unknown_stale` (as_of more than `STOCK_MAX_AGE_DAYS` after the table's last `day`), `unknown_item_mismatch` (the email's item is not the PO line's), `unknown_other_warehouse`, `unknown_overlap` (a PO line of the item is partly received at `as_of`), `unknown_no_row` |
+
+Known = `stock_qty` is not null. There is no separate `stock_unknown` flag. With stock used and no demand hit, `reason` is "Stock on hand (our estimate) and other supply cover every need before the new date."
+
+**Limits.** Stock is applied to the delayed item only (no stock of sub-assemblies or finished goods); demand is not split by warehouse; minimum stock and reservations are not subtracted; several events on one item and day each see the full stock; the 2025 table ends on 31/12/2025, so a later `as_of` past the max age is unknown until a current-stock view is exported.

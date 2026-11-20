@@ -322,3 +322,35 @@ Analysis, review, then implementation (plans of 19 Nov); choices are in `decisio
 - W4 Confirmation check: verdict `not_checked`, an unreadable email update keeps the PDF value and is never `ok`, the price basis is read from the line amount.
 - W2 `extract.provider: haiku` in the nightly: built in the pre-flight through the guard, bounded, `readings: v2` only; cloud use in the step counts and the journal.
 - Not done: `.env.example` (still names the deleted script); the first real cloud calls (owner's runs); rows A(2) and G (second round).
+
+## Stock in the impact engine (20 Nov 2026, branch `unsupervised-build`, #1)
+Analysis, rules from the data, review, then implementation (plans of 20 Nov); choices are in `decisions.md` under 2026-11-20, the shapes in `data-contract.md` B15.
+- `STOCK_MODE=off|on` (default off everywhere) and `STOCK_MAX_AGE_DAYS=3`; `impact-run --stock on` (`make impact-run STOCK=on`); the simulation identity records the mode.
+- Reader `s05/stock.py`: the balance of the event item in the delayed line's delivery warehouse at the end of the email day, or why it is unknown (seven reasons). Never called with the mode off.
+- Engine: the usable stock is one arrival on as_of, with and without the delay. Five columns at the end of `impact_events`; a second accept reason when stock was used. Overdue open demand takes the stock first (R9).
+- Runners: the whole-package run, `ContractData`, the predicted pseudo-events and the impact tool (what-if included) pass the same reading. Seven stock invariants on every run, plus "all five null" with the mode off.
+- Tools: `stock_and_supply` returns the engine's reading for the delayed line; the `propose_action` trace says "stock on hand N (our estimate, balance of dd/mm/yyyy)", what is left after overdue needs, or "stock unknown: worst case (reason)", in Italian and English.
+- Package: `stock_projection` rebuilt for 2025 on the data machine by a script outside the repo, into a new package folder (387,694 rows, 24,999 item × warehouse pairs, 21 warehouses; anchor 31/12/2024, through 31/12/2025). `make contract-check` passes on it.
+
+**Checks with stock off (nothing else moved):** fixtures vs the pre-change code, both arrival modes: 0 rows differ in the four tables. G1 on the live package vs the 18 Nov outputs: 816 events and 100,076 links equal in both modes, the five new columns null. Live link replay: every section the same as round 1. Simulation of 2025 vs the 18 Nov run: 12,706 events the same, 0 changed.
+
+**Measurement: reconstructed stock, our estimate; 2025 events only** (app engine, 318 events, the same package off and on):
+
+| | off | on |
+|---|---|---|
+| stock known / unknown | - | 254 / 64 (a PO line partly received 55, item mismatch 9) |
+| balance positive / zero / negative (counted as 0) | - | 213 / 40 / 1 |
+| reduced by overdue demand / all taken by it | - | 138 / 34 |
+| events hitting production | 130 | 112 |
+| events with customer lines late | 124 | 109 |
+| proposals: accept / ask_partial / chase + reconfirm / chase | 188 / 96 / 28 / 6 | 206 / 81 / 28 / 3 |
+| production orders flagged late vs not (n) | 11.7% vs 11.3% (2,168 / 18,620) | 13.7% vs 11.2% (1,055 / 19,733) |
+| customer lines predicted late vs not (n) | 66.3% vs 33.1% (10,769 / 20,857) | 69.8% vs 33.0% (9,808 / 21,819) |
+| event level, customers late: precision / recall | 0.983 / 0.451 | 0.981 / 0.394 |
+
+- 18 events cleared by stock (3 of them share their item and day with another event), 0 newly hit, 32 proposals change. Without the overdue rule 24 would be cleared: the rule puts 6 events back.
+- Fewer orders are flagged and the flagged ones are late more often, but the event-level recall falls: stock clears some events whose customers did ship late. Read it as an estimate, not as proof that stock was there.
+- Daily-run simulation of 2025 (announced + predicted, 12,706 events): 479 change; High 1,269 → 889, Medium 551 → 915, Low 10,886 → 10,902; accept 11,397 → 11,772.
+- Build: 0.02% of the 2025 stock-moving lines are dated by their creation day, 0.48% were edited after their document date (cannot be undone).
+
+**Not done:** the UI line (the API carries the fields); live stock in the nightly (#55); `.env.example` (owner's edit: `STOCK_MODE`, `STOCK_MAX_AGE_DAYS`); issue #1 text (owner posts it); Playwright not run in this session.
