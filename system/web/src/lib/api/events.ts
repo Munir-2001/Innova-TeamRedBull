@@ -102,6 +102,8 @@ export const EventsResponse = z.object({
   items: z.array(EventCard),
   /** planner scoping (#12): null = every supplier; else the caller's assignment */
   scope: z.object({ suppliers: z.number().int(), buyer_codes: z.number().int() }).nullable().optional(),
+  /** item code -> description (the item reference, `reference/items.parquet`) of the codes shown; empty without it */
+  item_descriptions: z.record(z.string(), z.string()).default({}),
 });
 export type EventsResponse = z.infer<typeof EventsResponse>;
 
@@ -171,6 +173,11 @@ export const LinksResponse = z.object({
   items: z.array(ImpactLink),
   /** links of the event before paging; an older agent sends none */
   total: z.number().int().default(0),
+  /** distinct customer lines of all the event's links, and of which late (engine rule): never a page's count */
+  customer_lines_total: z.number().int().default(0),
+  customer_lines_late: z.number().int().default(0),
+  /** item code -> description (the item reference, `reference/items.parquet`) of the codes shown; empty without it */
+  item_descriptions: z.record(z.string(), z.string()).default({}),
 });
 
 const ArrivalPart = z.object({ on: isoDate, qty: z.number() });
@@ -289,8 +296,36 @@ export const EventDetail = z.object({
       draft_only: z.literal(true),
     })
     .nullable(),
+  /** item code -> description (the item reference, `reference/items.parquet`) of the codes shown; empty without it */
+  item_descriptions: z.record(z.string(), z.string()).default({}),
 });
 export type EventDetail = z.infer<typeof EventDetail>;
+
+/** The email's text (`email_bodies`): only with SHOW_EMAIL_TEXT on (the agent answers 404 otherwise). */
+export const EmailText = z.object({ key: z.string(), email_id: z.string(), body: z.string() });
+export type EmailText = z.infer<typeof EmailText>;
+
+/** Cyberplan's proposal per production order of the event (`mrp_moves` known at as_of), beside our estimate. */
+export const MrpProposal = z.object({
+  prod_code: z.string(),
+  prod_item: z.string().nullable(),
+  /** our estimate */
+  new_completion: isoDate.nullable(),
+  /** Cyberplan's (MRP) proposal: never mixed with our estimate */
+  mrp_due: isoDate,
+  mrp_start: isoDate.nullable(),
+  mrp_qty: z.number().nullable(),
+  mrp_exported_on: isoDate,
+});
+export const MrpResponse = z.object({
+  as_of: isoDate,
+  key: z.string(),
+  event_key: z.string(),
+  orders: z.number().int(),
+  with_proposal: z.number().int(),
+  items: z.array(MrpProposal),
+});
+export type MrpResponse = z.infer<typeof MrpResponse>;
 
 export const DecisionResponse = z.object({
   entry_id: z.number().int(),

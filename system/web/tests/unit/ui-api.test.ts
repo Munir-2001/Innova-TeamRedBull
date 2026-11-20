@@ -31,6 +31,9 @@ const mocks = vi.hoisted(() => {
       eventDecide: vi.fn(),
       eventDraft: vi.fn(),
       eventDraftUse: vi.fn(),
+      eventEmailText: vi.fn(),
+      eventMrp: vi.fn(),
+      setRole: vi.fn(),
     },
   };
 });
@@ -52,7 +55,9 @@ import {
   getEvent,
   getEventDecisions,
   getEventDraft,
+  getEventEmailText,
   getEventLinks,
+  getEventMrp,
   getEvents,
   getAdminUsers,
   getCustomers,
@@ -61,6 +66,7 @@ import {
   isJson,
   maxAsOf,
   postAdminAssignment,
+  postAdminRole,
   postEventAssistant,
   postEventDecision,
   postEventDraftUse,
@@ -377,7 +383,14 @@ describe("/api/ui/me", () => {
       last_complete_day: "2025-12-30",
       synthetic: true,
       sim: null,
+      show_email_text: false,
     });
+  });
+
+  it("says whether the email text is on (the agent's flag)", async () => {
+    mocks.api.eventsMeta.mockResolvedValue({ ...META, show_email_text: true });
+    const body = (await (await me(get("/api/ui/me"), noParams)).json()) as Record<string, unknown>;
+    expect(body.show_email_text).toBe(true);
   });
 
   it("opens on the agent's last day with items when the last complete day is empty", async () => {
@@ -573,5 +586,65 @@ describe("sign-out", () => {
     mocks.signOut.mockClear();
     expect(await codeOf(await out(post("/api/ui/sign-out", {}, { origin: "https://evil.example" }), noParams))).toEqual([403, "forbidden"]);
     expect(mocks.signOut).not.toHaveBeenCalled();
+  });
+});
+
+describe("email text and the Cyberplan proposal on the event", () => {
+  const text = uiRoute({ name: "event-email-text", screen: "event" }, getEventEmailText);
+  const mrp = uiRoute({ name: "event-mrp", screen: "event" }, getEventMrp);
+
+  it("pass the day, the key and the mode", async () => {
+    mocks.api.eventEmailText.mockResolvedValue({ key: KEY, email_id: "1", body: "invented" });
+    mocks.api.eventMrp.mockResolvedValue({ key: KEY, items: [] });
+    expect((await text(get(`/api/ui/events/${KEY}/email-text?as_of=${DAY}`), keyParams())).status).toBe(200);
+    expect((await mrp(get(`/api/ui/events/${KEY}/mrp?as_of=${DAY}&mode=with_slip`), keyParams())).status).toBe(200);
+    expect(mocks.api.eventEmailText).toHaveBeenCalledWith(DAY, KEY, "announced");
+    expect(mocks.api.eventMrp).toHaveBeenCalledWith(DAY, KEY, "with_slip");
+  });
+
+  it("the switch off (agent 404) is not_found; a bad key or no day never reaches the agent", async () => {
+    mocks.api.eventEmailText.mockRejectedValue(new mocks.NotFoundError("x", 404));
+    expect(await codeOf(await text(get(`/api/ui/events/${KEY}/email-text?as_of=${DAY}`), keyParams()))).toEqual([404, "not_found"]);
+    mocks.api.eventEmailText.mockReset();
+    expect(await codeOf(await text(get(`/api/ui/events/x/email-text?as_of=${DAY}`), keyParams("../x")))).toEqual([400, "bad_key"]);
+    expect(await codeOf(await mrp(get(`/api/ui/events/${KEY}/mrp`), keyParams()))).toEqual([400, "bad_as_of"]);
+    expect(mocks.api.eventEmailText).not.toHaveBeenCalled();
+    expect(mocks.api.eventMrp).not.toHaveBeenCalled();
+  });
+
+  it("sales may not open the event screen's data", async () => {
+    mocks.getApiUser.mockResolvedValue(SALES);
+    expect(await codeOf(await text(get(`/api/ui/events/${KEY}/email-text?as_of=${DAY}`), keyParams()))).toEqual([403, "forbidden"]);
+    expect(await codeOf(await mrp(get(`/api/ui/events/${KEY}/mrp?as_of=${DAY}`), keyParams()))).toEqual([403, "forbidden"]);
+  });
+});
+
+describe("admin role change", () => {
+  const role = uiRoute<{ id: string }>({ name: "admin-role", method: "POST", capability: "manage_users", screen: "settings" }, postAdminRole);
+  const idParams = (id: string) => ({ params: Promise.resolve({ id }) });
+
+  it("sends the role only; the agent writes the audit row", async () => {
+    mocks.getApiUser.mockResolvedValue(ADMIN);
+    mocks.api.setRole.mockResolvedValue({ id: 3, role: "sales" });
+    expect((await role(post("/api/ui/admin/users/3/role", { role: "sales" }), idParams("3"))).status).toBe(200);
+    expect(mocks.api.setRole).toHaveBeenCalledWith(3, "sales");
+  });
+
+  it.each([
+    ["an unknown role", "3", { role: "boss" }, 400, "bad_body"],
+    ["an extra field", "3", { role: "sales", actor: "x@y.example" }, 400, "bad_body"],
+    ["a bad user id", "x", { role: "sales" }, 400, "bad_param"],
+  ])("%s is refused", async (_name, id, body, status, code) => {
+    mocks.getApiUser.mockResolvedValue(ADMIN);
+    expect(await codeOf(await role(post(`/api/ui/admin/users/${id}/role`, body), idParams(id)))).toEqual([status, code]);
+    expect(mocks.api.setRole).not.toHaveBeenCalled();
+  });
+
+  it("the agent's 409 (own role) arrives as changed; a planner may not", async () => {
+    mocks.getApiUser.mockResolvedValue(ADMIN);
+    mocks.api.setRole.mockRejectedValue(new mocks.AgentError("x", 409));
+    expect(await codeOf(await role(post("/api/ui/admin/users/7/role", { role: "buyer" }), idParams("7")))).toEqual([409, "changed"]);
+    mocks.getApiUser.mockResolvedValue(PLANNER);
+    expect(await codeOf(await role(post("/api/ui/admin/users/3/role", { role: "buyer" }), idParams("3")))).toEqual([403, "forbidden"]);
   });
 });
