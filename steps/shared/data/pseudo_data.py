@@ -87,6 +87,9 @@ class WithPseudoEvents:
             return self._stock.get(int(event_id))
         return self._data.stock_supply(event_id)
 
+    def stock_reading(self, item: str, as_of: date, key: PoLineKey | None) -> StockReading | None:
+        return self._data.stock_reading(item, as_of, key)
+
     def stock_readings_for(self, events: list[Row]) -> dict[int, StockReading]:
         return self._data.stock_readings_for(events)
 
