@@ -14,9 +14,29 @@ export const SECURITY_HEADERS = [
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ] as const;
 
+/**
+ * The system/ui app (static bundle in public/ui, `make ui-build`) has no inline script, so its
+ * pages get a full CSP: scripts, styles and API calls from this origin only. Tailwind and React
+ * set inline styles, hence 'unsafe-inline' for styles alone.
+ */
+export const UI_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; " +
+  "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
+/** The HTML names the hashed bundle files: never cached, so a new build is picked up at once. */
+export const UI_HTML_PATHS = ["/ui", "/ui/index.html"] as const;
+
 const nextConfig: NextConfig = {
   async headers() {
-    return [{ source: "/:path*", headers: [...SECURITY_HEADERS] }];
+    // a later rule wins for the same header key
+    return [
+      { source: "/:path*", headers: [...SECURITY_HEADERS] },
+      { source: "/ui/:path*", headers: [{ key: "Content-Security-Policy", value: UI_CSP }] },
+      ...UI_HTML_PATHS.map((source) => ({ source, headers: [{ key: "Cache-Control", value: "no-store" }] })),
+    ];
+  },
+  // the proxy has already required a session for /ui and its files (src/lib/roles.ts)
+  async rewrites() {
+    return [{ source: "/ui", destination: "/ui/index.html" }];
   },
   // Every view is per-user and per-as_of, so pages render at request time.
   // Cache Components stays off until a screen benefits from it (docs/reference/decisions.md).

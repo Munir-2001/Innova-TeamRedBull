@@ -20,6 +20,14 @@ describe("decideAccess", () => {
     ["/api/lines", null, "unauthorized"],
     ["/api/lines", "planner", "allow"],
     ["/not-a-route", "admin", "forbidden"],
+    // the system/ui bundle: HTML, scripts and styles all need a session
+    ["/ui", null, "login"],
+    ["/ui/assets/index-abc.js", null, "login"],
+    ["/ui/assets/index-abc.css", null, "login"],
+    ["/ui", "planner", "allow"],
+    ["/ui/assets/index-abc.js", "sales", "allow"],
+    ["/uix", "planner", "forbidden"],
+    ["/api/ui/events", null, "unauthorized"],
   ] as const)("%s as %s -> %s", (path, role, expected) => {
     expect(decideAccess(path, role)).toBe(expected);
   });

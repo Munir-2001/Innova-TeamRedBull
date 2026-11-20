@@ -581,7 +581,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/Dockerfile`](../system/web/Dockerfile) | Production image of the web app | — | — |
 | [`system/web/components.json`](../system/web/components.json) | shadcn/ui generator settings | — | — |
 | [`system/web/eslint.config.mjs`](../system/web/eslint.config.mjs) | Lint rules | — | — |
-| [`system/web/next.config.ts`](../system/web/next.config.ts) | Next.js settings, including the security headers | [`security-headers.test.ts`](../system/web/tests/unit/security-headers.test.ts) | — |
+| [`system/web/next.config.ts`](../system/web/next.config.ts) | Next.js settings, including the security headers | [`ui.spec.ts`](../system/web/e2e/ui.spec.ts), [`security-headers.test.ts`](../system/web/tests/unit/security-headers.test.ts) | — |
 | [`system/web/package.json`](../system/web/package.json) | Web dependencies and scripts | — | — |
 | [`system/web/playwright.config.ts`](../system/web/playwright.config.ts) | e2e settings: real agent API on the test DB plus the Next dev server | — | — |
 | [`system/web/pnpm-lock.yaml`](../system/web/pnpm-lock.yaml) | Locked web dependency versions | — | — |

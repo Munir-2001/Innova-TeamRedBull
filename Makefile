@@ -90,7 +90,7 @@ db-up: need-env ## Start Postgres and make sure the test database exists
 seed-synthetic: ## Generate the synthetic analytics store into DATA_DIR (refuses real data)
 	cd $(AGENT) && uv run innova-agent seed-synthetic --out "$(DATA_DIR)"
 
-dev: ## Build and start the full stack (postgres, migrate, agent-api, web); PROFILE=local: real data
+dev: ui-build ## Build and start the full stack (postgres, migrate, agent-api, web); PROFILE=local: real data
 	@test -f .env || (echo "run 'make env' first" && exit 1)
 	@# local: the lock checks DATA_DIR; otherwise seed only an empty folder, never next to a package
 	@if [ "$(MACHINE)" = local ]; then \
@@ -150,13 +150,13 @@ ui-build: ## Build system/ui into system/web/public/ui (served at /ui/ behind th
 # (with risk_scores for the predicted items and time_terms for the margin); an older seed is regenerated (synthetic only).
 E2E_SEEDED = grep -qs '"synthetic": true' "$(AGENT)/var/synthetic/MANIFEST.json" && test -f "$(AGENT)/var/synthetic/innova_analytics.duckdb" -a -f "$(AGENT)/var/synthetic/contract/risk_scores.parquet" -a -f "$(AGENT)/var/synthetic/contract/time_terms.parquet"
 
-test-e2e: db-up ## Playwright: auth, roles and every screen against a real agent API (synthetic data)
+test-e2e: db-up ui-build ## Playwright: auth, roles and every screen against a real agent API (synthetic data)
 	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(CURDIR)/$(AGENT)/var/synthetic
 	cd $(WEB) && pnpm test:e2e
 
 test: need-env lint step-docs-check test-agent test-web test-ui test-e2e ## Everything a phase must pass
 
-screenshots: db-up ## Light/dark screenshots (synthetic data) into docs/screenshots; LANG=en for English (default it)
+screenshots: db-up ui-build ## Light/dark screenshots (synthetic data) into docs/screenshots; LANG=en for English (default it)
 	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(CURDIR)/$(AGENT)/var/synthetic
 	cd $(WEB) && SCREENSHOTS=1 LANG_UI=$(or $(LANG_UI),$(filter it en,$(LANG)),it) pnpm exec playwright test e2e/screenshots.spec.ts
 
