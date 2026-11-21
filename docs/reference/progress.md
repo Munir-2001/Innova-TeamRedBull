@@ -291,3 +291,8 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 
 ## Order confirmations, step 2f: values check against the PDF, standing orders, scans (21 Nov 2026, branch `feat/confirmations-fixes`)
 - Re-reading 35 real documents with conf-v5: 698 of 699 values are in the PDF; one Innova code had an invented suffix. Fixed in code (prompt unchanged): every line value must be written in the PDF's raw text (`not_in_pdf`; invented code suffix → the base written; invented code → dropped; any other invented value → document not usable), "ordine aperto" and similar labels discarded before the choice, scans not usable (`no_text`). The script prints the count of values not in the PDF.
+
+## Order confirmations, step 2g: long answers (21 Nov 2026, branch `feat/confirmations-fixes`)
+- A long confirmation (~42 lines) failed with `PdfExtractionError` and no tokens: probably cut at `max_tokens` 8192. Now: `error_type` says the reason (max_tokens / refusal / no_tool_use) and tokens are kept; `max_tokens` 16000 (Haiku 5.5 allows 128K, Models overview); evidence at most 160 characters; one retry after a cut answer asking for short evidence; `lines_check = "not_checked"` when the reading failed.
+- Tests: confirmation, Anthropic and guard tests green (392), `make lint` (Python and web) and `make step-docs-check` green. PARITY and the full `make test` are left for the second PR.
+- To do: re-run the long confirmation with `--timeout 300` and look at output tokens and the number of lines.
