@@ -197,7 +197,8 @@ def test_no_text_cannot_be_checked() -> None:
     reading = _read(FakePdfExtractor(_answer(_doc([_code_line(0)]))), text=None)
     (doc,) = reading.documents
     assert (doc.lines_check, doc.missing_codes) == ("no_text", [])
-    assert doc.usable  # a scan read from the image: usable, but not checked
+    # a scan: read from the image, but nothing can be verified without text
+    assert (doc.usable, doc.unusable_reason, doc.values_checked) == (False, "no_text", False)
     assert not reading.retried
 
 

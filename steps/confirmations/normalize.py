@@ -5,8 +5,9 @@ Every parser returns the value (or None) and a flag:
 - `missing`: no text;
 - `ambiguous`: readable more than one way (e.g. "1.234", or two dates);
 - `unparsed`: not a value of that kind.
-`read.py` adds two more: `from_number` (the model sent a JSON number, not text) and
-`missing_but_in_evidence` (no date, but the line's evidence shows one).
+`read.py` adds three more: `from_number` (the model sent a JSON number, not text),
+`missing_but_in_evidence` (no date, but the line's evidence shows one) and `not_in_pdf` (the text
+is not written anywhere in the PDF's text layer).
 """
 
 import re
@@ -17,7 +18,15 @@ from typing import Literal, NamedTuple
 
 from steps.shared.dates import NUMERIC, explicit_dates
 
-Flag = Literal["ok", "missing", "ambiguous", "unparsed", "from_number", "missing_but_in_evidence"]
+Flag = Literal[
+    "ok",
+    "missing",
+    "ambiguous",
+    "unparsed",
+    "from_number",
+    "missing_but_in_evidence",
+    "not_in_pdf",
+]
 Style = Literal["it", "en"]
 DateKind = Literal["ship", "delivery", "unknown"]
 
@@ -112,7 +121,16 @@ SUPPLIER_REF_LABELS = (
     "intestatario",
     "destinazione",
 )
-RefLabelKind = Literal["customer", "supplier"]
+# A standing / blanket order is not the order being confirmed: dropped like a supplier number.
+# Checked before everything else ("rif ordine aperto" would otherwise match "rif ordine").
+DISCARD_REF_LABELS = (
+    "ordine aperto",
+    "open order",
+    "blanket order",
+    "ordine quadro",
+    "contratto quadro",
+)
+RefLabelKind = Literal["customer", "supplier", "discard"]
 
 
 class OrderRefParts(NamedTuple):
@@ -232,15 +250,19 @@ def _label_pattern(entry: str) -> re.Pattern[str]:
 
 _CUSTOMER_PATTERNS = tuple(_label_pattern(e) for e in CUSTOMER_REF_LABELS)
 _SUPPLIER_PATTERNS = tuple(_label_pattern(e) for e in SUPPLIER_REF_LABELS)
+_DISCARD_PATTERNS = tuple(_label_pattern(e) for e in DISCARD_REF_LABELS)
 _ORD, _CLIENTE = _label_pattern("ord"), _label_pattern("cliente")
 
 
 def ref_label_kind(label: str | None) -> RefLabelKind | None:
-    """customer / supplier when the label names exactly one of the two; else None.
-    Customer entries first, then the supplier entries on what they left (see the tables)."""
+    """discard for a standing / blanket order; else customer / supplier when the label names
+    exactly one of the two; else None. Customer entries first, then the supplier entries on what
+    they left (see the tables)."""
     if not label or not label.strip():
         return None
     low = _norm_label(label)
+    if any(p.search(low) for p in _DISCARD_PATTERNS):
+        return "discard"
     if _ORD.search(low) and _CLIENTE.search(low):
         return "customer"
     rest, customer = low, False
@@ -325,6 +347,19 @@ def innova_bases_in(text: str | None) -> set[str]:
     if not text:
         return set()
     return {m.group(1).upper() for m in _INNOVA_IN_TEXT.finditer(text)}
+
+
+def codes_with_base(text: str | None, base: str) -> list[str]:
+    """The codes written in a text that start with `base` (base or base + 3 digits, no 4-digit
+    prefix), upper case, longest first."""
+    if not text:
+        return []
+    found = {
+        m.group(1).upper() + (m.group(2) or "")
+        for m in _INNOVA_IN_TEXT.finditer(text)
+        if m.group(1).upper() == base
+    }
+    return sorted(found, key=lambda c: (-len(c), c))
 
 
 def full_code_in(text: str | None, base: str | None = None) -> str | None:

@@ -153,6 +153,30 @@ def test_summary_counts_missing_codes_and_never_prints_them(
     assert "reading 1: status=ok lines_check=codes_missing missing_codes=4 retried=True" in err
     assert (
         "reading 1 doc 1: doc_type=order_confirmation usable=False reason=codes_missing "
-        "lines=1 lines_check=codes_missing missing_codes=4"
+        "lines=1 lines_check=codes_missing missing_codes=4 not_in_pdf=0"
     ) in err
     assert not [c for c in codes if c in err]  # counts only, never the codes
+
+
+def test_summary_counts_values_not_in_the_pdf(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from tests.nightly_helpers import make_pdf  # noqa: PLC0415
+
+    module = _script()
+    filler = "Conferma d'ordine " + "materiale conforme " * 10
+    pdf = tmp_path / "conf.pdf"
+    pdf.write_bytes(make_pdf([f"{filler}\nN900100A  ZT-4410  PZ 10  24/11/2025"]))
+    monkeypatch.setattr(module, "select_pdfs", lambda texts, data, n: list(data.items()))
+    line = {
+        "innova_item": "N900100A",
+        "supplier_item": "ZT-4410",
+        "quantity_text": "7777",  # invented
+        "date_text": "26/11/2025",  # invented
+    }
+    doc = {"doc_type": "order_confirmation", "innova_order_refs": [], "lines": [line]}
+    extractor = _Changing([json.dumps({"documents": [doc]})])
+    assert module.main(["--email-date", "2025-11-20", str(pdf)], extractor) == 0
+    err = capsys.readouterr().err
+    assert "usable=False reason=values_not_in_pdf" in err and "not_in_pdf=2" in err
+    assert "7777" not in err and "26/11/2025" not in err  # counts only
