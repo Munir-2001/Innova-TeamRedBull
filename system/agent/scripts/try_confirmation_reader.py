@@ -7,7 +7,8 @@
 Sends the selected PDFs to the Anthropic API (a cloud service: only with Innova's data agreement).
 Prints the normalized reading as JSON (the first one with --repeat) and the tokens used.
 Stderr also says, per document, its type, whether it is usable (and why not), the lines check
-and the NUMBER of Innova codes missing (never the codes), and whether the reading was retried.
+the NUMBER of Innova codes missing and of values not written in the PDF (never the codes or
+the values), and whether the reading was retried.
 With --repeat N (at most 5) the same PDFs are read N times and stderr says, per field, whether
 the value was the same in every reading: field names and line numbers only, never the values.
 Writes no file and logs nothing.
@@ -101,8 +102,9 @@ def stability(readings: Sequence[ConfirmationReading]) -> list[str]:
 
 
 def summary(reading: ConfirmationReading, n: int = 1) -> list[str]:
-    """Per document: type, usable and reason, lines check, how many codes are missing (the
-    count only). Enum values and counts only, never a value read from the document."""
+    """Per document: type, usable and reason, lines check, how many codes are missing and how
+    many values the PDF does not show. Enum values and counts only, never a value read from
+    the document."""
     out = [
         f"reading {n}: status={reading.status} lines_check={reading.lines_check} "
         f"missing_codes={len(reading.missing_codes)} retried={reading.retried} "
@@ -112,7 +114,8 @@ def summary(reading: ConfirmationReading, n: int = 1) -> list[str]:
         out.append(
             f"reading {n} doc {i}: doc_type={doc.doc_type} usable={doc.usable} "
             f"reason={doc.unusable_reason or '-'} lines={len(doc.lines)} "
-            f"lines_check={doc.lines_check} missing_codes={len(doc.missing_codes)}"
+            f"lines_check={doc.lines_check} missing_codes={len(doc.missing_codes)} "
+            f"not_in_pdf={sum(len(line.not_in_pdf) for line in doc.lines)}"
         )
     return out
 

@@ -2,6 +2,15 @@
 
 Nothing is stored here (step 3). Wrong answers from the model never raise: they become a status.
 
+Both checks below use the raw text layer of the PDFs sent (pdfplumber, pages joined), never the
+cleaned text of `attachments.read_pdf`: cleaning cannot cause a false alarm.
+
+Values check (deterministic): every value of a line (codes, quantity, prices, discount, amount,
+dates; not the evidence) must be written in that text, compared without spaces and case. An
+Innova code that is not: the longest code of the same base that is written is used
+(`not_in_pdf_base_used`), else it is dropped (`not_in_pdf_dropped`). Any other value that is not:
+its flag is `not_in_pdf` and the document is not usable (`values_not_in_pdf`).
+
 Lines check (deterministic): every Innova item code in the PDFs' own text layer must appear in
 some line read (its Innova item, supplier item or evidence). A code missing means lines were
 skipped: the documents are not usable (`codes_missing`) and step 3 must send them to a check,
@@ -9,7 +18,9 @@ never treat them as "all ok". With `retry_missing` the reading is asked once mor
 missing codes; the second reading is kept only when fewer codes are missing.
 """
 
+import io
 import json
+import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import date
 from decimal import Decimal
@@ -24,6 +35,7 @@ from steps.confirmations.normalize import (
     Flag,
     Style,
     clean_currency,
+    codes_with_base,
     date_kind_from_label,
     full_code_in,
     innova_base,
@@ -47,16 +59,33 @@ from steps.confirmations.schema import (
     RawOrderRef,
     RawReading,
 )
-from steps.s01_email_in.attachments import PdfText, read_pdf, relevance
+from steps.s01_email_in.attachments import MAX_PAGES, PdfText, relevance, unreadable
 from steps.shared.dates import explicit_dates
 from steps.shared.llm.anthropic import PdfExtractionError, PdfJsonExtractor
 
 Status = Literal["ok", "invalid_json", "schema_error", "extractor_error", "no_pdf"]
-ItemFix = Literal["swapped", "no_innova_code", "drawing_suffix_stripped", "from_evidence"]
+ItemFix = Literal[
+    "swapped",
+    "no_innova_code",
+    "drawing_suffix_stripped",
+    "from_evidence",
+    "not_in_pdf_base_used",
+    "not_in_pdf_dropped",
+]
 # ok = every Innova code of the PDF text is in a line read; codes_missing = some are not;
 # no_text = a PDF sent has no readable text layer (a scan): nothing could be checked there
 LinesCheck = Literal["ok", "codes_missing", "no_text"]
-UnusableReason = Literal["not_a_confirmation", "no_lines", "codes_missing"]
+UnusableReason = Literal[
+    "not_a_confirmation", "no_lines", "codes_missing", "no_text", "values_not_in_pdf"
+]
+# the line fields whose text must be written in the PDF (the evidence is not checked)
+CHECKED_NUMBERS = {
+    "quantity_text": "quantity",
+    "unit_price_text": "unit_price",
+    "discount_text": "discount",
+    "line_amount_text": "line_amount",
+}
+CHECKED_DATES = {"date_text": "date", "requested_date_text": "requested_date"}
 # label = one readable reference with a customer label; only_one = no labels, one readable
 # reference; ambiguous = more than one candidate; none = no readable candidate
 OrderRefSource = Literal["label", "only_one", "ambiguous", "none"]
@@ -108,6 +137,7 @@ class ConfirmationLine(BaseModel):
     requested_date: DateValue
     evidence: str | None
     coerced: dict[str, str]  # field -> from_number | out_of_enum (schema tolerance)
+    not_in_pdf: list[str] = []  # names of the raw fields whose text the PDF does not show
 
 
 class ConfirmationDocument(BaseModel):
@@ -127,6 +157,7 @@ class ConfirmationDocument(BaseModel):
     unusable_reason: UnusableReason | None = None
     lines_check: LinesCheck = "no_text"
     missing_codes: list[str] = []  # Innova code bases in the PDF text with no line read
+    values_checked: bool = False  # False when a PDF had no text: values not checked
 
 
 class ConfirmationReading(BaseModel):
@@ -188,12 +219,16 @@ def _order_ref(text: str, label: str | None = None) -> OrderRef:
 def choose_order_ref(refs: Sequence[OrderRef]) -> tuple[OrderRef | None, OrderRefSource]:
     """Innova's order among the header references, by label (`normalize.ref_label_kind`).
 
-    Readable references with a supplier label are dropped. One readable reference with a customer
-    label: that one ("label"). No customer label and one readable reference left, written without
-    a label: that one ("only_one"). Otherwise none: "ambiguous" when candidates remain, "none"
-    when nothing readable is left. The same number written twice counts once."""
+    Readable references with a supplier label, or a standing / blanket order label ("Rif. ordine
+    aperto"), are dropped first; "only_one" is judged on what is left. One readable reference
+    with a customer label: that one ("label"). No customer label and one readable reference
+    left, written without a label: that one ("only_one"). Otherwise none: "ambiguous" when
+    candidates remain, "none" when nothing readable is left. The same number written twice
+    counts once."""
     readable = [r for r in refs if r.number is not None]
     kinds = [ref_label_kind(r.label) for r in readable]
+    readable = [r for r, k in zip(readable, kinds, strict=True) if k != "discard"]
+    kinds = [k for k in kinds if k != "discard"]
     customer = _distinct(r for r, k in zip(readable, kinds, strict=True) if k == "customer")
     if customer:
         return (customer[0], "label") if len(customer) == 1 else (None, "ambiguous")
@@ -340,9 +375,67 @@ PdfTextReader = Callable[[bytes], str | None]
 
 
 def pdf_text(data: bytes) -> str | None:
-    """The PDF's own cleaned text layer (`attachments.read_pdf`); None when it has none."""
-    text = read_pdf(data, "attachment.pdf")
-    return text.text if text.status == "ok" else None
+    """The PDF's raw text layer (pdfplumber, pages joined, nothing removed); None when it is
+    broken, too long or has no readable text (a scan)."""
+    import pdfplumber  # noqa: PLC0415 - lazy: only runs that read PDFs need the library
+
+    try:
+        with pdfplumber.open(io.BytesIO(data)) as pdf:
+            if len(pdf.pages) > MAX_PAGES:
+                return None
+            text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+    except Exception:  # noqa: BLE001 - damaged or encrypted PDF: nothing to check
+        return None
+    return None if unreadable(text) else text
+
+
+_SPACE = re.compile(r"\s+")
+
+
+def _squash(text: str) -> str:
+    """Compared without spaces and case."""
+    return _SPACE.sub("", text).casefold()
+
+
+def _in_pdf(value: str | None, squashed: str) -> bool:
+    return not value or not value.strip() or _squash(value) in squashed
+
+
+def _checked_code(
+    line: ConfirmationLine, text: str, squashed: str
+) -> tuple[str | None, ItemFix | None]:
+    code = line.innova_item
+    if code is None or _in_pdf(code, squashed):
+        return code, line.item_fix
+    base = innova_base(code)
+    if base is not None:
+        in_evidence = codes_with_base(line.evidence, base)
+        written = codes_with_base(text, base)
+        preferred = [c for c in written if c in in_evidence] or written
+        if preferred:
+            return preferred[0], "not_in_pdf_base_used"
+    return None, "not_in_pdf_dropped"
+
+
+def check_values(line: ConfirmationLine, text: str) -> ConfirmationLine:
+    """The line with every value checked against the PDF text (see the module docstring)."""
+    squashed = _squash(text)
+    missing: list[str] = []
+    update: dict[str, object] = {}
+    code, fix = _checked_code(line, text, squashed)
+    if fix != line.item_fix:
+        missing.append("innova_item")
+        update |= {"innova_item": code, "item_fix": fix}
+    if not _in_pdf(line.supplier_item, squashed):
+        missing.append("supplier_item")
+    for raw_field, name in (CHECKED_NUMBERS | CHECKED_DATES).items():
+        value: NumberValue | DateValue = getattr(line, name)
+        if not _in_pdf(value.text, squashed):
+            missing.append(raw_field)
+            update[name] = value.model_copy(update={"flag": "not_in_pdf"})
+    if not missing:
+        return line
+    return line.model_copy(update=update | {"not_in_pdf": missing})
 
 
 def _covered(documents: Sequence[ConfirmationDocument]) -> set[str]:
@@ -370,6 +463,11 @@ def check_lines(
     return "ok", []
 
 
+def _values_wrong(doc: ConfirmationDocument) -> bool:
+    """A value other than the Innova code (fixed or dropped) is not in the PDF."""
+    return any(f != "innova_item" for line in doc.lines for f in line.not_in_pdf)
+
+
 def _with_check(
     doc: ConfirmationDocument, check: LinesCheck, missing: list[str]
 ) -> ConfirmationDocument:
@@ -380,6 +478,10 @@ def _with_check(
         reason = "no_lines"
     elif check == "codes_missing":
         reason = "codes_missing"
+    elif check == "no_text":
+        reason = "no_text"  # without text nothing can be verified
+    elif _values_wrong(doc):
+        reason = "values_not_in_pdf"
     return doc.model_copy(
         update={
             "usable": reason is None,
@@ -434,8 +536,19 @@ def _add_tokens(*tokens: tuple[int, int] | None) -> tuple[int, int] | None:
 
 
 def _checked(reading: ConfirmationReading, texts: Sequence[str | None]) -> ConfirmationReading:
-    check, missing = check_lines(texts, reading.documents)
-    documents = [_with_check(d, check, missing) for d in reading.documents]
+    """Values first (they may fix or drop an Innova code), then the lines. With a PDF without
+    text the values are not checked: the document is not usable anyway (`no_text`)."""
+    documents = list(reading.documents)
+    if texts and all(texts):
+        text = "\n".join(t for t in texts if t)
+        documents = [
+            d.model_copy(
+                update={"lines": [check_values(x, text) for x in d.lines], "values_checked": True}
+            )
+            for d in documents
+        ]
+    check, missing = check_lines(texts, documents)
+    documents = [_with_check(d, check, missing) for d in documents]
     return reading.model_copy(
         update={"documents": documents, "lines_check": check, "missing_codes": missing}
     )
@@ -450,7 +563,8 @@ def read_confirmation(
     text_of: PdfTextReader = pdf_text,
 ) -> ConfirmationReading:
     """One extractor call on the selected PDFs (two when `retry_missing` and codes are missing),
-    validated, normalized and checked against the PDFs' text (`text_of`, pdfplumber by default).
+    validated, normalized and checked against the PDFs' raw text (`text_of`, pdfplumber by
+    default).
     The PDFs go out under neutral names (attachment-1.pdf, ...): file names can carry supplier
     names."""
     if not pdfs:
