@@ -45,10 +45,17 @@ cannot be read. Never guess.
 """
 
 
-def user_text(email_date: date, missing_codes: Sequence[str] = ()) -> str:
+TOO_LONG = (
+    "The previous answer was too long. Keep evidence under 80 characters per line, and report "
+    "every line."
+)
+
+
+def user_text(email_date: date, missing_codes: Sequence[str] = (), too_long: bool = False) -> str:
     """The user turn: only the email date, for context (never the sender or any name). On the
-    retry, the Innova item codes the PDF text shows but the first reading had no line for (codes
-    taken from the PDFs that are already sent)."""
+    codes retry, the Innova item codes the PDF text shows but the first reading had no line for
+    (codes taken from the PDFs that are already sent); on the retry after a cut-off answer, the
+    request to keep the evidence short."""
     text = (
         f"The email with these PDFs was received on {email_date.isoformat()}. "
         "Read the attached PDFs and record them with the tool."
@@ -59,4 +66,6 @@ def user_text(email_date: date, missing_codes: Sequence[str] = ()) -> str:
             + ", ".join(missing_codes)
             + "."
         )
+    if too_long:
+        text += " " + TOO_LONG
     return text

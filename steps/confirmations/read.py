@@ -73,8 +73,9 @@ ItemFix = Literal[
     "not_in_pdf_dropped",
 ]
 # ok = every Innova code of the PDF text is in a line read; codes_missing = some are not;
-# no_text = a PDF sent has no readable text layer (a scan): nothing could be checked there
-LinesCheck = Literal["ok", "codes_missing", "no_text"]
+# no_text = a PDF sent has no readable text layer (a scan): nothing could be checked there;
+# not_checked = there is no reading to check (the call failed or the answer was not valid)
+LinesCheck = Literal["ok", "codes_missing", "no_text", "not_checked"]
 UnusableReason = Literal[
     "not_a_confirmation", "no_lines", "codes_missing", "no_text", "values_not_in_pdf"
 ]
@@ -155,7 +156,7 @@ class ConfirmationDocument(BaseModel):
     # False: step 3 does not compare the lines (they are kept to be looked at)
     usable: bool = False
     unusable_reason: UnusableReason | None = None
-    lines_check: LinesCheck = "no_text"
+    lines_check: LinesCheck = "not_checked"
     missing_codes: list[str] = []  # Innova code bases in the PDF text with no line read
     values_checked: bool = False  # False when a PDF had no text: values not checked
 
@@ -165,12 +166,15 @@ class ConfirmationReading(BaseModel):
     prompt_version: str = PROMPT_VERSION
     model: str
     n_pdfs: int
-    error_type: str | None = None  # the exception class only, never its message
+    # the exception class only, never its message; for PdfExtractionError also the reason
+    # ("PdfExtractionError:max_tokens" / ":refusal" / ":no_tool_use")
+    error_type: str | None = None
     error_fields: list[str] = []  # "path: error type" per schema error, never the values
     tokens: tuple[int, int] | None = None  # both calls added up when retried
     documents: list[ConfirmationDocument] = []
-    lines_check: LinesCheck = "no_text"
+    lines_check: LinesCheck = "not_checked"
     missing_codes: list[str] = []
+    retried_too_long: bool = False  # the first answer was cut at max_tokens: asked once more
     retried: bool = False  # a second reading was asked for the missing codes
     retry_kept: bool = False  # ... and kept, because fewer codes were missing
 
@@ -498,16 +502,25 @@ def _call(
     extractor: PdfJsonExtractor,
     timeout_s: float,
     missing_codes: Sequence[str] = (),
+    too_long: bool = False,
 ) -> ConfirmationReading:
-    """One extractor call, validated and normalized (no lines check yet)."""
+    """One extractor call, validated and normalized (no lines check yet). The tokens are kept
+    also when the answer is discarded (the extractor counts them before raising)."""
     model, n_pdfs = extractor.model, len(named)
     try:
         raw = extractor.extract_json_pdfs(
-            SYSTEM, user_text(email_date, missing_codes), named, READING_SCHEMA, timeout_s
+            SYSTEM, user_text(email_date, missing_codes, too_long), named, READING_SCHEMA, timeout_s
         )
     except (PdfExtractionError, httpx.HTTPError) as exc:
+        error_type = type(exc).__name__
+        if isinstance(exc, PdfExtractionError):
+            error_type += f":{exc.reason}"
         return ConfirmationReading(
-            status="extractor_error", error_type=type(exc).__name__, model=model, n_pdfs=n_pdfs
+            status="extractor_error",
+            error_type=error_type,
+            tokens=getattr(extractor, "last_tokens", None),
+            model=model,
+            n_pdfs=n_pdfs,
         )
     tokens = getattr(extractor, "last_tokens", None)
     try:
@@ -562,7 +575,8 @@ def read_confirmation(
     retry_missing: bool = True,
     text_of: PdfTextReader = pdf_text,
 ) -> ConfirmationReading:
-    """One extractor call on the selected PDFs (two when `retry_missing` and codes are missing),
+    """One extractor call on the selected PDFs; two when the answer is cut at max_tokens (asked
+    again for short evidence), or when `retry_missing` and codes are missing (never both),
     validated, normalized and checked against the PDFs' raw text (`text_of`, pdfplumber by
     default).
     The PDFs go out under neutral names (attachment-1.pdf, ...): file names can carry supplier
@@ -571,6 +585,14 @@ def read_confirmation(
         return ConfirmationReading(status="no_pdf", model=extractor.model, n_pdfs=0)
     named = [(f"attachment-{i}.pdf", data) for i, (_, data) in enumerate(pdfs, 1)]
     first = _call(named, email_date, extractor, timeout_s)
+    if first.error_type == "PdfExtractionError:max_tokens":
+        # cut off: once more, asking for short evidence; no codes retry after this one
+        second = _call(named, email_date, extractor, timeout_s, too_long=True)
+        tokens = _add_tokens(first.tokens, second.tokens)
+        second = second.model_copy(update={"tokens": tokens, "retried_too_long": True})
+        if second.status != "ok":
+            return second
+        return _checked(second, [text_of(data) for _, data in pdfs])
     if first.status != "ok":
         return first
     texts = [text_of(data) for _, data in pdfs]

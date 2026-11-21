@@ -179,7 +179,7 @@ def test_layout_a_italian_two_pages() -> None:
     assert first.discount.flag == "missing" and first.discount.value is None
     assert first.line_amount.value == Decimal("7900.00")
     assert merged.quantity.value == Decimal("60")
-    assert merged.evidence is not None and len(merged.evidence) == 300
+    assert merged.evidence is not None and len(merged.evidence) == 160
     # d) a date in the evidence only: flagged, not filled
     assert (no_date.date.value, no_date.date.flag) == (None, "missing_but_in_evidence")
     assert no_date.requested_date.flag == "missing"
@@ -379,7 +379,7 @@ class _Raising:
 @pytest.mark.parametrize(
     ("exc", "name"),
     [
-        (PdfExtractionError("secret detail"), "PdfExtractionError"),
+        (PdfExtractionError("secret detail"), "PdfExtractionError:no_tool_use"),
         (httpx.ReadTimeout("secret detail"), "ReadTimeout"),
         (
             httpx.HTTPStatusError(
