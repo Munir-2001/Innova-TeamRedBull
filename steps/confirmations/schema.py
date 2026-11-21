@@ -31,7 +31,7 @@ DocType = Literal[
     "other",
 ]
 
-EVIDENCE_MAX = 300
+EVIDENCE_MAX = 160  # chars; cut in code too (`read.py`)
 
 # A text field holding only one of these (trimmed, any case) is empty
 EMPTY_MARKERS = frozenset({"n/a", "na", "n.a.", "-", "--", "—", "none", "null", "nd", "n.d."})

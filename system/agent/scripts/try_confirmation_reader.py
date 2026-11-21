@@ -106,8 +106,9 @@ def summary(reading: ConfirmationReading, n: int = 1) -> list[str]:
     many values the PDF does not show. Enum values and counts only, never a value read from
     the document."""
     out = [
-        f"reading {n}: status={reading.status} lines_check={reading.lines_check} "
-        f"missing_codes={len(reading.missing_codes)} retried={reading.retried} "
+        f"reading {n}: status={reading.status} error={reading.error_type or '-'} "
+        f"lines_check={reading.lines_check} missing_codes={len(reading.missing_codes)} "
+        f"retried_too_long={reading.retried_too_long} retried={reading.retried} "
         f"retry_kept={reading.retry_kept}"
     ]
     for i, doc in enumerate(reading.documents, 1):
