@@ -417,3 +417,6 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 ## Confirmation bridge: fixes after the first real run (23 Nov 2026, branch `feat/confirmation-bridge`)
 - First real run on 19 documents: three errors of ours fixed. A reference without a series takes the blank series first (`series_assumed` when only another one exists); one confirmed line against one PO line with different codes is paired (`paired_single_line`), except two different Innova codes (a wrong item); a date written with a time is found by its value in the PDF text.
 - Tests: confirmation, bridge, check, verify, CLI and guard tests green through `make` (679); `make lint` and `make step-docs-check` green. No PARITY: the engine is not touched.
+
+## Confirmation bridge: the same order number in two years (23 Nov 2026, branch `feat/confirmation-bridge`)
+- Several candidate orders are now chosen by the confirmed items (`order_by_items`), a tie by the document's year (`order_by_document_year`); no item in common stays `po_ambiguous`. Bridge tests green (50); `make lint` and `make step-docs-check` green.
