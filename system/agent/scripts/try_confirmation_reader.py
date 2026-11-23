@@ -155,6 +155,7 @@ def _check_json(check: DocumentCheck) -> dict[str, Any]:
             }
             for m in (result.mismatches if result else ())
         ],
+        "bridge_notes": list(check.notes),
         "notes": list(result.notes) if result else [],
     }
 
