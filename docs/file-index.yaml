@@ -140,6 +140,7 @@ overrides:
   system/agent/src/innova_agent/nightly/readings_import.py: {home: step-02, role: "innova-agent readings-import: one-off import of silver's v3 readings and the mailbox parse into the mail and readings stores (counts only)"}
   system/agent/src/innova_agent/confirmation_cli.py: {home: step-03, role: "innova-agent confirmation-check: one confirmation (JSON) verified and checked against its PO lines; result on stdout"}
   steps/s03_po_line/confirmation_check.py: {home: step-03, role: "Checks a supplier's order confirmation against the PO: quantity, net price, date vs d_original (not wired yet)"}
+  steps/s03_po_line/confirmation_bridge.py: {home: step-03, role: "From a confirmation reading to the confirmation check: which documents are compared, which PO, lines in the check's shape (not wired yet)"}
   steps/s02_delay_event/confirmation_verify.py: {home: step-02, role: "Checks each value read from a confirmation PDF against its own row of the text layer (not wired yet)"}
   system/agent/src/innova_agent/nightly/simulate.py: {home: step-09, role: "innova-agent simulate / sim-compare: the daily run replayed per calendar day on a private package copy; day files of counts and hashes, no LLM"}
   steps/shared/llm/haiku.py: {home: step-02, role: "Cloud provider (Haiku, Messages API) behind the consent guard; counts only, no text in logs"}
@@ -511,6 +512,7 @@ tests:
   system/agent/tests/test_confirmation_cli.py: system/agent/src/innova_agent/confirmation_cli.py
   system/agent/tests/test_confirmation_check.py: steps/s03_po_line/confirmation_check.py
   system/agent/tests/test_confirmation_verify.py: steps/s02_delay_event/confirmation_verify.py
+  system/agent/tests/test_confirmation_bridge.py: steps/s03_po_line/confirmation_bridge.py
   system/agent/tests/test_simulate.py: system/agent/src/innova_agent/nightly/simulate.py
   system/agent/tests/test_cloud_guard.py: system/agent/src/innova_agent/machine.py
   system/agent/tests/test_haiku_provider.py: steps/shared/llm/haiku.py
