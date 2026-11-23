@@ -40,5 +40,5 @@ Whole files that serve more than one box of the diagram. They are not split: eac
 | `engine/run.py` | [`_reslip_history`](../../steps/shared/engine/run.py#L131-L135) | 8 Supplier score |
 | `engine/run.py` | [`_stock_facts`](../../steps/shared/engine/run.py#L187-L206) | 5 Stock and other supply |
 | `engine/run.py` | [`run_reference`](../../steps/shared/engine/run.py#L78-L126) | 6 Production orders |
-| `llm/provider.py` | [`OllamaProvider.extract_json`](../../steps/shared/llm/provider.py#L253-L279) | 2 Delay event |
+| `llm/provider.py` | [`OllamaProvider.extract_json`](../../steps/shared/llm/provider.py#L261-L287) | 2 Delay event |
 <!-- shared:end -->

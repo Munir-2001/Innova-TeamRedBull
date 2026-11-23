@@ -14,7 +14,7 @@ of PDFs constrained by a JSON schema). `HaikuProvider` (`haiku.py`) is the only 
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import httpx
 
@@ -99,8 +99,16 @@ class PdfJsonExtractor(Protocol):
         ...
 
 
+ExtractionFailure = Literal["max_tokens", "refusal", "no_tool_use"]
+
+
 class PdfExtractionError(RuntimeError):
-    """A PDF extractor answered, but not with a usable reading."""
+    """A PDF extractor answered, but not with a usable reading. `reason` says why (a cut-off
+    answer, a refusal, no tool call), never with any text of the document or the answer."""
+
+    def __init__(self, message: str, reason: ExtractionFailure = "no_tool_use") -> None:
+        super().__init__(message)
+        self.reason: ExtractionFailure = reason
 
 
 # What `FakePdfExtractor` answers by default: a valid reading with no documents (nothing invented).

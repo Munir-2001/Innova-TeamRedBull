@@ -14,7 +14,9 @@ stdout holds counts only: status, documents, lines, per field how many are prese
 tokens. The reading itself (the first one with --repeat) goes only to `--out PATH`, which must
 lie outside the repo. With --repeat N (at most 5) the same PDFs are read N times and stderr
 says, per field, whether the value was the same in every reading: field names and line numbers
-only, never the values.
+only, never the values. Stderr also says, per reading and per document, its type, whether it
+is usable (and why not), the lines check, the NUMBER of Innova codes missing and of values not
+written in the PDF (never the codes or the values), and whether the reading was retried.
 """
 
 import argparse
@@ -148,6 +150,26 @@ def summary(reading: ConfirmationReading) -> list[str]:
     return out
 
 
+def checks(reading: ConfirmationReading, n: int = 1) -> list[str]:
+    """Per document: type, usable and reason, lines check, how many codes are missing and how
+    many values the PDF does not show. Enum values and counts only, never a value read from
+    the document."""
+    out = [
+        f"reading {n}: status={reading.status} error={reading.error_type or '-'} "
+        f"lines_check={reading.lines_check} missing_codes={len(reading.missing_codes)} "
+        f"retried_too_long={reading.retried_too_long} retried={reading.retried} "
+        f"retry_kept={reading.retry_kept}"
+    ]
+    for i, doc in enumerate(reading.documents, 1):
+        out.append(
+            f"reading {n} doc {i}: doc_type={doc.doc_type} usable={doc.usable} "
+            f"reason={doc.unusable_reason or '-'} lines={len(doc.lines)} "
+            f"lines_check={doc.lines_check} missing_codes={len(doc.missing_codes)} "
+            f"not_in_pdf={sum(len(line.not_in_pdf) for line in doc.lines)}"
+        )
+    return out
+
+
 def _inside_repo(path: Path) -> bool:
     repo = machine.repo_root()
     return repo is not None and path.expanduser().resolve().is_relative_to(repo.resolve())
@@ -183,6 +205,9 @@ def _report(args: argparse.Namespace, agent: IntakeAgent, after_reading: Callabl
         print("reading written to --out")
     for field in first.error_fields:  # path and error type only, never the values
         print(f"schema error: {field}", file=sys.stderr)
+    for n, reading in enumerate(readings, 1):
+        for row in checks(reading, n):
+            print(row, file=sys.stderr)
     if args.repeat > 1:
         for row in stability(readings):
             print(row, file=sys.stderr)

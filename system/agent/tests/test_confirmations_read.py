@@ -154,7 +154,7 @@ def _read(answer: dict[str, Any] | str) -> ConfirmationReading:
 
 def test_layout_a_italian_two_pages() -> None:
     reading = _read(LAYOUT_A)
-    assert reading.status == "ok" and reading.prompt_version == PROMPT_VERSION == "conf-v4"
+    assert reading.status == "ok" and reading.prompt_version == PROMPT_VERSION == "conf-v5"
     assert reading.n_pdfs == 2 and reading.model == "fake" and reading.error_fields == []
     (doc,) = reading.documents
     assert doc.number_style == "it"
@@ -179,7 +179,7 @@ def test_layout_a_italian_two_pages() -> None:
     assert first.discount.flag == "missing" and first.discount.value is None
     assert first.line_amount.value == Decimal("7900.00")
     assert merged.quantity.value == Decimal("60")
-    assert merged.evidence is not None and len(merged.evidence) == 300
+    assert merged.evidence is not None and len(merged.evidence) == 160
     # d) a date in the evidence only: flagged, not filled
     assert (no_date.date.value, no_date.date.flag) == (None, "missing_but_in_evidence")
     assert no_date.requested_date.flag == "missing"
@@ -378,7 +378,10 @@ class _Raising:
 
 def test_extractor_errors_keep_only_the_type() -> None:
     reading = read_confirmation(PDFS, EMAIL_DATE, _Raising(PdfExtractionError("secret detail")), 30)
-    assert (reading.status, reading.error_type) == ("extractor_error", "PdfExtractionError")
+    assert (reading.status, reading.error_type) == (
+        "extractor_error",
+        "PdfExtractionError:no_tool_use",
+    )
     assert "secret" not in reading.model_dump_json()
 
 
@@ -390,9 +393,10 @@ def test_extractor_errors_keep_only_the_type() -> None:
         (HaikuError("no_tool_use"), "HaikuError:no_tool_use"),
         (HaikuTimeout("timeout"), "HaikuTimeout:timeout"),
         (HaikuError("api:RateLimitError:429"), "HaikuError:api:RateLimitError:429"),
+        (PdfExtractionError("secret detail"), "PdfExtractionError:no_tool_use"),
     ],
 )
-def test_haiku_error_becomes_extractor_error(exc: HaikuError, error_type: str) -> None:
+def test_haiku_error_becomes_extractor_error(exc: Exception, error_type: str) -> None:
     """The reason stays next to the class, so a refusal, a cut answer and a 429 differ."""
     reading = read_confirmation(PDFS, EMAIL_DATE, _Raising(exc), 30)
     assert (reading.status, reading.error_type) == ("extractor_error", error_type)

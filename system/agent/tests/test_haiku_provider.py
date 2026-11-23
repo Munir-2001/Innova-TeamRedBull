@@ -360,7 +360,7 @@ def test_extract_json_pdfs_request_shape() -> None:
 def test_extract_json_pdfs_default_max_tokens() -> None:
     provider, client = _provider(_reading({"pages": 1}), agent="intake")
     provider.extract_json_pdfs("s", "u", PDFS, PDF_SCHEMA, 1.0)
-    assert client.messages.calls[0]["max_tokens"] == 8192
+    assert client.messages.calls[0]["max_tokens"] == 16000  # 8192 cut a long confirmation (#62)
 
 
 def test_extract_json_pdfs_documents_in_order_then_text() -> None:
@@ -418,6 +418,7 @@ def test_extract_json_pdfs_unusable_answers(
     for secret in (FAKE_KEY, SECRET_PROMPT, SECRET_REPLY):
         assert secret not in shown
     assert (provider.usage.calls, provider.usage.input_tokens) == (1, 9)  # billed all the same
+    assert provider.last_tokens == (9, 1)  # kept for the reading's token count (#62)
 
 
 def test_extract_json_pdfs_timeout_is_haiku_timeout() -> None:

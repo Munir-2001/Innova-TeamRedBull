@@ -18,7 +18,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 10 · Planner decides](#step-10--planner-decides) | 54 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 76 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 84 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 87 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 41 |
 | [Docs and results](#docs-and-results) | 88 |
 
@@ -441,6 +441,9 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/tests/conftest.py`](../system/agent/tests/conftest.py) | Test setup: DB fixtures on the separate innova_test DB; no Anthropic key and no Anthropic call in any test | [`test_anthropic_guard.py`](../system/agent/tests/test_anthropic_guard.py) | — |
 | [`system/agent/tests/test_api_live_wiring.py`](../system/agent/tests/test_api_live_wiring.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_check_ollama_tokens.py`](../system/agent/tests/test_check_ollama_tokens.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_confirmations_lines_check.py`](../system/agent/tests/test_confirmations_lines_check.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_confirmations_long_answer.py`](../system/agent/tests/test_confirmations_long_answer.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_confirmations_values_check.py`](../system/agent/tests/test_confirmations_values_check.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_delay_events_builder.py`](../system/agent/tests/test_delay_events_builder.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_delay_value.py`](../system/agent/tests/test_delay_value.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_last_day_with_items.py`](../system/agent/tests/test_last_day_with_items.py) | pytest test or helper (generated test fixtures only) | — | — |
