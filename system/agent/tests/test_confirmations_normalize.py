@@ -9,7 +9,13 @@ from steps.confirmations.normalize import (
     DateKind,
     Style,
     date_kind_from_label,
+    full_code_in,
+    innova_base,
+    innova_bases_in,
+    innova_code,
+    innova_codes_in,
     is_innova_item,
+    is_thousand_unit,
     normalize_unit,
     number_style,
     parse_date,
@@ -211,3 +217,131 @@ def test_date_kind_from_label(label: str | None, kind: DateKind | None) -> None:
 )
 def test_ref_label_kind(label: str | None, kind: str | None) -> None:
     assert ref_label_kind(label) == kind
+
+
+# --- step 2e: corrections after the test on real documents (all values invented) -------------
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("9.146", ("9146", "", None, None)),
+        ("8.898", ("8898", "", None, None)),
+        ("12.345", ("12345", "", None, None)),
+        ("1.234.567", ("1234567", "", None, None)),
+        ("9.010 2/12/2025", ("9010", "", date(2025, 12, 2), None)),
+        ("6.561 del 25/10/2024", ("6561", "", date(2024, 10, 25), None)),
+        ("Vs. ord. n° 3.641", ("3641", "", None, None)),
+        ("3.641/C", ("3641", "C", None, None)),
+        ("ordine 7.215.", ("7215", "", None, None)),
+        ("9.146 del 27.10.2025", ("9146", "", date(2025, 10, 27), None)),
+        ("2025/8.036", ("8036", "", None, 2025)),
+        ("12.34", ("12", "", None, None)),  # not groups of three: unchanged behaviour
+    ],
+)
+def test_parse_order_ref_thousands_dot(
+    text: str, expected: tuple[str, str, date | None, int | None]
+) -> None:
+    assert parse_order_ref(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("label", "kind"),
+    [
+        # customer (= Innova's order)
+        ("Vs. ord. n°", "customer"),
+        ("Vs. ord.", "customer"),
+        ("Ordine fornitore nr.", "customer"),
+        ("N.d’ord.cliente", "customer"),  # typographic apostrophe
+        ("N.d'ord.cliente", "customer"),
+        ("n d'ord cliente", "customer"),
+        ("Nr. Documento Esterno", "customer"),  # "documento" inside a customer entry
+        ("ORDINE N. - Your P.Order NO.", "customer"),
+        ("Riferimenti Ord. Cliente", "customer"),
+        ("Vostro ordine d'acquisto nr. :", "customer"),
+        ("Ord. cliente", "customer"),  # "ord" + "cliente" wins as customer
+        # supplier
+        ("N. d'ord.", "supplier"),
+        ("Nostro ordine di riferimento", "supplier"),
+        ("CONFERMA - Confirmation NO.", "supplier"),
+        ("No. Documento", "supplier"),
+        ("Codice cliente", "supplier"),
+        ("Cod. cliente", "supplier"),
+        ("Nr. cliente", "supplier"),
+        ("Customer no.", "supplier"),
+        ("Intestatario", "supplier"),
+        ("Luogo di destinazione", "supplier"),
+        ("Rif.Offerta", "supplier"),
+    ],
+)
+def test_ref_label_kind_step_2e(label: str, kind: str) -> None:
+    assert ref_label_kind(label) == kind
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("N123456B389", ("N123456B389", None)),
+        ("n123456a", ("N123456A", None)),
+        ("1234N123456A", ("1234N123456A", None)),
+        ("N123456B-02", ("N123456B", "drawing_suffix_stripped")),
+        ("N123456A-01", ("N123456A", "drawing_suffix_stripped")),
+        ("N123456H_05", ("N123456H", "drawing_suffix_stripped")),
+        ("N123456B389-02", ("N123456B389", "drawing_suffix_stripped")),
+        ("N123456B3890", (None, None)),
+        ("XQ-5521", (None, None)),
+        ("", (None, None)),
+        (None, (None, None)),
+    ],
+)
+def test_innova_code(text: str | None, expected: tuple[str | None, str | None]) -> None:
+    assert innova_code(text) == expected
+
+
+def test_innova_codes_in_text() -> None:
+    text = "Disegno: N123456B-02\nVs.Codice: n123456b389 qty 10\nVS.COD. 1234N654321C, AB-9"
+    assert innova_codes_in(text) == ["N123456B", "N123456B389", "1234N654321C"]
+    assert innova_bases_in(text) == {"N123456B", "N654321C"}
+    assert innova_codes_in("XN123456A N1234567A N123456AB") == []  # glued: not a code
+    assert innova_base("1234N654321C789") == "N654321C"
+
+
+@pytest.mark.parametrize(
+    ("text", "base", "expected"),
+    [
+        ("Disegno N123456B-02 / N123456B389", "N123456B", "N123456B389"),
+        ("N123456B389 N123456B390", "N123456B", None),  # two: no choice
+        ("N123456B-02 only", "N123456B", None),  # no full code of that base
+        ("Vs. codice N777001A", None, "N777001A"),
+        ("N777001A N777002A", None, None),
+        (None, None, None),
+    ],
+)
+def test_full_code_in(text: str | None, base: str | None, expected: str | None) -> None:
+    assert full_code_in(text, base) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "unit", "thousand"),
+    [
+        ("TH", "NR", True),
+        ("th", "NR", True),
+        ("MIGL", "NR", True),
+        ("Migl.", "NR", True),
+        ("1000", "NR", True),
+        ("PZ", "NR", False),
+        ("KG", "KG", False),
+        (None, None, False),
+    ],
+)
+def test_thousand_units(text: str | None, unit: str | None, thousand: bool) -> None:
+    assert normalize_unit(text) == unit
+    assert is_thousand_unit(text) is thousand
+
+
+@pytest.mark.parametrize(
+    "label",
+    ["DATA DI RITIRO - PICK UP DATE", "Data ritiro", "Pickup date", "Pick-up", "Data partenza"],
+)
+def test_pick_up_labels_are_ship(label: str) -> None:
+    assert date_kind_from_label(label) == "ship"

@@ -220,7 +220,9 @@ class HaikuProvider:
         chat_max_tokens: int = 4000,
         rephrase_max_tokens: int = 2000,
         extract_max_tokens: int = 8000,
-        pdf_max_tokens: int = 8192,
+        # Haiku 5.5 allows far more output; 16000 keeps a non-streaming call inside the HTTP
+        # timeout and leaves room for a long confirmation (8192 cut one of ~42 lines, #62)
+        pdf_max_tokens: int = 16000,
         max_retries: int = 1,
     ) -> None:
         if not isinstance(clearance, CloudClearance):
@@ -236,6 +238,7 @@ class HaikuProvider:
         # (input, output) tokens of the last `extract_json` or `extract_json_pdfs`, as
         # `OllamaProvider.last_tokens`
         self.last_tokens: tuple[int, int] | None = None
+        self.call_tokens: tuple[int, int] | None = None  # the latest call's, set before its stop
         self._client = client if client is not None else _sdk_client(api_key, max_retries)
         # the native content (thinking + text + tool_use blocks, as returned) of each tool-call
         # turn, sent back unchanged
@@ -288,18 +291,18 @@ class HaikuProvider:
         timeout_s: float,
     ) -> str:
         """One call on the PDFs (file name, bytes) with the forced tool of `pdf_payload`; the
-        tool's input as JSON text. No such tool call in the answer raises `HaikuError`."""
+        tool's input as JSON text. No such tool call in the answer raises `HaikuError`; the
+        tokens of the call stay in `last_tokens` also then."""
         self.last_tokens = None
-        response = self._call(
-            "extract_pdf",
-            timeout_s,
-            **pdf_payload(system, user, pdfs, schema, self.pdf_max_tokens),
-        )
-        usage = getattr(response, "usage", None)
-        self.last_tokens = (
-            int(getattr(usage, "input_tokens", 0) or 0),
-            int(getattr(usage, "output_tokens", 0) or 0),
-        )
+        try:
+            response = self._call(
+                "extract_pdf",
+                timeout_s,
+                **pdf_payload(system, user, pdfs, schema, self.pdf_max_tokens),
+            )
+        finally:
+            # a cut-off or refused answer is billed too: its tokens stay readable (#62)
+            self.last_tokens = self.call_tokens
         for block in getattr(response, "content", None) or ():
             found = _block_dict(block)
             if found.get("type") == "tool_use" and found.get("name") == TOOL_NAME:
@@ -414,6 +417,7 @@ class HaikuProvider:
 
     # ---- one call -----------------------------------------------------------------------------
     def _call(self, kind: str, timeout_s: float | None, **params: Any) -> Any:
+        self.call_tokens = None
         if timeout_s is not None:
             params["timeout"] = timeout_s
         self.usage.calls += 1  # every attempt: a call that fails may be billed all the same
@@ -428,6 +432,7 @@ class HaikuProvider:
         tokens_out = int(getattr(usage, "output_tokens", 0) or 0)
         self.usage.input_tokens += tokens_in
         self.usage.output_tokens += tokens_out
+        self.call_tokens = (tokens_in, tokens_out)  # kept also when the stop raises below
         stop = str(getattr(response, "stop_reason", "") or "")
         log.debug(
             "haiku call",

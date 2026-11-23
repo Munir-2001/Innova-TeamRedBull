@@ -330,3 +330,79 @@ def test_cleared_run_reads_and_writes_one_audit_row_per_reading(
     assert json.loads(out_file.read_text("utf-8"))["documents"][0]["order_ref"]["number"] == "7342"
     for value in (*VALUES, FAKE_KEY, pdf.name):
         assert value not in out + err + json.dumps([r.details for r in rows])
+
+
+def test_summary_counts_missing_codes_and_never_prints_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from tests.nightly_helpers import make_pdf  # noqa: PLC0415
+
+    module = _script()
+    codes = [f"N9001{k:02d}A" for k in range(5)]
+    pdf = tmp_path / "conf.pdf"
+    pdf.write_bytes(make_pdf(["\n".join(f"{c}  PZ 10  24/11/2025" for c in codes)]))
+    monkeypatch.setattr(module, "select_pdfs", lambda texts, data, n: list(data.items()))
+    line = {"innova_item": codes[0], "quantity_text": "10", "evidence": f"{codes[0]} PZ 10"}
+    doc = {"doc_type": "order_confirmation", "innova_order_refs": [], "lines": [line]}
+    extractor = _Changing([json.dumps({"documents": [doc]})])
+    assert module.main(["--email-date", "2025-11-20", str(pdf)], extractor) == 0
+    assert extractor.calls == 2  # the one retry
+    err = capsys.readouterr().err
+    assert (
+        "reading 1: status=ok error=- lines_check=codes_missing missing_codes=4 "
+        "retried_too_long=False retried=True"
+    ) in err
+    assert (
+        "reading 1 doc 1: doc_type=order_confirmation usable=False reason=codes_missing "
+        "lines=1 lines_check=codes_missing missing_codes=4 not_in_pdf=0"
+    ) in err
+    assert not [c for c in codes if c in err]  # counts only, never the codes
+
+
+def test_summary_counts_values_not_in_the_pdf(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from tests.nightly_helpers import make_pdf  # noqa: PLC0415
+
+    module = _script()
+    filler = "Conferma d'ordine " + "materiale conforme " * 10
+    pdf = tmp_path / "conf.pdf"
+    pdf.write_bytes(make_pdf([f"{filler}\nN900100A  ZT-4410  PZ 10  24/11/2025"]))
+    monkeypatch.setattr(module, "select_pdfs", lambda texts, data, n: list(data.items()))
+    line = {
+        "innova_item": "N900100A",
+        "supplier_item": "ZT-4410",
+        "quantity_text": "7777",  # invented
+        "date_text": "26/11/2025",  # invented
+    }
+    doc = {"doc_type": "order_confirmation", "innova_order_refs": [], "lines": [line]}
+    extractor = _Changing([json.dumps({"documents": [doc]})])
+    assert module.main(["--email-date", "2025-11-20", str(pdf)], extractor) == 0
+    err = capsys.readouterr().err
+    assert "usable=False reason=values_not_in_pdf" in err and "not_in_pdf=2" in err
+    assert "7777" not in err and "26/11/2025" not in err  # counts only
+
+
+def test_summary_shows_the_error_reason_and_tokens(
+    run: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from steps.shared.llm.provider import PdfExtractionError  # noqa: PLC0415
+
+    class _Cut:
+        model = "cut"
+        last_tokens: tuple[int, int] | None = None
+        calls = 0
+
+        def extract_json_pdfs(self, *args: Any) -> str:
+            self.calls += 1
+            self.last_tokens = (5000, 16000)
+            raise PdfExtractionError("secret text", "max_tokens")
+
+    extractor = _Cut()
+    assert run(extractor) == 1
+    assert extractor.calls == 2  # the one retry for the cut answer
+    out, err = capsys.readouterr()
+    assert "error=PdfExtractionError:max_tokens lines_check=not_checked" in err
+    assert "retried_too_long=True" in err
+    assert "tokens (reading 1): input=10000 output=32000" in out  # counts go to stdout
+    assert "secret" not in out + err

@@ -21,9 +21,17 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from steps.confirmations.normalize import DateKind
 
-DocType = Literal["order_confirmation", "delivery_note", "invoice", "quote", "other"]
+DocType = Literal[
+    "order_confirmation",
+    "delivery_note",
+    "invoice",
+    "quote",
+    "innova_purchase_order",  # issued by Innova itself (its letterhead, "Ordine fornitore n°")
+    "email",  # a printed email or email thread
+    "other",
+]
 
-EVIDENCE_MAX = 300
+EVIDENCE_MAX = 160  # chars; cut in code too (`read.py`)
 
 # A text field holding only one of these (trimmed, any case) is empty
 EMPTY_MARKERS = frozenset({"n/a", "na", "n.a.", "-", "--", "—", "none", "null", "nd", "n.d."})
@@ -191,7 +199,10 @@ LINE_SCHEMA: dict[str, Any] = {
         "innova_item": _text(
             "Innova item code as written: N + 6 digits + 1 letter, optionally followed by a "
             "3-digit suffix (e.g. N123456A or N123456A789), sometimes with 4 digits before the "
-            "N. Put it here even if it appears in the description or after 'Vs. codice'."
+            "N, any case. Put it here even if it appears in the description or after a label "
+            "like 'Vs. codice', 'Vs.Codice:', 'VS.COD.', 'Codice materiale del cliente', 'Your "
+            "item'. A drawing number ('Disegno: ...', or a code ending in '-02') is not the item "
+            "code: if the full code appears on the next line, use that."
         ),
         "supplier_item": _text("The supplier's own item code, as written (never the Innova code)"),
         "quantity_text": _text("Quantity, as written"),
@@ -208,7 +219,8 @@ LINE_SCHEMA: dict[str, Any] = {
             "type": "string",
             "enum": ["ship", "delivery", "unknown"],
             "description": "ship if the date is when goods leave the supplier (evasione, "
-            "spedizione, dispatch, shipping); delivery if it is when goods arrive at Innova "
+            "spedizione, dispatch, shipping, ritiro, pick up); delivery if it is when goods "
+            "arrive at Innova "
             "(consegna, delivery, arrivo); otherwise unknown",
         },
         "requested_date_text": _text(
@@ -243,6 +255,9 @@ DOCUMENT_SCHEMA: dict[str, Any] = {
         "doc_type": {
             "type": "string",
             "enum": list(get_args(DocType)),
+            "description": "innova_purchase_order if the document is issued by Innova itself "
+            "(Innova's letterhead, 'Ordine fornitore n°'); email if it is a printed email or "
+            "email thread; otherwise the kind of document the supplier issued",
         },
         "supplier_doc_number": _text("The supplier's document number, as written"),
         "supplier_doc_date_text": _text("The document date, as written"),
@@ -256,7 +271,12 @@ DOCUMENT_SCHEMA: dict[str, Any] = {
             "reference",
         },
         "currency_text": _text("Currency, as written"),
-        "lines": {"type": "array", "items": LINE_SCHEMA},
+        "lines": {
+            "type": "array",
+            "items": LINE_SCHEMA,
+            "description": "Only lines of a table of ordered items in a document issued by the "
+            "supplier; never a line taken from a sentence written by Innova",
+        },
     },
     "required": list(DOCUMENT_FIELDS),
     "additionalProperties": False,
