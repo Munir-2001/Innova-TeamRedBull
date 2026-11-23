@@ -406,3 +406,54 @@ def test_summary_shows_the_error_reason_and_tokens(
     assert "retried_too_long=True" in err
     assert "tokens (reading 1): input=10000 output=32000" in out  # counts go to stdout
     assert "secret" not in out + err
+
+
+def test_check_compares_with_the_erp_order_and_prints_no_value(
+    module: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from tests.nightly_helpers import make_pdf  # noqa: PLC0415
+    from tests.test_confirmation_bridge import ERP_ROWS, _erp  # noqa: PLC0415
+
+    erp = tmp_path / "erp"
+    erp.mkdir()
+    _erp(erp, ERP_ROWS)  # order 8036/B: N900100A × 100 and N900200B × 5
+    filler = "Conferma d'ordine " + "materiale conforme " * 10
+    pdf = tmp_path / "conf.pdf"
+    pdf.write_bytes(make_pdf([f"{filler}\nVs. ordine 8036/B\nN900100A  PZ 100  10/12/2025"]))
+    line = {
+        "innova_item": "N900100A",
+        "quantity_text": "100",
+        "date_text": "10/12/2025",
+        "date_kind": "delivery",
+        "evidence": "N900100A PZ 100 10/12/2025",
+    }
+    doc = {
+        "doc_type": "order_confirmation",
+        "innova_order_refs": [{"text": "8036/B", "label": "Vs. ordine"}],
+        "lines": [line],
+    }
+    out_file = tmp_path / "reading.json"
+    argv = ["--email-date", "2025-11-20", "--out", str(out_file), "--check"]
+    argv += ["--erp-parquet", str(erp), str(pdf)]
+    assert module.main(argv, _Changing([json.dumps({"documents": [doc]})])) == 0
+    out, err = capsys.readouterr()
+    assert (
+        "check doc 1: status=checked reason=- po_found=yes verdict=mismatch severity=high "
+        "differences=missing_linex1"
+    ) in out
+    assert "check: checked=1 to_check=0 not_confirmation=0" in err
+    assert "check verdicts: matched=0 mismatch=1 not_checked=0" in err
+    assert "erp discount reading: percent=1" in err
+    for value in ("8036", "N900100A", "N900200B", "10/12/2025"):
+        assert value not in out and value not in err  # values only in the file
+    (result,) = json.loads(module.check_path(out_file).read_text("utf-8"))
+    assert result["po_found"] == ["2025", "B", "8036"] and result["verdict"] == "mismatch"
+    assert [d["kind"] for d in result["differences"]] == ["missing_line"]
+
+
+@pytest.mark.parametrize("flags", [["--check"], ["--check", "--erp-parquet", "x"]])
+def test_check_needs_out_and_the_erp_folder(
+    run: Any, flags: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(_Changing([_answer("7342", "12")]), *flags) == 2
+    assert "--check needs --out and --erp-parquet" in capsys.readouterr().err
