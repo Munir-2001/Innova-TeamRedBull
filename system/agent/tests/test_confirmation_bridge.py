@@ -26,6 +26,7 @@ from steps.s03_po_line.confirmation_bridge import (
     discount_scale_counts,
     to_check_line,
 )
+from steps.s03_po_line.confirmation_check import PoConfirmLine
 from steps.s03_po_line.link import PackageIndex, PoLine
 from steps.shared.contract import schema as cs
 from steps.shared.engine.schema import EngineConfig
@@ -182,11 +183,12 @@ CASES: list[tuple[str, ConfirmationDocument, tuple[PoLine, ...], str, str | None
         ["po_not_found"],
     ),
     (
-        "order in two years",
+        # same items in both years: the only order of the document's year (step "two years")
+        "order in two years, same items",
         _doc([_line()], order_ref=_ref(year=None)),
         (_po(a="2025"), _po(a="2024")),
-        "to_check",
-        "po_ambiguous",
+        "checked",
+        "matched",
         [],
     ),
     (
@@ -633,3 +635,110 @@ def test_lines_without_a_code_do_not_count() -> None:
     check = _check(doc, _source(_po(item="D", qty=2)))
     assert check.notes == ("paired_single_line",)
     assert "quantity" in _kinds(check)
+
+
+# --- the same order number in two years: chosen by the confirmed items -------------------------
+
+TWO_YEARS = _ref("583", year=None)  # no year written: the document's year and the year before
+
+
+def _two_years(items_2024: tuple[str, ...], items_2025: tuple[str, ...]) -> ContractPoSource:
+    lines = [_po(n="583", a="2024", r=str(i), item=it) for i, it in enumerate(items_2024, 1)]
+    lines += [_po(n="583", a="2025", r=str(i), item=it) for i, it in enumerate(items_2025, 1)]
+    return _source(*lines)
+
+
+@pytest.mark.parametrize(
+    ("items_2024", "items_2025", "doc_year", "key_year", "notes"),
+    [
+        # the confirmed items are only on the 2025 order
+        (("N900300C",), (ITEM_A, ITEM_B), 2025, "2025", ("order_by_items",)),
+        # more items on the 2024 order than on the 2025 one
+        ((ITEM_A, ITEM_B), (ITEM_A,), 2025, "2024", ("order_by_items",)),
+        # the same items in both: the order of the document's year
+        ((ITEM_A, ITEM_B), (ITEM_A, ITEM_B), 2025, "2025", ("order_by_document_year",)),
+    ],
+)
+def test_same_number_in_two_years(
+    items_2024: tuple[str, ...],
+    items_2025: tuple[str, ...],
+    doc_year: int,
+    key_year: str,
+    notes: tuple[str, ...],
+) -> None:
+    doc = _doc(
+        [_line(item=ITEM_A), _line(item=ITEM_B, qty="5")],
+        order_ref=TWO_YEARS,
+        doc_date=_date(dt.date(doc_year, 1, 15)),
+    )
+    source = _two_years(items_2024, items_2025)
+    check = _check(doc, source)
+    assert check.status == "checked" and check.po_key == (key_year, "", "583")
+    assert check.notes == notes
+    assert check.result is not None and any("more than once" in n for n in check.result.notes)
+
+
+def test_a_document_of_the_next_year() -> None:
+    # document of January 2026: its year and the year before; the items are on the 2025 order
+    doc = _doc([_line()], order_ref=TWO_YEARS, doc_date=_date(dt.date(2026, 1, 15)))
+    source = _source(_po(n="583", a="2026", item=ITEM_B), _po(n="583", a="2025", item=ITEM_A))
+    check = _check(doc, source)
+    assert check.po_key == ("2025", "", "583") and check.notes == ("order_by_items",)
+
+
+def test_no_item_in_common_stays_ambiguous() -> None:
+    doc = _doc([_line(item="N900900Z")], order_ref=TWO_YEARS)
+    check = _check(doc, _two_years((ITEM_A,), (ITEM_B,)))
+    assert (check.status, check.reason) == ("to_check", "po_ambiguous")
+
+
+def test_a_tie_without_an_order_of_the_document_year_stays_ambiguous() -> None:
+    # document of 2025, the same items on two 2025 orders of different series (no blank one)
+    doc = _doc([_line()], order_ref=_ref("583", year=None))
+    check = _check(doc, _source(_po(n="583", s="C"), _po(n="583", s="D")))
+    assert (check.status, check.reason) == ("to_check", "po_ambiguous")
+
+
+def test_items_match_by_innova_base_and_supplier_code() -> None:
+    # 2024: the item with a 3-digit suffix (same base); 2025: another item
+    doc = _doc([_line(item="N900100A")], order_ref=TWO_YEARS)
+    by_base = _check(doc, _two_years(("N900100A123",), (ITEM_B,)))
+    assert by_base.po_key == ("2024", "", "583") and by_base.notes == ("order_by_items",)
+    # by the supplier's code on the PO line (ERP source)
+    lines = [
+        PoConfirmLine(1, "N900300C", 10, 2.5, None, D_ORIG, supplier_item_code="VT-0042"),
+    ]
+    other = [PoConfirmLine(1, "N900400D", 10, 2.5, None, D_ORIG)]
+    source = _FixedSource({("2024", "", "583"): lines, ("2025", "", "583"): other})
+    doc = _doc([_line(item=None, supplier_item="vt-0042")], order_ref=TWO_YEARS)
+    check = _check(doc, source)  # type: ignore[arg-type]
+    assert check.po_key == ("2024", "", "583") and check.notes == ("order_by_items",)
+
+
+def test_one_candidate_is_unchanged() -> None:
+    check = _check(_doc([_line(item="N900900Z")], order_ref=TWO_YEARS), _two_years((), (ITEM_A,)))
+    assert check.po_key == ("2025", "", "583") and check.notes == ()
+
+
+def test_a_written_series_is_unchanged() -> None:
+    doc = _doc([_line()], order_ref=_ref("583", series="C", year=None))
+    po = (_po(n="583", a="2025", s="C"), _po(n="583", a="2024", s=""))
+    check = _check(doc, _source(*po))
+    assert check.po_key == ("2025", "C", "583") and check.notes == ()
+
+
+class _FixedSource:
+    """A PO source from a dict, for the supplier-code case (the contract has no such code)."""
+
+    def __init__(self, orders: dict[tuple[str, str, str], list[PoConfirmLine]]) -> None:
+        self._orders = orders
+
+    def orders(self, n: int, years: Any) -> list[tuple[str, str, str, str]]:
+        return [
+            (a, s, n_, SUP)
+            for (a, s, n_) in self._orders
+            if int(n_) == n and (years is None or int(a) in years)
+        ]
+
+    def po_lines_of(self, a: str, s: str, n: str) -> list[PoConfirmLine]:
+        return self._orders[(a, s, n)]
