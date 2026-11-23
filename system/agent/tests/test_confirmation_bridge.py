@@ -571,3 +571,65 @@ def test_discount_scale_counts(tmp_path: Path) -> None:
 def test_combined_discount(discounts: tuple[float | None, ...], pct: float | None) -> None:
     got = combined_discount_pct(discounts)
     assert got == (pytest.approx(pct) if pct is not None else None)
+
+
+# --- after the first real run: series without a letter, one line against one line ------------
+
+
+@pytest.mark.parametrize(
+    ("series_written", "po_series", "key_series", "notes"),
+    [
+        ("", ("", "C"), "", ()),  # no series written: the blank series first
+        ("", ("C",), "C", ("series_assumed",)),  # no blank-series order: the only other one
+        ("C", ("", "C"), "C", ()),  # series written: as before
+    ],
+)
+def test_series_when_none_is_written(
+    series_written: str, po_series: tuple[str, ...], key_series: str, notes: tuple[str, ...]
+) -> None:
+    doc = _doc([_line()], order_ref=_ref("406", series=series_written))
+    check = _check(doc, _source(*(_po(n="406", s=s) for s in po_series)))
+    assert check.status == "checked" and check.po_key == ("2025", key_series, "406")
+    assert check.notes == notes
+    assert check.result is not None
+    assert any("series" in n for n in check.result.notes) is bool(notes)
+
+
+def test_no_blank_series_and_two_others_is_ambiguous() -> None:
+    doc = _doc([_line()], order_ref=_ref("406"))
+    check = _check(doc, _source(_po(n="406", s="C"), _po(n="406", s="D")))
+    assert (check.status, check.reason) == ("to_check", "po_ambiguous")
+
+
+def test_one_line_against_one_descriptive_po_line_is_paired() -> None:
+    # PO: one descriptive line (item "D", 2 pieces); confirmation: one line, supplier code only
+    doc = _doc([_line(item=None, qty="1", supplier_item="VT-7788")])
+    check = _check(doc, _source(_po(item="D", qty=2)))
+    assert check.notes == ("paired_single_line",)
+    assert check.result is not None and _kinds(check) == ["quantity"]
+    assert any("paired" in n for n in check.result.notes)
+
+
+def test_one_line_with_the_same_code_is_unchanged() -> None:
+    check = _check(_doc([_line(qty="50")]), _source(_po(qty=60)))
+    assert check.notes == () and _kinds(check) == ["quantity"]
+
+
+def test_two_po_lines_no_fallback() -> None:
+    doc = _doc([_line(item=None, supplier_item="VT-7788")])
+    check = _check(doc, _source(_po(item="D", r="1"), _po(item="E", r="2")))
+    assert check.notes == ()
+    assert sorted(_kinds(check)) == ["extra_line", "missing_line", "missing_line"]
+
+
+def test_two_different_innova_codes_are_never_paired() -> None:
+    check = _check(_doc([_line(item=ITEM_B)]), _source(_po(item=ITEM_A)))
+    assert check.notes == () and _kinds(check) == ["wrong_item"]
+
+
+def test_lines_without_a_code_do_not_count() -> None:
+    charge = _line(item=None, supplier_item=None, qty="1", price="15.00")
+    doc = _doc([_line(item=None, qty="1", supplier_item="VT-7788"), charge])
+    check = _check(doc, _source(_po(item="D", qty=2)))
+    assert check.notes == ("paired_single_line",)
+    assert "quantity" in _kinds(check)

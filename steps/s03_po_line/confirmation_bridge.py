@@ -20,14 +20,20 @@ Per document of the reading:
    reference written without a series matches every series of the number). Years: the year
    written with the reference, else the year of its date (only that year); else the document
    date's year and the year before (both); else every year. With the email's supplier
-   accounts known, only that supplier's orders count. No order -> the check runs with
+   accounts known, only that supplier's orders count. A reference without a series means
+   the blank series: only when no order of that number has it, the one order of another
+   series is used (note `series_assumed`). No order -> the check runs with
    `po_lines=None` ("PO not found"); orders found but none of the sender's supplier ->
    `to_check`, `po_other_supplier`; more than one order -> `to_check`, `po_ambiguous`.
 4. each line becomes the check's `ConfirmationLine`: Innova item, supplier item, quantity (TH
    already × 1000 by the reader), unit price (per piece when the reader converted a thousands
    unit), discount %, line amount, and the delivery date = the line's date through
    `arrival_date` (ship date + ship days; a delivery or unknown date as it is). A value whose
-   flag is not `ok` is None: "not checked" for the check.
+   flag is not `ok` is None: "not checked" for the check. Fallback pairing: exactly one
+   confirmed line with a code and exactly one PO line, with codes that differ (e.g. a
+   descriptive PO item "D"), are paired by giving the confirmed line the PO item (note
+   `paired_single_line`); lines without any code (charges) do not count; two different
+   Innova codes are never paired (a wrong item).
 5. `check_confirmation(..., text_verified=True)`: the reader has already checked that every value
    it kept is written in the PDF's text (a document where one is not is not usable, step 1).
 
@@ -38,12 +44,13 @@ Parquet export, with the supplier's code and the discounts).
 
 import datetime as dt
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal, Protocol
 
 import duckdb
 
+from steps.confirmations.normalize import is_innova_item
 from steps.confirmations.read import (
     ConfirmationDocument,
     ConfirmationReading,
@@ -56,6 +63,7 @@ from steps.s03_po_line.confirmation_check import (
     ConfirmationLine,
     ConfirmationResult,
     PoConfirmLine,
+    base_code,
     check_confirmation,
     parse_date,
     to_float,
@@ -92,6 +100,16 @@ class DocumentCheck:
     po_key: OrderKey | None
     po_number: str  # as passed to the check ("8036/C 2025"); "" when no number was chosen
     result: ConfirmationResult | None  # the check's result when compared
+    # what the bridge assumed: "series_assumed", "paired_single_line" (also in result.notes)
+    notes: tuple[str, ...] = ()
+
+
+NOTE_TEXT = {
+    "series_assumed": "The confirmation writes the order number without a series and no order "
+    "has the blank series: the only order of another series was used.",
+    "paired_single_line": "One confirmed line and one PO line with different codes: they were "
+    "paired, so quantity, price and date are compared.",
+}
 
 
 # --- the bridge -------------------------------------------------------------------------------
@@ -147,14 +165,58 @@ def _check_document(
     mine = [o for o in found if not accounts or _code(o[3]) in accounts]
     if found and not mine:
         return not_compared("to_check", "po_other_supplier")
+    notes: list[str] = []
+    if not series and mine:
+        blank = [o for o in mine if _code(o[1]) == ""]
+        if blank:
+            mine = blank
+        elif len({(a, s, n) for a, s, n, _ in mine}) == 1:
+            notes.append("series_assumed")
     keys = list(dict.fromkeys((a, s, n) for a, s, n, _ in mine))
     if len(keys) > 1:
         return not_compared("to_check", "po_ambiguous")
     key = keys[0] if keys else None
     po_lines = source.po_lines_of(*key) if key else None
     lines = [to_check_line(line, engine) for line in doc.lines]
-    result = check_confirmation(lines, po_lines, po_number=number, cfg=cfg, text_verified=True)
-    return DocumentCheck(index, "checked", None, key, number, result)
+    if po_lines is not None:
+        lines, paired = pair_single_line(lines, po_lines)
+        if paired:
+            notes.append("paired_single_line")
+    result = check_confirmation(
+        lines,
+        po_lines,
+        verify_notes=[NOTE_TEXT[n] for n in notes],
+        po_number=number,
+        cfg=cfg,
+        text_verified=True,
+    )
+    return DocumentCheck(index, "checked", None, key, number, result, tuple(notes))
+
+
+def pair_single_line(
+    lines: Sequence[ConfirmationLine], po_lines: Sequence[PoConfirmLine]
+) -> tuple[list[ConfirmationLine], bool]:
+    """Exactly one confirmed line with a code against exactly one PO line, codes different:
+    the confirmed line takes the PO item, so the check compares the two. Lines without any
+    code are left out of the count and unchanged. Not when both codes are Innova codes (they
+    differ: a wrong item, which the check must report)."""
+    coded = [i for i, cl in enumerate(lines) if cl.customer_item_code or cl.supplier_item_code]
+    if len(coded) != 1 or len(po_lines) != 1:
+        return list(lines), False
+    cl, po = lines[coded[0]], po_lines[0]
+    same_item = bool(cl.customer_item_code) and base_code(cl.customer_item_code) == base_code(
+        po.item
+    )
+    same_supplier_code = bool(cl.supplier_item_code and po.supplier_item_code) and base_code(
+        cl.supplier_item_code
+    ) == base_code(po.supplier_item_code)
+    # two different Innova codes are a real wrong item: never hidden by pairing
+    both_innova = is_innova_item(cl.customer_item_code) and is_innova_item(po.item)
+    if same_item or same_supplier_code or both_innova:
+        return list(lines), False
+    out = list(lines)
+    out[coded[0]] = replace(cl, customer_item_code=po.item)
+    return out, True
 
 
 def _years(

@@ -449,6 +449,7 @@ def test_check_compares_with_the_erp_order_and_prints_no_value(
     (result,) = json.loads(module.check_path(out_file).read_text("utf-8"))
     assert result["po_found"] == ["2025", "B", "8036"] and result["verdict"] == "mismatch"
     assert [d["kind"] for d in result["differences"]] == ["missing_line"]
+    assert result["bridge_notes"] == [] and isinstance(result["notes"], list)
 
 
 @pytest.mark.parametrize("flags", [["--check"], ["--check", "--erp-parquet", "x"]])
