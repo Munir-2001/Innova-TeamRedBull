@@ -21,10 +21,13 @@ Per document of the reading:
    written with the reference, else the year of its date (only that year); else the document
    date's year and the year before (both); else every year. With the email's supplier
    accounts known, only that supplier's orders count. A reference without a series means
-   the blank series: only when no order of that number has it, the one order of another
-   series is used (note `series_assumed`). No order -> the check runs with
+   the blank series: only when no order of that number has it, another series is used (note
+   `series_assumed`). Several candidates left (order numbers restart every year, so the same
+   number is often in two years): the one with the most confirmed items wins
+   (`order_by_items`); a tie goes to the only tied order of the document's year
+   (`order_by_document_year`). No order -> the check runs with
    `po_lines=None` ("PO not found"); orders found but none of the sender's supplier ->
-   `to_check`, `po_other_supplier`; more than one order -> `to_check`, `po_ambiguous`.
+   `to_check`, `po_other_supplier`; still more than one order -> `to_check`, `po_ambiguous`.
 4. each line becomes the check's `ConfirmationLine`: Innova item, supplier item, quantity (TH
    already × 1000 by the reader), unit price (per piece when the reader converted a thousands
    unit), discount %, line amount, and the delivery date = the line's date through
@@ -50,7 +53,7 @@ from typing import Literal, Protocol
 
 import duckdb
 
-from steps.confirmations.normalize import is_innova_item
+from steps.confirmations.normalize import innova_base, is_innova_item
 from steps.confirmations.read import (
     ConfirmationDocument,
     ConfirmationReading,
@@ -109,6 +112,10 @@ NOTE_TEXT = {
     "has the blank series: the only order of another series was used.",
     "paired_single_line": "One confirmed line and one PO line with different codes: they were "
     "paired, so quantity, price and date are compared.",
+    "order_by_items": "The order number exists more than once (another year or series): the "
+    "order with the most items of the confirmation was used.",
+    "order_by_document_year": "The order number exists more than once with the same items: the "
+    "only order of the document's year was used.",
 }
 
 
@@ -170,14 +177,19 @@ def _check_document(
         blank = [o for o in mine if _code(o[1]) == ""]
         if blank:
             mine = blank
-        elif len({(a, s, n) for a, s, n, _ in mine}) == 1:
-            notes.append("series_assumed")
     keys = list(dict.fromkeys((a, s, n) for a, s, n, _ in mine))
+    lines = [to_check_line(line, engine) for line in doc.lines]
     if len(keys) > 1:
-        return not_compared("to_check", "po_ambiguous")
+        when = doc.doc_date.value if doc.doc_date.flag == "ok" else None
+        picked, how = pick_order_by_items(keys, lines, source, when.year if when else None)
+        if picked is None:
+            return not_compared("to_check", "po_ambiguous")
+        keys = [picked]
+        notes.append(how)
+    if not series and keys and _code(keys[0][1]) != "":
+        notes.insert(0, "series_assumed")
     key = keys[0] if keys else None
     po_lines = source.po_lines_of(*key) if key else None
-    lines = [to_check_line(line, engine) for line in doc.lines]
     if po_lines is not None:
         lines, paired = pair_single_line(lines, po_lines)
         if paired:
@@ -191,6 +203,46 @@ def _check_document(
         text_verified=True,
     )
     return DocumentCheck(index, "checked", None, key, number, result, tuple(notes))
+
+
+def _same_item(cl: ConfirmationLine, po: PoConfirmLine) -> bool:
+    """The confirmed line names the PO line's item: the Innova code (or its base N + 6 digits +
+    letter), or the supplier's code equal to the PO line's."""
+    if cl.customer_item_code:
+        if base_code(cl.customer_item_code) == base_code(po.item):
+            return True
+        conf_base, po_base = innova_base(cl.customer_item_code), innova_base(po.item)
+        if conf_base is not None and conf_base == po_base:
+            return True
+    return bool(cl.supplier_item_code and po.supplier_item_code) and base_code(
+        cl.supplier_item_code
+    ) == base_code(po.supplier_item_code)
+
+
+def pick_order_by_items(
+    keys: Sequence[OrderKey],
+    lines: Sequence[ConfirmationLine],
+    source: PoSource,
+    doc_year: int | None,
+) -> tuple[OrderKey | None, str]:
+    """Several candidate orders (the same number in two years, or two series): the one with the
+    most confirmed lines naming one of its items (`order_by_items`), when that count is at least
+    1 and no other order has it. A tie at that count: the only tied order of the document's year
+    (`order_by_document_year`). Otherwise None: the caller reports `po_ambiguous`."""
+    counts: dict[OrderKey, int] = {}
+    for key in keys:
+        po_lines = source.po_lines_of(*key)
+        counts[key] = sum(1 for cl in lines if any(_same_item(cl, po) for po in po_lines))
+    best = max(counts.values(), default=0)
+    if best < 1:
+        return None, ""
+    tied = [k for k, c in counts.items() if c == best]
+    if len(tied) == 1:
+        return tied[0], "order_by_items"
+    of_year = [k for k in tied if doc_year is not None and k[0].strip() == str(doc_year)]
+    if len(of_year) == 1:
+        return of_year[0], "order_by_document_year"
+    return None, ""
 
 
 def pair_single_line(
