@@ -10,6 +10,7 @@ import pytest
 from steps.shared.llm.anthropic import (
     API_URL,
     API_VERSION,
+    DEFAULT_MAX_TOKENS,
     DEFAULT_MODEL,
     FAKE_PDF_READING,
     TOOL_NAME,
@@ -185,3 +186,34 @@ def test_build_pdf_extractor(provider: str, key: str | None, expected: type) -> 
     extractor = build_pdf_extractor(provider, key, "claude-haiku-5-5", 30)
     assert isinstance(extractor, expected)
     assert extractor.model in ("claude-haiku-5-5", "fake")
+
+
+@pytest.mark.parametrize(
+    ("content", "stop", "reason"),
+    [
+        ([], "refusal", "refusal"),
+        (
+            [{"type": "tool_use", "name": TOOL_NAME, "input": {"pages": 1}}],
+            "max_tokens",
+            "max_tokens",
+        ),
+        ([{"type": "text", "text": "no tool"}], "end_turn", "no_tool_use"),
+        ([{"type": "tool_use", "name": "other_tool", "input": {}}], "tool_use", "no_tool_use"),
+    ],
+)
+def test_the_error_says_why(content: list[dict[str, Any]], stop: str, reason: str) -> None:
+    body = {
+        "content": content,
+        "stop_reason": stop,
+        "usage": {"input_tokens": 9, "output_tokens": 1},
+    }
+    extractor = AnthropicPdfExtractor(KEY, client=RecordingClient(body))
+    with pytest.raises(PdfExtractionError) as info:
+        extractor.extract_json_pdfs("s", "u", PDFS, SCHEMA, 1)
+    assert info.value.reason == reason
+
+
+def test_default_max_tokens_is_16000() -> None:
+    client = RecordingClient()
+    _extract(client)
+    assert client.calls[0]["json"]["max_tokens"] == DEFAULT_MAX_TOKENS == 16000

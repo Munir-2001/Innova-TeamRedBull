@@ -14,7 +14,7 @@ only put in the request header.
 import base64
 import json
 from collections.abc import Sequence
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import httpx
 
@@ -22,13 +22,25 @@ API_URL = "https://api.anthropic.com/v1/messages"
 API_VERSION = "2023-06-01"
 DEFAULT_MODEL = "claude-haiku-5-5"
 TOOL_NAME = "record_reading"
+# Output cap per reading. Claude Haiku 5.5 allows up to 128K output tokens on the synchronous
+# Messages API (docs: about-claude/models/overview); 16000 keeps a non-streaming call well inside
+# HTTP timeouts and leaves room for a long confirmation (8192 cut one of ~42 lines).
+DEFAULT_MAX_TOKENS = 16000
 
 # What `FakePdfExtractor` answers by default: a valid reading with no documents (nothing invented).
 FAKE_PDF_READING: dict[str, Any] = {"documents": []}
 
 
+ExtractionFailure = Literal["max_tokens", "refusal", "no_tool_use"]
+
+
 class PdfExtractionError(RuntimeError):
-    """The API answered, but not with a usable reading (no tool call, refusal, cut-off answer)."""
+    """The API answered, but not with a usable reading (no tool call, refusal, cut-off answer).
+    `reason` says which, without any text of the document or the answer."""
+
+    def __init__(self, message: str, reason: ExtractionFailure = "no_tool_use") -> None:
+        super().__init__(message)
+        self.reason: ExtractionFailure = reason
 
 
 class HttpPoster(Protocol):
@@ -88,7 +100,7 @@ class AnthropicPdfExtractor:
         api_key: str,
         model: str = DEFAULT_MODEL,
         timeout_s: float = 120.0,
-        max_tokens: int = 8192,
+        max_tokens: int = DEFAULT_MAX_TOKENS,
         *,
         client: HttpPoster | None = None,
         url: str = API_URL,
@@ -132,12 +144,14 @@ class AnthropicPdfExtractor:
         if "input_tokens" in usage:
             self.last_tokens = (int(usage["input_tokens"]), int(usage.get("output_tokens", 0)))
         stop = body.get("stop_reason")
-        if stop in ("refusal", "max_tokens"):
-            raise PdfExtractionError(f"no usable reading: stop_reason={stop}")
+        if stop == "refusal":
+            raise PdfExtractionError("no usable reading: stop_reason=refusal", "refusal")
+        if stop == "max_tokens":
+            raise PdfExtractionError("no usable reading: stop_reason=max_tokens", "max_tokens")
         for block in body.get("content") or ():
             if block.get("type") == "tool_use" and block.get("name") == TOOL_NAME:
                 return json.dumps(block.get("input") or {})
-        raise PdfExtractionError(f"no tool_use in the response: stop_reason={stop}")
+        raise PdfExtractionError(f"no tool_use in the response: stop_reason={stop}", "no_tool_use")
 
     def _payload(
         self,
