@@ -446,6 +446,84 @@ class ContractData:
         )
         return {str(r["code"]): r for r in rows}
 
+    # Step 8 · Supplier score (Supplier analysis screen):
+    def supplier_stats(self, as_of: date, window_days: int = 90, p_min: float = 0.6) -> list[Row]:
+        """Per supplier account, what is known at `as_of`: PO lines ordered by then, open lines,
+        lines received by then and how many within 7 days of `d_original` (the late rule of
+        the risk model), mean days late of those received, the same on-time share over the last
+        `window_days` and the window before it (trend), delay-email events sent by then (all and
+        in the window), and open lines the week's risk scores (honest set) put at
+        `p_late >= p_min`. A receipt after `as_of` is not known: the line is open. Never reads
+        `d_due` or other final-value dates."""
+        start, prev = as_of - timedelta(days=window_days), as_of - timedelta(days=2 * window_days)
+        risk = self.risk_scores(as_of)
+        risk_keys = sorted(
+            {norm_key((r["a"], r["s"], r["n"], r["r"])) for r in risk if r["p_late"] >= p_min}
+        )
+        rows = self._rows(
+            """WITH p AS (
+                   SELECT upper(trim(supplier)) AS supplier, d_original,
+                          CASE WHEN d_received <= ? THEN d_received END AS d_received,
+                          upper(trim(a)) AS a, coalesce(upper(trim(s)), '') AS s,
+                          upper(trim(n)) AS n, upper(trim(r)) AS r
+                   FROM po_lines WHERE d_order <= ? AND supplier IS NOT NULL),
+               risk AS (SELECT unnest(?::VARCHAR[][]) AS k),
+               e AS (
+                   SELECT upper(trim(po_supplier)) AS supplier, count(DISTINCT email_id) AS emails,
+                          count(DISTINCT email_id) FILTER (sent_date > ?) AS emails_window
+                   FROM delay_events WHERE sent_date <= ? AND po_supplier IS NOT NULL GROUP BY 1)
+               SELECT p.supplier,
+                      count(*) AS lines,
+                      count(*) FILTER (d_received IS NULL) AS open_lines,
+                      count(d_received) AS received,
+                      count(*) FILTER (d_received <= d_original + 7) AS on_time,
+                      avg(greatest(d_received - d_original, 0)) FILTER (d_received IS NOT NULL)
+                          AS mean_days_late,
+                      count(*) FILTER (d_received > ?) AS received_window,
+                      count(*) FILTER (d_received > ? AND d_received <= d_original + 7)
+                          AS on_time_window,
+                      count(*) FILTER (d_received > ? AND d_received <= ?) AS received_prev,
+                      count(*) FILTER (d_received > ? AND d_received <= ?
+                                       AND d_received <= d_original + 7) AS on_time_prev,
+                      count(*) FILTER (d_received IS NULL
+                                       AND [p.a, p.s, p.n, p.r] IN (SELECT k FROM risk)) AS at_risk,
+                      coalesce(any_value(e.emails), 0) AS delay_emails,
+                      coalesce(any_value(e.emails_window), 0) AS delay_emails_window
+               FROM p LEFT JOIN e USING (supplier)
+               GROUP BY p.supplier ORDER BY open_lines DESC, lines DESC, p.supplier""",
+            [as_of, as_of, [list(k) for k in risk_keys], start, as_of,
+             start, start, prev, start, prev, start],
+        )  # fmt: skip
+        return rows
+
+    def supplier_items(
+        self, as_of: date, suppliers: Iterable[str], top: int = 3
+    ) -> dict[str, list[Row]]:
+        """The `top` items of each supplier by PO lines ordered by `as_of`, with how many of
+        their lines were received by then and how many within 7 days of `d_original`."""
+        wanted = sorted({c for c in (norm(x) for x in suppliers) if c})
+        if not wanted:
+            return {}
+        rows = self._rows(
+            """SELECT upper(trim(supplier)) AS supplier, upper(trim(item)) AS item,
+                      count(*) AS lines,
+                      count(*) FILTER (d_received <= ?) AS received,
+                      count(*) FILTER (d_received <= ? AND d_received <= d_original + 7) AS on_time
+               FROM po_lines
+               WHERE d_order <= ? AND item IS NOT NULL
+                 AND upper(trim(supplier)) IN (SELECT unnest(?::VARCHAR[]))
+               GROUP BY 1, 2
+               QUALIFY row_number() OVER (
+                   PARTITION BY upper(trim(supplier)) ORDER BY count(*) DESC, upper(trim(item))
+               ) <= ?
+               ORDER BY 1, lines DESC, 2""",
+            [as_of, as_of, as_of, wanted, top],
+        )
+        out: dict[str, list[Row]] = defaultdict(list)
+        for row in rows:
+            out[str(row["supplier"])].append(row)
+        return dict(out)
+
     # Step 9 · Proposal:
     def supplier_language(self, supplier: str) -> str | None:
         return self._languages().get(norm(supplier) or "")
