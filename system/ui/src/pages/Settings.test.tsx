@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api } from "../api/client";
-import type { AdminUsers } from "../api/types";
+import type { AdminUsers } from "../api/engine";
 import { DAY, makeMe } from "../test/fixtures";
 import { Settings, entries, invalid, roleLabel } from "./Settings";
 

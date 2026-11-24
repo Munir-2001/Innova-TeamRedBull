@@ -452,3 +452,41 @@ export const CustomerImpactResponse = z.object({
   scope: z.object({ suppliers: z.number().int(), buyer_codes: z.number().int() }).nullable().optional(),
 });
 export type CustomerImpactResponse = z.infer<typeof CustomerImpactResponse>;
+
+// ---------------------------------------------------------------- Supplier follow-up tabs (24 Nov 2026)
+/** The latest planner action on each decided item of the day (`GET /ui/day-decisions`). */
+export const DayDecisionsResponse = z.object({
+  as_of: isoDate,
+  items: z.array(z.object({ key: z.string(), event_key: z.string(), planner_action: z.string() })),
+});
+export type DayDecisionsResponse = z.infer<typeof DayDecisionsResponse>;
+
+// ---------------------------------------------------------------- Supplier analysis (24 Nov 2026)
+/** Per supplier account, what was known at as_of (`GET /ui/suppliers`); no final-value date read. */
+export const SupplierRow = z.object({
+  supplier: z.string(),
+  score: z.number().int().nullable(),
+  trend: z.number().int().nullable(),
+  lines: z.number().int(),
+  open_lines: z.number().int(),
+  received: z.number().int(),
+  on_time_share: z.number().nullable(),
+  mean_days_late: z.number().nullable(),
+  at_risk: z.number().int(),
+  delay_emails: z.number().int(),
+  delay_emails_90d: z.number().int(),
+  items: z.array(
+    z.object({
+      item: z.string(),
+      description: z.string().nullable(),
+      lines: z.number().int(),
+      received: z.number().int(),
+      on_time_share: z.number().nullable(),
+    }),
+  ),
+  reason: Localized,
+});
+export type SupplierRow = z.infer<typeof SupplierRow>;
+
+export const SuppliersResponse = z.object({ as_of: isoDate, total: z.number().int(), items: z.array(SupplierRow) });
+export type SuppliersResponse = z.infer<typeof SuppliersResponse>;

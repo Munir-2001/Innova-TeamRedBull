@@ -1,10 +1,10 @@
 import { useState } from "react";
 
 import { ApiError, api } from "../api/client";
-import type { Lang, Me } from "../api/types";
+import type { Lang, Me } from "../api/engine";
 import { useLoad } from "../api/useLoad";
 import { fill, fmtDay } from "../format";
-import { ui } from "../i18n";
+import { ui } from "../labels";
 import { formatRoute, isDay, type Route } from "../route";
 import { Icon } from "./Icon";
 import { errorText } from "./States";

@@ -1,0 +1,333 @@
+/**
+ * The engine's answers: the fields of the /api/ui responses this app reads (Iadi's view types in
+ * ./types.ts are built from these by ./adapt.ts). Hand-written (no shared build with
+ * system/web: its zod files pull in the `@/` alias and `server-only`); the web's e2e spec runs
+ * the real handlers against this app, which catches drift.
+ */
+export type Lang = "it" | "en";
+export type Localized = { it: string; en: string };
+export type Urgency = "High" | "Medium" | "Low";
+export type Proposal = "accept" | "ask_partial" | "chase_and_reconfirm_customers" | "chase";
+export type Source = "announced" | "predicted";
+export type PlannerGroup = "late" | "confirmed" | "open_question";
+export type Mode = "announced" | "with_slip";
+export type PlannerAction = "accept" | "edit" | "reject";
+export type Confidence = "high" | "medium" | "low";
+export type DraftUse = "draft_copied" | "draft_opened";
+
+/** The app's screens; the server decides which a role may open (`screens`) and enforces it. */
+export type Screen = "today" | "orders" | "event" | "suppliers" | "customers" | "settings";
+
+export type Me = {
+  name: string;
+  role: string;
+  capabilities: string[];
+  screens: Screen[];
+  /** simulation on and the role may move its clock (admin, mrp_controller) */
+  can_move_clock: boolean;
+  scoped: boolean;
+  locale: Lang;
+  /** the day to open on: given by the server, never the browser clock */
+  default_as_of: string;
+  max_as_of: string;
+  export_date: string;
+  last_complete_day: string | null;
+  synthetic: boolean;
+  sim: { id: string; day: string } | null;
+  /** the email text may be shown (SHOW_EMAIL_TEXT on and email_bodies in the package) */
+  show_email_text?: boolean;
+};
+
+/** Item code -> description from the item reference; absent or empty without it. */
+export type Descriptions = Record<string, string>;
+
+export type RunSummary = {
+  as_of: string;
+  announced: number;
+  predicted: number;
+  link_by_hand: number;
+  by_urgency: Record<string, number>;
+  by_proposal: Record<string, number>;
+  by_group?: Record<string, number>;
+};
+
+export type EventCard = {
+  key: string;
+  source: Source;
+  event_key?: string;
+  as_of: string;
+  order_code: string;
+  item: string | null;
+  supplier: string;
+  urgency: Urgency;
+  action: Proposal;
+  priority: number;
+  worst_slack: number | null;
+  customer_lines_hit: number;
+  prod_orders_hit: number;
+  link_by_hand: boolean;
+  group?: PlannerGroup;
+  new_arrival: string | null;
+  d_original: string | null;
+  delay_days: number | null;
+  p_late: number | null;
+  estimated: boolean;
+  reason_line: Localized | null;
+  supplier_late_share: number | null;
+  supplier_p80_slip_days: number | null;
+  supplier_lines: number;
+  supplier_poor: boolean;
+};
+
+export type EventsResponse = {
+  as_of: string;
+  mode: Mode;
+  summary: RunSummary;
+  items: EventCard[];
+  scope?: { suppliers: number; buyer_codes: number } | null;
+  item_descriptions?: Descriptions;
+};
+
+export type ImpactLink = {
+  level: number;
+  need_item: string | null;
+  demand_source: "as_built" | "bom";
+  prod_code: string | null;
+  prod_item: string | null;
+  qty_needed: number | null;
+  need_date: string | null;
+  cover_base: string | null;
+  cover_new: string | null;
+  delay_days: number;
+  d_plan_end: string | null;
+  new_completion: string | null;
+  ca: string | null;
+  cn: string | null;
+  cr: string | null;
+  customer: string | null;
+  customer_due: string | null;
+  customer_link_source: "mrp" | "as_built" | "none" | "bom" | "already_shipped" | null;
+  customer_slack: number | null;
+  hit: boolean;
+  confidence: Confidence | null;
+};
+
+export type LinksResponse = {
+  key: string;
+  items: ImpactLink[];
+  total: number;
+  /** the server's counts over all the event's links (never a page's); absent from an older agent */
+  customer_lines_total?: number;
+  customer_lines_late?: number;
+  item_descriptions?: Descriptions;
+};
+
+/** The email's text, read-only (only while the server's switch is on). */
+export type EmailText = { key: string; email_id: string; body: string };
+
+/** Cyberplan's proposal per production order of the event, beside our estimate: two numbers, never mixed. */
+export type MrpProposal = {
+  prod_code: string;
+  prod_item: string | null;
+  /** our estimate */
+  new_completion: string | null;
+  /** Cyberplan (MRP) */
+  mrp_due: string;
+  mrp_start: string | null;
+  mrp_qty: number | null;
+  mrp_exported_on: string;
+};
+export type MrpResponse = { key: string; orders: number; with_proposal: number; items: MrpProposal[] };
+
+export type StockNote = string | null;
+
+export type EventDetail = {
+  key: string;
+  source: Source;
+  event_key: string;
+  as_of: string;
+  event: {
+    po_line: { a: string; s: string; n: string; r: string };
+    item: string | null;
+    po_supplier: string;
+    qty_used: number | null;
+    po_qty: number | null;
+    d_original: string | null;
+    new_date: string;
+    date_kind: string;
+    split_status: string;
+  };
+  predicted: { p_late: number; expected_slip_days: number | null } | null;
+  link_confidence: Confidence;
+  link_by_hand: boolean;
+  supplier: { n_lines: number; late_share: number | null; p80_reslip_days: number | null } | null;
+  /** absent from an older agent: then there is no stock line */
+  supply?: { stock_known: boolean; stock_note: StockNote };
+  arrival: {
+    mode: Mode;
+    d_original: string | null;
+    arrivals: { on: string; qty: number }[];
+    delay_days: number | null;
+    shift_days: number;
+    estimated: boolean;
+  };
+  impact: {
+    summary: {
+      demands: number;
+      demands_hit: number;
+      prod_orders_hit: number;
+      customer_lines_hit: number;
+      customers_hit: number;
+      short_qty: number;
+      worst_slack: number | null;
+      max_delay_days: number | null;
+      stock_note: StockNote;
+    };
+  };
+  proposal: {
+    action: Proposal;
+    urgency: Urgency;
+    partial_qty: number | null;
+    partial_by: string | null;
+    priority: number;
+    /** English machine lines; `text.trace` holds the same lines for display, index by index */
+    trace: string[];
+  };
+  text: { reason: Localized; reason_line: Localized | null; trace: Localized[] };
+  item_descriptions?: Descriptions;
+};
+
+export type DecisionEntry = {
+  id: number;
+  at: string;
+  actor: string;
+  planner_action: string;
+  reason: string;
+  proposal: string;
+  sim_id?: string | null;
+};
+
+export type DecisionsResponse = { key: string; items: DecisionEntry[] };
+export type DecisionResponse = { entry_id: number; logged_at: string };
+
+export type SupplierDraft = {
+  key: string;
+  language: Lang;
+  drafted: boolean;
+  refused_reason: string | null;
+  subject: string;
+  body: string;
+  source: "llm" | "template" | "none";
+};
+
+export type DraftUseResponse = { entry_id: number; kind: DraftUse };
+
+/** One delay item that reaches a customer line. */
+export type CustomerLineItem = {
+  key: string;
+  event_key: string;
+  source: Source;
+  order_code: string;
+  supplier: string;
+  urgency: Urgency;
+  late: boolean;
+  estimated: boolean;
+  link_by_hand: boolean;
+};
+
+/** The day's engine links grouped by customer line; every date and margin is our estimate. */
+export type CustomerLine = {
+  ca: string | null;
+  cn: string;
+  cr: string | null;
+  customer: string | null;
+  customer_due: string | null;
+  new_completion: string | null;
+  worst_slack: number | null;
+  late: boolean;
+  confidence: Confidence | null;
+  estimated: boolean;
+  link_by_hand: boolean;
+  links: number;
+  items: CustomerLineItem[];
+};
+
+export type CustomerImpact = {
+  as_of: string;
+  mode: Mode;
+  total: number;
+  late: number;
+  items: CustomerLine[];
+  scope?: { suppliers: number; buyer_codes: number } | null;
+};
+
+export type WhatIf = { date: string; qty?: number };
+
+export type AssistantAnswer = {
+  kind: "why" | "what_if" | "customers" | "unknown";
+  text: string;
+  language: Lang;
+  tools_called: { name: string; input: Record<string, unknown> }[];
+  numbers_ok: boolean;
+  facts: Record<string, string | number | null>;
+  estimated: boolean;
+  source: "rules" | "llm";
+  fallback_reason: string | null;
+  model: string | null;
+};
+
+export type SimDay = {
+  day: string;
+  events: number;
+  announced: number;
+  predicted: number;
+  high: number;
+  medium: number;
+  low: number;
+  link_by_hand: number;
+};
+
+export type SimInfo =
+  | { enabled: false }
+  | { enabled: true; sim_id: string; start: string; end: string; status: string; days_total: number; days_done: number; days: SimDay[]; day: string };
+
+export type AssignedUser = {
+  id: number;
+  display_name: string;
+  email: string;
+  role: string;
+  scoped: boolean;
+  suppliers: string[];
+  buyer_codes: string[];
+};
+
+export type AdminUsers = {
+  role_model: "legacy" | "v2";
+  scoping: boolean;
+  users: AssignedUser[];
+  supplier_accounts: string[];
+  buyer_codes: string[];
+};
+
+/** The latest planner action per decided item of the day (Supplier follow-up's tabs). */
+export type DayDecisions = { as_of: string; items: { key: string; event_key: string; planner_action: string }[] };
+
+/** Supplier analysis: per supplier account, only what was known at the day. */
+export type SupplierRow = {
+  supplier: string;
+  /** on-time share of received lines in percent; null with too few received lines */
+  score: number | null;
+  /** on-time points, last 90 days minus the 90 before */
+  trend: number | null;
+  lines: number;
+  open_lines: number;
+  received: number;
+  on_time_share: number | null;
+  mean_days_late: number | null;
+  at_risk: number;
+  delay_emails: number;
+  delay_emails_90d: number;
+  items: { item: string; description: string | null; lines: number; received: number; on_time_share: number | null }[];
+  reason: Localized;
+};
+export type SuppliersResponse = { as_of: string; total: number; items: SupplierRow[] };

@@ -1,5 +1,5 @@
-import type { Lang, Source, Urgency } from "../api/types";
-import { ui } from "../i18n";
+import type { Lang, Source, Urgency } from "../api/engine";
+import { ui } from "../labels";
 import { Icon } from "./Icon";
 
 /** The urgency as text and colour (never colour alone). */

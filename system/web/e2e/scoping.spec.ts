@@ -59,7 +59,7 @@ test("sales sees Customer deliveries only, read-only; the server refuses the res
   await expect(page.getByTestId("current-role")).toHaveText("sales");
   await expect(page).toHaveURL(/#\/customers/);
   const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link")).toHaveText(["Customer deliveries"]);
+  await expect(nav.locator("a b")).toHaveText(["Customer deliveries"]);
   await expect(page.getByRole("heading", { level: 1, name: "Customer deliveries" })).toBeVisible();
   await page.goto(`/ui#/customers?as_of=${ANCHOR}`);
   await expect(page.locator("tr[data-row]").first()).toBeVisible();

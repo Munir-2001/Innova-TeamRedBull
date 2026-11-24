@@ -1,8 +1,8 @@
 import { api } from "../api/client";
-import type { CustomerLine } from "../api/types";
+import type { CustomerLine } from "../api/engine";
 import { useLoad } from "../api/useLoad";
 import { fill, fmtDay, fmtNum } from "../format";
-import { ui } from "../i18n";
+import { ui } from "../labels";
 import { formatRoute } from "../route";
 import { ByHandMark, SourceBadge, UrgencyBadge } from "../ui/Badges";
 import { Icon } from "../ui/Icon";

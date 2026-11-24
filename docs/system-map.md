@@ -4,7 +4,7 @@
 
 One node per file named in the ten walkthroughs (`steps/NN-*/walkthrough.yaml`), in the order the code runs. Edges carry the table or endpoint passed on. Dashed nodes are silver's analysis scripts, which arrive later in `analysis/silver_pipeline/`.
 
-Every node is reachable from an entry point: the import graph reaches 223 of 223 Python modules (the rest of the evidence is in [file-index.md](file-index.md)).
+Every node is reachable from an entry point: the import graph reaches 225 of 225 Python modules (the rest of the evidence is in [file-index.md](file-index.md)).
 
 ```mermaid
 flowchart LR
@@ -61,9 +61,9 @@ flowchart LR
     N42["tools/draft_supplier_email.py<br/>run"]
     N43["pipeline/run.py<br/>run_daily_triage"]
     N44["pipeline/models.py<br/>rank_key"]
-    N46["ui/src/pages/Today.tsx<br/>Today"]
+    N46["ui/src/pages/FollowUpPage.tsx<br/>FollowUpPage"]
     N47["assistant/answer.py<br/>answe"]
-    N48["ui/src/pages/EventDetail.tsx<br/>DecisionBox"]
+    N48["ui/src/pages/CaseExtras.tsx<br/>DecisionBox"]
     N49["tools/log_decision.py<br/>run"]
     N50["audit.py<br/>record"]
   end

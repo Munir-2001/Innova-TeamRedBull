@@ -1,4 +1,4 @@
-import type { Lang, Me, Mode } from "../api/types";
+import type { Lang, Me, Mode } from "../api/engine";
 import type { Route } from "../route";
 
 export type PageProps = {

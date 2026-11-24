@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api } from "../api/client";
-import type { SimInfo } from "../api/types";
+import type { SimInfo } from "../api/engine";
 import { makeMe } from "../test/fixtures";
 import { SimBand } from "./SimBand";
 

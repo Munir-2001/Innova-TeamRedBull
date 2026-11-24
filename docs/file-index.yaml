@@ -59,7 +59,7 @@ rules:
   - {glob: "system/web/src/app/session-ended/*", home: app-shell, role: "Signs out a session the agent no longer accepts"}
   - {glob: "system/web/src/app/api/auth/*", home: app-shell, role: "Auth.js route handler"}
   - {glob: "system/web/src/lib/i18n/*", home: app-shell, role: "UI language: Italian and English"}
-  - {glob: "system/ui/*", home: app-shell, role: "Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band"}
+  - {glob: "system/ui/*", home: app-shell, role: "Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band"}
 
   # --- shared-plumbing -------------------------------------------------------------------------
   - {glob: "system/agent/src/innova_agent/fixtures/*", home: shared-plumbing, role: "Test fixture generator"}
@@ -374,7 +374,7 @@ overrides:
   system/agent/tests/test_exports.py: {home: step-10, role: "Test: CSV and PDF exports"}
   system/agent/tests/test_localize.py: {home: step-10, role: "Test: IT / EN display text"}
   system/agent/tests/test_reason_line.py: {home: step-10, role: "Test: the proposal's one-line reason"}
-  system/web/e2e/perf.spec.ts: {home: step-10, role: "e2e: Today (system/ui) load time on the real-scale package (make bench-web)"}
+  system/web/e2e/perf.spec.ts: {home: step-10, role: "e2e: Supplier follow-up (system/ui) load time on the real-scale package (make bench-web)"}
   system/agent/src/innova_agent/api/customers.py: {home: step-07, role: "Customer deliveries at risk: the day's engine links by customer line (B6)"}
   system/agent/tests/test_api_customers.py: {home: step-07, role: "Test: customer lines = the run's links grouped, late by the engine rule, order, limit"}
 
@@ -628,7 +628,7 @@ tests:
   system/web/tests/unit/tokens-contrast.test.ts: system/web/src/app/auth.css
   system/web/e2e/retired.spec.ts: system/web/src/lib/access.ts
   system/web/e2e/scoping.spec.ts: system/web/src/lib/ui-api.ts
-  system/web/e2e/perf.spec.ts: system/ui/src/pages/Today.tsx
+  system/web/e2e/perf.spec.ts: system/ui/src/pages/FollowUpPage.tsx
   system/web/tests/unit/ui-route-guards.test.ts: system/web/src/lib/ui-api.ts
   system/web/tests/unit/ui-stock-schema.test.ts: system/web/src/lib/api/events.ts
   # docs-and-results

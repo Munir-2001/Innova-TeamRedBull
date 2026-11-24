@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError, api, errorOf } from "./client";
+import { DAY, makeCard, makeDecided, makeEvents, makeSupplierRow } from "../test/fixtures";
+import { ApiError, api, errorOf, getRisk, listCases, listSuppliers } from "./client";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -87,6 +88,27 @@ describe("the client", () => {
     await expect(api.me()).rejects.toBeInstanceOf(ApiError);
   });
 
+  it("sign-out waits for the calls still running (a late answer would renew the session)", async () => {
+    let answer: (r: Response) => void = () => {};
+    const order: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        order.push(`start ${url}`);
+        if (url.includes("/events")) return new Promise<Response>((resolve) => (answer = resolve));
+        return Promise.resolve(jsonResponse(200, { ok: true }));
+      }),
+    );
+    const events = api.events("2025-06-16", "announced");
+    const out = api.signOut();
+    await Promise.resolve();
+    expect(order).toEqual(["start /api/ui/events?as_of=2025-06-16&mode=announced"]);
+    answer(jsonResponse(200, { items: [] }));
+    await events;
+    await out;
+    expect(order.at(-1)).toBe("start /api/ui/sign-out");
+  });
+
   it("no answer in time is `timeout`", async () => {
     vi.useFakeTimers();
     vi.stubGlobal(
@@ -97,5 +119,36 @@ describe("the client", () => {
     await vi.advanceTimersByTimeAsync(15_000);
     await pending;
     vi.useRealTimers();
+  });
+});
+
+describe("Iadi's client on the engine's routes", () => {
+  function route(answers: Record<string, unknown>) {
+    const mock = vi.fn(async (url: string) => {
+      const path = url.split("?")[0].replace("/api/ui", "");
+      return jsonResponse(200, answers[path]);
+    });
+    vi.stubGlobal("fetch", mock);
+    return mock;
+  }
+
+  it("listCases reads the day's items and latest decisions, with the day, and maps them", async () => {
+    const fetchMock = route({ "/events": makeEvents([makeCard(1), makeCard(2)]), "/day-decisions": makeDecided(["announced-2", "reject"]) });
+    const cases = await listCases({ asOf: DAY, mode: "with_slip" });
+    expect(fetchMock.mock.calls.map((c) => c[0]).sort()).toEqual([
+      `/api/ui/day-decisions?as_of=${DAY}&mode=with_slip`,
+      `/api/ui/events?as_of=${DAY}&mode=with_slip`,
+    ]);
+    expect(cases.map((c) => [c.id, c.status])).toEqual([
+      ["announced-1", "todo"],
+      ["announced-2", "resolved"],
+    ]);
+  });
+
+  it("getRisk and listSuppliers carry the day too", async () => {
+    const fetchMock = route({ "/events": makeEvents([makeCard(1)]), "/suppliers": { as_of: DAY, total: 1, items: [makeSupplierRow(1)] } });
+    expect((await getRisk({ asOf: DAY, mode: "announced" })).orders).toHaveLength(1);
+    expect((await listSuppliers({ asOf: DAY, mode: "announced" }))[0].id).toBe("SUP-1");
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([`/api/ui/events?as_of=${DAY}&mode=announced`, `/api/ui/suppliers?as_of=${DAY}`]);
   });
 });

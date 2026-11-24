@@ -3,6 +3,12 @@ import type React from "react";
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
   const paths: Record<string, React.ReactNode> = {
     menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+    logout: (
+      <>
+        <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />
+        <path d="M10 16 6 12l4-4M6 12h10" />
+      </>
+    ),
     mail: (
       <>
         <rect x="3" y="5" width="18" height="14" rx="2" />
@@ -121,6 +127,68 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }) {
       <>
         <path d="M6 3h8l4 4v14H6z" />
         <path d="M14 3v4h4" />
+      </>
+    ),
+    route: (
+      <>
+        <circle cx="6" cy="19" r="2.2" />
+        <circle cx="18" cy="5" r="2.2" />
+        <path d="M8.2 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.8" />
+      </>
+    ),
+    trophy: (
+      <>
+        <path d="M8 4h8v5a4 4 0 0 1-8 0V4Z" />
+        <path d="M8 6H4.5a3 3 0 0 0 3.6 4M16 6h3.5a3 3 0 0 1-3.6 4M12 13v4M8.5 21h7M9.5 17h5v4h-5z" />
+      </>
+    ),
+    play: <path d="M7 4.5v15l12-7.5-12-7.5Z" />,
+    pause: <path d="M8 5v14M16 5v14" />,
+    back: <path d="m15 18-6-6 6-6" />,
+    chat: (
+      <>
+        <path d="M4 5h16v11H9l-5 4V5Z" />
+        <path d="M8 9.5h8M8 12.5h5" />
+      </>
+    ),
+    cpu: (
+      <>
+        <rect x="6" y="6" width="12" height="12" rx="2" />
+        <path d="M10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" />
+      </>
+    ),
+    factory: (
+      <>
+        <path d="M3 21V10l6 3.5V10l6 3.5V5h6v16H3Z" />
+        <path d="M7 17h2M12 17h2M17 17h1" />
+      </>
+    ),
+    filter: <path d="M3 5h18l-7 8.5V20l-4-2v-4.5L3 5Z" />,
+    up: <path d="m6 15 6-6 6 6" />,
+    down: <path d="m6 9 6 6 6-6" />,
+    calendar: (
+      <>
+        <rect x="3" y="5" width="18" height="16" rx="2" />
+        <path d="M3 10h18M8 3v4M16 3v4" />
+      </>
+    ),
+    left: <path d="m15 6-6 6 6 6" />,
+    right: <path d="m9 6 6 6-6 6" />,
+    phone: <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z" />,
+    pin: (
+      <>
+        <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z" />
+        <circle cx="12" cy="9.5" r="2.5" />
+      </>
+    ),
+    shield: <path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6l-8-3Z" />,
+    x: <path d="M6 6l12 12M18 6 6 18" />,
+    text: <path d="M4 7V5h16v2M12 5v14M9 19h6" />,
+    euro: <path d="M17 6.5A6.5 6.5 0 1 0 17 17.5M4 10.5h9M4 13.5h9" />,
+    globe: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18M12 3c2.5 2.7 3.5 5.7 3.5 9s-1 6.3-3.5 9c-2.5-2.7-3.5-5.7-3.5-9s1-6.3 3.5-9Z" />
       </>
     ),
   };

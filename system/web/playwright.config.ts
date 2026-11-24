@@ -54,6 +54,9 @@ export default defineConfig({
         LOG_LEVEL: "WARNING",
         ROLE_MODEL: scoping ? "v2" : "legacy",
         PLANNER_SCOPING: scoping ? "on" : "off",
+        // the Makefile exports the developer's .env: pin the demo switches the specs assume off
+        SHOW_EMAIL_TEXT: "false",
+        DEMO_REAL_DATA: "false",
       },
       reuseExistingServer: false,
       timeout: 60_000,
