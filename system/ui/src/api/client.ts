@@ -13,6 +13,7 @@ import type {
   AdminUsers,
   AssignedUser,
   AssistantAnswer,
+  ConfirmationsResponse,
   CustomerImpact,
   DayDecisions,
   DecisionResponse,
@@ -163,6 +164,8 @@ export const api = {
   /** The latest planner action per decided item of the day (the tabs of Supplier follow-up). */
   dayDecisions: (asOf: string, mode: Mode) => call<DayDecisions>("GET", "/day-decisions", { as_of: asOf, mode }),
   suppliers: (asOf: string) => call<SuppliersResponse>("GET", "/suppliers", { as_of: asOf }),
+  /** Order confirmations checked against the PO by the nightly, as known on the day. */
+  confirmations: (asOf: string) => call<ConfirmationsResponse>("GET", "/confirmations", { as_of: asOf }),
   sim: () => call<SimInfo>("GET", "/sim", {}),
   /** Admin and mrp_controller: one audit row by the signed-in user. */
   moveClock: (day: string) => call<{ day?: string }>("POST", "/sim/clock", {}, { day }),

@@ -1,8 +1,7 @@
-import path from "node:path";
-
 import { defineConfig, devices } from "@playwright/test";
 
 import { EN_COOKIE } from "./e2e/lang";
+import { CONFIRMATIONS_STORE, DATA_DIR } from "./e2e/paths";
 
 // E2E runs a real agent API (against TEST_DATABASE_URL) and the Next dev server on
 // dedicated ports, so it never collides with `make dev`.
@@ -14,7 +13,7 @@ export const E2E_TOKEN = "e2e-internal-token";
 const databaseUrl = process.env.TEST_DATABASE_URL;
 // Synthetic analytics store (make seed-synthetic). Never point E2E at real data.
 // E2E_DATA_DIR: another synthetic folder (make bench-web: the real-scale package).
-const dataDir = path.resolve(process.env.E2E_DATA_DIR ?? path.resolve(__dirname, "../agent/var/synthetic"));
+const dataDir = DATA_DIR;
 // E2E_SCOPING=1: a second pass with the v2 role model and planner scoping on (e2e/scoping.spec.ts
 // only); the default pass runs every other spec with the defaults (legacy, scoping off).
 const scoping = process.env.E2E_SCOPING === "1";
@@ -57,6 +56,8 @@ export default defineConfig({
         // the Makefile exports the developer's .env: pin the demo switches the specs assume off
         SHOW_EMAIL_TEXT: "false",
         DEMO_REAL_DATA: "false",
+        // the synthetic confirmations store global-setup seeds (the API opens it per request)
+        CONFIRMATIONS_STORE: CONFIRMATIONS_STORE,
       },
       reuseExistingServer: false,
       timeout: 60_000,

@@ -9,6 +9,7 @@ import { userHeader } from "@/lib/api/user-header";
 import { AssignedUser, Assignments } from "@/lib/api/schemas";
 import {
   AssistantAnswer,
+  ConfirmationsResponse,
   CustomerImpactResponse,
   DayDecisionsResponse,
   DecisionResponse,
@@ -134,6 +135,8 @@ export const api = {
   dayDecisions: (asOf: string, mode: ArrivalMode) => get("/ui/day-decisions", DayDecisionsResponse, { as_of: asOf, mode }),
   // supplier analysis: per account, only what was known at as_of
   suppliers: (asOf: string) => get("/ui/suppliers", SuppliersResponse, { as_of: asOf, limit: 1000 }),
+  // order confirmations checked against the PO by the nightly, as known at as_of (#53)
+  confirmations: (asOf: string) => get("/ui/confirmations", ConfirmationsResponse, { as_of: asOf, limit: 2000 }),
   eventAssistant: (asOf: string, key: string, mode: ArrivalMode, body: { question: string; what_if?: WhatIfInput; lang?: Locale; actor?: string }) =>
     post(`/ui/events/${enc(key)}/assistant`, AssistantAnswer, body, { as_of: asOf, mode }),
 };

@@ -422,3 +422,9 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 
 ## Confirmation bridge: the same order number in two years (23 Nov 2026, branch `feat/confirmation-bridge`)
 - Several candidate orders are now chosen by the confirmed items (`order_by_items`), a tie by the document's year (`order_by_document_year`); no item in common stays `po_ambiguous`. Bridge tests green (50); `make lint` and `make step-docs-check` green.
+
+## Confirmations wired into the nightly, and the Confirmations list (24 Nov 2026, overnight, branch `feat/confirmations-nightly-ui`, from `dev`)
+- Nightly step `confirmations` (section `confirmations:`, needs `stores.root`): stored confirmation readings of emails sent by as_of → `confirmation_bridge.check_reading` against the night's PO lines (lines ordered after the email left out) → `confirmations.duckdb` `confirmation_checks`, insert-only, versioned (`CHECK_VERSION`). No LLM call. CLI `innova-agent confirmations import-reading | check | seed-synthetic`. Docs: `nightly.md` §3c.
+- Agent `GET /ui/confirmations` (CONFIRMATIONS_STORE, machine lock), web `/api/ui/confirmations` (screen `confirmations`, planner roles), system/ui page Confirmations: tabs Mismatched / To check / Matched, per row PO, supplier, received day, what differs with PO → confirmation values, status.
+- Live run (data machine, scratch store, counts only): no confirmation reading is stored anywhere yet, so 0 documents checked; the live readings store (v3) classes 1,263 emails as `order_confirmation` sent by the package's export date, all 1,263 still without a PDF reading.
+- To do: store the reader's readings (import the reader files, or run the reader as a night step once its cost is agreed); a planner decision on a confirmation; Jacopo's open questions on #65 (3-day differences, ERP final quantities).

@@ -12,6 +12,7 @@ describe("hash routes", () => {
     ["#/events/predicted-3", { page: "event", key: "predicted-3", asOf: undefined, mode: "announced" }],
     ["#/customers?as_of=2025-06-16", { page: "customers", asOf: "2025-06-16", mode: "announced" }],
     ["#/settings", { page: "settings", asOf: undefined, mode: "announced" }],
+    ["#/confirmations?as_of=2025-06-16", { page: "confirmations", asOf: "2025-06-16", mode: "announced" }],
     ["#/suppliers?as_of=2025-06-16", { page: "suppliers", asOf: "2025-06-16", mode: "announced" }],
     ["#/suppliers/SUP-1?as_of=2025-06-16", { page: "suppliers", key: "SUP-1", asOf: "2025-06-16", mode: "announced" }],
     // unknown or unsafe input falls back to Today / drops the value
@@ -23,7 +24,7 @@ describe("hash routes", () => {
     expect(parseRoute(hash)).toEqual(expected);
   });
 
-  it.each(["#/", "#/?as_of=2025-06-16", "#/orders?as_of=2025-06-16&mode=with_slip", "#/events/announced-22?as_of=2025-06-16", "#/customers?as_of=2025-06-16", "#/settings", "#/suppliers/SUP-1?as_of=2025-06-16"])(
+  it.each(["#/", "#/?as_of=2025-06-16", "#/orders?as_of=2025-06-16&mode=with_slip", "#/events/announced-22?as_of=2025-06-16", "#/customers?as_of=2025-06-16", "#/settings", "#/suppliers/SUP-1?as_of=2025-06-16", "#/confirmations?as_of=2025-06-16"])(
     "%s survives a round trip (reload, back button)",
     (hash) => {
       expect(formatRoute(parseRoute(hash))).toBe(hash);

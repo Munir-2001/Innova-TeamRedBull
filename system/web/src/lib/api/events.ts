@@ -490,3 +490,43 @@ export type SupplierRow = z.infer<typeof SupplierRow>;
 
 export const SuppliersResponse = z.object({ as_of: isoDate, total: z.number().int(), items: z.array(SupplierRow) });
 export type SuppliersResponse = z.infer<typeof SuppliersResponse>;
+
+// ---------------------------------------------------------------- Confirmations list (#53, 24 Nov 2026)
+/** One supplier order confirmation checked against its PO by the nightly (`GET /ui/confirmations`). */
+export const ConfirmationRow = z.object({
+  id: z.string(),
+  sent_date: isoDate,
+  section: z.enum(["mismatched", "matched", "to_check"]),
+  reason: z.string().nullable(),
+  po_number: z.string().nullable(),
+  supplier: z.string().nullable(),
+  verdict: z.string().nullable(),
+  severity: z.string().nullable(),
+  fields: z.array(z.string()),
+  differences: z.array(
+    z.object({
+      field: z.string(),
+      kind: z.string(),
+      severity: z.string(),
+      po_line_no: z.array(z.number().int()),
+      po_value: z.string(),
+      confirmed_value: z.string(),
+      delta: z.string(),
+      days_late: z.number().int().nullable(),
+    }),
+  ),
+  n_ok: z.number().int().nullable(),
+  n_unknown: z.number().int().nullable(),
+  notes: z.array(z.string()),
+});
+export type ConfirmationRow = z.infer<typeof ConfirmationRow>;
+
+export const ConfirmationsResponse = z.object({
+  as_of: isoDate,
+  available: z.boolean(),
+  check_version: z.string(),
+  counts: z.object({ mismatched: z.number().int(), matched: z.number().int(), to_check: z.number().int() }),
+  not_confirmation: z.number().int(),
+  items: z.array(ConfirmationRow),
+});
+export type ConfirmationsResponse = z.infer<typeof ConfirmationsResponse>;

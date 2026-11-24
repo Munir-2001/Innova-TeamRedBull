@@ -34,7 +34,7 @@ test("a planner lands on /ui with Today, Orders at risk and Customer deliveries,
   await expect(page.getByRole("heading", { level: 1, name: /Welcome back/ })).toBeVisible();
   await expect(page.getByTestId("current-role")).toHaveText("planner");
   const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(nav.locator("a b")).toHaveText(["Supplier follow-up", "Orders at risk", "Supplier analysis", "Customer deliveries"]);
+  await expect(nav.locator("a b")).toHaveText(["Supplier follow-up", "Orders at risk", "Supplier analysis", "Confirmations", "Customer deliveries"]);
   // a signed-in visit to the login page goes back to the app
   await page.goto("/login");
   await expect(page).toHaveURL(/\/ui(#.*)?$/);

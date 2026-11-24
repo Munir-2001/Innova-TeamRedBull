@@ -66,7 +66,7 @@ test("sales sees Customer deliveries only, read-only; the server refuses the res
   await expect(page.locator("tr[data-row] a")).toHaveCount(0); // no way into an event
   await expect(page.getByRole("button", { name: /Accept|Edit|Reject/ })).toHaveCount(0);
 
-  for (const path of [`/api/ui/events?as_of=${ANCHOR}`, `/api/ui/events/${otherKey}?as_of=${ANCHOR}`, "/api/ui/admin/users"]) {
+  for (const path of [`/api/ui/events?as_of=${ANCHOR}`, `/api/ui/events/${otherKey}?as_of=${ANCHOR}`, "/api/ui/admin/users", `/api/ui/confirmations?as_of=${ANCHOR}`]) {
     const response = await page.request.get(path);
     expect([response.status(), await response.json()], path).toEqual([403, { error: "forbidden" }]);
   }

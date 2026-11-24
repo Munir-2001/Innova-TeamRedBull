@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => {
       setRole: vi.fn(),
       dayDecisions: vi.fn(),
       suppliers: vi.fn(),
+      confirmations: vi.fn(),
     },
   };
 });
@@ -62,6 +63,7 @@ import {
   getEventMrp,
   getEvents,
   getAdminUsers,
+  getConfirmations,
   getCustomers,
   getDayDecisions,
   getSuppliers,
@@ -377,7 +379,7 @@ describe("/api/ui/me", () => {
       name: PLANNER.name,
       role: "planner",
       capabilities: PLANNER.capabilities,
-      screens: ["today", "orders", "event", "suppliers"],
+      screens: ["today", "orders", "event", "suppliers", "confirmations"],
       can_move_clock: false,
       scoped: false,
       locale: "en",
@@ -431,11 +433,11 @@ describe("screens by role: enforced on the data routes, not only hidden", () => 
   it.each([
     ["sales", SALES, ["customers"]],
     ["sales without view_customers", { ...SALES, capabilities: [] }, []],
-    ["planner", PLANNER, ["today", "orders", "event", "suppliers"]],
-    ["buyer", { ...PLANNER, role: "buyer", capabilities: ["act_on_events", "view_customers"] }, ["today", "orders", "event", "suppliers", "customers"]],
-    ["mrp_controller", { ...PLANNER, role: "mrp_controller", capabilities: ["act_on_events", "view_customers"] }, ["today", "orders", "event", "suppliers", "customers"]],
-    ["legacy controller (read-only)", { ...PLANNER, role: "controller", capabilities: ["export", "view_customers"] }, ["today", "orders", "event", "suppliers", "customers"]],
-    ["admin", ADMIN, ["today", "orders", "event", "suppliers", "customers", "settings"]],
+    ["planner", PLANNER, ["today", "orders", "event", "suppliers", "confirmations"]],
+    ["buyer", { ...PLANNER, role: "buyer", capabilities: ["act_on_events", "view_customers"] }, ["today", "orders", "event", "suppliers", "confirmations", "customers"]],
+    ["mrp_controller", { ...PLANNER, role: "mrp_controller", capabilities: ["act_on_events", "view_customers"] }, ["today", "orders", "event", "suppliers", "confirmations", "customers"]],
+    ["legacy controller (read-only)", { ...PLANNER, role: "controller", capabilities: ["export", "view_customers"] }, ["today", "orders", "event", "suppliers", "confirmations", "customers"]],
+    ["admin", ADMIN, ["today", "orders", "event", "suppliers", "confirmations", "customers", "settings"]],
   ] as const)("%s", (_name, user, want) => {
     expect(screensFor(user as Parameters<typeof screensFor>[0])).toEqual(want);
   });
@@ -643,6 +645,23 @@ describe("Supplier follow-up tabs and Supplier analysis (24 Nov 2026)", () => {
     expect(await codeOf(await suppliers(get(`/api/ui/suppliers?as_of=${DAY}`), noParams))).toEqual([403, "forbidden"]);
     expect(mocks.api.dayDecisions).not.toHaveBeenCalled();
     expect(mocks.api.suppliers).not.toHaveBeenCalled();
+  });
+});
+
+describe("Confirmations list (#53)", () => {
+  const confirmations = uiRoute({ name: "confirmations", screen: "confirmations" }, getConfirmations);
+
+  it("passes the day to the agent and needs it", async () => {
+    mocks.api.confirmations.mockResolvedValue({ as_of: DAY, available: true, check_version: "check-v1", counts: { mismatched: 0, matched: 0, to_check: 0 }, not_confirmation: 0, items: [] });
+    expect((await confirmations(get(`/api/ui/confirmations?as_of=${DAY}`), noParams)).status).toBe(200);
+    expect(mocks.api.confirmations).toHaveBeenCalledWith(DAY);
+    expect(await codeOf(await confirmations(get("/api/ui/confirmations"), noParams))).toEqual([400, "bad_as_of"]);
+  });
+
+  it("is not a sales screen", async () => {
+    mocks.getApiUser.mockResolvedValue(SALES);
+    expect(await codeOf(await confirmations(get(`/api/ui/confirmations?as_of=${DAY}`), noParams))).toEqual([403, "forbidden"]);
+    expect(mocks.api.confirmations).not.toHaveBeenCalled();
   });
 });
 
