@@ -275,12 +275,20 @@ def _ctx_lines(root: Path, cfg: ExtractConfig, model: str) -> list[dict[str, Any
 
 
 def test_the_second_pass_links_an_email_with_the_thread(
-    package: Path, po: OpenLine, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    package: Path,
+    po: OpenLine,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     mbox = write_mbox(tmp_path / "in.mbox", _thread(po))
     cfg, root = _cfg(mbox, **ON), tmp_path / "stores"
     second = ScriptedExtractor([_second(po, NEW)], model="ctx")
-    caplog.set_level(logging.INFO)
+    # an earlier test's logging config may disable or detach the step's logger: watch it directly
+    step_log = logging.getLogger("steps.s02_delay_event.extract")
+    monkeypatch.setattr(step_log, "disabled", False)
+    step_log.addHandler(caplog.handler)
+    caplog.set_level(logging.INFO, logger=step_log.name)
 
     counts = _run(cfg, root, package, _first_pass(po), context_provider=second)
 
@@ -303,6 +311,7 @@ def test_the_second_pass_links_an_email_with_the_thread(
     # the minimum-data rule: sizes and a hash in the log, never text or codes
     assert "partirà" not in caplog.text and po.item not in caplog.text
     assert any(getattr(r, "prompt_sha256", None) for r in caplog.records)
+    step_log.removeHandler(caplog.handler)
 
 
 def test_a_date_only_in_the_context_is_dropped(package: Path, po: OpenLine, tmp_path: Path) -> None:
