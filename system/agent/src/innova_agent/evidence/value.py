@@ -10,7 +10,8 @@
 - net = (saved − reviewing) hours × hourly cost + avoided euros
 
 The costs come from a YAML file (`config/costs.example.yaml` holds placeholders; Innova supplies
-the real ones, #15).
+the real ones, #15). Its optional `source` names where the figures come from; missing or
+`placeholder` marks every report built on them as placeholder costs.
 """
 
 from collections.abc import Mapping, Sequence
@@ -32,6 +33,7 @@ COST_KEYS = (
 )
 MINUTES_PER_HOUR = 60
 SECTION = "value per year"
+PLACEHOLDER = "placeholder"
 
 
 class CostsError(ValueError):
@@ -45,6 +47,19 @@ class Costs:
     planner_hourly_eur: float
     late_customer_line_cost_eur: float
     working_days_per_year: float
+    # a file without a source is treated as placeholders: no figure is shown as Innova's by default
+    source: str = PLACEHOLDER
+
+    @property
+    def is_placeholder(self) -> bool:
+        return self.source.strip().lower() == PLACEHOLDER
+
+
+def costs_label(costs: Costs, file_name: str) -> str:
+    """The report's `costs` line: placeholder costs say so, real ones carry their source."""
+    if costs.is_placeholder:
+        return f"{file_name}: PLACEHOLDER costs, not Innova figures (illustrative only, #15)"
+    return f"{file_name}: source {costs.source}"
 
 
 def parse_costs(raw: Mapping[str, object]) -> Costs:
@@ -57,7 +72,10 @@ def parse_costs(raw: Mapping[str, object]) -> Costs:
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
             raise CostsError(f"costs: {key} must be a number >= 0")
         values[key] = float(value)
-    return Costs(**values)
+    source = raw.get("source", PLACEHOLDER)
+    if not isinstance(source, str) or not source.strip():
+        raise CostsError("costs: source must be a non-empty text (e.g. placeholder)")
+    return Costs(**values, source=source)
 
 
 def load_costs(path: Path) -> Costs:
