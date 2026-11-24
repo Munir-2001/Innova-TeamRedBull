@@ -20,7 +20,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 100 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 91 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
-| [Docs and results](#docs-and-results) | 88 |
+| [Docs and results](#docs-and-results) | 90 |
 
 ## Step 01 · Email in
 
@@ -563,6 +563,8 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`README.md`](../README.md) | What the app does and how to run it on live data | — | — |
 | [`docs/README.md`](../docs/README.md) | Living doc | — | — |
 | [`docs/email-pipeline-note.md`](../docs/email-pipeline-note.md) | Living doc | — | — |
+| [`docs/evidence/numbers-register-2026-11-25.md`](../docs/evidence/numbers-register-2026-11-25.md) | Numbers register 25 Nov, masked copy: every slide number with script, source, range, caveat, issue | — | — |
+| [`docs/evidence/planner-test-script.md`](../docs/evidence/planner-test-script.md) | Planner test (#15): tasks on the new UI, timing, decisions vs proposal, results template | — | — |
 | [`docs/file-index.md`](../docs/file-index.md) | Living doc | — | — |
 | [`docs/file-index.yaml`](../docs/file-index.yaml) | source of docs/file-index.md: homes, glob rules, overrides, test mapping | — | — |
 | [`docs/follow-one-email.md`](../docs/follow-one-email.md) | Living doc | — | — |
