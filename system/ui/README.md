@@ -2,7 +2,7 @@
 
 A Vite + React app with Iadi's look (her CSS and icons), served by the web app at **`/ui`** behind the same login. It is the **only frontend**: `system/web` keeps the sign-in (in the same look), the `/api/ui/*` handlers and the redirects of the retired screens.
 
-Screens, all on the engine's output: **Today**, **Delay event detail** with the **assistant**, **Orders at risk**, **Customer deliveries** (read-only), **Settings** (admin: users, roles, supplier assignments), and the **simulation band** while the API's simulation mode is on.
+Screens, all on the engine's output: **Supplier follow-up** (her `followup` page; was "Today" until 24 Nov), **Delay event detail** with the **assistant**, **Orders at risk**, **Customer deliveries** (read-only), **Settings** (admin: users, roles, supplier assignments), and the **simulation band** while the API's simulation mode is on.
 
 | Role | Screens (decided by the server: `/api/ui/me.screens`, enforced on every data route) |
 |---|---|

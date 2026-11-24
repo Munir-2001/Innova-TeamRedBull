@@ -7,12 +7,12 @@ const DAY = "2025-06-16";
 
 test("every retired screen opens its /ui equivalent", async ({ page }) => {
   await signIn(page, "admin");
-  const cases: [string, RegExp, string][] = [
-    [`/?as_of=${DAY}`, /\/ui#\/\?as_of=2025-06-16$/, "Today"],
+  const cases: [string, RegExp, string | RegExp][] = [
+    [`/?as_of=${DAY}`, /\/ui#\/\?as_of=2025-06-16$/, /Welcome back/],
     [`/orders?as_of=${DAY}&mode=with_slip`, /\/ui#\/orders\?as_of=2025-06-16&mode=with_slip$/, "Orders at risk"],
     [`/events/announced-22?as_of=${DAY}`, /\/ui#\/events\/announced-22\?as_of=2025-06-16$/, "SUP"],
     [`/customers?as_of=${DAY}`, /\/ui#\/customers\?as_of=2025-06-16$/, "Customer deliveries"],
-    [`/simulation?as_of=${DAY}`, /\/ui#\/\?as_of=2025-06-16$/, "Today"],
+    [`/simulation?as_of=${DAY}`, /\/ui#\/\?as_of=2025-06-16$/, /Welcome back/],
     ["/settings/assignments", /\/ui#\/settings$/, "Settings"],
   ];
   for (const [from, to, heading] of cases) {

@@ -162,3 +162,150 @@ body {
   font-weight: 600;
   text-underline-offset: 3px;
 }
+
+/* Landing / sign-in page in Iadi's latest look: dark green, glowing arcs, Innova's butterfly. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.auth-splash {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 38%, rgb(46 140 104 / 22%) 0, transparent 42%),
+    radial-gradient(circle at 50% 100%, #0f2a22 0, #07130f 70%);
+  color: #e8f5ef;
+}
+
+.auth-splash::before,
+.auth-splash::after {
+  position: absolute;
+  border: 2px solid rgb(95 211 154 / 55%);
+  border-radius: 50%;
+  box-shadow:
+    0 0 24px rgb(95 211 154 / 35%),
+    inset 0 0 24px rgb(95 211 154 / 15%);
+  content: "";
+  pointer-events: none;
+}
+
+.auth-splash::before {
+  top: -55vh;
+  left: -38vw;
+  width: 90vw;
+  height: 110vh;
+}
+
+.auth-splash::after {
+  right: -42vw;
+  bottom: -60vh;
+  width: 85vw;
+  height: 120vh;
+}
+
+.splash-card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: 100%;
+  max-width: 380px;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.splash-mark {
+  display: block;
+  width: 116px;
+  height: 140px;
+  overflow: hidden;
+  margin-bottom: 18px;
+  filter: brightness(1.55) saturate(0.75) drop-shadow(0 0 16px rgb(95 211 154 / 70%));
+}
+
+.splash-mark img {
+  height: 140px;
+  width: auto;
+  max-width: none;
+}
+
+.splash-word {
+  margin: 0;
+  color: #f4fbf8;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.splash-kicker {
+  margin-top: 4px;
+  color: #5fd39a;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.splash-tagline {
+  margin: 18px 0 26px;
+  color: #f4fbf8;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.auth-splash .auth-form {
+  width: 100%;
+  text-align: left;
+}
+
+.auth-splash .auth-field {
+  color: #cfe9de;
+}
+
+.auth-splash .auth-field input {
+  color: #f4fbf8;
+  background: rgb(255 255 255 / 6%);
+  border-color: rgb(255 255 255 / 18%);
+}
+
+.auth-splash .auth-button {
+  align-self: center;
+  min-width: 170px;
+  margin-top: 10px;
+  padding: 0 26px;
+  color: #06251a;
+  background: #5fd39a;
+  border: 2px solid #b9f1d4;
+  border-radius: 999px;
+  box-shadow: 0 0 22px rgb(95 211 154 / 45%);
+}
+
+.auth-splash .auth-button:hover {
+  background: #7fe0b0;
+}
+
+.auth-splash .auth-field input:focus-visible,
+.auth-splash .auth-button:focus-visible {
+  outline-color: #b9f1d4;
+}
+
+.auth-splash .auth-error {
+  color: #ffb4a9;
+}
+
+.auth-splash .auth-note {
+  color: #0d2a20;
+  background: #cfeee0;
+}
+
+.splash-footer {
+  margin: 28px 0 0;
+  color: #9fc4b5;
+  font-size: 12px;
+  line-height: 1.5;
+}

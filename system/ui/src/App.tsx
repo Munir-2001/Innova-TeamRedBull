@@ -128,7 +128,7 @@ export default function App() {
     <div className={`application theme-light ${sidebarOpen ? "nav-open" : "nav-closed"}`}>
       <aside className="sidebar">
         <div className="sidebar-brand">
-          <strong className="brand-text">INNOVA</strong>
+          <img src="/ui/innova-logo-transparent.png" alt="Innova" />
           <button onClick={() => setSidebarOpen(!sidebarOpen)} aria-label={t.menu} aria-expanded={sidebarOpen}>
             <Icon name="menu" />
           </button>

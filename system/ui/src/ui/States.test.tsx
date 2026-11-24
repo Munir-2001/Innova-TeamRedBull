@@ -12,7 +12,7 @@ describe("ErrorState: each code has a message and a way out", () => {
   it.each([
     ["after_data", "This day is after the data. Pick a day up to 30/12/2025.", "link", "Go to 30/12/2025", "#/events/announced-22?as_of=2025-12-30"],
     ["bad_as_of", "This day is not valid. Pick a day up to 30/12/2025.", "link", "Go to 30/12/2025", "#/events/announced-22?as_of=2025-12-30"],
-    ["not_found", "This item is no longer on the day's list.", "link", "Back to Today", "#/?as_of=2026-11-20"],
+    ["not_found", "This item is no longer on the day's list.", "link", "Back to Supplier follow-up", "#/?as_of=2026-11-20"],
     ["changed", "The data changed since this page was loaded. Reload it before deciding.", "button", "Reload", null],
     ["data_unavailable", "The data is not available right now.", "button", "Try again", null],
     ["timeout", "The answer took too long.", "button", "Try again", null],

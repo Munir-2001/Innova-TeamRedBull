@@ -9,7 +9,7 @@ export async function signIn(page: Page, user: keyof typeof USERS = "planner") {
   await page.goto("/login");
   await page.getByLabel("Email").fill(USERS[user].email);
   await page.getByLabel("Password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Log in" }).click();
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
 }
 

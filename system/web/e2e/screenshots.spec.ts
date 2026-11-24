@@ -15,7 +15,7 @@ const SET = process.env.SCREENSHOT_SET ?? "presentation";
 const OUT = path.resolve(__dirname, "../../../docs/screenshots", LANG === "en" ? SET : `${SET}-it`);
 const L = {
   it: { signIn: "Accedi", nav: "Principale", why: "Perché questa proposta?" },
-  en: { signIn: "Sign in", nav: "Main", why: "Why this proposal?" },
+  en: { signIn: "Log in", nav: "Main", why: "Why this proposal?" },
 }[LANG === "en" ? "en" : "it"];
 const DAY = "2025-06-16";
 

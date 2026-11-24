@@ -29,7 +29,12 @@ export function Today({ me, lang, asOf, mode, route }: PageProps) {
       <section className="welcome">
         <div>
           <span className="page-kicker">{t.subtitle}</span>
-          <h1 className="welcome-title">{t.today}</h1>
+          <h1 className="welcome-title">
+            {fill(t.welcome, { name: me.name.split(" ")[0] || me.name })}
+            <span className="welcome-butterfly" aria-hidden="true">
+              <img src="/ui/innova-logo-transparent.png" alt="" />
+            </span>
+          </h1>
           <p>{t.description}</p>
         </div>
       </section>
