@@ -102,20 +102,20 @@ export function isJson(request: Request): boolean {
 
 // ---------------------------------------------------------------- screens by role
 /** The screens of the app (system/ui). Each `/api/ui/*` data route belongs to one. */
-export const SCREENS = ["today", "orders", "event", "suppliers", "customers", "settings"] as const;
+export const SCREENS = ["today", "orders", "event", "suppliers", "confirmations", "customers", "settings"] as const;
 export type Screen = (typeof SCREENS)[number];
 
 /**
  * What a role may open, decided here and enforced on every data route (the SPA only hides what
  * this denies): sales reads Customer deliveries and nothing else; the planner roles (and the
- * legacy read-only controller) get Today, Orders at risk, the event detail and Supplier
- * analysis, plus Customer
+ * legacy read-only controller) get Today, Orders at risk, the event detail, Supplier analysis
+ * and the Confirmations list, plus Customer
  * deliveries with `view_customers`; Settings needs `manage_users` (admin).
  */
 export function screensFor(user: { role: Role; capabilities: readonly string[] }): Screen[] {
   const customers = can(user, "view_customers");
   if (user.role === "sales") return customers ? ["customers"] : [];
-  const screens: Screen[] = ["today", "orders", "event", "suppliers"];
+  const screens: Screen[] = ["today", "orders", "event", "suppliers", "confirmations"];
   if (customers) screens.push("customers");
   if (can(user, "manage_users")) screens.push("settings");
   return screens;
@@ -387,6 +387,11 @@ export async function getDayDecisions({ url }: Ctx<Record<string, never>>) {
 /** Supplier analysis: per supplier account, what was known at as_of (scoped by the agent). */
 export async function getSuppliers({ url }: Ctx<Record<string, never>>) {
   return api.suppliers(await asOfOf(url));
+}
+
+/** The Confirmations list: each confirmation checked against its PO by the nightly (scoped by the agent). */
+export async function getConfirmations({ url }: Ctx<Record<string, never>>) {
+  return api.confirmations(await asOfOf(url));
 }
 
 /** Customer deliveries at risk: the day's engine links grouped by customer line (B6). */

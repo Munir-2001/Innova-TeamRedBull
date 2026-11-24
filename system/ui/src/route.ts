@@ -1,13 +1,13 @@
 /**
  * Hash routes without a router dependency: `#/` (Supplier follow-up), `#/events/<key>` (the same
  * page with that case open), `#/orders`, `#/suppliers`, `#/suppliers/<account>`, `#/customers`,
- * `#/settings`, each with `?as_of=&mode=`.
+ * `#/confirmations`, `#/settings`, each with `?as_of=&mode=`.
  */
 import type { Mode } from "./api/engine";
 
-export type Page = "today" | "orders" | "event" | "suppliers" | "customers" | "settings";
+export type Page = "today" | "orders" | "event" | "suppliers" | "confirmations" | "customers" | "settings";
 
-const PATHS: Partial<Record<Page, string>> = { orders: "/orders", suppliers: "/suppliers", customers: "/customers", settings: "/settings" };
+const PATHS: Partial<Record<Page, string>> = { orders: "/orders", suppliers: "/suppliers", confirmations: "/confirmations", customers: "/customers", settings: "/settings" };
 export type Route = { page: Page; key?: string; asOf?: string; mode: Mode };
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;

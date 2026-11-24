@@ -2,12 +2,12 @@
 
 Iadi's front end (her repo, 19 Nov 2026: stylesheets, components, pages) on the engine's API, served by the web app at **`/ui`** behind the same login. It is the **only frontend**: `system/web` keeps the sign-in (in her LoginScreen look), the `/api/ui/*` handlers and the redirects of the retired screens.
 
-Screens, all on the engine's output: **Supplier follow-up** (her inbox tabs with the case opened beside the list, the impact tree, the draft, the decisions and the **assistant** heron on the case), **Orders at risk**, **Supplier analysis** (her leaderboard and profile drawer), **Customer deliveries** (read-only), **Settings** (admin: users, roles, supplier assignments), and the **simulation band** while the API's simulation mode is on.
+Screens, all on the engine's output: **Supplier follow-up** (her inbox tabs with the case opened beside the list, the impact tree, the draft, the decisions and the **assistant** heron on the case), **Orders at risk**, **Supplier analysis** (her leaderboard and profile drawer), **Confirmations** (order confirmations checked against the PO by the nightly: Mismatched / To check / Matched), **Customer deliveries** (read-only), **Settings** (admin: users, roles, supplier assignments), and the **simulation band** while the API's simulation mode is on.
 
 | Role | Screens (decided by the server: `/api/ui/me.screens`, enforced on every data route) |
 |---|---|
 | sales | Customer deliveries only, read-only |
-| buyer, mrp_controller (legacy planner) | Supplier follow-up, Orders at risk, Supplier analysis, Customer deliveries |
+| buyer, mrp_controller (legacy planner) | Supplier follow-up, Orders at risk, Supplier analysis, Confirmations, Customer deliveries |
 | legacy controller | the same screens, read-only (no `act_on_events`) |
 | admin | all of the above, plus Settings; moves the simulation clock (with mrp_controller) |
 
@@ -29,7 +29,7 @@ her pages ── her client (src/api/client.ts: listCases, getRisk, listSupplier
 - `src/api/client.ts` is the only file that calls the server (lint forbids `fetch` elsewhere). No token, no env var in the bundle.
 - **Two type files:** `api/engine.ts` is what the routes answer; `api/types.ts` is Iadi's view types (her API contract). `api/adapt.ts` maps one to the other and computes nothing the engine decides (urgency, proposal, impact, margins, lateness). A field the engine has no data for is optional in her types and not drawn.
 - `GET /api/ui/me` is asked first: name, role, capabilities, language, and **the day to open on**. The browser clock is never used.
-- Every data call carries `as_of`. The day lives in the hash route: `#/`, `#/events/<key>` (Supplier follow-up with that case open), `#/orders`, `#/suppliers`, `#/suppliers/<account>`, `#/customers`, `#/settings`, each with `?as_of=YYYY-MM-DD` (and `&mode=with_slip`).
+- Every data call carries `as_of`. The day lives in the hash route: `#/`, `#/events/<key>` (Supplier follow-up with that case open), `#/orders`, `#/suppliers`, `#/suppliers/<account>`, `#/confirmations`, `#/customers`, `#/settings`, each with `?as_of=YYYY-MM-DD` (and `&mode=with_slip`).
 
 | Call | Used by |
 |---|---|
@@ -45,6 +45,7 @@ her pages ── her client (src/api/client.ts: listCases, getRisk, listSupplier
 | `POST /api/ui/events/<key>/draft-use` | copy / open in the mail app (the kind and the language, never the text) |
 | `POST /api/ui/events/<key>/assistant` | the heron panel on the case: why / which customers / what if / a question (read-only) |
 | `GET /api/ui/suppliers?as_of` | Supplier analysis (agent `GET /ui/suppliers`: per supplier account, only what was known on the day) |
+| `GET /api/ui/confirmations?as_of` | Confirmations (agent `GET /ui/confirmations`: the nightly's stored checks, emails sent by the day; empty with `available: false` when the server has no `CONFIRMATIONS_STORE`) |
 | `GET /api/ui/customers?as_of&mode` | Customer deliveries |
 | `GET /api/ui/sim`, `POST /api/ui/sim/clock` | the simulation band; the clock for admin / mrp_controller |
 | `GET /api/ui/admin/users`, `POST /api/ui/admin/users/<id>`, `…/role` | Settings (admin) |
@@ -56,7 +57,7 @@ her pages ── her client (src/api/client.ts: listCases, getRisk, listSupplier
 - **The impact tree** is one column per production order with the customer lines it delivers to (the engine's links), every computed date with "our estimate"; links are drawn 100 at a time with "n of total"; the customer-line counts are the server's.
 - **Orders at risk**: sources "Supplier email" / "Risk model", the engine's priority order, customer lines late (no money value: the engine has none).
 - **Supplier analysis**: score = on-time share of received lines (within 7 days of the original promise), shown with at least 5 received lines; unscored suppliers are listed last and stay off the podium.
-- **Not in the live app** (no backend, or no engine output / planner decision): order confirmations and their ledger (#53), the notifications bell, Time pass and Reset demo, scripted assistant answers, the live summary, contacts and the call dialog, company data, spend, history charts. Her mock mode stays in her repo.
+- **Not in the live app** (no backend, or no engine output / planner decision): her confirmation ledger and its analysis panel (the list itself is live, #53), the notifications bell, Time pass and Reset demo, scripted assistant answers, the live summary, contacts and the call dialog, company data, spend, history charts. Her mock mode stays in her repo.
 
 ## Rules this app keeps
 - **Nothing is sent.** The draft can be copied or opened in the planner's mail app; "Mark as sent" records a decision. No label says otherwise (tested).

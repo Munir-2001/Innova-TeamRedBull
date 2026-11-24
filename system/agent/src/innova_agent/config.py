@@ -166,6 +166,11 @@ class Settings(BaseSettings):
         description="`innova-agent simulate`: processes that run days in parallel (`--workers` "
         "wins); 0 (default) = min(4, CPUs - 1), at least 1; 1 = serial. Never changes a result.",
     )
+    confirmations_store: str = Field(
+        default="",
+        description="The confirmations store (`<stores.root>/confirmations.duckdb` of the nightly) "
+        "the Confirmations list reads, read-only and under the machine lock; empty = no list.",
+    )
     show_email_text: bool = Field(
         default=False,
         description="Show the email text (optional email_bodies table) in the event detail; "

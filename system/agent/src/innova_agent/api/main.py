@@ -12,6 +12,7 @@ from innova_agent.api import (
     admin,
     assistant,
     auth,
+    confirmations,
     customers,
     day_decisions,
     demo,
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
     app.include_router(customers.router)
     app.include_router(suppliers.router)
     app.include_router(day_decisions.router)
+    app.include_router(confirmations.router)
     return app
 
 
