@@ -35,7 +35,8 @@ Whole files that serve more than one box of the diagram. They are not split: eac
 | `data/contract_data.py` | [`ContractData.stock_reading`](../../steps/shared/data/contract_data.py#L256-L264) | 5 Stock and other supply |
 | `data/contract_data.py` | [`ContractData.stock_readings_for`](../../steps/shared/data/contract_data.py#L267-L273) | 5 Stock and other supply |
 | `data/contract_data.py` | [`ContractData.stock_supply`](../../steps/shared/data/contract_data.py#L252-L253) | 5 Stock and other supply |
-| `data/contract_data.py` | [`ContractData.supplier_language`](../../steps/shared/data/contract_data.py#L450-L451) | 9 Proposal |
+| `data/contract_data.py` | [`ContractData.supplier_language`](../../steps/shared/data/contract_data.py#L528-L529) | 9 Proposal |
+| `data/contract_data.py` | [`ContractData.supplier_stats`](../../steps/shared/data/contract_data.py#L450-L497) | 8 Supplier score |
 | `engine/run.py` | [`_impact_all`](../../steps/shared/engine/run.py#L151-L183) | 5 Stock and other supply |
 | `engine/run.py` | [`_reslip_history`](../../steps/shared/engine/run.py#L131-L135) | 8 Supplier score |
 | `engine/run.py` | [`_stock_facts`](../../steps/shared/engine/run.py#L187-L206) | 5 Stock and other supply |
