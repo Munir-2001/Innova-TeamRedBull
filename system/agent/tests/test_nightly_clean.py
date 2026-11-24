@@ -55,6 +55,28 @@ def test_explicit_dates(text: str, day: date) -> None:
     assert day in explicit_dates(text, ED)
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # month first: never before a unit word (#59, item 1; #60 reads every language)
+        ("ships May 12, 2025", {date(2025, 5, 12)}),
+        ("eta december 3rd 2025", {date(2025, 12, 3)}),
+        ("may 12 units", set()),
+        ("June 3 pcs left", set()),
+        ("june 30 m of cable", set()),
+        ("July 4 days late", set()),
+        ("August 10% surcharge", set()),
+        ("mai 15 giorni", set()),  # German month, Italian duration
+        ("marzo 15 pezzi", set()),
+        # day first keeps every language
+        ("15 mai 2025", {date(2025, 5, 15)}),
+        ("15 marzo 2025", {date(2025, 3, 15)}),
+    ],
+)
+def test_month_first_dates(text: str, expected: set[date]) -> None:
+    assert explicit_dates(text, ED) == expected
+
+
 def test_explicit_dates_skip_impossible_dates() -> None:
     assert explicit_dates("31/02/2025 and 45 marzo", ED) == set()
 

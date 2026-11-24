@@ -35,6 +35,7 @@ class SenderHistory:
             key: frozenset(accounts) for key, accounts in cfg.supplier_overrides.items()
         }
         self._forwarders = frozenset(cfg.forwarder_overrides)
+        self._shared = frozenset(cfg.shared_domains)
         # sender key -> sorted send dates of its linked emails (one entry per email)
         self._emails: dict[str, list[date]] = {}
         # sender key -> account -> sorted send dates of the emails linked to that account
@@ -48,12 +49,19 @@ class SenderHistory:
                     grouped.setdefault(account[-n:], set()).add(account)
             self._by_suffix = {suffix: frozenset(accs) for suffix, accs in grouped.items()}
 
+    def ignores(self, sender_key: str) -> bool:
+        """A shared domain (`sender.shared_domains`) names no one supplier: pooling its emails
+        would map every supplier writing from it to the first one learned. An empty key (no From
+        address) is still pooled as today: changing that is the owner's call (decisions, 17 Nov).
+        """
+        return bool(sender_key) and sender_key.lower() in self._shared
+
     def add(self, sender_key: str, sent: date, accounts: frozenset[str]) -> None:
         """Record one email from `sender_key`, sent on `sent`, linked to POs of `accounts`.
 
         An email linked to no account carries no evidence and is not recorded, so it never
-        dilutes a sender's shares."""
-        if not accounts:
+        dilutes a sender's shares. A shared domain is never recorded."""
+        if not accounts or self.ignores(sender_key):
             return
         insort(self._emails.setdefault(sender_key, []), sent)
         per_account = self._by_account.setdefault(sender_key, {})
@@ -90,8 +98,10 @@ class SenderHistory:
            emails): when `account_suffix_len` is set and the key is a code of that length, the
            accounts of the master whose last digits equal the code. With enough history and no
            dominant account the answer is empty, not the prior: the data has spoken.
-        4. Else empty.
+        4. Else empty. Always empty for a shared domain.
         """
+        if self.ignores(sender_key):
+            return frozenset()
         override = self._overrides.get(sender_key)
         if override is not None:
             return override
@@ -107,7 +117,10 @@ class SenderHistory:
     def is_forwarder(self, sender_key: str, before: date) -> bool:
         """A forwarder or intermediary writes about other suppliers' POs (do-not-chase): a
         config override, or linked emails before `before` that spread over at least
-        `forwarder_min_accounts` accounts with no account above `forwarder_max_top_share`."""
+        `forwarder_min_accounts` accounts with no account above `forwarder_max_top_share`. Never
+        for a shared domain."""
+        if self.ignores(sender_key):
+            return False
         if sender_key in self._forwarders:
             return True
         total, counts = self._counts(sender_key, before)

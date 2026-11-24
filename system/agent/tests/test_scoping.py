@@ -150,13 +150,19 @@ def test_buyer_sees_only_their_suppliers_everywhere(
     params = {"as_of": ANCHOR}
     assert (
         on.post(
-            f"/ui/events/{other.key}/decision", headers=_as(buyer), params=params, json=post
+            f"/ui/events/{other.key}/decision",
+            headers=_as(buyer),
+            params=params,
+            json=post | {"event_key": other.event_key},
         ).status_code
         == 404
     )
     assert (
         on.post(
-            f"/ui/events/{inside.key}/decision", headers=_as(buyer), params=params, json=post
+            f"/ui/events/{inside.key}/decision",
+            headers=_as(buyer),
+            params=params,
+            json=post | {"event_key": inside.event_key},
         ).status_code
         == 200
     )
@@ -173,7 +179,7 @@ def test_buyer_sees_only_their_suppliers_everywhere(
         ).status_code
         == 200
     )
-    use = {"kind": "draft_copied", "language": "it", "actor": "buyer"}
+    use = {"kind": "draft_copied", "language": "it", "actor": "buyer", "event_key": other.event_key}
     assert (
         on.post(
             f"/ui/events/{other.key}/draft-use", headers=_as(buyer), params=params, json=use
@@ -235,7 +241,12 @@ def test_controller_and_sales_see_all_and_sales_cannot_act(
         body = _get(on, "/ui/events", uid, limit=1000).json()
         assert len(body["items"]) == len(anchor_run.items) and body["scope"] is None
     key = anchor_run.items[0].key
-    post = {"planner_action": "accept", "reason": "ok", "actor": "x"}
+    post = {
+        "planner_action": "accept",
+        "event_key": anchor_run.items[0].event_key,
+        "reason": "ok",
+        "actor": "x",
+    }
     params = {"as_of": ANCHOR}
     assert (
         on.post(

@@ -14,17 +14,19 @@ The builder's inputs come through `EventInputs`, a small reader: every email sen
 the run's `as_of` (the same cut as extract's `after_as_of`), read or not (unread mail still feeds
 the thread memory). `InMemoryEventInputs` serves tests.
 
-TODO(S8): the store-backed reader. It needs the email metadata the extraction store does not keep
-yet (sender key, sender domain, thread, In-Reply-To, send time), which comes with S8 after PR #46.
-It must also pass the stored line numbers (`EmailInput.line_nos`, in the order of the reading's
-lines): without them the builder numbers lines 1..n by position, and a stored [1, 3, 4] would give
-other event keys than the export (decisions 16 Nov). Until it exists, `source: store` fails the
-night loudly instead of writing an empty table.
+The store-backed reader is `store_inputs.StoreEventInputs` (S8): the mail store gives the email
+metadata (sender key, sender domain, thread, In-Reply-To, send time, own-PDF text), the readings
+store the reading and its stored line numbers (`EmailInput.line_nos`: without them the builder
+numbers lines 1..n by position, and a stored [1, 3, 4] would give other event keys than the
+export, decisions 16 Nov). The nightly CLI builds it over `stores.root`
+(`LazyStoreEventInputs`); a run without a reader fails the night loudly instead of writing an
+empty table. So does a reader whose key has no reading in the whole store while there is mail: a
+wrong `delay_events.reading_key` would otherwise publish an empty table as a quiet night.
 
 Counts only: the step returns and logs numbers, never ids, codes, dates or text.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import date
 from pathlib import Path
 from typing import Protocol
@@ -80,20 +82,36 @@ def events_table(rows: list[Row]) -> pa.Table:
         raise EventsError("builder rows do not fit the delay_events schema") from None
 
 
+def _key_readings(inputs: EventInputs, emails: int) -> int | None:
+    """The store-wide number of readings under the reader's key, None when the reader has no
+    such count (`InMemoryEventInputs`). Refuses a key without any reading while there is mail."""
+    counts = getattr(inputs, "counts", None)
+    if not isinstance(counts, Mapping) or "readings_for_key" not in counts:
+        return None
+    for_key = int(counts["readings_for_key"])
+    if for_key == 0 and emails:
+        others = int(counts.get("reading_keys_in_store", 0))
+        raise EventsError(
+            f"no reading under delay_events.reading_key; the store holds {others} other key(s)"
+        )
+    return for_key
+
+
 def write_delay_events(
     package: Path, inputs: EventInputs | None, extract_cfg: ExtractConfig | None, as_of: date
 ) -> dict[str, int]:
     """Rebuild `delay_events` into `package` from `inputs`; return counts only."""
     if inputs is None:
         raise EventsError(
-            "delay_events.source is store but no store reader exists yet (plan S8): "
-            "set delay_events.source: export"
+            "delay_events.source is store but no store reader was passed "
+            "(innova-agent nightly builds it from stores.root)"
         )
     if extract_cfg is None:
         raise EventsError("delay_events.source store needs the extract section (linking, sender)")
     ensure_package_allowed(package)  # before any table or reading is read (MACHINE=laptop)
     given = list(inputs.emails(as_of))
     emails = [e for e in given if e.sent_at.date() <= as_of]  # a reader must never leak later mail
+    for_key = _key_readings(inputs, len(emails))  # before the table is replaced
     index = PackageIndex.load(package, extract_cfg.linking)
     result = build_delay_events(
         emails,
@@ -107,6 +125,7 @@ def write_delay_events(
     checked = check_package(package)
     counts = result.counts
     return {
+        **({} if for_key is None else {"readings_for_key": for_key}),
         "emails": len(emails),
         "emails_after_as_of": len(given) - len(emails),
         "emails_read": int(counts["emails_read"]),

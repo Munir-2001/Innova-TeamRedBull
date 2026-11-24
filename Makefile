@@ -16,6 +16,7 @@ endif
 
 AGENT := system/agent
 WEB := system/web
+UI := system/ui
 DATA_DIR ?= $(AGENT)/var/synthetic
 export DATA_DIR := $(abspath $(DATA_DIR))
 COMPOSE := docker compose
@@ -33,9 +34,9 @@ $(foreach kv,$(PROFILE_VARS),$(eval $(PROFILE_TARGETS): export $(kv)))
 endif
 
 .PHONY: help setup env need-env whereami dev down reload-data logs db-up db-shell data-shell migrate seed-synthetic contract-check create-admin \
-        test test-agent test-web test-e2e lint import screenshots impact-run impact-compare eval-cases \
+        test test-agent test-web test-ui ui-build test-e2e lint import screenshots impact-run impact-compare eval-cases \
         eval-assistant seed-real bench bench-web nightly step-docs step-docs-check trace check hooks \
-        guard link-replay
+        guard link-replay simulate sim-compare readings-import
 
 help: ## Show targets
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -73,6 +74,7 @@ whereami: ## Machine profile, DATA_DIR, synthetic/real marker and flags (no data
 setup: env ## Install agent + web dependencies and the Playwright browser
 	cd $(AGENT) && uv sync
 	cd $(WEB) && pnpm install && pnpm exec playwright install chromium
+	cd $(UI) && pnpm install
 
 # Fail early with the fix instead of a wall of DB auth errors (no .env = no DB password).
 need-env:
@@ -88,7 +90,7 @@ db-up: need-env ## Start Postgres and make sure the test database exists
 seed-synthetic: ## Generate the synthetic analytics store into DATA_DIR (refuses real data)
 	cd $(AGENT) && uv run innova-agent seed-synthetic --out "$(DATA_DIR)"
 
-dev: ## Build and start the full stack (postgres, migrate, agent-api, web); PROFILE=local: real data
+dev: ui-build ## Build and start the full stack (postgres, migrate, agent-api, web); PROFILE=local: real data
 	@test -f .env || (echo "run 'make env' first" && exit 1)
 	@# local: the lock checks DATA_DIR; otherwise seed only an empty folder, never next to a package
 	@if [ "$(MACHINE)" = local ]; then \
@@ -125,9 +127,10 @@ create-admin: ## Create an admin user: make create-admin EMAIL=... NAME=... (pro
 	@test -n "$(EMAIL)" -a -n "$(NAME)" || (echo "usage: make create-admin EMAIL=... NAME=..." && exit 1)
 	$(COMPOSE) run --rm -it agent-api innova-agent create-user --email "$(EMAIL)" --name "$(NAME)" --role admin
 
-lint: ## Lint and type-check both apps
+lint: ## Lint and type-check the agent, the web and the UI
 	cd $(AGENT) && uv run ruff check src tests scripts ../silver ../../steps && uv run ruff format --check src tests scripts alembic ../silver ../../steps && uv run mypy src scripts ../../steps && uv run mypy --strict ../silver/export_results.py
 	cd $(WEB) && pnpm lint && pnpm typecheck
+	cd $(UI) && pnpm lint && pnpm typecheck
 
 test-agent: db-up ## pytest (unit + Postgres integration), coverage >= 80%
 	cd $(AGENT) && uv run pytest
@@ -135,18 +138,25 @@ test-agent: db-up ## pytest (unit + Postgres integration), coverage >= 80%
 test-web: ## Vitest unit tests, coverage >= 80%
 	cd $(WEB) && pnpm test
 
+test-ui: ## Vitest unit tests of system/ui (generated fixtures only)
+	cd $(UI) && pnpm test
+
+# The web serves the bundle from its public folder (git-ignored): one build for dev, Docker and e2e.
+ui-build: ## Build system/ui into system/web/public/ui (served at /ui/ behind the login)
+	cd $(UI) && pnpm install --frozen-lockfile && pnpm build
+
 # The e2e/screenshot data dir must hold the analytics store with its synthetic marker (MANIFEST.json,
 # which MACHINE=laptop requires) AND the current contract package
 # (with risk_scores for the predicted items and time_terms for the margin); an older seed is regenerated (synthetic only).
 E2E_SEEDED = grep -qs '"synthetic": true' "$(AGENT)/var/synthetic/MANIFEST.json" && test -f "$(AGENT)/var/synthetic/innova_analytics.duckdb" -a -f "$(AGENT)/var/synthetic/contract/risk_scores.parquet" -a -f "$(AGENT)/var/synthetic/contract/time_terms.parquet"
 
-test-e2e: db-up ## Playwright: auth, roles and every screen against a real agent API (synthetic data)
+test-e2e: db-up ui-build ## Playwright: auth, roles and every screen against a real agent API (synthetic data)
 	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(CURDIR)/$(AGENT)/var/synthetic
 	cd $(WEB) && pnpm test:e2e
 
-test: need-env lint step-docs-check test-agent test-web test-e2e ## Everything a phase must pass
+test: need-env lint step-docs-check test-agent test-web test-ui test-e2e ## Everything a phase must pass
 
-screenshots: db-up ## Light/dark screenshots (synthetic data) into docs/screenshots; LANG=en for English (default it)
+screenshots: db-up ui-build ## Light/dark screenshots (synthetic data) into docs/screenshots; LANG=en for English (default it)
 	@$(E2E_SEEDED) || $(MAKE) seed-synthetic DATA_DIR=$(CURDIR)/$(AGENT)/var/synthetic
 	cd $(WEB) && SCREENSHOTS=1 LANG_UI=$(or $(LANG_UI),$(filter it en,$(LANG)),it) pnpm exec playwright test e2e/screenshots.spec.ts
 
@@ -174,8 +184,8 @@ contract-check: ## Validate the data-contract package in DATA_DIR/contract (docs
 	cd $(AGENT) && uv run innova-agent contract-check --data-dir "$(DATA_DIR)"
 
 OUT ?= $(CURDIR)/system/agent/var/impact
-impact-run: ## Run the reference impact engine on DATA_DIR/contract into OUT (parquet + report.md, aggregates only)
-	cd $(AGENT) && uv run innova-agent impact-run --data-dir "$(DATA_DIR)" --out "$(OUT)"
+impact-run: ## Run the reference impact engine on DATA_DIR/contract into OUT (parquet + report.md, aggregates only) [STOCK=off|on]
+	cd $(AGENT) && uv run innova-agent impact-run --data-dir "$(DATA_DIR)" --out "$(OUT)" $(if $(STOCK),--stock $(STOCK),)
 
 impact-compare: ## Compare two impact runs: make impact-compare OURS=<dir> REF=<dir or .duckdb>
 	@test -n "$(OURS)" -a -n "$(REF)" || (echo "usage: make impact-compare OURS=... REF=..." && exit 1)
@@ -184,6 +194,18 @@ impact-compare: ## Compare two impact runs: make impact-compare OURS=<dir> REF=<
 link-replay: ## Saved v3 readings through the app's linking vs DATA_DIR's delay_events: make link-replay READINGS=… RUN_ID=… EMAILS=… CONFIG=… OUT=… [MODE=strict|silver]
 	@test -n "$(READINGS)" -a -n "$(RUN_ID)" -a -n "$(EMAILS)" -a -n "$(CONFIG)" -a -n "$(OUT)" || (echo "usage: make link-replay READINGS=... RUN_ID=... EMAILS=... CONFIG=... OUT=... [MODE=strict|silver] [DATA_DIR=...]" && exit 1)
 	cd $(AGENT) && uv run innova-agent link-replay --readings "$(abspath $(READINGS))" --run-id "$(RUN_ID)" --emails "$(abspath $(EMAILS))" --package "$(abspath $(DATA_DIR))" --config "$(abspath $(CONFIG))" --mode $(or $(MODE),strict) --out "$(abspath $(OUT))"
+
+simulate: ## Simulate the daily run per day: make simulate PACKAGE=<dir> ROOT=<sim_root> FROM=YYYY-MM-DD TO=YYYY-MM-DD [SOURCE=export|store] [RESUME=1]
+	@test -n "$(PACKAGE)" -a -n "$(ROOT)" -a -n "$(FROM)" -a -n "$(TO)" || (echo "usage: make simulate PACKAGE=... ROOT=... FROM=... TO=... [SOURCE=export|store] [RESUME=1]" && exit 1)
+	cd $(AGENT) && uv run innova-agent simulate --package "$(abspath $(PACKAGE))" --root "$(abspath $(ROOT))" --from $(FROM) --to $(TO) --source $(or $(SOURCE),export) $(if $(RESUME),--resume,)
+
+sim-compare: ## Compare two simulations (counts only): make sim-compare A=<root>/<sim_id> B=<root>/<sim_id>
+	@test -n "$(A)" -a -n "$(B)" || (echo "usage: make sim-compare A=... B=..." && exit 1)
+	cd $(AGENT) && uv run innova-agent sim-compare "$(abspath $(A))" "$(abspath $(B))"
+
+readings-import: ## Import silver's v3 readings + the mailbox parse into our stores (counts only): make readings-import READINGS= RUN_ID= EMAILS= CONFIG= MAIL_STORE= READINGS_STORE= PROVIDER= MODEL= PROMPT_VERSION= [DRY_RUN=1]
+	@test -n "$(READINGS)" -a -n "$(RUN_ID)" -a -n "$(EMAILS)" -a -n "$(CONFIG)" -a -n "$(MAIL_STORE)" -a -n "$(READINGS_STORE)" -a -n "$(PROVIDER)" -a -n "$(MODEL)" -a -n "$(PROMPT_VERSION)" || (echo "usage: make readings-import READINGS=... RUN_ID=... EMAILS=... CONFIG=... MAIL_STORE=... READINGS_STORE=... PROVIDER=... MODEL=... PROMPT_VERSION=... [DRY_RUN=1]" && exit 1)
+	cd $(AGENT) && uv run innova-agent readings-import --readings "$(abspath $(READINGS))" --run-id "$(RUN_ID)" --emails "$(abspath $(EMAILS))" --config "$(abspath $(CONFIG))" --mail-store "$(abspath $(MAIL_STORE))" --readings-store "$(abspath $(READINGS_STORE))" --provider "$(PROVIDER)" --model "$(MODEL)" --prompt-version "$(PROMPT_VERSION)" $(if $(DRY_RUN),--dry-run,)
 
 step-docs: ## Regenerate the step walkthroughs, docs/file-index.md and docs/system-map.md
 	cd $(AGENT) && uv run python scripts/step_docs.py

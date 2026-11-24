@@ -1,5 +1,6 @@
 """Rule links: PO numbers quoted in the email text (plan S3). Synthetic codes only."""
 
+import time
 from dataclasses import dataclass
 from datetime import date
 
@@ -223,3 +224,64 @@ def test_by_order_groups_series_and_skips_non_numbers() -> None:
     index = PackageIndex((*TWO_SERIES, _po("X1")), {})
     assert set(index.by_order) == {("2025", 4321)}
     assert len(index.by_order[("2025", 4321)]) == 2
+
+
+# ---- whitespace: the same links, no stall (audit 2, findings 3 and 11) ---------------------------
+NUMBER_DATE = ("2025", "", "4321", "order_number_date", "high")
+WORD_NUMBER = ("2025", "", "4321", "order_word_number", "medium")
+YY_N = ("2025", "", "4321", "po_yy_format", "medium")
+
+
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        ("Conferma ordine{w}n.{w}4321{w}del{w}04/03/2025", NUMBER_DATE),
+        ("ordine{w}4321", WORD_NUMBER),
+        ("rif.{w}25{w}/{w}4321", YY_N),
+    ],
+    ids=["number_date", "word_number", "yy_n"],
+)
+@pytest.mark.parametrize("gap", [" ", "  ", "\t", "\n", "\r\n", " \n\t ", "\n" * 40], ids=repr)
+def test_whitespace_runs_give_the_same_links(
+    template: str, expected: tuple[str, ...], gap: str
+) -> None:
+    index = PackageIndex((_po("4321"),), {})
+    got = rule_links(template.format(w=gap), MARCH, None, False, index, CFG)
+    assert got == [RuleLink(*expected)]
+
+
+@pytest.mark.parametrize("char", [" ", "\t", "\n"], ids=repr)
+def test_long_whitespace_after_an_order_word_does_not_stall(char: str) -> None:
+    # 8,000 = rule_text_chars: before the fix 1,600 characters took about 17 s
+    index = PackageIndex((_po("4321"),), {})
+    text = "ordine n." + char * 8000 + "4321"
+    started = time.perf_counter()
+    rule_links(text, MARCH, None, False, index, CFG)
+    assert time.perf_counter() - started < 2.0
+
+
+def test_package_years_are_computed_once_on_the_index() -> None:
+    index = PackageIndex((_po("4321"), _po("4322", a="2024"), _po("4323", a="X")), {})
+    assert index.years == frozenset({2024, 2025})
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("C100107A", ("C100107A", None)),  # known: unchanged
+        ("C100107A-REV2", ("C100107A", "catalogue_prefix")),
+        ("C1001", ("C1001", None)),  # too short to extend
+        ("C100108", ("C100108A", "unique_extension")),
+        ("C100109", ("C100109", None)),  # two extensions: no fix
+        ("ZZZ9999999", ("ZZZ9999999", None)),
+        (None, (None, None)),
+    ],
+)
+def test_fix_item_memo_gives_the_same_answers(
+    code: str | None, expected: tuple[str | None, str | None]
+) -> None:
+    catalogue = {c: (S1, "") for c in ("C100107A", "C100108A", "C100109A", "C100109B")}
+    memoised = PackageIndex((), catalogue)
+    for _ in range(3):  # the first call fills the memo, the next ones read it
+        assert memoised.fix_item(code) == expected
+    assert PackageIndex((), catalogue).fix_item(code) == expected

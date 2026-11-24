@@ -1,0 +1,150 @@
+/**
+ * The only place that talks to the server: same-origin calls to the web app's /api/ui/* (the
+ * session cookie goes along; no token lives here). Every data call carries the day (`as_of`),
+ * and a failure becomes a code the pages can localise.
+ */
+import type {
+  AdminUsers,
+  AssignedUser,
+  AssistantAnswer,
+  CustomerImpact,
+  DecisionResponse,
+  DecisionsResponse,
+  DraftUse,
+  DraftUseResponse,
+  EmailText,
+  EventDetail,
+  EventsResponse,
+  Lang,
+  LinksResponse,
+  Me,
+  Mode,
+  MrpResponse,
+  PlannerAction,
+  SimInfo,
+  SupplierDraft,
+  WhatIf,
+} from "./types";
+
+export const ERROR_CODES = [
+  "bad_as_of",
+  "bad_key",
+  "bad_param",
+  "bad_body",
+  "bad_reason",
+  "unauthorized",
+  "forbidden",
+  "not_found",
+  "changed",
+  "after_data",
+  "refused",
+  "agent_error",
+  "data_unavailable",
+  "timeout",
+  "network",
+] as const;
+export type ErrorCode = (typeof ERROR_CODES)[number];
+
+export class ApiError extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    readonly status: number,
+  ) {
+    super(code);
+    this.name = "ApiError";
+  }
+}
+
+/** A little above the server's 10 s limit towards the agent, so its `timeout` code arrives first. */
+export const TIMEOUT_MS = 15_000;
+
+const BY_STATUS: Record<number, ErrorCode> = {
+  401: "unauthorized",
+  403: "forbidden",
+  404: "not_found",
+  409: "changed",
+  422: "after_data",
+  503: "data_unavailable",
+  504: "timeout",
+};
+
+function isCode(value: unknown): value is ErrorCode {
+  return typeof value === "string" && (ERROR_CODES as readonly string[]).includes(value);
+}
+
+/** The code of a failed response: the body's `error` when it is a known code, else by status. */
+export async function errorOf(response: Response): Promise<ApiError> {
+  let code: unknown;
+  try {
+    code = ((await response.json()) as { error?: unknown } | null)?.error;
+  } catch {
+    code = undefined; // not JSON (a proxy's error page): the status decides
+  }
+  return new ApiError(isCode(code) ? code : (BY_STATUS[response.status] ?? "agent_error"), response.status);
+}
+
+type Params = Record<string, string | undefined>;
+
+async function call<T>(method: "GET" | "POST", path: string, params: Params, body?: unknown): Promise<T> {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) if (value !== undefined) query.set(name, value);
+  const qs = query.toString();
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(`/api/ui${path}${qs ? `?${qs}` : ""}`, {
+      method,
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "manual",
+      headers: body === undefined ? { Accept: "application/json" } : { Accept: "application/json", "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } catch {
+    throw new ApiError(controller.signal.aborted ? "timeout" : "network", 0);
+  } finally {
+    window.clearTimeout(timer);
+  }
+  // a redirect can only be the login page: the session ended
+  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) throw new ApiError("unauthorized", 401);
+  if (!response.ok) throw await errorOf(response);
+  return (await response.json()) as T;
+}
+
+const enc = encodeURIComponent;
+
+export const api = {
+  me: () => call<Me>("GET", "/me", {}),
+  events: (asOf: string, mode: Mode) => call<EventsResponse>("GET", "/events", { as_of: asOf, mode }),
+  event: (asOf: string, key: string, mode: Mode) => call<EventDetail>("GET", `/events/${enc(key)}`, { as_of: asOf, mode }),
+  links: (asOf: string, key: string, mode: Mode) => call<LinksResponse>("GET", `/events/${enc(key)}/links`, { as_of: asOf, mode }),
+  decisions: (asOf: string, key: string) => call<DecisionsResponse>("GET", `/events/${enc(key)}/decisions`, { as_of: asOf }),
+  /** Only on the planner's click, and only while the server's switch is on. */
+  emailText: (asOf: string, key: string, mode: Mode) => call<EmailText>("GET", `/events/${enc(key)}/email-text`, { as_of: asOf, mode }),
+  mrp: (asOf: string, key: string, mode: Mode) => call<MrpResponse>("GET", `/events/${enc(key)}/mrp`, { as_of: asOf, mode }),
+  /** No actor in the body: the server takes it from the session. */
+  decide: (asOf: string, key: string, mode: Mode, body: { planner_action: PlannerAction; event_key: string; reason: string }) =>
+    call<DecisionResponse>("POST", `/events/${enc(key)}/decisions`, { as_of: asOf, mode }, body),
+  /** Runs the email agent and writes an audit row on every call: only on the planner's click. */
+  draft: (asOf: string, key: string, mode: Mode, lang: Lang) =>
+    call<SupplierDraft>("GET", `/events/${enc(key)}/draft`, { as_of: asOf, mode, lang }),
+  /** The kind and the language only; the draft text never leaves the browser. */
+  draftUse: (asOf: string, key: string, mode: Mode, body: { kind: DraftUse; language: Lang; event_key: string }) =>
+    call<DraftUseResponse>("POST", `/events/${enc(key)}/draft-use`, { as_of: asOf, mode }, body),
+  /** Read-only: the engine's tools answer (the agent logs names and counts, never the text). */
+  ask: (asOf: string, key: string, mode: Mode, body: { question: string; what_if?: WhatIf; lang: Lang }) =>
+    call<AssistantAnswer>("POST", `/events/${enc(key)}/assistant`, { as_of: asOf, mode }, body),
+  customers: (asOf: string, mode: Mode) => call<CustomerImpact>("GET", "/customers", { as_of: asOf, mode }),
+  sim: () => call<SimInfo>("GET", "/sim", {}),
+  /** Admin and mrp_controller: one audit row by the signed-in user. */
+  moveClock: (day: string) => call<{ day?: string }>("POST", "/sim/clock", {}, { day }),
+  users: () => call<AdminUsers>("GET", "/admin/users", {}),
+  assign: (id: number, body: { suppliers: string[]; buyer_codes: string[] }) =>
+    call<AssignedUser>("POST", `/admin/users/${id}`, {}, body),
+  /** Admin: one audit row with the old and the new role; never the caller's own role. */
+  setRole: (id: number, role: string) => call<AssignedUser>("POST", `/admin/users/${id}/role`, {}, { role }),
+  signOut: () => call<{ ok: boolean }>("POST", "/sign-out", {}, {}),
+};
+export type Api = typeof api;

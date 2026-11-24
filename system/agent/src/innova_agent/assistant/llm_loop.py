@@ -20,7 +20,7 @@ Nothing is written and nothing is sent; nothing is logged but the registry's tra
 """
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import date
@@ -86,10 +86,14 @@ class Fallback(Exception):
         self.reason = reason
 
 
-def model_tools() -> list[dict[str, Any]]:
-    """The read-only tools in the function format the model sees."""
+def model_tools(names: Sequence[str] = READ_ONLY_TOOLS) -> list[dict[str, Any]]:
+    """The tools `names` (an agent's list; default all read-only tools) in the function format
+    the model sees. Only read-only tools can be offered: any other name raises ValueError."""
+    refused = [name for name in names if name not in READ_ONLY_TOOLS]
+    if refused:
+        raise ValueError(f"not read-only assistant tools: {', '.join(refused)}")
     out = []
-    for name in READ_ONLY_TOOLS:
+    for name in names:
         spec = registry.TOOLS[name]
         params = (
             PROPOSE_PARAMETERS if name == "propose_action" else spec.input_model.model_json_schema()

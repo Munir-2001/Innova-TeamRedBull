@@ -22,6 +22,9 @@ slack exactly (parity mode)."""
 T2Source = Literal["median", "p80", "none"]
 Workdays = Literal["off", "on"]
 """Ship days as calendar days (`off`, the reference, parity) or Italian working days (`on`)."""
+StockMode = Literal["off", "on"]
+"""`off` (the reference, parity): stock is never read, unknown = 0. `on`: the stock on hand at the
+end of the as_of day (`stock_projection`, our estimate) is one more arrival, in both runs."""
 MARGIN_T2_MODES: tuple[MarginT2, ...] = ("median", "p80", "off")
 T2_SOURCES: tuple[T2Source, ...] = ("median", "p80", "none")
 
@@ -56,6 +59,14 @@ class EngineConfig:
     # post-parity: `on` adds the ship days as Italian working days (`steps.shared.workdays`);
     # `off` (the default) = calendar days, as the reference. The app sets it from WORKDAYS.
     workdays: Workdays = "off"
+    # post-parity (stock, #1): `on` reads `stock_projection` (s05 `stock.py`); `off` (the default
+    # here AND in the app: the fixtures carry the table) never opens it. The app sets it from
+    # STOCK_MODE. A balance is unknown when as_of is more than `stock_max_age_days` after the
+    # table's last day. `stock_overdue`: open component demand overdue at as_of takes the stock
+    # first (False only to measure that rule apart).
+    stock_mode: StockMode = "off"
+    stock_max_age_days: int = 3
+    stock_overdue: bool = True
 
 
 def _cols(spec: str, kind: pa.DataType) -> list[tuple[str, pa.DataType]]:
@@ -159,7 +170,15 @@ IMPACT_EVENT_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     # post-parity: value of the delay (`s09_proposal.value`), as exported, null when unknown
     ("value_customers_late", F64),
     ("value_po_delayed", F64),
+    # post-parity (stock, #1; `s05.stock`), all null with STOCK_MODE=off: the stock the engine
+    # gave to the demands (after the clamp at 0 and the overdue demand; null = unknown), the
+    # balance as read (may be negative), the overdue open demand served first, the day of the
+    # balance, and `ok` / `negative` / `unknown_<why>`
+    *_cols("stock_qty stock_on_hand stock_overdue_qty", F64),
+    ("stock_day", DATE),
+    ("stock_note", STR),
 )
+STOCK_EVENT_COLUMNS = ("stock_qty", "stock_on_hand", "stock_overdue_qty", "stock_day", "stock_note")
 
 
 def arrow_schema(columns: tuple[tuple[str, pa.DataType], ...]) -> pa.Schema:

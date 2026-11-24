@@ -206,6 +206,9 @@ def _impact_run(args: argparse.Namespace) -> int:
                 arrival=args.arrival,
                 margin_t2=args.margin_t2 or get_settings().margin_t2,
                 workdays=args.workdays or get_settings().workdays,
+                stock_mode=args.stock or get_settings().stock_mode,
+                stock_max_age_days=get_settings().stock_max_age_days,
+                stock_overdue=not args.no_stock_overdue,
             ),
             out_dir,
             aggregates_only=args.aggregates_only,
@@ -393,6 +396,18 @@ def build_parser() -> argparse.ArgumentParser:
         "(parity runs)",
     )
     ir.add_argument(
+        "--stock",
+        choices=["off", "on"],
+        default=None,
+        help="stock on hand at as_of as one arrival (default: STOCK_MODE, off); 'off' = stock "
+        "never read (parity runs)",
+    )
+    ir.add_argument(
+        "--no-stock-overdue",
+        action="store_true",
+        help="with --stock on: do not give the stock to overdue open demand first (measurement)",
+    )
+    ir.add_argument(
         "--aggregates-only",
         action="store_true",
         help="write only impact_links / impact_events + report.md (what impact-compare reads)",
@@ -427,15 +442,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ea.set_defaults(func=_eval_assistant)
 
+    from innova_agent.confirmation_cli import add_parser as add_confirmation_check
     from innova_agent.evidence.cli import add_parser as add_evidence
     from innova_agent.labels.cli import add_parser as add_label_score
     from innova_agent.nightly.cli import add_parser as add_nightly
     from innova_agent.nightly.link_replay import add_parser as add_link_replay
+    from innova_agent.nightly.readings_import import add_parser as add_readings_import
+    from innova_agent.nightly.simulate import add_parser as add_simulate
+    from innova_agent.originals_cli import add_parser as add_originals
 
     add_label_score(sub)
     add_evidence(sub)
     add_nightly(sub)
     add_link_replay(sub)
+    add_readings_import(sub)
+    add_simulate(sub)
+    add_confirmation_check(sub)
+    add_originals(sub)
 
     return parser
 

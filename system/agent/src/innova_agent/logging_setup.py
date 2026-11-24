@@ -54,6 +54,7 @@ def configure_logging(level: str = "INFO") -> None:
     root = logging.getLogger()
     root.handlers = [handler]
     root.setLevel(level)
-    # Client libraries log full URLs (query strings may hold search terms): keep them quiet.
-    for noisy in ("httpx", "httpcore"):
+    # Client libraries log full URLs (query strings may hold search terms), and the Anthropic SDK
+    # logs request bodies at debug level (prompts, PDFs): keep them quiet.
+    for noisy in ("httpx", "httpcore", "anthropic"):
         logging.getLogger(noisy).setLevel(logging.WARNING)

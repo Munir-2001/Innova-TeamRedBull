@@ -12,7 +12,6 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-import httpx
 import pytest
 
 from steps.confirmations.prompt import PROMPT_VERSION, SYSTEM
@@ -28,7 +27,8 @@ from steps.confirmations.schema import (
     RawLine,
     RawOrderRef,
 )
-from steps.shared.llm.anthropic import FakePdfExtractor, PdfExtractionError
+from steps.shared.llm.haiku import HaikuError, HaikuTimeout
+from steps.shared.llm.provider import FakePdfExtractor, PdfExtractionError
 
 EMAIL_DATE = date(2025, 11, 20)
 PDFS = [("supplier_conferma_8901.pdf", b"%PDF-1.4 a"), ("second.pdf", b"%PDF-1.4 b")]
@@ -376,25 +376,31 @@ class _Raising:
         raise self.exc
 
 
+def test_extractor_errors_keep_only_the_type() -> None:
+    reading = read_confirmation(PDFS, EMAIL_DATE, _Raising(PdfExtractionError("secret detail")), 30)
+    assert (reading.status, reading.error_type) == (
+        "extractor_error",
+        "PdfExtractionError:no_tool_use",
+    )
+    assert "secret" not in reading.model_dump_json()
+
+
 @pytest.mark.parametrize(
-    ("exc", "name"),
+    ("exc", "error_type"),
     [
+        (HaikuError("refusal"), "HaikuError:refusal"),
+        (HaikuError("max_tokens"), "HaikuError:max_tokens"),
+        (HaikuError("no_tool_use"), "HaikuError:no_tool_use"),
+        (HaikuTimeout("timeout"), "HaikuTimeout:timeout"),
+        (HaikuError("api:RateLimitError:429"), "HaikuError:api:RateLimitError:429"),
         (PdfExtractionError("secret detail"), "PdfExtractionError:no_tool_use"),
-        (httpx.ReadTimeout("secret detail"), "ReadTimeout"),
-        (
-            httpx.HTTPStatusError(
-                "secret detail",
-                request=httpx.Request("POST", "https://x.test"),
-                response=httpx.Response(500),
-            ),
-            "HTTPStatusError",
-        ),
     ],
 )
-def test_extractor_errors_keep_only_the_type(exc: Exception, name: str) -> None:
+def test_haiku_error_becomes_extractor_error(exc: Exception, error_type: str) -> None:
+    """The reason stays next to the class, so a refusal, a cut answer and a 429 differ."""
     reading = read_confirmation(PDFS, EMAIL_DATE, _Raising(exc), 30)
-    assert (reading.status, reading.error_type) == ("extractor_error", name)
-    assert "secret" not in reading.model_dump_json()
+    assert (reading.status, reading.error_type) == ("extractor_error", error_type)
+    assert reading.documents == [] and reading.tokens is None
 
 
 def test_other_exceptions_are_not_swallowed() -> None:

@@ -70,6 +70,8 @@ _RE_WORD_NUMBER = re.compile(
     re.IGNORECASE,
 )
 
+_WHITESPACE = re.compile(r"\s+")
+
 PRIORITY = {"order_number_date": 1, "po_yy_format": 2, "order_word_number": 3}
 
 
@@ -143,10 +145,6 @@ def _in_window(order: _Order, sent: date, cfg: LinkingConfig, mode: Mode) -> boo
     return not ends or max(ends) >= sent - timedelta(days=cfg.rule_window_after_days)
 
 
-def _package_years(index: PackageIndex) -> frozenset[int]:
-    return frozenset(int(a) for a, _ in index.by_order if a.isdigit())
-
-
 def _mine(orders: Iterable[_Order], accounts: frozenset[str]) -> list[_Order]:
     return [o for o in orders if o.suppliers & accounts]
 
@@ -166,7 +164,10 @@ def rule_links(
     accounts are ignored, since it writes about other suppliers' orders."""
     if mode not in ("strict", "silver"):
         raise ValueError(f"unknown mode {mode!r}")
-    text = text[: cfg.rule_text_chars]
+    # whitespace runs become one space after the cut: the patterns' adjacent `\s*` backtrack
+    # cubically on a long run (order word + 1,600 whitespace characters: 17 s); one space
+    # reads the same as any run for every pattern here
+    text = _WHITESPACE.sub(" ", text[: cfg.rule_text_chars])
     own = None if is_forwarder or not accounts else accounts
     found: dict[tuple[str, str, str], tuple[int, str, str]] = {}
 
@@ -188,7 +189,7 @@ def rule_links(
             ):
                 add(order, "order_number_date", "high")
 
-    yy_n = _yy_n_pattern(_package_years(index))
+    yy_n = _yy_n_pattern(index.years)
     for yy, number in yy_n.findall(text) if yy_n else ():
         orders = [
             o for o in _orders(index, 2000 + int(yy), int(number)) if _in_window(o, sent, cfg, mode)

@@ -47,19 +47,20 @@ _QTY_EPS = 0.01
 _FORMAT_FACTOR, _THOUSANDS = 100, 1000
 
 # Silver's confidence table: these levels are high (medium when the PO was entered after the
-# email); the next ones are medium; every other level is low.
+# email); the next ones are medium; every other level is low. One change from silver: a rule link
+# alone is medium. On the live replay of 18 Nov it was the only high level under 95% agreement
+# with silver (32 of 36), and the receipts could not tell the two picks apart (decisions 19 Nov).
 _HIGH_LEVELS = frozenset(
     {
         "llm_order+rule_link",
         "llm_order",
-        "rule_link",
         "thread_link",
         "supplier_item_qty",
         "supplier_item_unique",
     }
 )
 _MEDIUM_LEVELS = frozenset(
-    {"supplier_item_multi", "item_main_supplier_unique", "item_any_supplier_unique"}
+    {"rule_link", "supplier_item_multi", "item_main_supplier_unique", "item_any_supplier_unique"}
 )
 
 OrderKey = tuple[str, str, str]  # (a, s, n)
@@ -150,6 +151,10 @@ class PackageIndex:
                 self.by_order.setdefault((line.a.strip(), int(line.n)), []).append(line)
         self.catalogue = catalogue  # item → (main supplier, second supplier)
         self.cfg = cfg or LinkingConfig()
+        # the order years the package holds (rule links' `YY/N`): once here, not per email
+        self.years = frozenset(int(a) for a, _ in self.by_order if a.isdigit())
+        # fix_item's catalogue scan per unknown code; the index is never changed after build
+        self._catalogue_fixes: dict[str, tuple[str, str | None]] = {}
 
     @classmethod
     def empty(cls, cfg: LinkingConfig | None = None) -> "PackageIndex":
@@ -195,6 +200,13 @@ class PackageIndex:
             # two codes or two accounts pointing to different items: no evidence, no fix
             if len(mapped) == 1:
                 return mapped.pop(), "supplier_code_map"
+        fixed = self._catalogue_fixes.get(item)
+        if fixed is None:
+            fixed = self._catalogue_fixes[item] = self._catalogue_fix(item)
+        return fixed
+
+    def _catalogue_fix(self, item: str) -> tuple[str, str | None]:
+        """The two scans of the whole catalogue; depend on the code only, so memoised."""
         prefixes = [c for c in self.catalogue if len(c) >= 7 and item.startswith(c)]
         if prefixes:
             return max(prefixes, key=len), "catalogue_prefix"

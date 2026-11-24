@@ -127,7 +127,7 @@ Code: [`find_po_line.py` → `run`](../system/agent/src/innova_agent/tools/find_
 
 Code: [`stock_and_supply.py` → `run`](../system/agent/src/innova_agent/tools/stock_and_supply.py), [`supply.py` → `other_supply`](../steps/s05_stock_and_other_supply/supply.py)
 
-Stock is not read yet (stock = 0, the stock-unknown mode).
+Stock is not read by the engine here: `STOCK_MODE=off` is the default (stock = 0, the stock-unknown mode). With `STOCK_MODE=on` the stock on hand at the end of the email day (our estimate, delivery warehouse of the delayed line) is one more arrival, with and without the delay (`steps/s05_stock_and_other_supply/stock.py`).
 
 | item | stock in the package | other open PO lines (line, original date, open qty) |
 |---|---|---|

@@ -144,7 +144,12 @@ def test_reset_on_real_data_is_an_appended_marker(
         f"{url}/decision",
         headers=HEADERS,
         params=params,
-        json={"planner_action": "accept", "reason": "demo", "actor": "t"},
+        json={
+            "planner_action": "accept",
+            "event_key": case["event_key"],
+            "reason": "demo",
+            "actor": "t",
+        },
     )
     assert logged.status_code == 200
     assert shown() == before + 1

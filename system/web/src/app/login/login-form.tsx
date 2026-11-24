@@ -2,43 +2,35 @@
 
 import { useActionState } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { useT } from "@/lib/i18n/client";
-
 import { login, type LoginState } from "./actions";
 
 const INITIAL: LoginState = { error: null };
 
-export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
-  const t = useT();
+type Labels = { email: string; password: string; submit: string; pending: string };
+
+/** The Auth.js credentials sign-in (server action `login`); the labels come from the server. */
+export function LoginForm({ callbackUrl, labels }: { callbackUrl: string; labels: Labels }) {
   const [state, action, pending] = useActionState(login, INITIAL);
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form action={action} className="auth-form">
       <input type="hidden" name="callbackUrl" value={callbackUrl} />
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="email">{t("login.email")}</Label>
-        <Input id="email" name="email" type="email" autoComplete="username" required autoFocus />
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="password">{t("login.password")}</Label>
-        <Input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-        />
-      </div>
+      <label className="auth-field">
+        {labels.email}
+        <input id="email" name="email" type="email" autoComplete="username" required autoFocus />
+      </label>
+      <label className="auth-field">
+        {labels.password}
+        <input id="password" name="password" type="password" autoComplete="current-password" required />
+      </label>
       {state.error ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="auth-error">
           {state.error}
         </p>
       ) : null}
-      <Button type="submit" size="lg" disabled={pending}>
-        {pending ? t("login.pending") : t("login.submit")}
-      </Button>
+      <button type="submit" className="auth-button" disabled={pending}>
+        {pending ? labels.pending : labels.submit}
+        {pending ? null : <span aria-hidden="true"> ›</span>}
+      </button>
     </form>
   );
 }

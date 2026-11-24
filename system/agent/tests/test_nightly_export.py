@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
@@ -16,6 +17,8 @@ from steps.s01_email_in import export as export_module
 from steps.s01_email_in import sqlguard
 from steps.s01_email_in.export import (
     ExportError,
+    data_through,
+    export_date_for,
     open_source,
     read_only_statements,
     run_export,
@@ -62,7 +65,9 @@ def test_export_equals_the_original_package(original: Path, source: Path, tmp_pa
         assert a == b, spec.name
     manifest = read_manifest(tmp_path)
     assert manifest["synthetic"] is True and manifest["export_date"] == "2025-12-31"
-    assert manifest["source"] == "nightly-export"
+    assert manifest["source"] == "nightly-export" and manifest["run_date"] == "2025-12-31"
+    assert manifest["data_through"] == result.data_through.isoformat()  # type: ignore[union-attr]
+    assert (EXPORT_DAY - result.data_through).days <= 7  # type: ignore[operator]
 
 
 def test_optional_tables_may_be_left_out(source: Path, tmp_path: Path) -> None:
@@ -156,6 +161,65 @@ def test_single_select_statements_pass(sql: str) -> None:
 def test_anything_else_is_refused(sql: str, reason: str) -> None:
     with pytest.raises(UnsafeSqlError, match=reason):
         check_select(sql)
+
+
+@pytest.mark.parametrize(
+    ("sql", "runs"),
+    [
+        ("SELECT * FROM v WHERE c = 'a--b'", "SELECT * FROM v WHERE c = 'a--b'"),
+        (
+            "SELECT * FROM v WHERE c = 'a/*b' AND d = 'c*/d'",
+            "SELECT * FROM v WHERE c = 'a/*b' AND d = 'c*/d'",
+        ),
+        ("SELECT 1 -- it's a note\n", "SELECT 1"),
+        ("SELECT 1 /* don't; drop */ + 2;", "SELECT 1   + 2"),
+        ("SELECT 'a' -- one\r, 'b'", "SELECT 'a'  \r, 'b'"),
+        (
+            "SELECT col$name, [Load Date], DATE'2025-01-02' FROM v",
+            "SELECT col$name, [Load Date], DATE'2025-01-02' FROM v",
+        ),
+        ("SELECT 'US$ 5 $', 'e' FROM v", "SELECT 'US$ 5 $', 'e' FROM v"),
+    ],
+)
+def test_what_runs_is_the_query_without_its_comments(sql: str, runs: str) -> None:
+    assert check_select(sql) == runs
+
+
+# `drops` = run as it is on a writable DuckDB, the text drops the table `victim`
+@pytest.mark.parametrize(
+    ("sql", "message", "drops"),
+    [
+        (
+            "SELECT $$ ' $$ ; DROP TABLE victim; SELECT $$ ' $$",
+            "dollar-quoted and escape strings are not allowed",
+            True,
+        ),
+        (
+            "SELECT E'\\'' ; DROP TABLE victim; SELECT E'\\''",
+            "dollar-quoted and escape strings are not allowed",
+            True,
+        ),
+        (
+            "SELECT [1, 2][length(']')]; DROP TABLE victim; SELECT ' '' '",
+            "a quote inside a [bracketed] name is not allowed",
+            True,
+        ),
+        ("SELECT $tag1$x$tag1$", "dollar-quoted and escape strings are not allowed", False),
+        ("SELECT e'x' FROM victim", "dollar-quoted and escape strings are not allowed", False),
+        ("SELECT a$b$c FROM victim", "dollar-quoted and escape strings are not allowed", False),
+    ],
+)
+def test_strings_the_guard_cannot_read_are_refused(sql: str, message: str, drops: bool) -> None:
+    if drops:
+        con = duckdb.connect(":memory:")
+        con.execute("CREATE TABLE victim (id INTEGER)")
+        con.execute(sql)
+        tables = con.execute("SELECT table_name FROM information_schema.tables").fetchall()
+        con.close()
+        assert tables == []
+    with pytest.raises(UnsafeSqlError) as refused:
+        check_select(sql)
+    assert str(refused.value) == message
 
 
 @pytest.mark.parametrize("view", ["po; DROP TABLE x", "a b", "x.y.z.w", "1view"])
@@ -313,3 +377,52 @@ def test_a_manifest_that_is_not_an_object_is_refused(tmp_path: Path) -> None:
 
 def test_guard_module_lists_write_keywords() -> None:
     assert {"insert", "update", "delete", "attach", "copy", "into"} <= sqlguard.FORBIDDEN
+
+
+def _dates(**columns: list[date | None]) -> pa.Table:
+    return pa.table({k: pa.array(v, type=pa.date32()) for k, v in columns.items()})
+
+
+def _tables(po: list[date | None], shipped: list[date | None]) -> dict[str, pa.Table]:
+    none = [None] * len(po)
+    return {
+        "po_lines": _dates(d_order=po, d_first_receipt=none, d_received=none),
+        "customer_lines": _dates(
+            d_order=[None] * len(shipped), d_first_shipment=shipped, d_shipped=shipped
+        ),
+    }
+
+
+RUN = date(2026, 11, 17)
+
+
+@pytest.mark.parametrize(
+    ("po", "shipped", "through", "export_date"),
+    [
+        # the source stopped at the end of 2025: run in Nov 2026, the data's last day
+        ([date(2025, 12, 31), date(2025, 6, 1)], [date(2025, 12, 30)], date(2025, 12, 31),
+         date(2025, 12, 31)),
+        # a fresh source (a weekend gap): as_of
+        ([date(2026, 11, 14)], [None], date(2026, 11, 14), RUN),
+        ([date(2026, 11, 10)], [], date(2026, 11, 10), RUN),  # exactly 7 days behind: fresh
+        ([date(2026, 11, 9)], [], date(2026, 11, 9), date(2026, 11, 9)),  # 8 days: stale
+        # future (planned) dates are ignored
+        ([date(2027, 1, 1), date(2025, 12, 31)], [date(2026, 12, 1)], date(2025, 12, 31),
+         date(2025, 12, 31)),
+        ([None], [None], None, RUN),  # no business date at all: as_of
+    ],
+)  # fmt: skip
+def test_export_date_follows_the_data(
+    po: list[date | None],
+    shipped: list[date | None],
+    through: date | None,
+    export_date: date,
+) -> None:
+    found = data_through(_tables(po, shipped), RUN)
+    assert found == through
+    assert export_date_for(RUN, found, 7) == export_date
+
+
+def test_the_freshness_window_is_configurable() -> None:
+    assert export_date_for(RUN, date(2026, 11, 16), 0) == date(2026, 11, 16)
+    assert export_date_for(RUN, RUN, 0) == RUN

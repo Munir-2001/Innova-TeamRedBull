@@ -21,6 +21,7 @@ from typing import Any
 
 import duckdb
 import pyarrow as pa
+import pyarrow.compute as pc
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Connection, make_url
 
@@ -46,6 +47,42 @@ class ExportError(ValueError):
 class ExportResult:
     counts: dict[str, int]
     warnings: tuple[str, ...]
+    data_through: date | None = None
+    export_date: date | None = None
+
+
+# business events whose latest date says how far the export's data reaches
+DATA_THROUGH_COLUMNS: dict[str, tuple[str, ...]] = {
+    cs.PO_LINES.name: ("d_order", "d_first_receipt", "d_received"),
+    cs.PRODUCTION_ORDERS.name: ("d_order", "d_first_receipt", "d_completed"),
+    cs.CUSTOMER_LINES.name: ("d_order", "d_first_shipment", "d_shipped"),
+}
+
+
+def data_through(tables: dict[str, pa.Table], as_of: date) -> date | None:
+    """The latest order, receipt, completion or shipment date not after `as_of` (planned and
+    future dates are ignored); None when the export holds none."""
+    latest: date | None = None
+    cut = pa.scalar(as_of, pa.date32())
+    for name, columns in DATA_THROUGH_COLUMNS.items():
+        table = tables.get(name)
+        if table is None:
+            continue
+        for column in columns:
+            values = table.column(column)
+            top = pc.max(pc.filter(values, pc.less_equal(values, cut))).as_py()
+            if top is not None and (latest is None or top > latest):
+                latest = top
+    return latest
+
+
+def export_date_for(as_of: date, through: date | None, fresh_within_days: int) -> date:
+    """`as_of` while the data is fresh; the data's last day when it ends more than
+    `fresh_within_days` before `as_of` (an ERP copy that stopped), so the app never offers days
+    the data does not cover."""
+    if through is not None and (as_of - through).days > fresh_within_days:
+        return through
+    return as_of
 
 
 def read_only_statements(dialect: str, trust_login: bool) -> tuple[str, ...]:
@@ -191,10 +228,19 @@ def run_export(
             if spec.name in queries:
                 columns, rows = fetch(queries[spec.name])
                 tables[spec.name] = to_arrow(spec, columns, rows)
+    through = data_through(tables, as_of)
+    export_date = export_date_for(as_of, through, cfg.fresh_within_days)
     counts = write_package(
-        data_dir, tables, synthetic=cfg.synthetic, export_date=as_of, source="nightly-export"
+        data_dir,
+        tables,
+        synthetic=cfg.synthetic,
+        export_date=export_date,
+        source="nightly-export",
+        run_date=as_of,
+        data_through=through,
     )
+    dates = {"data_through": through, "export_date": export_date}
     if events_from_store:
-        return ExportResult(counts=counts, warnings=())
+        return ExportResult(counts=counts, warnings=(), **dates)
     package = check_package(data_dir)
-    return ExportResult(counts=counts, warnings=package.warnings)
+    return ExportResult(counts=counts, warnings=package.warnings, **dates)

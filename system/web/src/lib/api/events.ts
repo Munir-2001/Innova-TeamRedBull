@@ -19,6 +19,11 @@ export const PROPOSALS = ["accept", "ask_partial", "chase_and_reconfirm_customer
 export const Proposal = z.enum(PROPOSALS);
 export type Proposal = z.infer<typeof Proposal>;
 
+/** Planner groups (16 Nov, plan S10): derived by the agent's code from the event, never by the LLM. */
+export const PLANNER_GROUPS = ["late", "confirmed", "open_question"] as const;
+export const PlannerGroup = z.enum(PLANNER_GROUPS);
+export type PlannerGroup = z.infer<typeof PlannerGroup>;
+
 export const MODES = ["announced", "with_slip"] as const;
 export const ArrivalMode = z.enum(MODES);
 export type ArrivalMode = z.infer<typeof ArrivalMode>;
@@ -40,6 +45,8 @@ export const RunSummary = z.object({
   link_by_hand: z.number().int(),
   by_urgency: z.record(z.string(), z.number().int()),
   by_proposal: z.record(z.string(), z.number().int()),
+  /** items per planner group, every group listed; optional so an older agent still parses */
+  by_group: z.record(z.string(), z.number().int()).optional(),
   risk_scoring_date: isoDate.nullable(),
   risk_selection: z.string(),
 });
@@ -68,6 +75,8 @@ export const EventCard = z.object({
   partial_qty: z.number().nullable(),
   partial_by: isoDate.nullable(),
   link_by_hand: z.boolean(),
+  /** Late / Confirmed / Open question; optional so an older agent still parses */
+  group: PlannerGroup.optional(),
   drafted: z.boolean(),
   new_arrival: isoDate.nullable(),
   d_original: isoDate.nullable(),
@@ -93,17 +102,27 @@ export const EventsResponse = z.object({
   items: z.array(EventCard),
   /** planner scoping (#12): null = every supplier; else the caller's assignment */
   scope: z.object({ suppliers: z.number().int(), buyer_codes: z.number().int() }).nullable().optional(),
+  /** item code -> description (the item reference, `reference/items.parquet`) of the codes shown; empty without it */
+  item_descriptions: z.record(z.string(), z.string()).default({}),
 });
 export type EventsResponse = z.infer<typeof EventsResponse>;
 
 export const EventsMeta = z.object({
   demo_available: z.boolean().default(false),
   export_date: isoDate,
+  /** the export's latest business date (nightly packages since 17 Nov 2026) */
+  data_through: isoDate.nullable().optional(),
+  /** the last day the package holds in full; Today's default day does not use it (yet) */
+  last_complete_day: isoDate.optional(),
+  /** the last day on or before last_complete_day with an item: the default day of /ui (null: none) */
+  last_day_with_items: isoDate.nullable().optional(),
   synthetic: z.boolean(),
   tables: z.array(z.string()),
   risk: z.object({ scored_by: z.string(), selection: z.string() }),
   /** SHOW_EMAIL_TEXT on and an email_bodies table in the package (#12) */
   show_email_text: z.boolean().default(false),
+  /** simulation mode on: the configured simulation's id (17 Nov 2026) */
+  sim_id: z.string().nullable().optional(),
 });
 export type EventsMeta = z.infer<typeof EventsMeta>;
 
@@ -152,6 +171,13 @@ export const LinksResponse = z.object({
   event_id: z.number().int(),
   event_key: z.string().optional(),
   items: z.array(ImpactLink),
+  /** links of the event before paging; an older agent sends none */
+  total: z.number().int().default(0),
+  /** distinct customer lines of all the event's links, and of which late (engine rule): never a page's count */
+  customer_lines_total: z.number().int().default(0),
+  customer_lines_late: z.number().int().default(0),
+  /** item code -> description (the item reference, `reference/items.parquet`) of the codes shown; empty without it */
+  item_descriptions: z.record(z.string(), z.string()).default({}),
 });
 
 const ArrivalPart = z.object({ on: isoDate, qty: z.number() });
@@ -162,7 +188,8 @@ export const EventDetail = z.object({
   key: z.string(),
   source: Source,
   event_id: z.number().int(),
-  event_key: z.string().optional(),
+  /** stable across nights; posted back with a decision or draft use (409 when the route key moved) */
+  event_key: z.string(),
   as_of: isoDate,
   event: z.object({
     po_line: PoLineRef,
@@ -199,6 +226,18 @@ export const EventDetail = z.object({
     })
     .nullable()
     .default(null),
+  /** the engine's stock reading of the event item (STOCK_MODE); optional so an older agent still parses */
+  supply: z
+    .object({
+      stock: z.number().nullable(),
+      stock_known: z.boolean(),
+      stock_on_hand: z.number().nullable().default(null),
+      stock_overdue_qty: z.number().nullable().default(null),
+      stock_day: isoDate.nullable().default(null),
+      /** ok / negative (counted as 0) / unknown_<why>; null = the engine does not read stock */
+      stock_note: z.string().nullable().default(null),
+    })
+    .optional(),
   arrival: z.object({
     mode: ArrivalMode,
     d_original: isoDate.nullable(),
@@ -222,6 +261,12 @@ export const EventDetail = z.object({
       value_customers_late: z.number().nullable().default(null),
       /** PO line value x delayed qty / ordered qty; null = unknown */
       value_po_delayed: z.number().nullable().default(null),
+      /** what the engine gave to the demands (our estimate); null = unknown or STOCK_MODE=off */
+      stock_qty: z.number().nullable().default(null),
+      stock_on_hand: z.number().nullable().default(null),
+      stock_overdue_qty: z.number().nullable().default(null),
+      stock_day: isoDate.nullable().default(null),
+      stock_note: z.string().nullable().default(null),
     }),
   }),
   proposal: z.object({
@@ -251,12 +296,36 @@ export const EventDetail = z.object({
       draft_only: z.literal(true),
     })
     .nullable(),
+  /** item code -> description (the item reference, `reference/items.parquet`) of the codes shown; empty without it */
+  item_descriptions: z.record(z.string(), z.string()).default({}),
 });
 export type EventDetail = z.infer<typeof EventDetail>;
 
-/** The email's text (optional email_bodies table), only when SHOW_EMAIL_TEXT is on. */
+/** The email's text (`email_bodies`): only with SHOW_EMAIL_TEXT on (the agent answers 404 otherwise). */
 export const EmailText = z.object({ key: z.string(), email_id: z.string(), body: z.string() });
 export type EmailText = z.infer<typeof EmailText>;
+
+/** Cyberplan's proposal per production order of the event (`mrp_moves` known at as_of), beside our estimate. */
+export const MrpProposal = z.object({
+  prod_code: z.string(),
+  prod_item: z.string().nullable(),
+  /** our estimate */
+  new_completion: isoDate.nullable(),
+  /** Cyberplan's (MRP) proposal: never mixed with our estimate */
+  mrp_due: isoDate,
+  mrp_start: isoDate.nullable(),
+  mrp_qty: z.number().nullable(),
+  mrp_exported_on: isoDate,
+});
+export const MrpResponse = z.object({
+  as_of: isoDate,
+  key: z.string(),
+  event_key: z.string(),
+  orders: z.number().int(),
+  with_proposal: z.number().int(),
+  items: z.array(MrpProposal),
+});
+export type MrpResponse = z.infer<typeof MrpResponse>;
 
 export const DecisionResponse = z.object({
   entry_id: z.number().int(),
@@ -297,6 +366,8 @@ export const DecisionEntry = z.object({
   planner_action: z.string(),
   reason: z.string(),
   proposal: z.string(),
+  /** the simulation the decision was recorded in; null/absent = live (17 Nov 2026) */
+  sim_id: z.string().nullable().optional(),
 });
 export type DecisionEntry = z.infer<typeof DecisionEntry>;
 
@@ -338,41 +409,46 @@ export const AssistantAnswer = z.object({
 });
 export type AssistantAnswer = z.infer<typeof AssistantAnswer>;
 
-// ---------------------------------------------------------------- demo mode (synthetic package only)
-export const DEMO_ROLES = ["announced", "predicted", "high_customer_impact", "accept"] as const;
-export const DemoRole = z.enum(DEMO_ROLES);
-export type DemoRole = z.infer<typeof DemoRole>;
+// ---------------------------------------------------------------- customer deliveries at risk (B6)
+export const CONFIDENCES = ["high", "medium", "low"] as const;
 
-export const DemoCase = z.object({
-  role: DemoRole,
-  label: z.string(),
-  label_text: Localized,
+/** One delay item that reaches a customer line (`GET /ui/customer-impact`). */
+export const CustomerLineItem = z.object({
   key: z.string(),
-  event_id: z.number().int(),
-  event_key: z.string().optional(),
-  as_of: isoDate,
+  event_key: z.string(),
   source: Source,
+  order_code: z.string(),
+  supplier: z.string(),
   urgency: Urgency,
-  action: Proposal,
-  customer_lines_hit: z.number().int(),
+  late: z.boolean(),
+  estimated: z.boolean(),
+  link_by_hand: z.boolean(),
 });
-export type DemoCase = z.infer<typeof DemoCase>;
 
-export const DemoCasesResponse = z.object({
-  missing: z.array(DemoRole).default([]),
-  real_data: z.boolean().default(false),
-  anchor: isoDate,
-  window_start: isoDate,
-  window_end: isoDate,
-  cases: z.array(DemoCase),
+/** The day's engine links grouped by customer line; every date and margin is our estimate. */
+export const CustomerLine = z.object({
+  ca: z.string().nullable(),
+  cn: z.string(),
+  cr: z.string().nullable(),
+  customer: z.string().nullable(),
+  customer_due: isoDate.nullable(),
+  new_completion: isoDate.nullable(),
+  worst_slack: z.number().nullable(),
+  late: z.boolean(),
+  confidence: z.enum(CONFIDENCES).nullable(),
+  estimated: z.boolean(),
+  link_by_hand: z.boolean(),
+  links: z.number().int(),
+  items: z.array(CustomerLineItem),
 });
-export type DemoCasesResponse = z.infer<typeof DemoCasesResponse>;
+export type CustomerLine = z.infer<typeof CustomerLine>;
 
-export const DemoResetResponse = z.object({
-  entry_id: z.number().int(),
-  logged_at: z.string(),
-  anchor: isoDate,
-  keys: z.array(z.string()),
-  hidden: z.number().int(),
+export const CustomerImpactResponse = z.object({
+  as_of: isoDate,
+  mode: ArrivalMode,
+  total: z.number().int(),
+  late: z.number().int(),
+  items: z.array(CustomerLine),
+  scope: z.object({ suppliers: z.number().int(), buyer_codes: z.number().int() }).nullable().optional(),
 });
-export type DemoResetResponse = z.infer<typeof DemoResetResponse>;
+export type CustomerImpactResponse = z.infer<typeof CustomerImpactResponse>;

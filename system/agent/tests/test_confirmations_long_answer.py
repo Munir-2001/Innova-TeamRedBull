@@ -8,13 +8,13 @@ import json
 from datetime import date
 from typing import Any
 
-import httpx
 import pytest
 
 from steps.confirmations.prompt import TOO_LONG
 from steps.confirmations.read import ConfirmationReading, read_confirmation
 from steps.confirmations.schema import DOCUMENT_FIELDS, EVIDENCE_MAX, LINE_FIELDS
-from steps.shared.llm.anthropic import FakePdfExtractor, PdfExtractionError
+from steps.shared.llm.haiku import HaikuError, HaikuTimeout
+from steps.shared.llm.provider import FakePdfExtractor, PdfExtractionError
 
 EMAIL_DATE = date(2025, 11, 20)
 PDFS = [("conf.pdf", b"%PDF-1.4 synthetic")]
@@ -38,7 +38,7 @@ def _answer(evidence: str = "N900100A VT-0042 PZ 10 24/11/2025") -> str:
 
 class _Steps:
     """Each call: an exception to raise or an answer to return; tokens set before raising, as
-    the Anthropic extractor does."""
+    `HaikuProvider.extract_json_pdfs` does."""
 
     model = "fake"
 
@@ -70,7 +70,9 @@ def _read(extractor: Any, text: str | None = TEXT) -> ConfirmationReading:
         (PdfExtractionError("x", "refusal"), "PdfExtractionError:refusal"),
         (PdfExtractionError("x", "no_tool_use"), "PdfExtractionError:no_tool_use"),
         (PdfExtractionError("x"), "PdfExtractionError:no_tool_use"),
-        (httpx.ReadTimeout("x"), "ReadTimeout"),
+        (HaikuError("refusal"), "HaikuError:refusal"),
+        (HaikuTimeout("timeout"), "HaikuTimeout:timeout"),
+        (HaikuError("api:RateLimitError:429"), "HaikuError:api:RateLimitError:429"),
     ],
 )
 def test_error_type_and_tokens_without_retry(exc: Exception, error_type: str) -> None:
@@ -91,6 +93,15 @@ def test_cut_answer_is_retried_once_with_short_evidence() -> None:
     assert reading.status == "ok" and reading.retried_too_long and reading.error_type is None
     assert reading.tokens == (10000, 32000)  # both calls
     assert reading.lines_check == "ok" and reading.documents[0].usable
+
+
+def test_the_cloud_provider_cut_is_retried_too() -> None:
+    """`HaikuProvider` raises `HaikuError("max_tokens")` for a cut answer: the same one retry."""
+    extractor = _Steps(HaikuError("max_tokens"), _answer(), tokens=(5000, 16000))
+    reading = _read(extractor)
+    assert len(extractor.users) == 2 and TOO_LONG in extractor.users[1]
+    assert reading.status == "ok" and reading.retried_too_long
+    assert reading.tokens == (10000, 32000)
 
 
 def test_cut_twice_stays_an_extractor_error() -> None:

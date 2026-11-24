@@ -10,6 +10,7 @@ Caches: one `ContractData` per data version (`readmodel.store.signature`), and a
 runs themselves (the package's DuckDB connection is not shared between threads).
 """
 
+import logging
 import threading
 from collections import OrderedDict
 from dataclasses import replace
@@ -35,10 +36,13 @@ from innova_agent.api.events_schemas import (
     EventsResponse,
     GroupFilter,
     LinksResponse,
+    MrpProposal,
+    MrpResponse,
     RiskMeta,
     ScopeInfo,
     SourceFilter,
 )
+from innova_agent.api.items import describe
 from innova_agent.api.ui import as_of_param
 from innova_agent.config import Settings, get_settings
 from innova_agent.demo import latest_reset_id
@@ -46,10 +50,11 @@ from innova_agent.machine import MachineLockError
 from innova_agent.models import AuditLog
 from innova_agent.pipeline.models import DailyRun, DayItem
 from innova_agent.pipeline.options import PipelineOptions
-from innova_agent.pipeline.run import run_daily_triage
+from innova_agent.pipeline.run import last_day_with_items, run_daily_triage
 from innova_agent.readmodel.store import signature
 from innova_agent.roles import Capability
 from innova_agent.scoping import Scope, scoped_run
+from innova_agent.sim_mode import active_sim_id
 from innova_agent.tools import registry
 from innova_agent.tools.context import (
     DECISION_ACTION,
@@ -59,12 +64,14 @@ from innova_agent.tools.context import (
     decision_entity_ids,
     po_line_changed,
 )
-from innova_agent.tools.models import ArrivalMode, LogDecisionOutput
+from innova_agent.tools.models import ArrivalMode, ImpactLink, LogDecisionOutput
+from steps.s09_proposal.value import late_links
 from steps.shared.contract.reader import ContractError
 from steps.shared.data.contract_data import ContractData, open_data
 from steps.shared.llm.provider import build_provider
 
 router = APIRouter(tags=["events"], dependencies=[Depends(require_internal_token)])
+log = logging.getLogger(__name__)
 
 MAX_RUNS = 32
 MAX_LIMIT = 1000
@@ -73,6 +80,7 @@ DataKey = tuple[str, tuple[tuple[str, float], ...]]
 _lock = threading.RLock()
 _data: dict[DataKey, ContractData] = {}
 _runs: OrderedDict[tuple[date, PipelineOptions], DailyRun] = OrderedDict()
+_item_days: dict[PipelineOptions, date | None] = {}
 
 
 def lock() -> threading.RLock:
@@ -87,6 +95,7 @@ def clear_caches() -> None:
             data.close()
         _data.clear()
         _runs.clear()
+        _item_days.clear()
 
 
 def get_data(settings: Annotated[Settings, Depends(get_settings)]) -> ContractData:
@@ -178,16 +187,47 @@ def item_of(run: DailyRun, key: str) -> DayItem:
     return found
 
 
+def item_day(data: ContractData, options: PipelineOptions) -> date | None:
+    """The cached `last_day_with_items` up to the package's last complete day."""
+    with _lock:
+        if options not in _item_days:
+            _item_days[options] = last_day_with_items(data, data.last_complete_day, options)
+        return _item_days[options]
+
+
+def warm_up(settings: Settings) -> None:
+    """Open the package, find Today's default day and run it once, so the first planner call
+    reads cached results. On the live package the first read builds the engine's links for
+    every delay event (~9.5 s, most of it the customer-link climb), more than the web's 10 s
+    limit allows on top of the day's run. Run in a background thread at API start (`api.main`);
+    a request that arrives meanwhile waits on the lock and then reads the same caches, never
+    builds them twice (the web gives `/ui/events-meta`, the call that waits, a longer limit)."""
+    try:
+        data = get_data(settings)
+    except HTTPException as exc:  # no or invalid package: every endpoint answers this 503 itself
+        log.info("warm-up skipped: the package is unavailable (%s)", exc.status_code)
+        return
+    options = PipelineOptions.from_settings(settings)  # mode announced, as the SPA opens
+    day = item_day(data, options)
+    if day is not None:
+        day_run(data, day, options, settings)
+    log.info("warm-up done")
+
+
 @router.get("/ui/events-meta", response_model=EventsMeta)
 def events_meta(data: DataDep, settings: Annotated[Settings, Depends(get_settings)]) -> EventsMeta:
     options = PipelineOptions.from_settings(settings)
     return EventsMeta(
         export_date=data.export_date,
+        data_through=data.data_through,
+        last_complete_day=data.last_complete_day,
+        last_day_with_items=item_day(data, options),
         synthetic=data.synthetic,
         demo_available=data.synthetic or settings.demo_real_data,
         show_email_text=settings.show_email_text and "email_bodies" in data.tables,
         tables=data.tables,
         risk=RiskMeta(scored_by=options.risk_scored_by, selection=options.risk_selection_text),
+        sim_id=active_sim_id(settings),
     )
 
 
@@ -195,6 +235,7 @@ def events_meta(data: DataDep, settings: Annotated[Settings, Depends(get_setting
 def events(
     run: RunDep,
     scope: ScopeDep,
+    settings: Annotated[Settings, Depends(get_settings)],
     mode: ArrivalMode = "announced",
     source: SourceFilter = "all",
     group: GroupFilter = "all",
@@ -205,21 +246,27 @@ def events(
         for i in run.items
         if (source == "all" or i.source == source) and (group == "all" or i.group == group)
     ]
+    shown = kept[:limit]
     return EventsResponse(
         as_of=run.as_of,
         mode=mode,
         summary=run.summary,
-        items=tuple(EventCard.of(i) for i in kept[:limit]),
+        items=tuple(EventCard.of(i) for i in shown),
         scope=None
         if scope is None
         else ScopeInfo(suppliers=len(scope.suppliers), buyer_codes=len(scope.buyer_codes)),
+        item_descriptions=describe(settings.data_dir, (i.event.item for i in shown)),
     )
 
 
 @router.get("/ui/events/{key}", response_model=EventDetail)
-def event_detail(key: str, run: RunDep) -> EventDetail:
-    """The run's item, unchanged, plus `text` (it/en display text of its English strings)."""
-    return EventDetail.of(item_of(run, key))
+def event_detail(
+    key: str, run: RunDep, settings: Annotated[Settings, Depends(get_settings)]
+) -> EventDetail:
+    """The run's item, unchanged, plus `text` (it/en display text of its English strings) and
+    the description of its item."""
+    item = item_of(run, key)
+    return EventDetail.of(item, describe(settings.data_dir, [item.event.item]))
 
 
 @router.get("/ui/events/{key}/email-text", response_model=EmailText)
@@ -250,23 +297,86 @@ MAX_LINKS_PAGE = 5000
 def event_links(
     key: str,
     run: RunDep,
+    settings: Annotated[Settings, Depends(get_settings)],
     mode: ArrivalMode = "announced",
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int | None, Query(ge=1, le=MAX_LINKS_PAGE)] = None,
 ) -> LinksResponse:
     """The item's impact links in engine order; optional paging (`offset`, `limit`), all of
-    them by default. `total` counts them before paging."""
+    them by default. `total` and the customer-line counts are over all links, before paging."""
     item = item_of(run, key)
     links = item.impact.links
     end = None if limit is None else offset + limit
+    page = links[offset:end]
+    lines, late = customer_line_counts(links)
     return LinksResponse(
         as_of=run.as_of,
         mode=mode,
         key=item.key,
         event_id=item.event_id,
         event_key=item.event_key,
-        items=links[offset:end],
+        items=page,
         total=len(links),
+        customer_lines_total=lines,
+        customer_lines_late=late,
+        item_descriptions=describe(
+            settings.data_dir, (code for x in page for code in (x.need_item, x.prod_item))
+        ),
+    )
+
+
+def customer_line_counts(links: tuple[ImpactLink, ...]) -> tuple[int, int]:
+    """(distinct customer lines, of which late) over the links; late is the engine's one rule
+    (`late_links`: a hit link with a negative margin), as Customer deliveries counts it."""
+    lines: dict[tuple[str | None, str, str | None], bool] = {}
+    for link in links:
+        if link.cn is None:
+            continue
+        key = (link.ca, link.cn, link.cr)
+        late = bool(late_links([{"hit": link.hit, "customer_slack": link.customer_slack}]))
+        lines[key] = lines.get(key, False) or late
+    return len(lines), sum(lines.values())
+
+
+@router.get("/ui/events/{key}/mrp", response_model=MrpResponse)
+def event_mrp(key: str, run: RunDep, data: DataDep) -> MrpResponse:
+    """Cyberplan's proposal for the production orders of the item's links (`mrp_moves`, the
+    latest move message exported on or before as_of), next to our estimate of their new
+    completion. Two separate numbers: the engine never reads `mrp_moves`."""
+    item = item_of(run, key)
+    ours: dict[str, ImpactLink] = {}
+    for link in item.impact.links:
+        if link.prod_code is None:
+            continue
+        seen = ours.get(link.prod_code)
+        if seen is None or (link.new_completion or date.min) > (seen.new_completion or date.min):
+            ours[link.prod_code] = link
+    with _lock:
+        moves = data.mrp_moves(ours, run.as_of)
+    items = []
+    for code in sorted(ours):
+        move = moves.get(code.strip().upper())
+        if move is None:
+            continue
+        link = ours[code]
+        items.append(
+            MrpProposal(
+                prod_code=code,
+                prod_item=link.prod_item,
+                new_completion=link.new_completion,
+                mrp_due=move["proposed_due"],
+                mrp_start=move["proposed_start"],
+                mrp_qty=move["qty"],
+                mrp_exported_on=move["exported_on"],
+            )
+        )
+    return MrpResponse(
+        as_of=run.as_of,
+        key=item.key,
+        event_key=item.event_key,
+        orders=len(ours),
+        with_proposal=len(items),
+        items=tuple(items),
     )
 
 
@@ -276,11 +386,19 @@ def event_links(
     dependencies=[Depends(access.require(Capability.ACT_ON_EVENTS))],
 )
 def event_decision(
-    key: str, body: DecisionRequest, run: RunDep, data: DataDep, session: SessionDep
+    key: str,
+    body: DecisionRequest,
+    run: RunDep,
+    data: DataDep,
+    session: SessionDep,
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> DecisionResponse:
-    """Record the planner's decision on the item's proposal (audit log only; nothing sent)."""
+    """Record the planner's decision on the item's proposal (audit log only; nothing sent). In
+    simulation mode the row carries `details.sim_id`."""
     item = item_of(run, key)
-    ctx = ToolContext(data=data, decisions=AuditDecisionLog(session))
+    require_same_event(item, body.event_key)
+    decisions = AuditDecisionLog(session, sim_id=active_sim_id(settings))
+    ctx = ToolContext(data=data, decisions=decisions)
     payload = {
         "event_id": item.event_id,
         "event_key": item.event_key,
@@ -304,6 +422,16 @@ def event_decision(
         event_key=item.event_key,
         proposal=item.proposal.action,
     )
+
+
+def require_same_event(item: DayItem, event_key: str) -> None:
+    """409 when the route's key now names another event than the one the planner saw.
+
+    Route keys are night row numbers (`announced-<event_id>`); after a new night the same key can
+    be another event, so a decision or draft use posted from an open page would land on it.
+    """
+    if event_key != item.event_key:
+        raise HTTPException(status.HTTP_409_CONFLICT, "the item changed since the page was loaded")
 
 
 MAX_DECISIONS = 200
@@ -370,4 +498,5 @@ def _decision_entry(row: AuditLog) -> DecisionEntry:
         planner_action=str(row.details.get("planner_action", "")),
         reason=str(row.details.get("reason", "")),
         proposal=str(row.details.get("proposal", "")),
+        sim_id=str(sim_id) if (sim_id := row.details.get("sim_id")) else None,
     )

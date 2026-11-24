@@ -13,7 +13,7 @@ through `build_delay_events`, then compares the events with the package's `delay
 - line events match on `(email_id, line_no)`, order-level events on `(email_id, a, s, n, r)`;
 - per reference `match_level`: matched, same PO line, same line with another PO line, missing;
   ours-only per our `match_level`; confidence x scope on both sides; agreement on `new_date`,
-  `qty_used` and the slip for the matched rows; the builder's counts; planner groups;
+  `qty_used`, the slip and `item` for the matched rows; the builder's counts; planner groups;
 - the same comparison restricted to the emails the reference has (silver built its table from
   part of the readings only), and our app-only events per the readings' `selection_reason`;
 - a truth proxy from ERP receipts (`d_received` of the PO line): received, received late vs
@@ -69,8 +69,9 @@ _REF_COLUMNS = (
     "new_date",
     "qty_used",
     "slip_days_vs_original",
+    "item",
 )
-_AGREEMENT = ("new_date", "qty_used", "slip_days_vs_original")
+_AGREEMENT = ("new_date", "qty_used", "slip_days_vs_original", "item")
 # |d_received - new_date| in working days: upper bound of each bucket (the last is open)
 GAP_BUCKETS: tuple[tuple[str, int | None], ...] = (
     ("<=3", 3),
@@ -288,6 +289,28 @@ def _sent_at(value: Any) -> datetime | None:
     return found if found.tzinfo is not None else found.replace(tzinfo=UTC)
 
 
+def read_email_rows(path: Path) -> list[dict[str, Any]]:
+    """The mailbox parse's columns the replay and the import use; `from_` only to derive the
+    sender key and domain (To and Cc are never read)."""
+    if not Path(path).is_file():
+        raise ReplayError(f"no emails file at {path}")
+    con = duckdb.connect()
+    try:
+        return _fetch(
+            con,
+            'SELECT i, message_id, thread_id, "date", from_, subject, in_reply_to, body, error '
+            "FROM read_parquet(?)",
+            [str(path)],
+        )
+    finally:
+        con.close()
+
+
+def thread_of(row: dict[str, Any]) -> str:
+    """The row's thread; an email without thread or message id is its own thread."""
+    return str(row["thread_id"] or "").strip() or _msg_id(row["message_id"]) or f"email:{row['i']}"
+
+
 def _stored_line_nos(
     line_nos: dict[str, list[int]] | None, email_id: str, readings: dict[str, V3Reading]
 ) -> tuple[int, ...] | None:
@@ -305,19 +328,8 @@ def load_emails(
     """An `EmailInput` for every email with a send date; `in_reply_to` becomes the `email_id`
     of the email with that message id ('' when unknown). `line_nos` are the stored line numbers
     per reading, so the builder keeps them in the event key."""
-    if not Path(path).is_file():
-        raise ReplayError(f"no emails file at {path}")
     counts: Counter[str] = Counter()
-    con = duckdb.connect()
-    try:
-        rows = _fetch(
-            con,
-            'SELECT i, message_id, thread_id, "date", from_, subject, in_reply_to, body, error '
-            "FROM read_parquet(?)",
-            [str(path)],
-        )
-    finally:
-        con.close()
+    rows = read_email_rows(path)
     by_message: dict[str, str] = {}
     for row in rows:
         mid = _msg_id(row["message_id"])
@@ -342,10 +354,7 @@ def load_emails(
             EmailInput(
                 email_id=email_id,
                 sent_at=sent_at,
-                # an email without thread or message id is its own thread
-                thread_id=str(row["thread_id"] or "").strip()
-                or _msg_id(row["message_id"])
-                or f"email:{email_id}",
+                thread_id=thread_of(row),
                 in_reply_to=reply_to,
                 sender_key=sender_key(row["from_"], sender_cfg),
                 sender_domain=sender_domain(row["from_"]),
@@ -404,6 +413,8 @@ def _same(a: Any, b: Any) -> bool:
         b = b.date()
     if isinstance(a, int | float) and isinstance(b, int | float):
         return float(a) == float(b)
+    if isinstance(a, str) and isinstance(b, str):
+        return a.strip().upper() == b.strip().upper()  # codes compare on upper(trim())
     return bool(a == b)
 
 
@@ -814,7 +825,7 @@ def render(summary: dict[str, Any]) -> str:
         "",
         *_table(
             ["column", "equal", "of"],
-            ((c, a[c], a["joined"]) for c in ("new_date", "qty_used", "slip_days_vs_original")),
+            ((c, a[c], a["joined"]) for c in _AGREEMENT),
         ),
         *_fair_section(summary["on_reference_emails"]),
         *_receipt_section(summary["receipt_proxy"]),

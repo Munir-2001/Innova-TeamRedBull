@@ -8,6 +8,10 @@
 
 Rows are plain dicts keyed by the column names in `schema.py` (links in, impact rows out),
 dates are `datetime.date`, missing = None. Stock is unknown = 0: only supply arrivals count.
+
+Post-parity (stock, #1): with `cfg.stock_mode = on` and a known reading, the usable stock is one
+more arrival on the as_of day, in the run with the delay AND in the baseline. So stock never
+creates delay days by itself: it only changes which demands wait for the delayed line.
 """
 
 from datetime import timedelta
@@ -22,6 +26,7 @@ from steps.s04_new_date.arrival import (
     event_qty,
 )
 from steps.s05_stock_and_other_supply.shortage import _level1
+from steps.s05_stock_and_other_supply.stock import StockReading
 from steps.s06_production_orders.production import _propagate, set_new_completions
 from steps.s07_customer_orders.margin import (
     NO_TERMS,
@@ -59,22 +64,36 @@ def impact_event(
     cfg: EngineConfig,
     slip: Reslip | None = None,
     margin: MarginTerms = NO_TERMS,
+    stock: StockReading | None = None,
 ) -> tuple[list[Row], Row]:
     """One event -> (impact_link rows, impact_event row). `other` = the item's other open PO
     lines (arrival, qty); `links` = the event's supply_demand_links rows; `slip` = the
     supplier's re-slip known at as_of (risk mode), see `reslip`; `margin` = the families and
-    T2 terms the post-parity margin step reads (`cfg.margin_t2`, see `reference.margin`)."""
+    T2 terms the post-parity margin step reads (`cfg.margin_t2`, see `reference.margin`);
+    `stock` = the event's stock reading (`s05.stock`), ignored unless `cfg.stock_mode` is on."""
     event_id, as_of = event["event_id"], event["as_of"]
+    if cfg.stock_mode != "on":
+        stock = None
     if not links:
-        return [], _no_demand_row(event)
+        return [], _no_demand_row(event, stock)
     delayed, base = delayed_arrivals(event, cfg, slip)
     new_arr = arrival_date(event["new_date"], event, cfg, slip)
     horizon_end = as_of + timedelta(days=cfg.cover_horizon_days)
-    d1 = set_new_completions(_level1(links, other + delayed, other + base, horizon_end))
+    on_hand = _stock_arrival(event, stock)
+    d1 = set_new_completions(
+        _level1(links, on_hand + other + delayed, on_hand + other + base, horizon_end)
+    )
     rows = d1 + _propagate(links, d1)
     out_links = [_link_row(event_id, r, cfg, margin) for r in rows]
-    proposal = _proposal(d1, out_links, event_qty(event), new_arr)
-    return out_links, _event_row(event, out_links, d1, proposal)
+    proposal = _proposal(d1, out_links, event_qty(event), new_arr, bool(on_hand))
+    return out_links, _event_row(event, out_links, d1, proposal, stock)
+
+
+# Step 5 · Stock and other supply:
+def _stock_arrival(event: Row, stock: StockReading | None) -> list[Arrival]:
+    """The usable stock as one arrival on the as_of day; none when unknown or nothing is left."""
+    usable = stock.usable if stock is not None else None
+    return [(event["as_of"], usable)] if usable is not None and usable > 0 else []
 
 
 # Step 7 · Customer orders:

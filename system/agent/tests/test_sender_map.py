@@ -247,3 +247,26 @@ def test_deterministic_regardless_of_add_order() -> None:
         rng.shuffle(shuffled)
         assert answers(shuffled) == expected
     assert answers(list(reversed(evidence))) == expected
+
+
+SHARED_CFG = SenderConfig(shared_domains=("mail.example",))
+
+
+@pytest.mark.parametrize(
+    ("case", "key", "cfg", "learned"),
+    [
+        ("empty key: pooled as before", "", DOMAIN, True),
+        ("shared domain listed", "mail.example", SHARED_CFG, False),
+        ("shared domain listed, other case", "MAIL.example", SHARED_CFG, False),
+        ("not listed: learned as before", "mail.example", DOMAIN, True),
+    ],
+)
+def test_empty_and_shared_keys_never_learned_or_answered(
+    case: str, key: str, cfg: SenderConfig, learned: bool
+) -> None:
+    # two emails for A1 map a sender; the spread over four accounts flags a forwarder
+    mapped = _history(_ev(key, (D1, ONE), (D1, ONE)), cfg)
+    spread = _history([(key, sent, accounts) for _, sent, accounts in SPREAD], cfg)
+    assert mapped.ignores(key) is not learned, case
+    assert mapped.accounts_for(key, D2) == (ONE if learned else frozenset()), case
+    assert spread.is_forwarder(key, D3) is learned, case

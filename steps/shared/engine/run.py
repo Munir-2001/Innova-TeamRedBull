@@ -29,11 +29,17 @@ from steps.pipeline.build_links import build_links
 from steps.pipeline.impact_event import impact_event
 from steps.s03_po_line.events import build_events
 from steps.s04_new_date.arrival import Arrival, History, Reslip, reslip
+from steps.s05_stock_and_other_supply.stock import StockReading, stock_readings, stock_span
 from steps.s05_stock_and_other_supply.supply import other_supply
 from steps.s07_customer_orders.margin import NO_TERMS, MarginTerms, load_margin_terms
 from steps.shared.contract.reader import ContractPackage, open_contract
 from steps.shared.engine.checks import link_checks
-from steps.shared.engine.invariants import CHECKS, InvariantError, check_invariants
+from steps.shared.engine.invariants import (
+    CHECKS,
+    InvariantError,
+    check_invariants,
+    checks_for,
+)
 from steps.shared.engine.schema import (
     IMPACT_EVENT_COLUMNS,
     IMPACT_LINK_COLUMNS,
@@ -65,6 +71,7 @@ class RunResult:
     invariant_problems: tuple[str, ...]  # "name: N rows" per broken invariant; empty = all hold
     synthetic: bool  # the package's manifest flag: false means the rows are real data
     out_dir: Path | None
+    stock: Named = ()  # STOCK_MODE=on: the table's span and the events per stock_note; else empty
 
 
 # Step 6 · Production orders:
@@ -89,10 +96,16 @@ def run_reference(
         checks = tuple(link_checks(con, events, links))
         history = _reslip_history(con) if cfg.arrival == "risk" else None
         margin = load_margin_terms(con, package.tables) if cfg.margin_t2 != "off" else NO_TERMS
+        # the stock table is opened only in stock mode: `off` (parity) never reads it
+        stock: dict[int, StockReading] | None = None
+        span: tuple[date | None, date | None] = (None, None)
+        if cfg.stock_mode == "on":
+            stock = stock_readings(con, events, cfg, package.tables)
+            span = stock_span(con, package.tables)
     finally:
         con.close()
-    impact_links, impact_events = _impact_all(events, links, other, cfg, history, margin)
-    problems = tuple(check_invariants(events, links, impact_links, impact_events))
+    impact_links, impact_events = _impact_all(events, links, other, cfg, history, margin, stock)
+    problems = tuple(check_invariants(events, links, impact_links, impact_events, cfg.stock_mode))
     backtest = _backtest(impact_links, impact_events)
     result = RunResult(
         events,
@@ -104,6 +117,7 @@ def run_reference(
         problems,
         package.synthetic,
         out_dir,
+        _stock_facts(span, stock),
     )
     if out_dir is not None:
         _write(result, package, cfg, out_dir, aggregates_only)
@@ -141,6 +155,7 @@ def _impact_all(
     cfg: EngineConfig,
     history: tuple[History, ...] | None,
     margin: MarginTerms = NO_TERMS,
+    stock: dict[int, StockReading] | None = None,
 ) -> tuple[pa.Table, pa.Table]:
     links_by = _group(links.to_pylist())
     other_by = _group(other.to_pylist())
@@ -158,12 +173,36 @@ def _impact_all(
             cfg,
             slip,
             margin,
+            stock.get(event_id) if stock is not None else None,
         )
         link_rows.extend(out_links)
         event_rows.append(out_event)
     return (
         _to_table(link_rows, IMPACT_LINK_COLUMNS),
         _to_table(event_rows, IMPACT_EVENT_COLUMNS),
+    )
+
+
+# Step 5 · Stock and other supply:
+def _stock_facts(
+    span: tuple[date | None, date | None], stock: dict[int, StockReading] | None
+) -> Named:
+    """The report's stock lines: the table's span and the number of events per note."""
+    if stock is None:
+        return ()
+    counts: dict[str, int] = defaultdict(int)
+    for reading in stock.values():
+        counts[reading.note] += 1
+    return (
+        ("stock table: first snapshot", span[0]),
+        ("stock table: last day", span[1]),
+        ("events with stock known", sum(r.known for r in stock.values())),
+        ("events with stock known and positive", sum((r.on_hand or 0) > 0 for r in stock.values())),
+        (
+            "events with stock reduced by overdue demand",
+            sum(r.known and r.overdue > 0 and (r.on_hand or 0) > 0 for r in stock.values()),
+        ),
+        *((f"stock_note = {note}", n) for note, n in sorted(counts.items())),
     )
 
 
@@ -294,10 +333,27 @@ def _cell(value: object) -> str:
     return str(value).replace("|", "\\|").replace("\n", " ")
 
 
-def _invariant_lines(problems: tuple[str, ...]) -> list[str]:
+def _invariant_lines(problems: tuple[str, ...], stock_mode: str) -> list[str]:
     if not problems:
-        return [f"all {len(CHECKS)} passed"]
+        stock = len(checks_for(stock_mode)) - len(CHECKS)
+        return [f"all {len(CHECKS)} passed, and the {stock} stock checks"]
     return [f"- {problem}" for problem in problems]
+
+
+def _stock_line(cfg: EngineConfig) -> str:
+    if cfg.stock_mode != "on":
+        return "off (never read: stock unknown = worst case, parity)"
+    overdue = "served first" if cfg.stock_overdue else "ignored"
+    return (
+        f"on (reconstructed stock, our estimate; max age {cfg.stock_max_age_days} days; "
+        f"overdue open demand {overdue})"
+    )
+
+
+def _stock_section(result: RunResult) -> list[str]:
+    if not result.stock:
+        return []
+    return ["## Stock (our estimate)", "", *_md_table(("name", "value"), result.stock), ""]
 
 
 def render_report(result: RunResult, package: ContractPackage, cfg: EngineConfig) -> str:
@@ -312,6 +368,7 @@ def render_report(result: RunResult, package: ContractPackage, cfg: EngineConfig
         f"- margin T2: {cfg.margin_t2}"
         + (" (reference slack, parity)" if cfg.margin_t2 == "off" else ""),
         f"- ship days: {'working days' if cfg.workdays == 'on' else 'calendar days (parity)'}",
+        f"- stock: {_stock_line(cfg)}",
         f"- contract version: {package.manifest.get('contract_version')} ({kind})",
         f"- export date: {package.manifest.get('export_date')}",
         f"- run date: {date.today().isoformat()}",
@@ -328,9 +385,10 @@ def render_report(result: RunResult, package: ContractPackage, cfg: EngineConfig
         "",
         *_md_table(("name", "value"), result.backtest),
         "",
+        *_stock_section(result),
         "## Invariants",
         "",
-        *_invariant_lines(result.invariant_problems),
+        *_invariant_lines(result.invariant_problems, cfg.stock_mode),
         "",
     ]
     return "\n".join(lines)

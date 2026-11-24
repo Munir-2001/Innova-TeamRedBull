@@ -3,7 +3,8 @@
 ## Branches
 
 - **`main` is the project.** It always holds the latest working version, and `make test` passes on it. Nobody pushes to it directly; everything arrives through a pull request.
-- **One short branch per change**, made from `main`, named after its kind:
+- **`dev` is where work merges.** Every pull request goes against `dev`; `dev` goes to `main` after a run-through.
+- **One short branch per change**, made from `dev`, named after its kind:
 
   | Prefix | For |
   |---|---|
@@ -23,17 +24,17 @@ First time here? [docs/setup.md](docs/setup.md) gets you from a fresh clone to a
 
 ```bash
 make hooks                                  # once per clone: the real-data guard before every commit
-git switch main && git pull                 # start from the latest main
+git switch dev && git pull                  # start from the latest dev
 git switch -c fix/short-name                # your branch
 # ... work, commit (conventional commits: feat: / fix: / docs: ...)
 make test                                   # lint, mypy, pytest, vitest, playwright: must pass
 git push -u origin fix/short-name
-gh pr create --base main                    # say what and why; link the issue (#12)
+gh pr create --base dev                     # say what and why; link the issue (#12)
 ```
 
 - **Review:** one teammate looks at the PR before merge.
 - **Merge:** squash for a branch with small fixup commits; a merge commit when the individual commits matter, e.g. hashes quoted in issues.
-- **Long-lived branches:** if your branch falls behind `main`, rebase it (`git pull --rebase origin main`) before asking for review. Never keep a branch for more than a few days.
+- **Long-lived branches:** if your branch falls behind `dev`, rebase it (`git pull --rebase origin dev`) before asking for review. Never keep a branch for more than a few days.
 
 ## Rules that never bend
 
@@ -43,6 +44,7 @@ gh pr create --base main                    # say what and why; link the issue (
 - **Decisions are deterministic code with tests.** The LLM only extracts and drafts, behind the provider interface; tests use the fake provider.
 - **Every engine function takes `as_of`** and reads nothing known after it.
 - **Record non-obvious choices** in `docs/reference/decisions.md` and progress in `docs/reference/progress.md`.
+- **GitHub is the single source of truth.** Every change goes through a PR against `dev`; issues close only through merged PRs (#17).
 - **Status lives in the GitHub issues.** Keep a status label and a "Current status" on each, with aggregates only.
 
 ## Current vs archive

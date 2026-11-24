@@ -185,7 +185,8 @@ This is the package of §3: silver's data folder, or a copy of it shared under t
    - `output_root`: where packages go, e.g. `/srv/innova/data`;
    - `export.source.url`: the **read-only** ERP / Cyberplan source, without the password: `postgresql+psycopg://<readonly_user>@<erp_host>:5432/<erp_db>`; `password_env: ERP_READONLY_PASSWORD`;
    - `export.tables`: one view (or one `SELECT`) per contract table; `export.synthetic: false`;
-   - `extract.mailbox`: `kind: mbox` (or `maildir`) and its path; `provider: fake` unless the GPU is free; `own_domains`;
+   - `extract.mailbox`: `kind: mbox` (or `maildir`) and its path; `provider: ollama` when the GPU is free; `own_domains`. On real data a night with `extract` and `provider: fake` is refused (the fake reading would mark real mail as read for good): run `--steps export,score` while the GPU is busy;
+   - PDF attachments: leave `extract.read_pdfs` off (the default, body-only prompt `v3`, context window 6,144) until the evaluation run (#4) is scored. With `read_pdfs: true` the night reads the text layer of the emails' own PDFs with pdfplumber (installed with the agent; no OCR) and uses prompt `v3pdf` with a context window of 16,384. PDFs inside a forwarded email are context only, never evidence for a date. `extract.num_ctx` overrides both windows;
    - `score.model_card`: silver's model card (`docs/reference/nightly.md` §4).
 2. Run it:
 
@@ -254,6 +255,8 @@ make reload-data                       # the API now serves the new night
   ```
 
 What Innova IT installs and grants (read-only views, mailbox `Mail.Read`, backups, reverse proxy): [`docs/reference/deploy/innova-onprem.md`](reference/deploy/innova-onprem.md). Every nightly step in detail: [`docs/reference/nightly.md`](reference/nightly.md).
+
+**Our own stores (optional, off by default).** `stores.root` (mail, readings and run catalog DuckDB files), `originals_registry` (checksums verified before every night) and `extract.readings: v2` are commented out in the example config. To move a machine to them: register the originals, run `make readings-import`, set `stores.root` and `extract.readings: v2`, and only then `delay_events.source: store` with its `reading_key`. Order and details: [`docs/reference/nightly.md`](reference/nightly.md) §3b. Keep `stores.root` outside the repo: the stores hold real mail.
 
 **Tests.** The nightly tests run on generated test fixtures: `system/agent/tests/nightly_helpers.py` builds a fake ERP source (`build_erp_source`: the fixture package behind `V_ERP_*` views in a DuckDB file), a fixture mbox (`write_mbox`) and a tiny model card (`train_card`); `system/agent/tests/test_nightly_runner.py` shows the config they need.
 
