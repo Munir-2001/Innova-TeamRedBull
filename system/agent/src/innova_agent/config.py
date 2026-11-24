@@ -160,6 +160,11 @@ class Settings(BaseSettings):
         description="Simulation mode: the simulation folder under SIM_ROOT (its sim_id); "
         "empty = off.",
     )
+    confirmations_store: str = Field(
+        default="",
+        description="The confirmations store (`<stores.root>/confirmations.duckdb` of the nightly) "
+        "the Confirmations list reads, read-only and under the machine lock; empty = no list.",
+    )
     show_email_text: bool = Field(
         default=False,
         description="Show the email text (optional email_bodies table) in the event detail; "
