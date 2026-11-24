@@ -41,7 +41,7 @@ import io
 import logging
 import re
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from email.message import Message
 from typing import Literal
@@ -190,6 +190,12 @@ def pdf_attachments(msg: Message, max_pages: int = MAX_PAGES) -> tuple[PdfText, 
         pdf = read_pdf(data, str(part.get_filename() or "attachment.pdf"), max_pages)
         out.append(replace(pdf, origin="forwarded") if forwarded else pdf)
     return tuple(out)
+
+
+def own_pdf_text(pdfs: Iterable[PdfText]) -> str:
+    """The text dates and quantities are confirmed against: the email's own PDFs only. A
+    forwarded PDF is context: an old date in it must never pass as a new promise."""
+    return "\n".join(p.text for p in pdfs if p.origin == "own")
 
 
 def relevance(pdf: PdfText) -> int:

@@ -3,9 +3,7 @@ import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { canAccess, ROUTE_ROLES } from "@/lib/roles";
-
-const APP_DIR = path.resolve(import.meta.dirname, "../../src/app/(app)");
+const APP_DIR = path.resolve(import.meta.dirname, "../../src/app");
 
 function pages(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -15,28 +13,13 @@ function pages(dir: string): string[] {
   });
 }
 
-function routeOf(file: string): string {
-  const rel = path.relative(APP_DIR, path.dirname(file)).split(path.sep).filter(Boolean);
-  return `/${rel.filter((seg) => !seg.startsWith("(")).join("/")}`;
-}
-
-describe("every app page is guarded", () => {
-  const files = pages(APP_DIR);
-
-  it("finds the app pages", () => {
-    expect(files.length).toBeGreaterThanOrEqual(7);
+/** Only the sign-in and forbidden pages remain; every screen is the system/ui app at /ui. */
+describe("system/web renders no screen of its own", () => {
+  it("has the login and forbidden pages only", () => {
+    expect(pages(APP_DIR).map((f) => path.relative(APP_DIR, f)).sort()).toEqual(["forbidden/page.tsx", "login/page.tsx"]);
   });
 
-  it.each(files.map((f) => [routeOf(f), f]))("%s calls a guard covering its route", (route, file) => {
-    const source = readFileSync(file, "utf8");
-    const guard = /requireAccess\("([^"]+)"\)/.exec(source)?.[1];
-    if (!guard) {
-      expect(source, `${file} must call requireAccess(...) or requireUser()`).toContain("requireUser()");
-      return;
-    }
-    // The guarded path is the page route itself, or its parent for dynamic segments.
-    const staticRoute = route.replace(/\/\[[^\]]+\]/g, "");
-    expect(staticRoute === guard || staticRoute.startsWith(`${guard}/`) || route === guard, `${route} guarded by ${guard}`).toBe(true);
-    expect(Object.keys(ROUTE_ROLES).some((r) => canAccess(guard, "admin") && (guard === r || guard.startsWith(`${r}/`)))).toBe(true);
+  it("the forbidden page needs a signed-in user", () => {
+    expect(readFileSync(path.join(APP_DIR, "forbidden/page.tsx"), "utf8")).toContain("requireUser()");
   });
 });

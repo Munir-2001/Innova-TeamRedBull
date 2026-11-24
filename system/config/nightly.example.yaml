@@ -8,6 +8,15 @@ output_root: /srv/innova/data
 # log_file: /srv/innova/data/logs/nightly.jsonl   # default: <output_root>/logs/nightly.jsonl
 keep_packages: 7
 
+# Our own stores (docs/reference/nightly.md, "Stores"); all off when unset, the night is then
+# exactly as before. root holds mail.duckdb, readings.duckdb and catalog.duckdb; with a root
+# every night is recorded in catalog.duckdb.
+# stores:
+#   root: /srv/innova/stores
+# Checksums of the originals (innova-agent originals register); verified before every night,
+# a missing or changed file fails the night and keeps `current`.
+# originals_registry: /srv/innova/originals/REGISTRY.json
+
 export:
   source:
     # SQLAlchemy URL of the READ-ONLY source. Supported read-only switches: postgresql,
@@ -17,6 +26,7 @@ export:
     password_env: ERP_READONLY_PASSWORD   # the password is read from this env variable
     trust_readonly_login: false
   synthetic: false
+  # fresh_within_days: 7  # data ending further behind as_of: export_date = the data's last day
   # One entry per contract table (docs/reference/contract_v3_schema.md): `view` (SELECT * FROM view) or
   # `sql` (one SELECT/WITH statement). Columns must carry the contract names; extra columns
   # are ignored. stock_projection and risk_scores are optional.
@@ -43,12 +53,20 @@ extract:
     kind: mbox            # mbox | maildir (imap | graph: TODO, not implemented)
     path: <path/to/purchasing.mbox>
   # store: <output_root>/extraction/extract.duckdb (default)
-  provider: fake          # fake (no LLM) | ollama (only when the GPU is free)
+  provider: fake          # fake (no LLM) | ollama (only when the GPU is free) | haiku (cloud)
+  # On data not marked synthetic a night with extract is refused with provider fake (on every
+  # machine), and the mailbox path is under the machine lock like the package.
+  # haiku goes through the cloud guard before any step (.env: CLOUD_LLM_CONSENT, intake in
+  # CLOUD_LLM_AGENTS, ANTHROPIC_API_KEY; `uv sync --extra cloud`) and needs: `model` set to the
+  # cloud model, `readings: v2` (with stores.root) and a bound, `limit` or `since`.
   model: qwen2.5:14b
   ollama_url: http://localhost:11434
   timeout_s: 600
   own_domains: [<innova_mail_domain>]   # mails from these domains are context, never read
   max_attempts: 3
+  # provider_down_after: 3   # this many provider errors in a row fail the step; not stored, read again next night.
+  #                          #   Timeouts with a live provider are the emails' failures: stored (one group,
+  #                          #   again after an answer); at most 2x this many with no answer between them
   # limit: 200            # max emails per night
   # since: 2026-11-01     # ignore older emails
   run_id: nightly_v3
@@ -57,6 +75,8 @@ extract:
   # pdf_max_pages: 60     # PDF attachments with more pages are not read (catalogues)
   # num_ctx: 6144         # Ollama context window (tokens); default 6144 body only, 16384 with
   #                       #   read_pdfs; a longer prompt is cut silently
+  # readings: legacy      # legacy = extraction/extract.duckdb; v2 = mail + readings stores
+  #                       #   under stores.root (needs stores.root)
   # Email line -> PO line linking. Defaults are silver's measured values; omit to keep them.
   linking:
     candidate_window_days: 30
@@ -81,11 +101,16 @@ extract:
     forwarder_max_top_share: 0.5  # ... with no account above this share
     forwarder_overrides: []       # sender keys always treated as forwarders
     supplier_overrides: {}        # {<sender_key>: [<supplier_account>, ...]}
+    # Domains several suppliers write from: never learned or answered (as a missing From).
+    shared_domains: []            # e.g. [mail-provider.example, group-common.example]
 
 # Where the package's delay_events come from: export (silver's table, the tables entry above)
 # or store (the app's own linking, from the extraction store; switch only after link-replay).
+# source: store needs extract.readings: v2, stores.root and the reading key of the readings to
+# link (e.g. the imported ones, or the nightly's own: provider/model of extract, prompt v3|v3pdf).
 delay_events:
   source: export
+  # reading_key: {provider: ollama, model: qwen2.5:14b, prompt_version: v3}
 
 score:
   model_card: <path/to/risk_v2/card.json>   # see docs/reference/nightly.md, "Model card"

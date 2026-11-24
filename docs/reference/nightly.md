@@ -7,6 +7,8 @@ innova-agent nightly --config nightly.yaml [--steps export,extract,score] [--as-
 make nightly CONFIG=path/to/nightly.yaml [STEPS=export,score] [AS_OF=2026-11-02]
 ```
 
+Without `--as-of` the day is today in Rome. One run at a time: a run holds `<output_root>/.lock`; a second one is refused (exit 2) and writes nothing.
+
 Code: `system/agent/src/innova_agent/nightly/` (runner, CLI), `steps/shared/nightly/` (config, analytics), `steps/s01_email_in` (export, package, sqlguard, mailbox), `steps/s02_delay_event`, `steps/s03_po_line/link.py`, `steps/s08_supplier_score`. Example config: `system/config/nightly.example.yaml` (placeholders only).
 
 **Install the scoring dependencies**: `uv sync --extra risk` (xgboost, scikit-learn, joblib). `make nightly` already passes `--extra risk`. On macOS, xgboost also needs the OpenMP runtime: `brew install libomp`.
@@ -14,7 +16,7 @@ Code: `system/agent/src/innova_agent/nightly/` (runner, CLI), `steps/shared/nigh
 **What the jobs never do:**
 - write to the ERP, Cyberplan or the mailbox
 - send email
-- call the network, except Ollama on localhost when `extract.provider: ollama`
+- call the network, except Ollama on localhost when `extract.provider: ollama`, and the Anthropic API when `extract.provider: haiku` (through the cloud guard only; §2, "The cloud provider")
 - put an email body, subject, sender or data value in a log
 
 ## 1. Layout and runner
@@ -26,10 +28,12 @@ Everything the jobs write lives under `output_root`:
 | `packages/<run_id>/contract/` | One contract package per successful night: the parquet files and `MANIFEST.json` (`docs/reference/contract_v3_schema.md`) |
 | `packages/<run_id>/innova_analytics.duckdb`, `emails/`, `model/`, `MANIFEST.json` | The app's analytics store, derived from the package by the `analytics` step (§1a) |
 | `current -> packages/<run_id>` | A relative symlink. **Point the app's `DATA_DIR` here**, and run `make reload-data` after each night |
-| `extraction/extract.duckdb` | The insert-only extraction store (§3) |
+| `extraction/extract.duckdb` | The insert-only extraction store (§3), with `extract.readings: legacy` (the default) |
+| `<stores.root>/mail.duckdb`, `readings.duckdb`, `catalog.duckdb` | Our own stores (§3b), only when `stores.root` is set; may live outside `output_root` |
 | `logs/nightly.jsonl` | One JSON line per step: `run_id`, `as_of`, `step`, `status`, `seconds`, `counts` or `error` |
 
 **Order of work**
+0. The run takes `<output_root>/.lock`. With `originals_registry` set, every registered original is re-hashed first (§3b); a missing or changed file fails the night before anything is read.
 1. The night's package is built in a new folder: by `export`, or, when only `score` runs, as a copy of `current`.
 2. `extract` reads the mail and writes to the store. It links against the new package, or against `current` when there is no new package.
 3. `events`, only with `delay_events.source: store` and a new package: rebuilds the package's `delay_events` from the stored readings (§3a). With `source: export` (the default) there is no `events` step and the package is the export's, byte for byte.
@@ -38,6 +42,7 @@ Everything the jobs write lives under `output_root`:
 6. The package is checked with the contract reader (`check_package`), and the store must open (`DataStore`).
 7. `current` is replaced by `os.replace` of a fresh symlink. This is atomic on POSIX.
 8. Packages beyond `keep_packages` are pruned, never the current one.
+9. With `stores.root` set, each step's status, counts and seconds went into `catalog.duckdb` as it ended, and the run's row is written last, `ok` or `failed` (§3b).
 
 **After the switch**, `make reload-data` recreates the agent API container: Docker resolves the `current` symlink when a container is created, so a restart alone keeps yesterday's package.
 
@@ -70,7 +75,7 @@ Email ids are the contract's numeric ids; a non-numeric id gets 10^12 + its rank
 - the source database named by `export.source.url` (a SQLAlchemy URL; the password comes from the environment variable named in `password_env`)
 - one query per contract table: `view: schema.name` (`SELECT * FROM` it) or `sql:` (one SELECT/WITH statement)
 
-**Writes:** `packages/<run_id>/contract/*.parquet` and `MANIFEST.json`, with `export_date = as_of`, `synthetic` from the config, and `source: nightly-export`. Then it runs the contract check.
+**Writes:** `packages/<run_id>/contract/*.parquet` and `MANIFEST.json`, with `run_date = as_of`, `data_through` (the latest order / receipt / completion / shipment date not after as_of) and `export_date` = `data_through` when that is more than `export.fresh_within_days` (default 7) behind as_of, else as_of (data-contract B14); `synthetic` from the config, and `source: nightly-export`. Then it runs the contract check.
 
 With `delay_events.source: store`, `delay_events` needs no view and is not read even when one is configured. The contract check then runs in the `events` step, once the table is written (§3a).
 
@@ -97,21 +102,25 @@ With `delay_events.source: store`, `delay_events` needs no view and is not read 
 
 | Table | One row per | Notes |
 |---|---|---|
-| `extract_runs` | attempt (`message_id`, `attempt`) | `status` ok/failed, `error` = a reason code (`provider_error:<Class>`, `invalid_json`, `invalid_output:<field>/<type>`, `missing_date`, `error:<Class>`), the reading's fields, `raw_json`, `seconds` |
+| `extract_runs` | attempt (`message_id`, `attempt`) | `status` ok/failed, `error` = a reason code (`provider_error:<Class>`, `model_stop:<reason>`, `invalid_json`, `invalid_output:<field>/<type>`, `missing_date`, `error:<Class>`), the reading's fields, `raw_json`, `seconds` |
 | `extract_lines` | extracted line (`message_id`, `line_no`) | The cleaned line (dates, `date_status`, `qty_status`, `split_status`, order number), the picked PO line, `match_level`, `match_confidence`, `qty_scope`, `qty_used`, `usable` |
 | `link_candidates` | candidate PO line per extracted line | `rank` (1 = the pick), level, confidence, hit flags |
 | view `delay_events_v` | usable line | A confirmed new date and a high or medium link, as silver's line-level `delay_events` |
 
 **Per email** (silver's `llm_v3.py`, then `build_delay_events.py`):
 1. **User prompt.** Email date and weekday, subject, up to 2 earlier thread messages (most recent first, 800 characters, "from Innova" when the sender's domain is in `own_domains`), and the cut body (quoted history dropped, 6,000 characters, `truncated` flag).
+   - **PDF attachments** (prompt `v3pdf`, only with `extract.read_pdfs: true`; off by default until the evaluation run, #4). The text layer of each PDF is read with pdfplumber, page by page, only for the emails read that night and the earlier messages of their threads. A PDF with more than `extract.pdf_max_pages` (60) pages is not read; one without usable text is marked unreadable, never guessed. Cleaning drops terms pages, repeated headers and legal, bank and contact lines, never a line with order data (`steps/s01_email_in/attachments.py`).
+   - **Own vs forwarded.** A PDF attached to the email itself is `own`. A PDF inside a forwarded email is `forwarded`: context only. The prompt adds the email's own PDFs first, most relevant first (confirmations, delivery notes), sharing the budget fairly; the thread messages' PDFs are context.
+   - With PDFs off, the prompt is `v3` (body only), as silver's run.
 2. **One `extract_json` call** with the v3 JSON schema, through a third protocol in `llm/provider.py`, `JsonExtractor`:
    - `OllamaProvider` posts `/api/chat` with `format` = the schema, temperature 0, `num_ctx` from `extract.num_ctx` (default 6,144 body only, as silver's `ask()`; 16,384 with `read_pdfs`, where 6,144 is too small) and `keep_alive` 1h, as silver's `ask()` does. Ollama's token counts are stored per email (`prompt_tokens`, `ctx_full`). Whether those counts hold with a long prompt (prompt cache, cut prompt) is checked once with `cd system/agent && uv run python scripts/check_ollama_tokens.py` (invented text only, GPU free; not yet run, see progress.md).
+   - `HaikuProvider` (`extract.provider: haiku`) sends the same system prompt, user prompt and schema as structured output. It is built by the runner, never by the step ("The cloud provider" below).
    - `FakeProvider` returns a valid reading with no facts.
    - `ScriptedExtractor` (`llm/scripted.py`) replays a script in tests.
 3. **Validation.** The output is validated by the pydantic `V3Reading`. A failure is recorded with the field names, never the values.
 4. **Cleaning** (`clean.py`):
    - dates outside the window are nulled
-   - the new date is confirmed against the text (explicit / relative / recomputed)
+   - the new date is confirmed against the text (explicit / relative / recomputed). A date found only in the email's own PDFs is `explicit_pdf`; one found only in the thread or in a forwarded PDF is never confirmed. In the package's `delay_events`, `explicit_pdf` is written as `explicit` (Part A has no `explicit_pdf`; `data-contract.md` B13). The `events` step gets the own PDFs' text too (`EmailInput.pdf_text`, from the mail store)
    - the quantity is checked in the text
    - partial-split check
    - order-number parse
@@ -124,8 +133,26 @@ With `delay_events.source: store`, `delay_events` needs no view and is not read 
 **Resumable:**
 - A message-id with an `ok` row is never read again.
 - A failed email is retried on the next run, up to `max_attempts` (default 3).
+- **Provider down** (17 Nov 2026): before reading, the step asks the provider's `status()`; a server that is down or lacks the model fails the step. During the run, `extract.provider_down_after` (default 3) emails in a row failing at the provider, or every email of the run, fail the step too. Those emails are **not stored** (no failed attempt counted), so the next night reads them again; the night fails and `current` stays (timeouts with a live provider are the exception: next bullet). An isolated provider error followed by a success is stored as a failure, as before.
+- **Timeouts with a live provider are the emails' failures** (19 Nov 2026): when the held failures are all timeouts (error class exactly `ReadTimeout`, `TimeoutError`, `HaikuTimeout` or `APITimeoutError`; not `ConnectTimeout` / `PoolTimeout`) and the provider is proven alive (a reading earlier in this run, or a `status()` that asked the server and reports it up), the step does not fail: the group is **stored once** as failed (`provider_error:<class>`, an attempt counted), so an email that always times out stops after `max_attempts` nights. The allowance is one group; it comes back after an answer. Bound: at most 2 × `provider_down_after` timeouts with no answer between them, then the step fails with the second group not stored. The cloud provider's `status()` makes no call (`probed` false) and is not proof: with no reading in the run, its timeouts fail the step as before.
+- **Fake provider refused on real data** (17 Nov 2026): a night with `extract` and `provider: fake` is refused before any step (exit 2) unless the data is marked synthetic (`export.synthetic`, else the current package's manifest), or an extractor is injected (tests). The machine is no exemption (19 Nov 2026): an unset `MACHINE` is `laptop`, and before that an extract-only night with no `current` package passed there. The fake reading is a valid empty reading stored as `ok`: on real mail it would mark every email as read for good.
+- **The mailbox is under the machine lock** (19 Nov 2026): a night with `extract` asks the lock about the mailbox path (`output_root` when the mailbox has no path) before any step, whether or not a `current` package exists. Data not marked synthetic (`export.synthetic`, else the current package's manifest) is refused on `MACHINE=laptop`, and on `MACHINE=local` when the mailbox lies outside `REAL_DATA_ROOT` (exit 2, nothing written).
 - One email is one transaction: a crash loses only the email being read.
 - Primary keys reject a second write of a row, and the store class has no update or delete.
+
+**The cloud provider** (`extract.provider: haiku`, 19 Nov 2026). Prompt, schema, cleaning and linking are the ones above: the two providers differ by the model only.
+- **Settings needed** (`.env`, never the YAML): `CLOUD_LLM_CONSENT` = the reference of the written permission (not a switch), `intake` in `CLOUD_LLM_AGENTS`, `ANTHROPIC_API_KEY`; and the SDK: `uv sync --extra cloud`.
+- **Config rules** (refused when the file is loaded):
+  - `extract.model` must be set: the default is Ollama's model, and the readings are filed under the model's name
+  - `extract.readings: v2`: the legacy store keys by message-id only, so a cloud reading would mark the mail as read for every model
+  - a bound, `extract.limit` or `extract.since`: "already read" is per key, so the first night under a new key would otherwise send the whole mailbox
+- **Guard before any step.** The runner builds the provider in the pre-flight (`require_cloud`, agent `intake`), next to the machine lock and the fake-provider check. Building it makes no call. A refusal of the guard, or a missing SDK, ends the night there (exit 2, "nightly refused"): no package, no mail or readings store, the catalog row `failed`.
+- **Failures.** A model stop on one email (`model_stop:refusal`, `model_stop:max_tokens`, `model_stop:stop:<code>`) is that email's failure: stored at once, an attempt counted, never counted as "provider down". Every API error (`api:*`: a rejected request, a wrong model id, a server error) is a provider error, as for Ollama: `provider_down_after` in a row fail the step and nothing is stored. A request the API rejects is rejected for every email, so storing it per email would use up `max_attempts` on the whole mailbox.
+- **No probe.** The provider's `status()` makes no call (a probe would be a billed call), so it is never proof of life: with no reading in the run, timeouts fail the step.
+- **Time.** The SDK client retries once (`max_retries=1`): a timeout can cost 2 × `timeout_s` per email.
+- **What is counted.** The extract step's counts carry `cloud_calls` (every attempted call, failed ones too), `cloud_input_tokens` and `cloud_output_tokens`; its journal line carries `cloud` = agent, model, consent reference and the same three numbers (also on a failed step). With `readings: v2` each reading row holds provider, model, `tokens_in`, `tokens_out`; `ctx_full` is null (it compares with Ollama's window). The nightly writes no Postgres `agent_run` rows: the readings row, the journal and the catalog are its record.
+- **What is sent.** The v3 prompt: email date, subject, body, thread context. PDF text and attachment file names go out only with `read_pdfs: true`, which stays off.
+- **Not verified:** the first real call (structured output on the v3 schema). It is the owner's to run: 10 emails (`limit: 10`).
 
 **Filters** (counted, not stored):
 - already done
@@ -147,12 +174,53 @@ Code: `steps/s03_po_line/package_events.py` (plan S9). The step runs only with `
 **Writes:** `contract/delay_events.parquet` of the new package, rebuilt whole by `build_delay_events` (strict mode), with exactly the Part A columns, and its manifest row count (`replace_table`). Then the whole package is checked against the contract.
 
 **Fails the night (and `current` stays) when:**
-- there is no reader. **The store-backed reader does not exist yet** (plan S8: the store must first keep sender key, thread, In-Reply-To and send time). Until then `source: store` always fails at `events`; it never writes an empty table.
+- there is no reader, or a store file is missing under `stores.root`. `innova-agent nightly` builds the reader (`store_inputs.LazyStoreEventInputs`) over `mail.duckdb` and `readings.duckdb` with `delay_events.reading_key`, and opens them read-only only when `events` starts (after `extract` has closed them). It never writes an empty table.
+- the store holds mail but no successful reading under `delay_events.reading_key` (counted over the whole store, not only up to `as_of`): a mistyped key would otherwise publish an empty table as a quiet night. The error holds the setting's name and the number of other keys in the store, never a key's values. Raised before the table is replaced. `simulate --source store` is refused the same way (a message and exit code 1); a simulated day whose mail is not read yet passes as long as the key has a reading anywhere in the store.
 - the `extract` section is missing (no linking or sender config);
 - the package is real on `MACHINE=laptop` (checked before anything is read);
 - a row does not fit the contract.
 
-**Log:** counts only: `emails`, `emails_after_as_of`, `emails_read`, `lines`, `usable_lines`, `order_level_events`, `excluded`, `delay_events`, `contract_warnings`.
+**Log:** counts only: `emails`, `emails_after_as_of`, `emails_read`, `lines`, `usable_lines`, `order_level_events`, `excluded`, `delay_events`, `contract_warnings`; with the store-backed reader also `readings_for_key` (successful readings under the key, store-wide); in the nightly also `extract_key_differs` (1 when the night's own readings, `extract.provider` / `extract.model` / prompt, go under another key than `delay_events.reading_key`: shown, not refused, since an imported key or a shadow run of another model is legitimate).
+
+## 3b. Stores, originals and the run catalog (all off by default)
+
+Code: `steps/shared/stores/` (core, catalog, originals), `steps/s01_email_in/mail_store.py`, `steps/s02_delay_event/readings_store.py`, `steps/s03_po_line/store_inputs.py`. Design: audit 5 (data storage). Without these settings a night is exactly as before (tested byte for byte).
+
+| Setting | Effect |
+|---|---|
+| `stores.root` | Folder of `mail.duckdb`, `readings.duckdb`, `catalog.duckdb`. Alone it only turns the run catalog on |
+| `originals_registry` | `REGISTRY.json` of `innova-agent originals register`. Verified first every night |
+| `extract.readings: legacy \| v2` | `legacy` (default): `extraction/extract.duckdb` as in §3. `v2`: the mail and readings stores; needs `stores.root` |
+| `delay_events.reading_key: {provider, model, prompt_version}` | Which readings the `events` step links; needed for `source: store` |
+
+The config refuses `readings: v2` without `stores.root`, and `source: store` without `readings: v2` or without `reading_key`.
+
+**Originals.** Every registered file is re-hashed (8 MiB chunks). A missing file, a size or checksum mismatch, an unreadable registry, or a configured registry that does not exist fails the night at step `originals`: no step runs, `current` stays, and the log holds counts and kinds only (`OriginalsError: 1 of 4 originals changed: mismatch_sha256 1`), never a path or a checksum. The verified entries are the run's `run_inputs` in the catalog.
+
+**Catalog.** `run_steps` gets one row per step (status, counts JSON, seconds) as it ends; `runs` gets one row at the end (`ok` / `failed`, `as_of`, `data_through`, `git_commit`, `config_hash` = sha256 of the validated config). A refused night (machine lock, fake provider, cloud guard) is recorded as `failed` and then refused as before. A catalog write that fails is logged as step `catalog` (class name only) and never changes the night's outcome or hides its error; the catalog then stops writing for that run, so `runs_ok` ignores it.
+
+**`extract` with `readings: v2`.**
+- Every parsed message sent on or before `as_of` (or undated) goes into the mail store, first copy wins; with `read_pdfs` after the PDF pass, so a read email keeps its own PDF text. Later mail waits for its night (`mail_deferred_after_as_of`).
+- Each reading goes into the readings store under (provider = `extract.provider`, model = `extract.model`, prompt `v3` | `v3pdf`) with `message_id` = the mail store's `email_id` (imported mail keeps the export's id). Run id = the night's run id. No link columns or candidates: the `events` step links.
+- "Already read" and the attempt count are per key: a reading by another model does not mark an email done.
+- `extraction/extract.duckdb` is not written.
+- Counts add `mail_added`, `mail_known`, `mail_deferred_after_as_of`, `mail_store_*` and `store_*` (the readings store's tables).
+
+**Switching a machine to the stores** (owner's runs, in this order; never on a laptop with real data):
+1. `innova-agent originals register` the export and the v2/v3 files; set `originals_registry`.
+2. `make readings-import` (start with `DRY_RUN=1`) into `<stores.root>`: silver's v3 readings and the mailbox parse, under their own key. **Before the first `readings: v2` night.**
+3. Set `stores.root` and `extract.readings: v2`; run a few nights with `source: export` and check the catalog and the extract counts.
+4. Set `delay_events.source: store` and `reading_key` (the imported key, or the nightly's own); compare with `link-replay` / `simulate --source store` first.
+
+The order matters: a `source: store` night whose stores hold mail but no reading under `reading_key` yet fails at `events` by design (§3a), and `current` stays. Import or extract under that key first (steps 2-3).
+
+**The import comes before the first `readings: v2` night.** Before it opens a store for writing, the import reads the mail store once (read-only; a missing file holds nothing) and refuses, with nothing written, when:
+- an export id already belongs to another message, in the store or twice in the file (`N export ids already belong to other messages`). Messages are compared by normalised Message-ID; two without one by send time (both undated count as the same);
+- a nightly run already stored one of the export's messages under its own id (`the mail store already holds N of these messages from a nightly run; the import must come first`). Rows whose export id is already imported are not counted, so a retry after nightly runs passes.
+
+If a v2 night already ran before the import, the import needs a fresh `stores.root` (an empty folder): the store is never edited and no row is deleted. Ask the owner before doing that on real files. `DRY_RUN=1` runs the same check, prints `emails_conflicting_id` and `emails_already_stored_by_nightly`, and exits 1 like the real run when either is not 0.
+
+An import batch is (source file, run, reading key). The same file and run under the same key is refused once its batch row is written; under a corrected provider / model / prompt it is imported again as another key (the mail is skipped, the rows under the wrong key stay: insert-only). An interrupted import has no batch row and is simply run again.
 
 ## 4. `score`: weekly risk scores
 
@@ -210,6 +278,7 @@ See `system/config/nightly.example.yaml`.
 - Each requested step needs its section.
 - `--steps` takes any subset; the steps always run in the order export, extract, score.
 - `delay_events.source` (`export` default, `store`) adds the `events` step (§3a); it is not a `--steps` name.
+- `stores`, `originals_registry`, `extract.readings`, `delay_events.reading_key`: §3b; all off by default.
 
 ## 6. How silver tests it on real data
 
@@ -238,9 +307,10 @@ On the silver Mac:
 **Export**
 - Silver's `make_data_contract.py` only describes the tables (formats and counts). The nightly export writes the package itself, and the view-to-contract mapping is config that silver or IT writes.
 - With `delay_events.source: export` (the default), `delay_events` comes from a view of silver's `build_delay_events` output.
-- With `source: store`, the `events` step writes it from the app's own linking (§3a). The code path exists, but the store-backed reader is S8, so the switch stays on `export`.
+- With `source: store`, the `events` step writes it from the app's own linking (§3a). The store-backed reader (S8) exists since 17 Nov, but the switch stays on `export` until the readings import and a few nights on the stores (§3b).
 
 **Extract**
+- **PDFs:** silver's v3 run read the body only. With `read_pdfs` the nightly uses prompt `v3pdf`, which adds the email's own PDFs (§3); the default stays body-only `v3` until the evaluation run (#4) scores it.
 - **Prompt:** the three example PO numbers in the system prompt are invented ("25/00123", "456 del 23/01/2025", "PO 1234"). Use `system_prompt_file` for silver's exact text.
 - **Selection:** silver picks emails from the v2 notes (`change_of_plan`, `v2_error`, `error_pattern`, `v1_quoted_history`, wave 2 shipping notices). The nightly reads every new email not sent from `own_domains`.
 - **Thread and direction:**

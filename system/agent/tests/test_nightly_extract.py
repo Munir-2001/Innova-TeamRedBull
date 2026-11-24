@@ -9,15 +9,28 @@ from typing import Any
 import duckdb
 import httpx
 import pytest
+from pydantic import ValidationError
 
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
 from innova_agent.llm.scripted import ScriptedExtractor
 from steps.s01_email_in.mailbox import MailboxError, iter_messages, parse_message
-from steps.s02_delay_event.extract import build_extractor, run_extract
+from steps.s02_delay_event.extract import (
+    ExtractError,
+    _is_timeout_reason,
+    build_extractor,
+    reading_key,
+    run_extract,
+)
 from steps.s02_delay_event.llm_v3 import ATTACHMENTS, SCHEMA, SYSTEM
-from steps.s02_delay_event.store import ExtractionStore
-from steps.shared.llm.provider import FAKE_READING, FakeProvider, OllamaProvider
+from steps.s02_delay_event.readings_store import ReadingKey, ReadingsStore
+from steps.s02_delay_event.store import DDL, RUN_COLUMNS, ExtractionStore
+from steps.shared.llm.provider import (
+    FAKE_READING,
+    FakeProvider,
+    OllamaProvider,
+    ProviderStatus,
+)
 from steps.shared.nightly.config import ExtractConfig, MailboxConfig
 from tests.nightly_helpers import (
     OWN_DOMAIN,
@@ -282,6 +295,257 @@ def test_a_failed_insert_rolls_back_the_whole_email(tmp_path: Path) -> None:
         assert s.counts()["extract_runs"] == 0
 
 
+def _stored(store: Path) -> list[tuple[Any, ...]]:
+    return _rows(store, "SELECT message_id, status FROM extract_runs ORDER BY message_id")
+
+
+DOWN = ConnectionError("connection refused")
+
+
+@pytest.mark.parametrize(
+    ("script", "stored", "read_ok"),
+    [
+        # three provider errors in a row: the provider is down; nothing stored for them
+        ([DOWN, DOWN, DOWN], [], 0),
+        # one read, then three in a row: the reading stays, the three are not stored
+        (["ok", DOWN, DOWN, DOWN], [("<m1@supplier-a.example.test>", "ok")], 1),
+    ],
+)
+def test_a_provider_down_fails_the_step_and_stores_nothing_for_it(
+    package: Path,
+    po: OpenLine,
+    tmp_path: Path,
+    script: list[Any],
+    stored: list[tuple[str, str]],
+    read_ok: int,
+) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po))
+    store = tmp_path / "store.duckdb"
+    answer = by_subject(_readings(po))
+    steps = [answer if s == "ok" else s for s in script]
+
+    with pytest.raises(ExtractError, match="in a row") as caught:
+        _run(_cfg(mbox), store, package, ScriptedExtractor(steps))
+
+    assert f"({read_ok} read before)" in str(caught.value)
+    assert _stored(store) == stored
+    # the next night reads the same emails again, on their first attempt
+    retry = ScriptedExtractor([answer] * 5)
+    second = _run(_cfg(mbox), store, package, retry)
+    assert second["read_ok"] == 4 - read_ok and second.get("failed", 0) == 0
+    assert _rows(store, "SELECT max(attempt) FROM extract_runs") == [(1,)]
+
+
+def test_every_email_of_the_run_failing_at_the_provider_fails_the_step(
+    po: OpenLine, tmp_path: Path
+) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po)[:2])
+    store = tmp_path / "store.duckdb"
+    with pytest.raises(ExtractError, match="every email"):
+        _run(_cfg(mbox), store, None, ScriptedExtractor([DOWN, DOWN]))
+    assert _stored(store) == []
+
+
+@pytest.mark.parametrize(
+    ("script", "failed"),
+    [
+        # one error, then a success: today's behaviour (stored as failed, retried next run)
+        (["err", "ok", "ok", "ok"], 1),
+        # two in a row at the end, with the threshold at 3: stored as failed
+        (["ok", "ok", "err", "err"], 2),
+    ],
+)
+def test_isolated_provider_errors_are_stored_as_before(
+    package: Path, po: OpenLine, tmp_path: Path, script: list[str], failed: int
+) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po))
+    store = tmp_path / "store.duckdb"
+    answer = by_subject(_readings(po))
+    steps = [answer if s == "ok" else RuntimeError("blip") for s in script]
+
+    counts = _run(_cfg(mbox), store, package, ScriptedExtractor(steps))
+
+    assert counts["failed_provider_error"] == failed and counts["read_ok"] == 4 - failed
+    errors = _rows(store, "SELECT error FROM extract_runs WHERE status = 'failed'")
+    assert errors == [("provider_error:RuntimeError",)] * failed
+
+
+def test_the_threshold_is_configurable(package: Path, po: OpenLine, tmp_path: Path) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po))
+    store = tmp_path / "store.duckdb"
+    answer = by_subject(_readings(po))
+    with pytest.raises(ExtractError):
+        _run(_cfg(mbox, provider_down_after=1), store, package, ScriptedExtractor([answer, DOWN]))
+    assert _stored(store) == [("<m1@supplier-a.example.test>", "ok")]
+
+
+class _Down(ScriptedExtractor):
+    def __init__(self, state: ProviderStatus) -> None:
+        super().__init__([])
+        self.state = state
+
+    def status(self) -> ProviderStatus:
+        return self.state
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        ProviderStatus(False, "m:1", False, "ConnectError"),
+        ProviderStatus(True, "m:1", False, "run `ollama pull m:1`"),
+    ],
+)
+def test_the_provider_status_is_asked_first(
+    po: OpenLine, tmp_path: Path, state: ProviderStatus
+) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po))
+    store = tmp_path / "store.duckdb"
+    provider = _Down(state)
+    with pytest.raises(ExtractError, match="not available"):
+        _run(_cfg(mbox), store, None, provider)
+    assert provider.seen == [] and _stored(store) == []
+
+
+class _Status(ScriptedExtractor):
+    """A scripted extractor with a `status()`: the first state answers the pre-flight, the last
+    one every later question."""
+
+    def __init__(self, steps: list[Any], *states: ProviderStatus) -> None:
+        super().__init__(steps)
+        self._states = list(states)
+
+    def status(self) -> ProviderStatus:
+        return self._states.pop(0) if len(self._states) > 1 else self._states[0]
+
+
+class ReadTimeout(Exception):
+    """Named as httpx's: the server took the connection and did not answer in time."""
+
+
+class ConnectTimeout(Exception):
+    """Named as httpx's: the server could not be reached."""
+
+
+T = ReadTimeout("slow")
+CT = ConnectTimeout("no route")
+UP = ProviderStatus(True, "m:1", True)
+UNPROBED = ProviderStatus(True, "m:1", True, probed=False)
+GONE = ProviderStatus(False, "m:1", False, "ConnectError")
+
+
+def _supplier_mails(n: int) -> list[FakeMail]:
+    return [
+        FakeMail(
+            f"<t{i}@supplier-a.example.test>",
+            "sales@supplier-a.example.test",
+            "Grazie",
+            "Ricevuto, grazie.",
+            at(SENT - timedelta(days=1), i),
+        )
+        for i in range(n)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("script", "states", "raises", "failed", "read_ok"),
+    [
+        # the "every email of the run" site: stored when the provider is proven alive
+        ([T], (UP,), None, 1, 0),
+        ([TimeoutError()], (UP,), None, 1, 0),
+        ([T, T], (UP,), None, 2, 0),
+        ([T, T, T, "ok"], (UP,), None, 3, 1),
+        # no status, but a reading in this run proves the provider is alive
+        (["ok", T, T, T], (), None, 3, 1),
+        # no proof of life: as before, nothing stored
+        ([T], (), "every email", 0, 0),
+        ([T, T, T], (), "in a row", 0, 0),
+        ([T, T, T], (UNPROBED,), "in a row", 0, 0),
+        # up at the pre-flight, down when asked after the failures
+        ([T, T, T], (UP, GONE), "in a row", 0, 0),
+        # the allowance is one group: the second group in a row fails the step, not stored
+        ([T] * 6, (UP,), "in a row", 3, 0),
+        # ... and it comes back after an answer
+        ([T, T, T, "ok", T, T, T, "ok"], (UP,), None, 6, 2),
+        # not all timeouts, or the server cannot be reached: the provider is down
+        ([T, DOWN, T], (UP,), "in a row", 0, 0),
+        ([CT, CT, CT], (UP,), "in a row", 0, 0),
+    ],
+)
+def test_timeouts_with_a_live_provider_are_the_emails(
+    tmp_path: Path,
+    script: list[Any],
+    states: tuple[ProviderStatus, ...],
+    raises: str | None,
+    failed: int,
+    read_ok: int,
+) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _supplier_mails(len(script)))
+    store = tmp_path / "store.duckdb"
+    steps = [reading("acknowledgement") if s == "ok" else s for s in script]
+    provider = _Status(steps, *states) if states else ScriptedExtractor(steps)
+
+    if raises is None:
+        counts = _run(_cfg(mbox), store, None, provider)
+        assert counts.get("failed", 0) == failed and counts.get("read_ok", 0) == read_ok
+    else:
+        with pytest.raises(ExtractError, match=raises):
+            _run(_cfg(mbox), store, None, provider)
+
+    rows = _rows(
+        store, "SELECT status, error, attempt FROM extract_runs ORDER BY status, error, attempt"
+    )
+    errors = [s for s in script if s != "ok"][:failed]
+    names = sorted(type(s).__name__ for s in errors)
+    assert rows == [("failed", f"provider_error:{name}", 1) for name in names] + [
+        ("ok", None, 1)
+    ] * (read_ok if raises is None else 0)
+
+
+def test_a_poison_email_stops_after_max_attempts(tmp_path: Path) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _supplier_mails(1))
+    store = tmp_path / "store.duckdb"
+    for night in (1, 2, 3):
+        assert _run(_cfg(mbox), store, None, _Status([T], UP))["failed_provider_error"] == 1
+        assert _rows(store, "SELECT max(attempt), count(*) FROM extract_runs") == [(night, night)]
+
+    provider = _Status([T], UP)
+    fourth = _run(_cfg(mbox), store, None, provider)
+
+    assert fourth["max_attempts"] == 1 and fourth.get("failed", 0) == 0
+    assert provider.seen == []
+
+
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        ("provider_error:ReadTimeout", True),
+        ("provider_error:TimeoutError", True),
+        ("provider_error:HaikuTimeout", True),
+        ("provider_error:APITimeoutError", True),
+        ("provider_error:ConnectTimeout", False),
+        ("provider_error:PoolTimeout", False),
+        ("provider_error:ConnectionError", False),
+        ("provider_error", False),
+        ("invalid_json", False),
+        ("error:TimeoutError", False),
+    ],
+)
+def test_is_timeout_reason_is_an_exact_set(reason: str, expected: bool) -> None:
+    assert _is_timeout_reason(reason) is expected
+
+
+def test_provider_status_is_probed_by_default() -> None:
+    assert ProviderStatus(True, "m:1", True).probed is True
+    assert FakeProvider().status().probed is True
+
+
+def test_no_status_check_without_new_email(po: OpenLine, tmp_path: Path) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po)[3:4])  # Innova's own mail only
+    provider = _Down(ProviderStatus(False, "m:1", False, "ConnectError"))
+    counts = _run(_cfg(mbox), tmp_path / "store.duckdb", None, provider)
+    assert counts["own_domain"] == 1 and counts.get("read_ok", 0) == 0
+
+
 def test_failures_stop_after_max_attempts(po: OpenLine, tmp_path: Path) -> None:
     mbox = write_mbox(tmp_path / "in.mbox", _mails(po)[:1])
     store = tmp_path / "store.duckdb"
@@ -427,6 +691,11 @@ def test_the_context_window_follows_the_prompt(extra: dict[str, Any], window: in
     assert isinstance(ollama, OllamaProvider) and ollama.num_ctx == window
 
 
+def test_the_context_window_has_a_floor() -> None:
+    with pytest.raises(ValidationError):
+        _cfg(Path("x"), num_ctx=1024)
+
+
 def test_ollama_extract_json_posts_the_schema(monkeypatch: pytest.MonkeyPatch) -> None:
     sent: dict[str, Any] = {}
 
@@ -483,6 +752,38 @@ def test_an_older_store_gets_the_new_columns(tmp_path: Path) -> None:
     assert {"pdf_truncated", "prompt_chars", "prompt_tokens", "ctx_full"} <= cols
 
 
+NEW_RUN_COLUMNS = ("pdf_truncated", "prompt_chars", "prompt_tokens", "ctx_full")
+
+
+def test_a_store_written_before_the_pdf_columns_opens_and_keeps_its_rows(tmp_path: Path) -> None:
+    """A store of the pre-PDF layout (every old `extract_runs` column, with a reading) opens,
+    gains the four new columns as nulls, keeps its rows and done ids, and opens again unchanged."""
+    store = tmp_path / "old.duckdb"
+    old_ddl = DDL.split("ALTER TABLE")[0]  # the CREATE of the old layout, before the four ALTERs
+    old_columns = [c for c in RUN_COLUMNS if c not in NEW_RUN_COLUMNS]
+    with duckdb.connect(str(store)) as con:
+        con.execute(old_ddl)
+        values = {"run_id": "r1", "message_id": "m-1", "attempt": 1, "status": "ok"}
+        values |= {"model": "fake", "prompt_version": "v3", "truncated": False}
+        cols = ", ".join(values)
+        con.execute(
+            f"INSERT INTO extract_runs ({cols}) VALUES ({', '.join('?' * len(values))})",
+            list(values.values()),
+        )
+        assert {r[0] for r in con.execute("DESCRIBE extract_runs").fetchall()} == {
+            *old_columns,
+            "processed_at",
+        }
+    for _ in range(2):  # the second open finds nothing to add
+        with ExtractionStore(store) as opened:
+            assert opened.done_ids() == {"m-1"}
+        described = [r[0] for r in _rows(store, "DESCRIBE extract_runs")]
+        assert set(described) == {*RUN_COLUMNS, "processed_at"}
+        assert len(described) == len(set(described))
+    rows = _rows(store, f"SELECT model, {', '.join(NEW_RUN_COLUMNS)} FROM extract_runs")
+    assert rows == [("fake", None, None, None, None)]
+
+
 def test_a_store_error_is_recorded_and_retried(
     po: OpenLine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -509,3 +810,136 @@ def test_bodies_without_text_parts_are_empty() -> None:
         b"Content-Type: text/plain; charset=no-such-charset\n\nbody\n"
     )
     assert parse_message(unknown_charset).body.strip() in ("", "body")
+
+
+# ---- extract.provider haiku: the step's side (the runner builds the provider) -----------------
+CLOUD_MODEL = "claude-test-1"
+HAIKU: dict[str, Any] = {"provider": "haiku", "model": CLOUD_MODEL, "readings": "v2", "limit": 50}
+LOCAL: dict[str, Any] = {"provider": "ollama", "model": "m:1", "readings": "v2"}
+
+
+def _run_v2(cfg: ExtractConfig, root: Path, provider: Any) -> dict[str, int]:
+    return run_extract(
+        cfg,
+        store_path=root / "unused.duckdb",
+        package_dir=None,
+        as_of=AS_OF,
+        provider=provider,
+        stores_root=root,
+        run_id="night",
+    ).counts
+
+
+def test_build_extractor_is_exhaustive() -> None:
+    """`haiku` is built by the runner through the cloud guard: here it raises, never a fake."""
+    with pytest.raises(ExtractError) as caught:
+        build_extractor(_cfg(Path("x"), **HAIKU))
+    assert str(caught.value) == (
+        "extract.provider haiku is built by the nightly runner through the cloud guard"
+    )
+
+
+@pytest.mark.parametrize("settings", [LOCAL, HAIKU], ids=["ollama", "haiku"])
+@pytest.mark.parametrize(("read_pdfs", "version"), [(False, "v3"), (True, "v3pdf")])
+def test_reading_key_per_provider(settings: dict[str, Any], read_pdfs: bool, version: str) -> None:
+    cfg = _cfg(Path("x"), **settings, read_pdfs=read_pdfs)
+    assert reading_key(cfg) == ReadingKey(settings["provider"], settings["model"], version)
+
+
+def test_two_keys_coexist(po: OpenLine, tmp_path: Path) -> None:
+    """The same mailbox read under an Ollama key, then under a Haiku key: both readings are
+    stored, "already read" is per key, and a second night re-reads nothing under its key."""
+    mbox = write_mbox(tmp_path / "in.mbox", _mails(po))
+    root = tmp_path / "stores"
+    local, cloud = _cfg(mbox, **LOCAL), _cfg(mbox, **HAIKU)
+    answer = by_subject(_readings(po))
+
+    first = _run_v2(local, root, ScriptedExtractor([answer] * 4))
+    second = _run_v2(cloud, root, ScriptedExtractor([answer] * 4))
+
+    assert (first["read_ok"], second["read_ok"]) == (4, 4) and "already_done" not in second
+    with ReadingsStore.read_only(root / "readings.duckdb") as readings:
+        done = [readings.done_ids(reading_key(cfg)) for cfg in (local, cloud)]
+        assert len(done[0]) == 4 and done[0] == done[1]
+        assert readings.counts()["reading_runs"] == 8
+    again = ScriptedExtractor([])
+    third = _run_v2(cloud, root, again)
+    assert third["already_done"] == 4 and again.seen == []
+
+
+class _Stopped(RuntimeError):
+    """A provider error with a `reason`, as the cloud provider's `HaikuError`."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__("no usable answer")
+        self.reason = reason
+
+
+@pytest.mark.parametrize(
+    ("reason", "email_failure"),
+    [
+        ("refusal", True),
+        ("max_tokens", True),
+        ("stop:pause_turn", True),
+        # a request the API rejects is rejected for every email: the provider's failure
+        ("api:BadRequestError:400", False),
+        ("api:APIStatusError:413", False),
+        ("timeout", False),
+        ("stop:Not A Code", False),
+    ],
+)
+def test_model_stop_is_an_email_failure(tmp_path: Path, reason: str, email_failure: bool) -> None:
+    """Three model stops in a row are three emails' failures: stored at once, the night goes
+    on. Three API errors in a row fail the step and nothing is stored."""
+    mbox = write_mbox(tmp_path / "in.mbox", _supplier_mails(4))
+    store = tmp_path / "store.duckdb"
+    provider = ScriptedExtractor([_Stopped(reason)] * 3 + [reading("acknowledgement")])
+
+    if not email_failure:
+        with pytest.raises(ExtractError, match="in a row"):
+            _run(_cfg(mbox), store, None, provider)
+        assert _stored(store) == []
+        return
+    counts = _run(_cfg(mbox), store, None, provider)
+
+    assert (counts["failed_model_stop"], counts["read_ok"]) == (3, 1)
+    assert "failed_provider_error" not in counts
+    rows = _rows(store, "SELECT status, error, attempt FROM extract_runs ORDER BY status")
+    assert rows == [("failed", f"model_stop:{reason}", 1)] * 3 + [("ok", None, 1)]
+
+
+class _Counting(ScriptedExtractor):
+    """Reports token counts, as the Ollama and cloud providers do."""
+
+    def extract_json(self, system: str, user: str, schema: dict[str, Any], timeout_s: float) -> str:
+        self.last_tokens = (6000, 200)
+        return super().extract_json(system, user, schema, timeout_s)
+
+
+@pytest.mark.parametrize(
+    ("settings", "ctx_full"), [(LOCAL, True), (HAIKU, None)], ids=["ollama", "haiku"]
+)
+def test_ctx_full_is_null_off_ollama(
+    tmp_path: Path, settings: dict[str, Any], ctx_full: bool | None
+) -> None:
+    """`ctx_full` compares with Ollama's window (6,144 here): it is not said of a cloud reading."""
+    mbox = write_mbox(tmp_path / "in.mbox", _supplier_mails(1))
+    root = tmp_path / "stores"
+    _run_v2(_cfg(mbox, **settings), root, _Counting([reading("acknowledgement")]))
+    rows = _rows(root / "readings.duckdb", "SELECT provider, ctx_full FROM reading_runs")
+    assert rows == [(settings["provider"], ctx_full)]
+
+
+@pytest.mark.parametrize(
+    ("provider", "tokens"),
+    [(_Counting, (6000, 200)), (ScriptedExtractor, (None, None))],
+    ids=["reported", "not reported"],
+)
+def test_tokens_are_stored(
+    tmp_path: Path, provider: type[ScriptedExtractor], tokens: tuple[int | None, int | None]
+) -> None:
+    mbox = write_mbox(tmp_path / "in.mbox", _supplier_mails(1))
+    root = tmp_path / "stores"
+    _run_v2(_cfg(mbox, **HAIKU), root, provider([reading("acknowledgement")]))
+    rows = _rows(root / "readings.duckdb", "SELECT tokens_in, tokens_out FROM reading_runs")
+    assert rows == [tokens]

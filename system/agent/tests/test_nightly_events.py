@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 from collections.abc import Iterable
+from dataclasses import asdict, replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ from innova_agent.machine import MachineLockError
 from innova_agent.nightly.runner import run_nightly
 from steps.s01_email_in.export import run_export
 from steps.s01_email_in.package import read_manifest
+from steps.s02_delay_event.extract import reading_key
 from steps.s02_delay_event.llm_v3 import V3Reading
 from steps.s03_po_line.delay_events import EVENT_COLUMNS, EmailInput
 from steps.s03_po_line.package_events import (
@@ -30,7 +32,7 @@ from steps.s03_po_line.package_events import (
 )
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import check_package
-from steps.shared.nightly.config import NightlyConfig, load_config
+from steps.shared.nightly.config import NightlyConfig, ReadingKeyConfig, load_config
 from tests.nightly_helpers import (
     OWN_DOMAIN,
     OpenLine,
@@ -45,6 +47,7 @@ AS_OF = date(2025, 6, 16)
 SUBJECT = "Ritardo consegna"
 SUPPLIER = "supplier.example.test"
 EMAIL_ID = "synthetic-email-0001"
+STORE_KEY = {"provider": "fake", "model": "fake-model", "prompt_version": "v3"}
 
 
 @pytest.fixture(scope="module")
@@ -75,7 +78,9 @@ def _config(tmp_path: Path, source: Path, *, store: bool, skip_events: bool = Fa
         },
     }
     if store:
-        raw["delay_events"] = {"source": "store"}
+        raw["extract"]["readings"] = "v2"
+        raw["stores"] = {"root": "stores"}
+        raw["delay_events"] = {"source": "store", "reading_key": STORE_KEY}
     path = tmp_path / "nightly.yaml"
     path.write_text(yaml.safe_dump(raw), encoding="utf-8")
     return path
@@ -116,6 +121,26 @@ def _email(po: OpenLine, email_id: str = EMAIL_ID, sent: date = AS_OF) -> EmailI
         body=f"Ordine {po.n}: nuova data di consegna 10/07/2025",
         reading=reading,
     )
+
+
+def test_a_date_only_in_the_own_pdf_is_written_as_explicit(
+    original: Path, po: OpenLine, tmp_path: Path
+) -> None:
+    # Part A lists no `explicit_pdf`: the written table must still pass the contract check
+    email = _email(po)
+    pdf_only = replace(
+        email, body=f"Ordine {po.n}: vedi conferma allegata", pdf_text="Consegna: 10/07/2025"
+    )
+    package = tmp_path / "pkg"
+    shutil.copytree(original / cs.CONTRACT_DIR, package / cs.CONTRACT_DIR)
+    cfg = load_config(_config(tmp_path, tmp_path / "unused.duckdb", store=True))
+
+    counts = write_delay_events(package, InMemoryEventInputs([pdf_only]), cfg.extract, AS_OF)
+
+    assert counts["delay_events"] == 1
+    assert check_package(package).row_counts["delay_events"] == 1
+    [row] = pq.read_table(package / cs.CONTRACT_DIR / cs.DELAY_EVENTS.file).to_pylist()
+    assert (row["date_status"], row["new_date"]) == ("explicit", date(2025, 7, 10))
 
 
 def _unread(email_id: str, sent: date = AS_OF) -> EmailInput:
@@ -189,6 +214,26 @@ def test_delay_events_carry_only_the_contracts_date_status(stored: str, contract
     row = {c: None for c in EVENT_COLUMNS} | {"date_status": stored}
     assert events_table([row]).column("date_status").to_pylist() == [contract]
     assert contract in cs.DELAY_EVENTS.enums["date_status"]
+
+
+@pytest.mark.parametrize("own", [True, False], ids=["the night's own key", "another key"])
+def test_the_events_counts_say_when_the_extract_key_differs(
+    source: Path, po: OpenLine, tmp_path: Path, own: bool
+) -> None:
+    cfg = load_config(_config(tmp_path, source, store=True, skip_events=True))
+    assert cfg.extract is not None
+    if own:
+        key = ReadingKeyConfig(**asdict(reading_key(cfg.extract)))
+        cfg = cfg.model_copy(
+            update={"delay_events": cfg.delay_events.model_copy(update={"reading_key": key})}
+        )
+
+    outcome = run_nightly(cfg, ("export",), AS_OF, events_reader=InMemoryEventInputs([_email(po)]))
+
+    assert outcome.ok, outcome.error
+    assert outcome.steps["events"]["extract_key_differs"] == int(not own)
+    record = next(r for r in _log(cfg) if r["step"] == "events")
+    assert record["counts"]["extract_key_differs"] == int(not own)
 
 
 def test_store_source_ignores_a_configured_delay_events_view(

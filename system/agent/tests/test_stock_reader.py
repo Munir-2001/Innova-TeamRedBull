@@ -1,0 +1,289 @@
+"""`s05.stock.stock_supply` (#1): the stock reading of an event, or why it is unknown.
+
+One event on a delayed PO line; each case sets the stock rows and the PO lines and gives the
+expected (on_hand, day, note). Invented codes only."""
+
+from dataclasses import dataclass, field, replace
+from datetime import date, timedelta
+
+import duckdb
+import pyarrow as pa
+import pytest
+
+from steps.s05_stock_and_other_supply.stock import STOCK_NOTES, StockReading, readings, stock_supply
+from steps.shared.contract import schema as cs
+from steps.shared.engine.schema import EngineConfig
+
+D = date
+AS_OF = D(2025, 6, 10)
+DAY = timedelta(days=1)
+ITEM, OTHER_ITEM = "CP0001AA", "CP0002BB"
+MAIN, SUB, DEPOT = "1", "T001", "D9"
+DELAYED = ("2025", "", "1000", "1")
+OTHER = ("2025", "", "2000", "1")
+ON = EngineConfig(stock_mode="on")
+TABLES = ("po_lines", cs.STOCK_PROJECTION.name)
+
+Stock = tuple[date, str, str, date, float]  # snapshot_on, item, warehouse, day, on_hand
+Unknown = (None, None)
+
+
+def _row(day: date, on_hand: float, item: str = ITEM, warehouse: str = MAIN) -> Stock:
+    return (day, item, warehouse, day, on_hand)
+
+
+@dataclass(frozen=True)
+class Line:
+    key: tuple[str, str, str, str] = DELAYED
+    item: str = ITEM
+    warehouse: str = MAIN
+    d_order: date = AS_OF - 30 * DAY
+    d_first_receipt: date | None = None
+    d_received: date | None = None
+
+
+@dataclass(frozen=True)
+class Case:
+    stock: tuple[Stock, ...]
+    expected: tuple[float | None, date | None, str]
+    lines: tuple[Line, ...] = (Line(),)
+    event_item: str = ITEM
+    as_of: date = AS_OF
+    cfg: EngineConfig = ON
+    tables: tuple[str, ...] = field(default=TABLES)
+
+
+def _con(case: Case) -> tuple[duckdb.DuckDBPyConnection, pa.Table]:
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE po_lines (a VARCHAR, s VARCHAR, n VARCHAR, r VARCHAR, item VARCHAR,"
+        " warehouse VARCHAR, d_order DATE, d_first_receipt DATE, d_received DATE)"
+    )
+    con.executemany(
+        "INSERT INTO po_lines VALUES (?,?,?,?,?,?,?,?,?)",
+        [
+            (*ln.key, ln.item, ln.warehouse, ln.d_order, ln.d_first_receipt, ln.d_received)
+            for ln in case.lines
+        ],
+    )
+    if cs.STOCK_PROJECTION.name in case.tables:
+        con.execute(
+            "CREATE TABLE stock_projection (snapshot_on DATE, item VARCHAR, warehouse VARCHAR,"
+            " day DATE, on_hand DOUBLE, safety_stock DOUBLE)"
+        )
+        if case.stock:
+            con.executemany(
+                "INSERT INTO stock_projection VALUES (?,?,?,?,?,NULL)", list(case.stock)
+            )
+    a, s, n, r = DELAYED
+    events = pa.table(
+        {
+            "event_id": pa.array([7], pa.int64()),
+            "as_of": pa.array([case.as_of], pa.date32()),
+            "item": [case.event_item],
+            "a": [a],
+            "s": [s],
+            "n": [n],
+            "r": [r],
+        }
+    )
+    return con, events
+
+
+def _read(case: Case) -> StockReading:
+    con, events = _con(case)
+    try:
+        return readings(stock_supply(con, events, case.cfg, case.tables))[7]
+    finally:
+        con.close()
+
+
+BEFORE, AFTER = AS_OF - 2 * DAY, AS_OF + 5 * DAY  # BEFORE is inside the max age
+PARTLY = {"d_first_receipt": BEFORE, "d_received": AFTER}
+
+CASES = {
+    "row before as_of": Case((_row(BEFORE, 40.0),), (40.0, BEFORE, "ok")),
+    "row on as_of: the end-of-day balance is known": Case(
+        (_row(BEFORE, 40.0), _row(AS_OF, 25.0)), (25.0, AS_OF, "ok")
+    ),
+    "row after as_of is not read": Case(
+        (_row(BEFORE, 40.0), _row(AS_OF + DAY, 999.0)), (40.0, BEFORE, "ok")
+    ),
+    "poisoned rows after as_of (snapshot_on and day) never change the answer": Case(
+        (
+            _row(BEFORE, 40.0),
+            (AS_OF + DAY, ITEM, MAIN, AS_OF - DAY, 999.0),  # taken later, about an earlier day
+            (AS_OF + DAY, ITEM, MAIN, AS_OF + DAY, 999.0),
+            (BEFORE, ITEM, MAIN, AS_OF + DAY, 999.0),  # a projection past as_of
+        ),
+        (40.0, BEFORE, "ok"),
+    ),
+    "the latest snapshot on or before as_of wins, then its latest day": Case(
+        (
+            (BEFORE - DAY, ITEM, MAIN, AS_OF, 111.0),  # an older snapshot's projection
+            (BEFORE, ITEM, MAIN, BEFORE, 40.0),
+            (BEFORE, ITEM, MAIN, AS_OF - DAY, 35.0),
+        ),
+        (35.0, AS_OF - DAY, "ok"),
+    ),
+    "only rows after as_of for the pair": Case(
+        (_row(BEFORE, 5.0, item=OTHER_ITEM), _row(AFTER, 40.0)), (*Unknown, "unknown_no_row")
+    ),
+    "as_of before the first row of the table": Case(
+        (_row(AS_OF + DAY, 40.0),), (*Unknown, "unknown_before_anchor")
+    ),
+    "as_of on the last day + max age": Case(
+        (_row(AS_OF - 3 * DAY, 40.0),), (40.0, AS_OF - 3 * DAY, "ok")
+    ),
+    "as_of past the last day + max age": Case(
+        (_row(AS_OF - 4 * DAY, 40.0),), (*Unknown, "unknown_stale")
+    ),
+    "the max age is a setting": Case(
+        (_row(AS_OF - 4 * DAY, 40.0),),
+        (40.0, AS_OF - 4 * DAY, "ok"),
+        cfg=replace(ON, stock_max_age_days=4),
+    ),
+    "two warehouses with different last days: the line's warehouse, age from the table": Case(
+        (_row(AS_OF - 20 * DAY, 40.0), _row(AS_OF - DAY, 7.0, warehouse=SUB)),
+        (40.0, AS_OF - 20 * DAY, "ok"),
+    ),
+    "a line delivered to the subcontractor reads that warehouse": Case(
+        (_row(BEFORE, 40.0), _row(BEFORE, 7.0, warehouse=SUB)),
+        (7.0, BEFORE, "ok"),
+        lines=(Line(warehouse=SUB),),
+    ),
+    "the line's warehouse is not in the table": Case(
+        (_row(BEFORE, 40.0),), (*Unknown, "unknown_other_warehouse"), lines=(Line(warehouse=DEPOT),)
+    ),
+    "the event item (email) is not the PO line's item": Case(
+        (_row(BEFORE, 40.0), _row(BEFORE, 9.0, item=OTHER_ITEM)),
+        (*Unknown, "unknown_item_mismatch"),
+        event_item=OTHER_ITEM,
+    ),
+    "no PO line for the event": Case(
+        (_row(BEFORE, 40.0),), (*Unknown, "unknown_item_mismatch"), lines=(Line(key=OTHER),)
+    ),
+    "the delayed line is partly received at as_of": Case(
+        (_row(BEFORE, 40.0),), (*Unknown, "unknown_overlap"), lines=(Line(**PARTLY),)
+    ),
+    "another open line of the item is partly received at as_of": Case(
+        (_row(BEFORE, 40.0),),
+        (*Unknown, "unknown_overlap"),
+        lines=(Line(), Line(key=OTHER, **PARTLY)),
+    ),
+    "a first receipt with no last receipt yet is an overlap too": Case(
+        (_row(BEFORE, 40.0),),
+        (*Unknown, "unknown_overlap"),
+        lines=(Line(), Line(key=OTHER, d_first_receipt=AS_OF)),
+    ),
+    "another line fully received by as_of is no overlap": Case(
+        (_row(BEFORE, 40.0),),
+        (40.0, BEFORE, "ok"),
+        lines=(Line(), Line(key=OTHER, d_first_receipt=BEFORE - DAY, d_received=BEFORE)),
+    ),
+    "another line first received after as_of is no overlap": Case(
+        (_row(BEFORE, 40.0),),
+        (40.0, BEFORE, "ok"),
+        lines=(Line(), Line(key=OTHER, d_first_receipt=AFTER, d_received=AFTER)),
+    ),
+    "a partly received line of another item, or ordered after as_of, is no overlap": Case(
+        (_row(BEFORE, 40.0),),
+        (40.0, BEFORE, "ok"),
+        lines=(
+            Line(),
+            Line(key=OTHER, item=OTHER_ITEM, **PARTLY),
+            Line(key=("2025", "", "3000", "1"), d_order=AFTER, **PARTLY),
+        ),
+    ),
+    "no stock table in the package": Case((), (*Unknown, "unknown_no_table"), tables=("po_lines",)),
+    "an empty stock table": Case((), (*Unknown, "unknown_no_table")),
+    "the item is not in the table": Case(
+        (_row(BEFORE, 9.0, item=OTHER_ITEM),), (*Unknown, "unknown_no_row")
+    ),
+    "codes with spaces and lower case": Case(
+        ((BEFORE, " cp0001aa ", " t001 ", BEFORE, 40.0),),
+        (40.0, BEFORE, "ok"),
+        lines=(Line(item="cp0001aa  ", warehouse="T001  "),),
+        event_item=" CP0001aa",
+    ),
+    "a negative balance is returned as read": Case(
+        (_row(BEFORE, -12.5),), (-12.5, BEFORE, "negative")
+    ),
+    "a zero balance is known": Case((_row(BEFORE, 0.0),), (0.0, BEFORE, "ok")),
+}
+
+
+@pytest.mark.parametrize("case", CASES.values(), ids=CASES.keys())
+def test_stock_supply(case: Case) -> None:
+    reading = _read(case)
+    assert (reading.on_hand, reading.day, reading.note) == case.expected
+    assert reading.note in STOCK_NOTES
+    assert reading.known is (reading.note in ("ok", "negative"))
+
+
+def test_the_first_rule_that_holds_gives_the_note() -> None:
+    """Table-level reasons first, then the item, the warehouse, the overlap, the row."""
+    everything = Case(
+        (_row(AS_OF - 9 * DAY, 40.0),),
+        (*Unknown, "unknown_stale"),
+        lines=(Line(warehouse=DEPOT, **PARTLY),),
+        event_item=OTHER_ITEM,
+    )
+    order = [
+        (everything, "unknown_stale"),
+        (replace(everything, stock=(_row(BEFORE, 40.0),)), "unknown_item_mismatch"),
+        (
+            replace(everything, stock=(_row(BEFORE, 40.0),), event_item=ITEM),
+            "unknown_other_warehouse",
+        ),
+        (
+            replace(
+                everything,
+                stock=(_row(BEFORE, 9.0, item=OTHER_ITEM),),
+                event_item=ITEM,
+                lines=(Line(**PARTLY),),
+            ),
+            "unknown_overlap",
+        ),
+    ]
+    for case, note in order:
+        assert _read(case).note == note
+
+
+@pytest.mark.parametrize(
+    ("on_hand", "overdue", "usable"),
+    [(40.0, 0.0, 40.0), (40.0, 15.0, 25.0), (40.0, 90.0, 0.0), (-12.5, 0.0, 0.0),
+     (-12.5, 5.0, 0.0), (0.0, 0.0, 0.0), (None, 0.0, None)],
+)  # fmt: skip
+def test_usable_stock(on_hand: float | None, overdue: float, usable: float | None) -> None:
+    """Negative counts as 0, overdue demand is served first, never below 0 (C9)."""
+    note = "unknown_no_row" if on_hand is None else ("negative" if on_hand < 0 else "ok")
+    assert StockReading(on_hand, None, note, overdue).usable == usable
+
+
+def test_one_reading_per_event_in_event_order() -> None:
+    case = Case((_row(BEFORE, 40.0), _row(BEFORE, 9.0, item=OTHER_ITEM)), (40.0, BEFORE, "ok"))
+    con, one = _con(case)
+    a, s, n, r = DELAYED
+    events = pa.table(
+        {
+            "event_id": pa.array([3, 1, 2], pa.int64()),
+            "as_of": pa.array([AS_OF, AS_OF, BEFORE - DAY], pa.date32()),
+            "item": [ITEM, OTHER_ITEM, ITEM],
+            "a": [a] * 3,
+            "s": [s] * 3,
+            "n": [n] * 3,
+            "r": [r] * 3,
+        }
+    )
+    try:
+        table = stock_supply(con, events, ON, TABLES)
+    finally:
+        con.close()
+    assert table.column("event_id").to_pylist() == [1, 2, 3]
+    assert table.column("note").to_pylist() == [
+        "unknown_item_mismatch",
+        "unknown_before_anchor",
+        "ok",
+    ]
+    assert one.num_rows == 1

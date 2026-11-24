@@ -12,6 +12,7 @@ does nothing."""
 from datetime import date
 
 from steps.s04_new_date.arrival import Arrival, History
+from steps.s05_stock_and_other_supply.stock import StockReading
 from steps.s07_customer_orders.margin import MarginTerms
 from steps.shared.data.base import HONEST_SET, ChainData, PoLineKey, Row
 from steps.shared.engine.schema import EngineConfig
@@ -31,6 +32,8 @@ class WithPseudoEvents:
         self._events = {int(e["event_id"]): dict(e) for e in events}
         self._links = {int(k): [dict(r) for r in v] for k, v in links.items()}
         self._other = {int(k): list(v) for k, v in other.items()}
+        # a predicted line gets stock like an announced one (empty with STOCK_MODE=off)
+        self._stock = data.stock_readings_for(list(self._events.values()))
 
     @classmethod
     def build(cls, data: ChainData, events: list[Row]) -> "WithPseudoEvents":
@@ -78,6 +81,17 @@ class WithPseudoEvents:
         if int(event_id) in self._events:
             return list(self._other.get(int(event_id), []))
         return self._data.other_supply(event_id)
+
+    def stock_supply(self, event_id: int) -> StockReading | None:
+        if int(event_id) in self._events:
+            return self._stock.get(int(event_id))
+        return self._data.stock_supply(event_id)
+
+    def stock_reading(self, item: str, as_of: date, key: PoLineKey | None) -> StockReading | None:
+        return self._data.stock_reading(item, as_of, key)
+
+    def stock_readings_for(self, events: list[Row]) -> dict[int, StockReading]:
+        return self._data.stock_readings_for(events)
 
     def reslip_history(self) -> tuple[History, ...]:
         return self._data.reslip_history()

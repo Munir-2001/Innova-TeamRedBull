@@ -1,0 +1,311 @@
+/*
+ * The sign-in, session-ended and forbidden pages in the look of system/ui (Iadi's design): the
+ * same colours, grid background, card and button. The app itself is the system/ui bundle at /ui;
+ * nothing else of system/web renders a screen.
+ */
+:root {
+  --green: #3f7569;
+  --green-dark: #315e55;
+  --green-soft: #edf3f1;
+  --ink: #202927;
+  --muted: #5f6a66;
+  --line: #e1e6e4;
+  --high: #a9473e;
+  color: #1d2b27;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background:
+    linear-gradient(rgb(42 116 91 / 3%) 1px, transparent 1px) 0 0 / 44px 44px,
+    linear-gradient(90deg, rgb(42 116 91 / 3%) 1px, transparent 1px) 0 0 / 44px 44px,
+    radial-gradient(circle at 82% 2%, #d6f2e4 0, transparent 29%),
+    #f4f8f6;
+}
+
+.auth-page {
+  display: flex;
+  min-height: 100vh;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 16px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  padding: 32px 28px 28px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 18px 50px rgb(24 73 57 / 8%);
+}
+
+.auth-brand {
+  display: block;
+  margin-bottom: 22px;
+  color: var(--green);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+}
+
+.auth-kicker {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.auth-card h1 {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.auth-card p {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.auth-field input {
+  height: 42px;
+  padding: 0 12px;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+  font-size: 14px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.auth-field input:focus-visible,
+.auth-button:focus-visible,
+.auth-link:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.auth-button {
+  display: inline-flex;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 4px;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  background: var(--green);
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.auth-button:hover {
+  background: var(--green-dark);
+}
+
+.auth-button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.auth-note {
+  padding: 10px 12px;
+  color: var(--ink);
+  font-size: 13px;
+  background: var(--green-soft);
+  border-radius: 10px;
+}
+
+.auth-error {
+  margin: 0;
+  color: var(--high);
+  font-size: 13px;
+}
+
+.auth-link {
+  color: var(--green-dark);
+  font-size: 14px;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+/* Landing / sign-in page in Iadi's latest look: dark green, glowing arcs, Innova's butterfly. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.auth-splash {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 38%, rgb(46 140 104 / 22%) 0, transparent 42%),
+    radial-gradient(circle at 50% 100%, #0f2a22 0, #07130f 70%);
+  color: #e8f5ef;
+}
+
+.auth-splash::before,
+.auth-splash::after {
+  position: absolute;
+  border: 2px solid rgb(95 211 154 / 55%);
+  border-radius: 50%;
+  box-shadow:
+    0 0 24px rgb(95 211 154 / 35%),
+    inset 0 0 24px rgb(95 211 154 / 15%);
+  content: "";
+  pointer-events: none;
+}
+
+.auth-splash::before {
+  top: -55vh;
+  left: -38vw;
+  width: 90vw;
+  height: 110vh;
+}
+
+.auth-splash::after {
+  right: -42vw;
+  bottom: -60vh;
+  width: 85vw;
+  height: 120vh;
+}
+
+.splash-card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: 100%;
+  max-width: 380px;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.splash-mark {
+  display: block;
+  width: 116px;
+  height: 140px;
+  overflow: hidden;
+  margin-bottom: 18px;
+  filter: brightness(1.55) saturate(0.75) drop-shadow(0 0 16px rgb(95 211 154 / 70%));
+}
+
+.splash-mark img {
+  height: 140px;
+  width: auto;
+  max-width: none;
+}
+
+.splash-word {
+  margin: 0;
+  color: #f4fbf8;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.splash-kicker {
+  margin-top: 4px;
+  color: #5fd39a;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.splash-tagline {
+  margin: 18px 0 26px;
+  color: #f4fbf8;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.auth-splash .auth-form {
+  width: 100%;
+  text-align: left;
+}
+
+.auth-splash .auth-field {
+  color: #cfe9de;
+}
+
+.auth-splash .auth-field input {
+  color: #f4fbf8;
+  background: rgb(255 255 255 / 6%);
+  border-color: rgb(255 255 255 / 18%);
+}
+
+.auth-splash .auth-button {
+  align-self: center;
+  min-width: 170px;
+  margin-top: 10px;
+  padding: 0 26px;
+  color: #06251a;
+  background: #5fd39a;
+  border: 2px solid #b9f1d4;
+  border-radius: 999px;
+  box-shadow: 0 0 22px rgb(95 211 154 / 45%);
+}
+
+.auth-splash .auth-button:hover {
+  background: #7fe0b0;
+}
+
+.auth-splash .auth-field input:focus-visible,
+.auth-splash .auth-button:focus-visible {
+  outline-color: #b9f1d4;
+}
+
+.auth-splash .auth-error {
+  color: #ffb4a9;
+}
+
+.auth-splash .auth-note {
+  color: #0d2a20;
+  background: #cfeee0;
+}
+
+.splash-footer {
+  margin: 28px 0 0;
+  color: #9fc4b5;
+  font-size: 12px;
+  line-height: 1.5;
+}

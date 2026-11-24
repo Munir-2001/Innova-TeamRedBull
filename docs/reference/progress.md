@@ -284,6 +284,118 @@ One short demo note per phase (what works, how to see it, known gaps). Aggregate
 - **Not yet run (6):** `cd system/agent && uv run python scripts/check_ollama_tokens.py` with `--num-ctx 6144` and `--num-ctx 16384`. This laptop does not have enough VRAM for the extraction model; run on silver when the GPU is free. Exit 1 = `ctx_full` cannot be trusted.
 - To re-measure on silver: the body-only event count with the tightened date reader (was +18 with the loose pattern), and how many more terms pages the PDF cleaning keeps.
 
+## Overnight build (17 Nov 2026, branch `unsupervised-build`)
+- T01: order-level events carry their PO line's `item` (`item_raw` keeps the email's); the link replay compares `item` (real: 562 of 754 joined rows agree, other counts unchanged).
+- T02 (shared sender domains, empty sender key): built, gate green, but held back: 141 real emails without a sender key move the replay's builder counts (no event changes). Owner decides; see decisions 17 Nov.
+- T05: `EmailInput.pdf_text` (own PDFs only, `own_pdf_text`) feeds the builder's date check; `explicit_pdf` is written as `explicit` in `delay_events` (Part B, B13).
+- T03: rule links collapse whitespace runs after the cut (8,000 whitespace characters now run in well under 2 s); package years computed once per `PackageIndex`; `fix_item`'s catalogue scan memoised. Same links; real replay identical and 120 s → 18 s.
+- T16 (#54) Today shows Late / Confirmed / Open question (counters + row pill, filter in the URL).
+- T19 (#53) Order-confirmation check ported (not wired): `confirmation_check.py`, `confirmation_verify.py`, 103 tests.
+- T14 (#51) `innova-agent simulate` / `sim-compare`: deterministic, resumable day files on a private package copy.
+- T17–T18 (#52) Cloud consent guard, `HaikuProvider` (stub-tested, no call made), `agents/` base + factory + Analysis agent.
+- T04: decisions and draft uses carry the item's `event_key`; a stale page gets 409 and logs nothing (API, web, `ui-api-contract.md`). Playwright not run (no browser on this machine).
+- T06 (#59): month-first dates English only and not before a unit word; terms pages kept when any line has order data; `num_ctx` 6,144 (v3) / 16,384 (v3pdf) unless set; old-store migration test. Real replay identical (1,136 events, 716 on silver's PO line).
+- T07: a night with `extract` on the fake provider is refused on data not marked synthetic; the extract step asks `status()` first and fails (storing nothing for those emails, `current` kept) after 3 provider errors in a row or when every email fails.
+- T08: one nightly at a time (flock on `<output_root>/.lock`, a second run refused with exit 2 and nothing written); the nightly's default day is today in Rome.
+- T09: the export's `export_date` follows the data when it is more than 7 days behind (`data_through`, `run_date` in the manifest, old manifests still open); `/ui/events-meta` gives `data_through` and `last_complete_day`; Today's empty day links to the last complete day (default day unchanged).
+- T02a: `sender.shared_domains` (default empty) taken from the held-back T02 patch; the empty-sender-key half stays for the owner. Real replay identical.
+- T10–T11 (#50) Store core with additive migrations, run catalog, originals registry, readings store keyed by model (not wired yet).
+- T12 (#49, S8) Mail store without addresses and the store-backed events reader; `simulate --source store`.
+- T13 (#49) `innova-agent readings-import` (`make readings-import`), tested on stand-ins; the real import is for the owner.
+- Stores wired into the nightly, all off by default: `stores.root` (run catalog, mail + readings stores), `originals_registry` verified first, `extract.readings: v2`, `source: store` through the CLI's lazy store reader; a default night is unchanged byte for byte.
+- T15 (#51, #54) Simulation mode in the app: clock as audit row, stepper + Time pass, amber band, /simulation page; off unless SIM_ROOT and SIM_ID are set.
+- T20: docs for the live pipeline with PDF attachments after #46 (step 01/02 pages, nightly.md, setup.md, email-pipeline-note.md), `CONTRIBUTING.md`: PRs against `dev`, GitHub as the single source of truth (#17); `docs/overnight-report.md`.
+- B1 (#52) One `agent_run` audit row per assistant answer (rules or model path; names, counts, trace hashes, `sim_id`; no text); the answer survives a database that is down.
+- B2 (#52) Email agent around `draft_supplier_email` (`AGENT_EMAIL_PROVIDER`, template fallback); same drafts while the setting is empty; one `agent_run` row per generated draft.
+- B3 (#51) Event page: decisions recorded in a simulation say so (it/en); `events-meta.sim_id`.
+
+## Adversarial build: audit fixes, the PDF reader behind the guard, Haiku in the nightly (19 Nov 2026, branch `unsupervised-build`)
+Analysis, review, then implementation (plans of 19 Nov); choices are in `decisions.md` under 2026-11-19.
+- W3-2 The cloud guard refuses a switch-like `CLOUD_LLM_CONSENT` (`false`, `0`, under 6 characters).
+- W3-3 The fake provider is refused on real data on every machine; the mailbox is under the machine lock.
+- W3-1 (T07) Timeouts of a provider proven alive are stored as the emails' failures, so a poison email stops after `max_attempts`.
+- W3-6 Migration guard: DuckDB splits and types the statements, the text rules run per statement; the select guard refuses dollar and escape strings.
+- W3-5 `simulate --source store` opens the readings store read-only.
+- W3-4 The events step fails when `delay_events.reading_key` has no reading while there is mail; `extract_key_differs` in its counts.
+- W3-7 Readings import: the batch id holds the reading key; a read-only pre-flight refuses reused export ids and an import after a v2 night.
+- W1 The confirmation PDF reader goes through `HaikuProvider.extract_json_pdfs` and the cloud guard as the Intake agent (one `agent_run` row per reading); the second client and `try_pdf_extractor.py` are deleted; the try script prints counts only.
+- W4 Confirmation check: verdict `not_checked`, an unreadable email update keeps the PDF value and is never `ok`, the price basis is read from the line amount.
+- W2 `extract.provider: haiku` in the nightly: built in the pre-flight through the guard, bounded, `readings: v2` only; cloud use in the step counts and the journal.
+- Not done: `.env.example` (still names the deleted script); the first real cloud calls (owner's runs); rows A(2) and G (second round).
+
+## Stock in the impact engine (20 Nov 2026, branch `unsupervised-build`, #1)
+Analysis, rules from the data, review, then implementation (plans of 20 Nov); choices are in `decisions.md` under 2026-11-20, the shapes in `data-contract.md` B15.
+- `STOCK_MODE=off|on` (default off everywhere) and `STOCK_MAX_AGE_DAYS=3`; `impact-run --stock on` (`make impact-run STOCK=on`); the simulation identity records the mode.
+- Reader `s05/stock.py`: the balance of the event item in the delayed line's delivery warehouse at the end of the email day, or why it is unknown (seven reasons). Never called with the mode off.
+- Engine: the usable stock is one arrival on as_of, with and without the delay. Five columns at the end of `impact_events`; a second accept reason when stock was used. Overdue open demand takes the stock first (R9).
+- Runners: the whole-package run, `ContractData`, the predicted pseudo-events and the impact tool (what-if included) pass the same reading. Seven stock invariants on every run, plus "all five null" with the mode off.
+- Tools: `stock_and_supply` returns the engine's reading for the delayed line; the `propose_action` trace says "stock on hand N (our estimate, balance of dd/mm/yyyy)", what is left after overdue needs, or "stock unknown: worst case (reason)", in Italian and English.
+- Package: `stock_projection` rebuilt for 2025 on the data machine by a script outside the repo, into a new package folder (387,694 rows, 24,999 item × warehouse pairs, 21 warehouses; anchor 31/12/2024, through 31/12/2025). `make contract-check` passes on it.
+
+**Checks with stock off (nothing else moved):** fixtures vs the pre-change code, both arrival modes: 0 rows differ in the four tables. G1 on the live package vs the 18 Nov outputs: 816 events and 100,076 links equal in both modes, the five new columns null. Live link replay: every section the same as round 1. Simulation of 2025 vs the 18 Nov run: 12,706 events the same, 0 changed.
+
+**Measurement: reconstructed stock, our estimate; 2025 events only** (app engine, 318 events, the same package off and on):
+
+| | off | on |
+|---|---|---|
+| stock known / unknown | - | 254 / 64 (a PO line partly received 55, item mismatch 9) |
+| balance positive / zero / negative (counted as 0) | - | 213 / 40 / 1 |
+| reduced by overdue demand / all taken by it | - | 138 / 34 |
+| events hitting production | 130 | 112 |
+| events with customer lines late | 124 | 109 |
+| proposals: accept / ask_partial / chase + reconfirm / chase | 188 / 96 / 28 / 6 | 206 / 81 / 28 / 3 |
+| production orders flagged late vs not (n) | 11.7% vs 11.3% (2,168 / 18,620) | 13.7% vs 11.2% (1,055 / 19,733) |
+| customer lines predicted late vs not (n) | 66.3% vs 33.1% (10,769 / 20,857) | 69.8% vs 33.0% (9,808 / 21,819) |
+| event level, customers late: precision / recall | 0.983 / 0.451 | 0.981 / 0.394 |
+
+- 18 events cleared by stock (3 of them share their item and day with another event), 0 newly hit, 32 proposals change. Without the overdue rule 24 would be cleared: the rule puts 6 events back.
+- Fewer orders are flagged and the flagged ones are late more often, but the event-level recall falls: stock clears some events whose customers did ship late. Read it as an estimate, not as proof that stock was there.
+- Daily-run simulation of 2025 (announced + predicted, 12,706 events): 479 change; High 1,269 → 889, Medium 551 → 915, Low 10,886 → 10,902; accept 11,397 → 11,772.
+- Build: 0.02% of the 2025 stock-moving lines are dated by their creation day, 0.48% were edited after their document date (cannot be undone).
+
+**Not done:** the UI line (the API carries the fields); live stock in the nightly (#55); `.env.example` (owner's edit: `STOCK_MODE`, `STOCK_MAX_AGE_DAYS`); issue #1 text (owner posts it); Playwright not run in this session.
+
+## Iadi's frontend in the repo, on the engine and the live data (20 Nov 2026, branch `feat/ui`)
+`system/ui` = Iadi's Vite app (her layout, CSS and icons), served by the web at `/ui` behind the login. Three screens on the engine's output: Today, Delay event detail, Orders at risk. Decisions: `decisions.md` (20 Nov). How to run it: `system/ui/README.md`.
+
+- **Imported clean:** shell, icons, stylesheet. The mock data, the hard-coded user, the walkthrough and the retired pages were removed before the first commit (guard: 0 findings on that commit and on the tip).
+- **Door:** 7 route handlers under `/api/ui` (me, events, event, links, decisions GET + POST, draft, draft-use), all logic in `src/lib/ui-api.ts`.
+- **Served:** `/ui` and its files need a session; strict CSP on `/ui/*`; the HTML is never cached.
+- **Screens:** day picker limited to the data, banner (replay / simulation / test data), tabs by the engine's group, "our estimate" and "check the link by hand" marks, impact tree with source and confidence badges, margin per customer line, the API's stock line, decision with reason and log, draft on click with copy / open only.
+- **Tests:** `system/ui` Vitest 109 tests (7 files); web Vitest 517 tests, 109 of them new for the door (session, capability, strict bodies, Origin, as_of, error map, the route guard, the stock schema, headers, access); `e2e/ui.spec.ts` 9 tests on the generated fixtures incl. axe with 0 violations on the three screens (light theme).
+
+**Live check, counts only** (API on the live folder, `MACHINE=silver`, `STOCK_MODE=on`, provider fake; web with the bundle at `/ui`; script outside the repo, nothing saved):
+
+| Check | Result |
+|---|---|
+| store built into the new app folder | chain 92,771; emails 428; email links 816; predictions 70,010 |
+| `/ui/meta`, `/ui/events-meta` | 200, 200; `synthetic=false`; export date 31/12/2025; 14 tables |
+| `/ui` without / with a session; a bundle file without / with | 307 to the login / 200 with CSP and `no-store`; 307 / 200 |
+| `/api/ui/me` | default day = last complete day (31/12/2025); max day = export date |
+| today's date / no `as_of` | 422 `after_data` / 400 `bad_as_of` |
+| 26/11/2025 | 57 items (announced 11, predicted 46); High 4, Medium 7, Low 46; estimate marks 46; by-hand marks 3 |
+| 20/05/2025 | 57 items (9 + 48); High 11, Medium 5, Low 41; estimate marks 54; by-hand marks 6 |
+| 16/04/2025 | 59 items (9 + 50); High 4, Medium 1, Low 54; estimate marks 58; by-hand marks 0 |
+| the three days vs the agent's `/ui/events` | item count and summary equal on all three |
+| event with customers late | 747 links = total; 131 customer lines late = `customer_lines_hit`; stock unknown, with its line |
+| event with proposal accept | 41 links; 0 late; stock known, with its line |
+| event to check by hand | 0 links; no draft (refused before the email agent runs) |
+| one accept | +1 decision row with the session's user; a client actor 400; no Origin 403 |
+| time | first day run after an API start 9.4–11.6 s (3 measurements; the web's limit is 10 s); first run of another day 1.8–4.0 s |
+
+**Found on the live data:** the default day (the last complete day) has 0 items, so Today opens empty and the planner picks a day; the first call after an API start can time out once (retry works).
+
+**Full e2e run (both passes, generated fixtures):** 44 passed, 5 skipped, 2 failed. The 2 are older tests, not touched by this branch (`demo.spec.ts:78`, `events.spec.ts:160`): they count audit rows by the bare event id, and since 16 Nov a decision is stored under the stable event key. To fix in those specs.
+
+**Not done:** Customer deliveries and the assistant inside the SPA (S1, S2: links to the web app); dark theme; search box; mode switch; confirmations (#53); the compose stack on the live folder was not started (the web image was built and holds the bundle).
+
+
+**20 Nov, fixes:** the 2 e2e failures were pre-existing on `unsupervised-build` (tests counted by the bare event id) and are fixed; e2e 46 passed, 5 skipped + scoping 3 passed. Today opens on the last day with items (live: 30/12/2025, 4 items). The engine is built at API start: on the live data the first day call answers in 0.0 s once warm, `/api/ui/me` waits ≤ ~9 s right after a start (30 s limit). Live smoke 71/71.
+
+**20 Nov, the whole app in Iadi's UI (`feat/ui`):** `system/ui` at `/ui` is the only frontend. New in the SPA: Customer deliveries (engine links by customer line, new agent endpoint `GET /ui/customer-impact`), the assistant panel on the event, Settings (users, roles, supplier assignments), the simulation band with the clock, sign-out; navigation and data by role (sales: Customer deliveries only, refused server-side elsewhere). Login, session-ended and forbidden pages in the same look. The old `system/web` screens are removed and their URLs redirect to `/ui`. Checks: see `plans_2026-11-20/ui/03-implementation.md` "Whole app in Iadi's UI".
+
+**20 Nov, live data connected (`feat/ui`):** the live folder now holds `email_bodies` (35,607 emails with text), `supplier_profile` (78 suppliers, derived, our estimate), the item reference (88,906 descriptions), the full mailbox for the read model (35,827 emails) and copies of our stores (35,827 messages, 4,728 readings). The event page shows the supplier's email (on click, `SHOW_EMAIL_TEXT=true` on the live setup only), item descriptions on every screen with items, Cyberplan's proposal beside our estimate (new `GET /ui/events/{key}/mrp`, as_of-safe), and customer-line counts from the server; Settings changes roles (audit-logged). Events stay silver's 816. Decisions: `decisions.md` (20 Nov, "Live data connected"). Checks and smoke counts: `plans_2026-11-20/ui/03-implementation.md` "Live data connected".
+
 ## Order confirmations, step 2e: fixes after the test on 35 real documents (20 Nov 2026, branch `feat/confirmations-fixes`)
 - From the test: order numbers with a thousands dot read wrong, lines skipped in long documents, Innova purchase orders and printed emails taken as confirmations, Innova codes in odd forms, unknown reference labels, "TH" units, "pick up" dates. Fixed in `steps/confirmations/`: thousands dot in `parse_order_ref`, normalized label table (customer first), `innova_code` with drawing suffix and evidence fallback, `doc_type` innova_purchase_order / email with `usable` / `unusable_reason`, the deterministic lines check against the PDF text (`lines_check`, `missing_codes`) with one retry, thousands unit, prompt `conf-v5`; the script prints the new checks as counts.
 - Tests: confirmation, guard and Anthropic tests green (350), `make lint` Python part and `make step-docs-check` green. Not run in this step: PARITY and the full `make test` (to run before these fixes go into the PR); the web lint (pnpm not installed on this shell).

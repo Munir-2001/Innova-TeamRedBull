@@ -19,16 +19,25 @@ The markers:
 - the v1 analytics store: the sidecar `MANIFEST.json` next to `innova_analytics.duckdb` must say
   `"synthetic": true` (written by `seed-synthetic`); a missing marker counts as real
   (`readmodel.store.DataStore`, `importer.run`);
-- the nightly runner: its export's `synthetic` flag, or the package it scores.
+- the nightly runner: its export's `synthetic` flag, or the package it scores; the mailbox of
+  an `extract` night is asked on its own, with the same flag.
 
 Only the manifest is read before the decision; nothing from the data itself is read or printed.
+
+The cloud guard (`cloud_clearance`) is separate from the data lock: a cloud LLM provider
+(`steps/shared/llm/haiku.py`) can only be built with the `CloudClearance` it returns, and it
+returns one only when the consent setting holds a reference (a boolean-like word or a text under
+6 characters is not one), the agent is in the agents the consent covers, and an API key is set.
+Consent is asked on every machine and also on the test fixtures, so no setting combination sends
+anything by accident.
 """
 
 import json
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-from innova_agent.config import get_settings
+from innova_agent.config import Settings, get_settings
 
 Machine = Literal["laptop", "silver", "local"]
 MACHINES: tuple[Machine, ...] = ("laptop", "silver", "local")
@@ -124,3 +133,68 @@ def ensure_package_allowed(data_dir: Path) -> None:
     """The contract package of `data_dir` (marker: `data_dir/contract/MANIFEST.json`)."""
     root = Path(data_dir) / CONTRACT_MANIFEST.parent
     ensure_allowed(read_synthetic_flag(root / MANIFEST), root, "contract package")
+
+
+AgentName = Literal["intake", "analysis", "email"]
+AGENTS: tuple[AgentName, ...] = ("intake", "analysis", "email")
+_AGENT_BY_NAME: dict[str, AgentName] = {name: name for name in AGENTS}
+_CLEARANCE_TOKEN = object()
+# A consent that reads like a switch is not a reference: `CLOUD_LLM_CONSENT=false` must refuse.
+_CONSENT_SWITCH_WORDS = frozenset(
+    {"false", "true", "0", "1", "no", "yes", "off", "on", "none", "null", "n", "y", "-"}
+)
+_CONSENT_MIN_LENGTH = 6
+
+
+class CloudLockError(RuntimeError):
+    """A cloud LLM call was refused: no consent reference (empty, a switch word or too short to
+    be one), an agent the consent does not cover, or no API key. The message names the agent and
+    the setting only, never a value."""
+
+
+@dataclass(frozen=True)
+class CloudClearance:
+    """Proof that the guard let `agent` use a cloud LLM under the consent `consent` (the
+    reference text, not a secret: it goes into the audit row). Only `cloud_clearance` makes
+    one; any other construction raises."""
+
+    agent: AgentName
+    consent: str
+    _token: object = field(default=None, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if self._token is not _CLEARANCE_TOKEN:
+            raise CloudLockError("a cloud clearance comes only from machine.cloud_clearance")
+
+
+def consented_agents(settings: Settings) -> frozenset[str]:
+    """The agents named in `CLOUD_LLM_AGENTS` (comma-separated, case and spaces ignored)."""
+    names = (part.strip().lower() for part in settings.cloud_llm_agents.split(","))
+    return frozenset(name for name in names if name)
+
+
+def cloud_clearance(agent: str, settings: Settings) -> CloudClearance:
+    """The clearance for `agent` to call a cloud LLM, or `CloudLockError`. All three must hold:
+    `CLOUD_LLM_CONSENT` holds the reference of the written permission (not a switch: a
+    boolean-like word or a text under 6 characters is refused, so `false` does not clear),
+    `agent` is in `CLOUD_LLM_AGENTS`, and `ANTHROPIC_API_KEY` is set."""
+    name = _AGENT_BY_NAME.get(agent)
+    if name is None:
+        raise CloudLockError(f"unknown agent {agent!r}; known: {', '.join(AGENTS)}")
+    consent = settings.cloud_llm_consent.strip()
+    if not consent:
+        raise CloudLockError(
+            f"cloud LLM refused for agent {agent}: CLOUD_LLM_CONSENT is empty "
+            "(set it to the reference of the written permission)"
+        )
+    if consent.lower() in _CONSENT_SWITCH_WORDS or len(consent) < _CONSENT_MIN_LENGTH:
+        raise CloudLockError(
+            f"cloud LLM refused for agent {agent}: CLOUD_LLM_CONSENT must be the reference of "
+            "the written permission, not a switch (boolean-like words and anything under "
+            f"{_CONSENT_MIN_LENGTH} characters are refused)"
+        )
+    if agent not in consented_agents(settings):
+        raise CloudLockError(f"cloud LLM refused for agent {agent}: it is not in CLOUD_LLM_AGENTS")
+    if not settings.anthropic_api_key.get_secret_value().strip():
+        raise CloudLockError(f"cloud LLM refused for agent {agent}: ANTHROPIC_API_KEY is empty")
+    return CloudClearance(name, consent, _token=_CLEARANCE_TOKEN)

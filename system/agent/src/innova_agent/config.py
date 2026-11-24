@@ -5,8 +5,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+AgentProviderChoice = Literal["", "fake", "ollama", "haiku"]
 
 
 class Settings(BaseSettings):
@@ -34,9 +36,45 @@ class Settings(BaseSettings):
     ollama_url: str = "http://localhost:11434"
     llm_model: str = "qwen2.5:14b"
     llm_timeout_s: float = 60.0
-    llm_provider: str = Field(
+    llm_provider: Literal["fake", "ollama"] = Field(
         default="fake",
-        description="'fake' (no LLM calls) or 'ollama' (only when the GPU is free).",
+        description="'fake' (no LLM calls) or 'ollama' (only when the GPU is free). Any other "
+        "value fails at start-up, so a typo never silently means 'fake'.",
+    )
+    anthropic_api_key: SecretStr = Field(
+        default=SecretStr(""),
+        description="Anthropic API key for the cloud provider (Haiku); env / .env only, never "
+        "logged. Empty = no cloud calls.",
+    )
+    haiku_model: str = Field(
+        default="claude-haiku-5-5", description="Model id of the cloud provider (Haiku)."
+    )
+    agent_intake_provider: AgentProviderChoice = Field(
+        default="",
+        description="Provider of the Intake agent: 'fake', 'ollama' or 'haiku'; empty = "
+        "LLM_PROVIDER (today's behaviour).",
+    )
+    agent_analysis_provider: AgentProviderChoice = Field(
+        default="",
+        description="Provider of the Analysis agent (assistant model loop): 'fake', 'ollama' or "
+        "'haiku'; empty = today's behaviour (Ollama only with LLM_PROVIDER=ollama).",
+    )
+    agent_email_provider: AgentProviderChoice = Field(
+        default="",
+        description="Provider of the Email agent (draft rewording): 'fake', 'ollama' or "
+        "'haiku'; empty = LLM_PROVIDER (today's behaviour).",
+    )
+    cloud_llm_consent: str = Field(
+        default="",
+        description="Reference of the written permission for cloud LLMs (e.g. the NDA id and "
+        "date). Empty = every cloud call is refused, also on the test fixtures. It is a "
+        "reference, not a switch: boolean-like words (false, true, 0, yes, off, none ...) and "
+        "anything under 6 characters are refused too.",
+    )
+    cloud_llm_agents: str = Field(
+        default="",
+        description="Comma-separated agents the consent covers: intake, analysis, email. "
+        "An agent not listed never reaches the cloud.",
     )
     health_probe_timeout_s: float = 2.0
     assistant_mode: Literal["rules", "llm"] = Field(
@@ -100,6 +138,28 @@ class Settings(BaseSettings):
         description="'on': the ship days of a ship date are Italian working days; 'off' (default) "
         "= calendar days, as the reference (parity).",
     )
+    stock_mode: Literal["off", "on"] = Field(
+        default="off",
+        description="'on': the impact engine adds the stock on hand at the end of the as_of day "
+        "(stock_projection, our estimate) as one arrival, with and without the delay; 'off' "
+        "(default) = stock never read, unknown = worst case (parity).",
+    )
+    stock_max_age_days: int = Field(
+        default=3,
+        ge=0,
+        description="STOCK_MODE=on: stock is unknown when as_of is more than this many days after "
+        "the last day of stock_projection.",
+    )
+    sim_root: str = Field(
+        default="",
+        description="Simulation mode (#51): the `innova-agent simulate --root` folder. With "
+        "SIM_ID set, the app shows that simulation's days and clock (read-only); empty = off.",
+    )
+    sim_id: str = Field(
+        default="",
+        description="Simulation mode: the simulation folder under SIM_ROOT (its sim_id); "
+        "empty = off.",
+    )
     show_email_text: bool = Field(
         default=False,
         description="Show the email text (optional email_bodies table) in the event detail; "
@@ -113,6 +173,22 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return value.strip().lower() or "laptop"
         return value
+
+    @field_validator(
+        "llm_provider",
+        "agent_intake_provider",
+        "agent_analysis_provider",
+        "agent_email_provider",
+        mode="before",
+    )
+    @classmethod
+    def _provider_name(cls, value: object, info: ValidationInfo) -> object:
+        """Case and spaces do not matter; an unknown name fails. `LLM_PROVIDER=` (empty, as
+        compose passes an unset variable) means the default, fake."""
+        if not isinstance(value, str):
+            return value
+        name = value.strip().lower()
+        return name or "fake" if info.field_name == "llm_provider" else name
 
     @field_validator("demo_anchor_day", mode="before")
     @classmethod

@@ -138,6 +138,13 @@ Body `{ suppliers: string[] /* 8 digits, known accounts */, buyer_codes: string[
 the user's assignment → `AssignedUser`. Unknown account or bad format 422, unknown user 404. One
 audit row `planner_assignment.update` with the counts only.
 
+### `PUT /ui/admin/users/{user_id}/role` (20 Nov 2026; needs `manage_users`)
+Body `{ role }` → `AssignedUser` (the role in the running model's names). The role must belong to
+`ROLE_MODEL` (legacy: planner, controller, admin; v2: buyer, mrp_controller, sales, admin), else
+422; stored in the v2 names. The caller's own role → 409 (the caller stays admin, so an admin
+always remains); unknown or inactive user 404. One audit row `user.role_change` with
+`{from, to}` (stored names) when the role changes; none when it is the same.
+
 ## Impact events (#11)
 
 The day's items of the daily run (`pipeline.run.run_daily_triage`): **announced** delays (a
@@ -235,8 +242,14 @@ out when the link has no customer slack.
 ### `GET /ui/events-meta`
 `{ export_date, synthetic: boolean /* true only on the test fixtures */, demo_available: boolean /* DEMO_REAL_DATA, or the test fixtures */,
 show_email_text: boolean /* SHOW_EMAIL_TEXT and an email_bodies table */,
-tables: string[], risk: { scored_by, selection } }` — the
-as_of picker is bounded by `export_date` and today.
+tables: string[], risk: { scored_by, selection }, data_through: string | null, last_complete_day: string,
+sim_id: string | null /* simulation mode on: the configured simulation's id */ }` — the
+as_of picker is bounded by `export_date` and today. Added 17 Nov (additive): `data_through` = the
+export's latest order / receipt / completion / shipment date (manifest; null on packages without
+it), `last_complete_day` = the day before the nightly's run while the data is fresh, else the
+data's end; `export_date` on packages without `run_date`. Today's default day does not use it:
+an empty day after it only shows a link to it. `sim_id` (17 Nov, #51, additive): the simulation's
+id while simulation mode is on (`SIM_ROOT` and `SIM_ID` set), else null.
 
 ### `GET /ui/events?as_of&source=all|announced|predicted&group=all|late|confirmed|open_question&mode=announced|with_slip&limit=200`
 `{ as_of, mode, summary: RunSummary, items: EventCard[] }`, in the run's ranking (`limit` ≤ 1000;
@@ -275,6 +288,32 @@ screen, in engine order. Optional paging (2 Nov, docs/reference/perf.md): `offse
 `limit` (1–5000, default: all); `total` = the event's links before paging. Without the two
 parameters the answer is unchanged (every link), so the web needs no change.
 
+### `GET /ui/customer-impact?as_of&mode&limit=1000` (20 Nov 2026; needs `view_customers`)
+Customer deliveries at risk (screen 4; the review's B6), read from the day's scoped run like `/ui/events` (same as_of, mode, scope and 404 rules). Every impact link that names a customer line, grouped by `(ca, cn, cr)`; never the v1 `/customer-deliveries` (final-value dates).
+`{as_of, mode, total, late, items: [{ca, cn, cr, customer, customer_due, new_completion, worst_slack, late, confidence, estimated, link_by_hand, links, items: [{key, event_key, source, order_code, supplier, urgency, late, estimated, link_by_hand}]}], scope}`
+- `late`: a hit link with a negative customer margin (the engine's `late_links`); `worst_slack` the tightest margin, `new_completion` the latest, `confidence` the weakest of the line's links; the line's `items` by engine priority.
+- Order: late first, then tightest margin, then due date. `total` and `late` count before `limit` (max 5000).
+- Every date and margin is our estimate. Read-only.
+
+Since 20 Nov 2026 the answer also carries `customer_lines_total` and `customer_lines_late`: the
+distinct customer lines `(ca, cn, cr)` of **all** the event's links and how many are late by the
+engine's rule (`late_links`), whatever the page; and `item_descriptions`, the description of each
+`need_item` / `prod_item` on the page (see below).
+
+**Item descriptions (20 Nov 2026).** `/ui/events`, `/ui/events/{key}` and `.../links` carry
+`item_descriptions: {code: description}` for the item codes they show, read from the optional
+`DATA_DIR/reference/items.parquet` (`item`, `description`; the same file the v1 read model
+names). No file → `{}`. Presentation only, never logged.
+
+### `GET /ui/events/{key}/mrp?as_of&mode` (20 Nov 2026)
+Cyberplan's proposal next to our estimate (CLAUDE.md: shown side by side, never mixed).
+`{ as_of, key, event_key, orders, with_proposal, items: [{ prod_code, prod_item, new_completion,
+mrp_due, mrp_start, mrp_qty, mrp_exported_on }] }`. For every production order of the item's
+links (`orders`), the latest `mrp_moves` (ORDER_MOD_HIS) message with `EXPDATE ≤ as_of` (Part B2;
+ties: the highest `ID`); orders without one are left out (`with_proposal` = the rows).
+`new_completion` = our estimate (the latest of the order's links); `mrp_*` = Cyberplan's values
+as exported. The engine never reads `mrp_moves`. Same 404 / scope rules as the detail.
+
 ### `GET /ui/events/{key}/email-text?as_of&mode` (3 Nov, #12; off by default)
 `{ key, email_id, body }`: the text of the item's email from the optional contract table
 `email_bodies` (Part B9), read-only. **404 unless `SHOW_EMAIL_TEXT=true`** (agent setting,
@@ -284,13 +323,21 @@ detail. Never logged, never in the cards, the detail, the links, the exports, th
 the drafts.
 
 ### `POST /ui/events/{key}/decision?as_of&mode`
-Body `{ planner_action: "accept" | "edit" | "reject", reason: string /* ≤ 500 */, actor: string }`
+Body `{ planner_action: "accept" | "edit" | "reject", event_key: string, reason: string /* ≤ 500 */, actor: string }`
 → `{ entry_id, logged_at, event_id, event_key, proposal }`. Calls the `log_decision` tool: one
 append-only `audit_log` row (`action = "decision_logged"`, `entity_id` = the item's `event_key`
 since 16 Nov, before that the bare event id; details `{proposal, planner_action, reason, as_of,
 event_id, event_key, po_line: {a, s, n, r}}`, `po_line` = the item's PO line at decision time,
 since 16 Nov); the proposal recorded is the item's action.
-Sends nothing and writes nothing else. Unknown key → 404; invalid body → 422.
+`event_key` (required since 17 Nov) is the item's `event_key` as the page showed it: when the route
+key now names another event (a new night renumbered the rows), the agent answers **409** and writes
+no row; the web asks the planner to reload the page.
+Sends nothing and writes nothing else. Unknown key → 404; stale `event_key` → 409; invalid or
+missing body field → 422. In simulation mode (`SIM_ROOT` and `SIM_ID` set, 17 Nov) the row's
+details also carry `sim_id` (additive; no migration), so a simulated decision is never read as a
+live one. `GET .../decisions` returns it on each entry (`sim_id: string | null`, 17 Nov, #51); the
+event page's decision log then says "Recorded in simulation <first 6 characters>" /
+"Registrata nella simulazione …".
 
 ### `GET /ui/events/{key}/decisions?as_of&mode`
 `{ as_of, key, event_id, event_key, items: { id, at, actor, planner_action, reason, proposal }[],
@@ -364,18 +411,57 @@ Every number-bearing token of subject and body must pass the assistant's numbers
 (`assistant/validate.py`) against those outputs, else the draft is refused. A link-by-hand item
 is always refused. There is no send endpoint.
 
+**Email agent and audit row (17 Nov, #52).** The tool runs through the Email agent
+(`agents/email.py`): provider `AGENT_EMAIL_PROVIDER`, else `LLM_PROVIDER` (empty = the draft is
+the same as before). A cloud provider the guard refuses, or an error outside the tool, gives the
+plain template (`source: "template"`, `fallback_reason` `cloud_refused` / `agent_error`). Each
+agent run appends one `audit_log` row: `action = "agent_run"`, `entity_type = "event"`,
+`entity_id` = the item's `event_key`, actor `agent`, details `{agent: "email", provider, model,
+cloud, consent, source, fallback_reason, tools_called, calls, input_tokens, output_tokens,
+duration_ms, traces: {tool, input_hash, output_hash, ok}[], language, drafted, refused_reason}`
+plus `sim_id` in simulation mode. Never the subject or body. The web asks for both languages, so
+one page view writes two rows. A link-by-hand item runs no agent and writes no row. A database
+that is down costs the row, not the draft (logged by name only).
+
 **Default language (3 Nov, #12).** The web opens the draft in the supplier's language when it is
 `it` or `en`, in English for another known language (`de`, `fr`, `es`), else (unknown) in the UI
 language; the draft box shows "lingua fornitore: EN" / "supplier language: EN" ("non nota" /
 "unknown" when null). `defaultDraftLanguage` in `system/web/src/lib/drafts.ts`.
 
 ### `POST /ui/events/{key}/draft-use?as_of&mode`
-Body `{ kind: "draft_copied" | "draft_opened", language: "it" | "en", actor: string /* 1..200 */ }`
+Body `{ kind: "draft_copied" | "draft_opened", language: "it" | "en", event_key: string, actor: string /* 1..200 */ }`
 → `{ entry_id: number, kind }`. Appends one audit row (`entity_type = "delay_event"`, `entity_id`
-= event id, `action` = kind, details `{key, as_of, proposal, language}`; no draft text). Called
+= event id, `action` = kind, details `{key, event_key, as_of, proposal, language}`; no draft text;
+`event_key` in the body and the details since 17 Nov, same 409 check as the decision). Called
 by the web when the planner copies the draft or opens it in their mail app (a `mailto:` link with
 subject and body and no recipient: the contract has no supplier address). 404 unknown key; 422
-bad body; 503 database unavailable.
+bad body; 409 stale `event_key`; 503 database unavailable. In simulation mode the details also
+carry `sim_id` (17 Nov, as the decision).
+
+### Simulation mode (17 Nov 2026, #51, #54)
+On when the agent settings `SIM_ROOT` (the `innova-agent simulate --root` folder) and `SIM_ID`
+(one simulation under it) are both set; both empty by default. The folder is only read
+(`innova_agent/sim_mode.py`): `sim.json` and `days/<YYYY-MM-DD>.json` (counts). No id, code or
+text. A bad `SIM_ID` (not 8–64 hex characters), a missing or foreign `sim.json`, or one without a
+range → 503 naming the problem.
+
+**`GET /ui/sim`** → `{ enabled: false }` when off; else `{ enabled: true, sim_id, start, end,
+status /* sim.json: running | done */, source /* export | store */, days_total /* calendar days of
+the range */, days_done /* day files */, days: { day, emails, events, announced, predicted, high,
+medium, low, link_by_hand }[] }`, days in order (files of another sim_id or outside the range
+are ignored). Every role.
+
+**`GET /ui/sim/clock`** → `{ enabled: false }` when off; else `{ enabled: true, sim_id, start, end,
+day, entry_id?, set_at? }`. `day` is the simulated day: the latest `audit_log` row with
+`entity_type = "sim"`, `action = "sim_clock_set"`, `entity_id = sim_id` (details `{day}`); no row →
+`start` and no `entry_id`. Every role (the web shows the band to everyone and uses `day` as the
+default `as_of`).
+
+**`POST /ui/sim/clock`** body `{ day: "YYYY-MM-DD", actor: string /* 1..100 */ }` → the clock as
+above. Appends **one** `sim_clock_set` row (never an update or a delete; latest wins); no file is
+written. admin and mrp_controller only (stored role; a legacy `controller` is the same role),
+others 403; no user header = an internal tool, allowed. Off → 404; `day` outside `[start, end]` or
+after the package's `export_date` → 422; database down → 503.
 
 ### `GET /ui/exports/today.{csv|pdf}?as_of&mode&source&urgency&lang`
 ### `GET /ui/exports/decisions.{csv|pdf}?start&end&lang`
@@ -409,8 +495,13 @@ attachment`, `Cache-Control: no-store`.
 The assistant panel of the event detail (docs/reference/agent-plan.md §4 flow 3), **rule-based by
 default**: a keyword router (English and Italian) picks the kind, the tools run through the
 registry, a template renders the answer, and a validator checks that every number of the text
-comes from a tool output. Read-only: nothing is written, nothing is sent; the only log is the
-registry's tool traces (hashes).
+comes from a tool output. Nothing is sent. Each answer appends one `audit_log` row (17 Nov,
+#52): `action = "agent_run"`, `entity_type = "event"`, `entity_id` = the item's `event_key`, actor
+= the body's `actor` (else `agent`), details `{agent: "analysis", provider ("none" on the rules
+path), model, cloud, consent, source, fallback_reason, tools_called, calls, input_tokens,
+output_tokens, duration_ms, traces: {tool, input_hash, output_hash, ok}[]}` plus `sim_id` in
+simulation mode. Never the question or the answer. A database that is down costs the row, not the
+answer (logged by name only).
 
 **Model loop (optional).** With `ASSISTANT_MODE=llm` **and** `LLM_PROVIDER=ollama` (default
 `ASSISTANT_MODE=rules`: no LLM runs), the model answers instead (`assistant/llm_loop.py`): it sees
@@ -420,7 +511,7 @@ registry; its text must pass the same numbers check over all its tool outputs an
 outputs. Any failure returns the rule-based answer with `fallback_reason`. A body with `what_if`
 always takes the rules. Real qwen2.5:14b check: run on silver when GPU free.
 
-Body `{ question: string /* 1..500, trimmed */, what_if?: { date: "YYYY-MM-DD", qty?: number /* > 0 */, fraction?: number /* (0, 1] */ }, lang?: "it" | "en" }`
+Body `{ question: string /* 1..500, trimmed */, what_if?: { date: "YYYY-MM-DD", qty?: number /* > 0 */, fraction?: number /* (0, 1] */ }, lang?: "it" | "en", actor?: string /* 1..200, the audit row's actor; 17 Nov */ }`
 (`qty` and `fraction` not both). `what_if` forces the kind `what_if` and overrides the date and
 share read from the question. `lang` (added 3 Nov 2026) is the web's UI language: the answer's
 language when the question's words are ambiguous (as many Italian as English marker words, e.g. a

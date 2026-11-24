@@ -124,6 +124,8 @@ def describe(settings: Settings) -> Report:
         f"PLANNER_SCOPING  {settings.planner_scoping}",
         f"MARGIN_T2        {settings.margin_t2}",
         f"WORKDAYS         {settings.workdays}",
+        f"STOCK_MODE       {settings.stock_mode}"
+        + (f" (max age {settings.stock_max_age_days} days)" if settings.stock_mode == "on" else ""),
         f"SHOW_EMAIL_TEXT  {str(settings.show_email_text).lower()}",
     ]
     if settings.machine == "local":

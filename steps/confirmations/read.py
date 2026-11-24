@@ -26,7 +26,6 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-import httpx
 from pydantic import BaseModel, ValidationError
 
 from steps.confirmations.normalize import (
@@ -61,7 +60,8 @@ from steps.confirmations.schema import (
 )
 from steps.s01_email_in.attachments import MAX_PAGES, PdfText, relevance, unreadable
 from steps.shared.dates import explicit_dates
-from steps.shared.llm.anthropic import PdfExtractionError, PdfJsonExtractor
+from steps.shared.llm.haiku import HaikuError
+from steps.shared.llm.provider import PdfExtractionError, PdfJsonExtractor
 
 Status = Literal["ok", "invalid_json", "schema_error", "extractor_error", "no_pdf"]
 ItemFix = Literal[
@@ -166,8 +166,8 @@ class ConfirmationReading(BaseModel):
     prompt_version: str = PROMPT_VERSION
     model: str
     n_pdfs: int
-    # the exception class only, never its message; for PdfExtractionError also the reason
-    # ("PdfExtractionError:max_tokens" / ":refusal" / ":no_tool_use")
+    # the exception class, plus ":<reason>" for an error that carries one (`HaikuError`,
+    # `PdfExtractionError`): "HaikuError:max_tokens", ":refusal", ":no_tool_use"; never a message
     error_type: str | None = None
     error_fields: list[str] = []  # "path: error type" per schema error, never the values
     tokens: tuple[int, int] | None = None  # both calls added up when retried
@@ -375,6 +375,19 @@ def _error_fields(exc: ValidationError) -> list[str]:
     ]
 
 
+def _error_type(exc: Exception) -> str:
+    """The class name, plus the error's reason when it has one (`HaikuError`,
+    `PdfExtractionError`), so a refusal, a cut answer and a 429 can be told apart."""
+    name = type(exc).__name__
+    reason = getattr(exc, "reason", None)
+    return f"{name}:{reason}" if reason else name
+
+
+def _cut_off(error_type: str | None) -> bool:
+    """The answer stopped at the output limit (`max_tokens`), whichever provider said so."""
+    return bool(error_type) and str(error_type).endswith(":max_tokens")
+
+
 PdfTextReader = Callable[[bytes], str | None]
 
 
@@ -511,13 +524,10 @@ def _call(
         raw = extractor.extract_json_pdfs(
             SYSTEM, user_text(email_date, missing_codes, too_long), named, READING_SCHEMA, timeout_s
         )
-    except (PdfExtractionError, httpx.HTTPError) as exc:
-        error_type = type(exc).__name__
-        if isinstance(exc, PdfExtractionError):
-            error_type += f":{exc.reason}"
+    except (PdfExtractionError, HaikuError) as exc:
         return ConfirmationReading(
             status="extractor_error",
-            error_type=error_type,
+            error_type=_error_type(exc),
             tokens=getattr(extractor, "last_tokens", None),
             model=model,
             n_pdfs=n_pdfs,
@@ -585,7 +595,7 @@ def read_confirmation(
         return ConfirmationReading(status="no_pdf", model=extractor.model, n_pdfs=0)
     named = [(f"attachment-{i}.pdf", data) for i, (_, data) in enumerate(pdfs, 1)]
     first = _call(named, email_date, extractor, timeout_s)
-    if first.error_type == "PdfExtractionError:max_tokens":
+    if _cut_off(first.error_type):
         # cut off: once more, asking for short evidence; no codes retry after this one
         second = _call(named, email_date, extractor, timeout_s, too_long=True)
         tokens = _add_tokens(first.tokens, second.tokens)

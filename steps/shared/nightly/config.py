@@ -59,6 +59,12 @@ class ExportConfig(_Strict):
     source: SourceConfig
     tables: dict[str, TableQuery]
     synthetic: bool = Field(default=False, description="manifest flag; false for the real export")
+    fresh_within_days: int = Field(
+        default=7,
+        ge=0,
+        description="the data ends at most this many days before as_of: export_date = as_of; "
+        "further behind: export_date = the data's last day (data_through)",
+    )
 
     @field_validator("tables")
     @classmethod
@@ -175,6 +181,19 @@ class SenderConfig(_Strict):
         default_factory=dict,
         description="sender key → supplier accounts; wins over the learned map",
     )
+    shared_domains: tuple[str, ...] = Field(
+        default=(),
+        description="sender keys several suppliers write from (a public mail provider, a "
+        "group's common domain): never learned, never answered, like an empty key",
+    )
+
+    @field_validator("shared_domains")
+    @classmethod
+    def _clean_domains(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        cleaned = tuple(d.strip().lower() for d in value)
+        if any(not d for d in cleaned):
+            raise ValueError("shared_domains holds an empty entry")
+        return cleaned
 
     @field_validator("pattern")
     @classmethod
@@ -196,13 +215,19 @@ class SenderConfig(_Strict):
             raise ValueError("sender key pattern needs a pattern")
         if self.key == "domain" and (self.pattern is not None or self.account_suffix_len):
             raise ValueError("pattern and account_suffix_len need sender key pattern")
+        # an override on a shared domain would be silently dead: say so
+        overridden = {
+            k.strip().lower() for k in (*self.forwarder_overrides, *self.supplier_overrides)
+        }
+        if overridden & set(self.shared_domains):
+            raise ValueError("a shared domain cannot also be a forwarder or supplier override")
         return self
 
 
 class ExtractConfig(_Strict):
     mailbox: MailboxConfig
     store: Path | None = Field(default=None, description="default: <output_root>/extraction/…")
-    provider: Literal["fake", "ollama"] = "fake"
+    provider: Literal["fake", "ollama", "haiku"] = "fake"
     model: str = "qwen2.5:14b"
     ollama_url: str = "http://localhost:11434"
     timeout_s: float = Field(default=600.0, gt=0)
@@ -210,6 +235,14 @@ class ExtractConfig(_Strict):
         default=(), description="Innova's mail domains: their mails are context, never read"
     )
     max_attempts: int = Field(default=3, ge=1, description="failed readings retried up to this")
+    provider_down_after: int = Field(
+        default=3,
+        ge=1,
+        description="this many emails in a row failing at the provider fail the step (the "
+        "provider is down); they are not stored and are read again on the next run. Timeouts "
+        "with a provider proven alive are stored as the emails' failures instead (one group, "
+        "again after an answer): at most twice this many timeouts with no answer between them",
+    )
     limit: int | None = Field(default=None, ge=1, description="max emails per run")
     since: date | None = Field(default=None, description="ignore emails sent before this date")
     run_id: str = "nightly_v3"
@@ -231,6 +264,27 @@ class ExtractConfig(_Strict):
         description="Ollama context window (tokens) of the extraction call; default 6,144 body "
         "only (v3, silver's) or 16,384 with read_pdfs (v3pdf)",
     )
+    readings: Literal["legacy", "v2"] = Field(
+        default="legacy",
+        description="legacy = the extraction store (extract.duckdb); v2 = the mail store and "
+        "the readings store under stores.root, keyed by provider, model and prompt version",
+    )
+
+    @model_validator(mode="after")
+    def _cloud_night(self) -> "ExtractConfig":
+        if self.provider != "haiku":
+            return self
+        # the default model is Ollama's: the readings would be filed under its name
+        if "model" not in self.model_fields_set:
+            raise ValueError("extract.provider haiku needs extract.model")
+        # the legacy store keys by message-id only: a cloud reading would mark the mail as read
+        # for every model
+        if self.readings == "legacy":
+            raise ValueError("haiku readings need extract.readings v2")
+        # "already read" is per key: the first night under a new key would send the whole mailbox
+        if self.limit is None and self.since is None:
+            raise ValueError("a cloud night must be bounded: set extract.limit or extract.since")
+        return self
 
     @property
     def context_window(self) -> int:
@@ -256,6 +310,37 @@ class ScoreConfig(_Strict):
         return value
 
 
+class ReadingKeyConfig(_Strict):
+    """Which readings the `events` step uses (`readings_store.ReadingKey`)."""
+
+    provider: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    prompt_version: str = Field(min_length=1)
+
+
+class StoresConfig(_Strict):
+    """Our own DuckDB stores (docs/reference/nightly.md, "Stores"); unset = not used."""
+
+    root: Path | None = Field(
+        default=None, description="folder of mail.duckdb, readings.duckdb and catalog.duckdb"
+    )
+
+    def _file(self, name: str) -> Path | None:
+        return self.root / name if self.root is not None else None
+
+    @property
+    def mail(self) -> Path | None:
+        return self._file("mail.duckdb")
+
+    @property
+    def readings(self) -> Path | None:
+        return self._file("readings.duckdb")
+
+    @property
+    def catalog(self) -> Path | None:
+        return self._file("catalog.duckdb")
+
+
 class DelayEventsConfig(_Strict):
     """Where the package's `delay_events` come from.
 
@@ -268,6 +353,9 @@ class DelayEventsConfig(_Strict):
         default="export",
         description="export = silver's table via the export step; store = the app's own linking",
     )
+    reading_key: ReadingKeyConfig | None = Field(
+        default=None, description="the readings the store source links (needed for store)"
+    )
 
 
 class NightlyConfig(_Strict):
@@ -278,6 +366,23 @@ class NightlyConfig(_Strict):
     extract: ExtractConfig | None = None
     score: ScoreConfig | None = None
     delay_events: DelayEventsConfig = Field(default_factory=DelayEventsConfig)
+    stores: StoresConfig = Field(default_factory=StoresConfig)
+    originals_registry: Path | None = Field(
+        default=None, description="REGISTRY.json verified before every night (unset: no check)"
+    )
+
+    @model_validator(mode="after")
+    def _store_settings(self) -> "NightlyConfig":
+        # each of these would otherwise fail only at night, after the export has run
+        v2 = self.extract is not None and self.extract.readings == "v2"
+        if v2 and self.stores.root is None:
+            raise ValueError("extract.readings v2 needs stores.root")
+        if self.delay_events.source == "store":
+            if not v2:
+                raise ValueError("delay_events.source store needs extract.readings v2")
+            if self.delay_events.reading_key is None:
+                raise ValueError("delay_events.source store needs delay_events.reading_key")
+        return self
 
     @property
     def packages_dir(self) -> Path:
@@ -317,7 +422,8 @@ def load_config(path: Path) -> NightlyConfig:
     if not isinstance(raw, dict):
         raise NightlyConfigError("config must be a YAML mapping")
     base = Path(path).resolve().parent
-    _resolve(raw, base, ("output_root", "log_file"))
+    _resolve(raw, base, ("output_root", "log_file", "originals_registry"))
+    _resolve(raw.get("stores"), base, ("root",))
     extract = raw.get("extract")
     _resolve(extract, base, ("store", "system_prompt_file"))
     if isinstance(extract, dict):

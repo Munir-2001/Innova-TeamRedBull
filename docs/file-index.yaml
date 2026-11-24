@@ -34,15 +34,8 @@ rules:
   - {glob: "system/agent/src/innova_agent/readmodel/*", home: step-06, role: "Read model behind the Orders at risk read API (v1 origin)"}
   - {glob: "system/agent/src/innova_agent/engine/*", home: step-06, role: "Trigger rules behind the PO line detail (v1 origin)"}
   - {glob: "system/agent/src/innova_agent/importer/*", home: step-06, role: "Reference-data import into Postgres (v1 origin)"}
-  - {glob: "system/web/src/app/(app)/orders/*", home: step-06, role: "Orders at risk screen (screen 3)"}
-  - {glob: "system/web/src/app/api/lines/*", home: step-06, role: "Route handler: one PO line for the line sheet"}
-  - {glob: "system/web/src/app/api/emails/*", home: step-06, role: "Route handler: one email text for the line timeline"}
-  - {glob: "system/web/src/components/lines/*", home: step-06, role: "Orders at risk: the PO line table"}
-  - {glob: "system/web/src/components/line-detail/*", home: step-06, role: "Orders at risk: the PO line detail"}
 
   # --- step-07 · customer orders and margin ---------------------------------------------------
-  - {glob: "system/web/src/app/(app)/customers/*", home: step-07, role: "Customer deliveries at risk screen (screen 4)"}
-  - {glob: "system/web/src/components/customers/*", home: step-07, role: "Customer deliveries at risk table"}
 
   # --- step-08 · risk model --------------------------------------------------------------------
   - {glob: "system/agent/src/innova_agent/evidence/*", home: step-08, role: "Proof on history: replay and simulations (aggregates only)"}
@@ -54,33 +47,19 @@ rules:
   - {glob: "system/agent/src/innova_agent/assistant/*", home: step-10, role: "The assistant panel on the event detail"}
   - {glob: "system/agent/src/innova_agent/exports/*", home: step-10, role: "CSV and PDF exports"}
   - {glob: "system/evals/*", home: step-09, role: "Fixed eval cases (test fixtures)"}
-  - {glob: "system/web/src/app/(app)/page.tsx", home: step-10, role: "Today screen (screen 1)"}
-  - {glob: "system/web/src/app/(app)/events/*", home: step-10, role: "Delay event detail (screens 2 and 5)"}
-  - {glob: "system/web/src/app/api/exports/*", home: step-10, role: "Route handler: CSV / PDF download"}
-  - {glob: "system/web/src/components/events/*", home: step-10, role: "Part of Today or the event detail"}
+  - {glob: "system/web/src/app/api/ui/*", home: step-10, role: "Route handler of the system/ui app (JSON; one uiRoute each)"}
 
   # --- app-shell -------------------------------------------------------------------------------
-  - {glob: "system/web/src/app/(app)/layout.tsx", home: app-shell, role: "Signed-in layout around every screen"}
-  - {glob: "system/web/src/app/(app)/template.tsx", home: app-shell, role: "Per-navigation wrapper of the screens"}
-  - {glob: "system/web/src/app/(app)/loading.tsx", home: app-shell, role: "Loading state of the screens"}
-  - {glob: "system/web/src/app/(app)/error.tsx", home: app-shell, role: "Error state of the screens"}
-  - {glob: "system/web/src/app/(app)/forbidden/*", home: app-shell, role: "Page shown when a role may not open a screen"}
-  - {glob: "system/web/src/app/(app)/settings/*", home: app-shell, role: "Settings (admin)"}
-  - {glob: "system/web/src/app/layout.tsx", home: app-shell, role: "Root layout: fonts, theme, language"}
-  - {glob: "system/web/src/app/globals.css", home: app-shell, role: "Design tokens and global styles"}
-  - {glob: "system/web/src/app/fonts.ts", home: app-shell, role: "Geist font setup"}
+  - {glob: "system/web/src/app/forbidden/*", home: app-shell, role: "Page shown when a role may not open a path (in the system/ui look)"}
+  - {glob: "system/web/src/app/auth.css", home: app-shell, role: "The sign-in and forbidden pages' styles, in the look of system/ui"}
+  - {glob: "system/web/src/components/auth/*", home: app-shell, role: "The card of the sign-in and forbidden pages"}
+  - {glob: "system/web/src/app/layout.tsx", home: app-shell, role: "Root layout of the sign-in and forbidden pages: language"}
   - {glob: "system/web/src/app/favicon.ico", home: app-shell, role: "Browser tab icon"}
   - {glob: "system/web/src/app/login/*", home: app-shell, role: "Login page"}
   - {glob: "system/web/src/app/session-ended/*", home: app-shell, role: "Signs out a session the agent no longer accepts"}
   - {glob: "system/web/src/app/api/auth/*", home: app-shell, role: "Auth.js route handler"}
-  - {glob: "system/web/src/app/api/search/*", home: app-shell, role: "Route handler: search for the command palette"}
-  - {glob: "system/web/src/components/shell/*", home: app-shell, role: "The frame around every screen"}
-  - {glob: "system/web/src/components/ui/*", home: app-shell, role: "shadcn/ui primitive"}
-  - {glob: "system/web/src/components/data/*", home: app-shell, role: "Small display part shared by all screens"}
-  - {glob: "system/web/src/components/table/*", home: app-shell, role: "The shared data table"}
-  - {glob: "system/web/src/components/settings/*", home: app-shell, role: "Settings part"}
-  - {glob: "system/web/src/components/providers/*", home: app-shell, role: "App-wide React providers"}
   - {glob: "system/web/src/lib/i18n/*", home: app-shell, role: "UI language: Italian and English"}
+  - {glob: "system/ui/*", home: app-shell, role: "Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band"}
 
   # --- shared-plumbing -------------------------------------------------------------------------
   - {glob: "system/agent/src/innova_agent/fixtures/*", home: shared-plumbing, role: "Test fixture generator"}
@@ -114,7 +93,6 @@ rules:
   - {glob: "system/web/eslint.config.mjs", home: run-and-deploy, role: "Lint rules"}
   - {glob: "system/web/vitest.config.mts", home: run-and-deploy, role: "Unit-test settings and coverage threshold"}
   - {glob: "system/web/playwright.config.ts", home: run-and-deploy, role: "e2e settings: real agent API on the test DB plus the Next dev server"}
-  - {glob: "system/web/components.json", home: run-and-deploy, role: "shadcn/ui generator settings"}
   - {glob: "system/web/AGENTS.md", home: run-and-deploy, role: "Note for coding agents written by next dev"}
   - {glob: "system/web/Dockerfile", home: run-and-deploy, role: "Production image of the web app"}
   - {glob: "system/web/.dockerignore", home: run-and-deploy, role: "Files left out of the web image"}
@@ -148,10 +126,32 @@ rules:
 # overrides: a home where the folder rule is wrong, and a one-line role per source / test file.
 # ---------------------------------------------------------------------------------------------
 overrides:
+  system/agent/src/innova_agent/sim_mode.py: {home: step-10, role: "Simulation mode in the app: reads the sim folder (counts), the clock as an append-only audit row"}
+  system/agent/src/innova_agent/api/sim.py: {home: step-10, role: "Simulation status and clock endpoints"}
+  system/agent/tests/test_api_sim.py: {home: step-10, role: "Test: simulation status, clock rows, roles, sim_id on decisions"}
+  system/web/src/lib/sim.ts: {home: step-10, role: "Simulation clock: who moves it, to which days"}
+  system/agent/src/innova_agent/originals_cli.py: {home: pipeline-shared, role: "innova-agent originals register|verify and stores info: checksums of the originals; version and counts of a store (read-only)"}
+  steps/shared/stores/core.py: {home: pipeline-shared, role: "Opens one of our DuckDB stores; numbered additive SQL migrations, schema_versions, backup before migrating"}
+  steps/shared/stores/catalog.py: {home: pipeline-shared, role: "Run catalog: runs, run_steps, run_inputs, insert-only; the nightly records each run when stores.root is set"}
+  steps/shared/stores/originals.py: {home: pipeline-shared, role: "Originals registry REGISTRY.json: register and verify checksums; the nightly verifies it first when originals_registry is set"}
+  steps/s02_delay_event/readings_store.py: {home: step-02, role: "LLM readings keyed by provider, model and prompt version, insert-only; readings_latest view; written by extract with readings: v2"}
+  steps/s01_email_in/mail_store.py: {home: step-01, role: "Mail store: messages, id map, text and PDF text; insert-only, no addresses"}
+  steps/s03_po_line/store_inputs.py: {home: step-03, role: "Store-backed EventInputs: mail + readings stores as of a Rome date"}
+  system/agent/src/innova_agent/nightly/readings_import.py: {home: step-02, role: "innova-agent readings-import: one-off import of silver's v3 readings and the mailbox parse into the mail and readings stores (counts only)"}
+  system/agent/src/innova_agent/confirmation_cli.py: {home: step-03, role: "innova-agent confirmation-check: one confirmation (JSON) verified and checked against its PO lines; result on stdout"}
+  steps/s03_po_line/confirmation_check.py: {home: step-03, role: "Checks a supplier's order confirmation against the PO: quantity, net price, date vs d_original (not wired yet)"}
+  steps/s02_delay_event/confirmation_verify.py: {home: step-02, role: "Checks each value read from a confirmation PDF against its own row of the text layer (not wired yet)"}
+  system/agent/src/innova_agent/nightly/simulate.py: {home: step-09, role: "innova-agent simulate / sim-compare: the daily run replayed per calendar day on a private package copy; day files of counts and hashes, no LLM"}
+  steps/shared/llm/haiku.py: {home: step-02, role: "Cloud provider (Haiku, Messages API) behind the consent guard; counts only, no text in logs"}
+  system/agent/src/innova_agent/agents/__init__.py: {home: shared-plumbing, role: "Package marker: the LLM agents layer"}
+  system/agent/src/innova_agent/agents/base.py: {home: step-10, role: "AgentSpec, BaseAgent, AgentResult and the audit hooks (counts and names, no text)"}
+  system/agent/src/innova_agent/agents/factory.py: {home: step-10, role: "Chooses each agent's provider; the only place the cloud provider is built"}
+  system/agent/src/innova_agent/agents/analysis.py: {home: step-10, role: "Analysis agent around the assistant model loop"}
+  system/agent/src/innova_agent/agents/email.py: {home: step-10, role: "Email agent around the supplier draft tool; template fallback, no draft text in the audit row"}
+  system/agent/src/innova_agent/agents/intake.py: {home: step-02, role: "Intake agent around the confirmation reader (not wired yet); counts only and a hash of the PDFs in the audit row"}
   system/agent/scripts/step_docs.py: {home: run-and-deploy, role: "make step-docs: walkthrough tables, file index and system map from the code; --check fails on drift"}
   system/agent/scripts/trace.py: {home: run-and-deploy, role: "make trace: one test-fixture email through every hop -> docs/follow-one-email.md; EVENT=<key> prints to stdout only"}
-  system/agent/scripts/try_pdf_extractor.py: {home: run-and-deploy, role: "Manual check of the Anthropic PDF reader on one PDF (needs ANTHROPIC_API_KEY; never run by tests or make)"}
-  system/agent/scripts/try_confirmation_reader.py: {home: run-and-deploy, role: "Manual check of the confirmation reader on one email's PDFs, with --repeat N for a stability check (needs ANTHROPIC_API_KEY; never run by tests or make)"}
+  system/agent/scripts/try_confirmation_reader.py: {home: run-and-deploy, role: "Manual check of the confirmation reader on one email's PDFs as the Intake agent: machine lock, audit row, cloud guard; counts on stdout, the reading only to --out (never run by tests or make)"}
   system/agent/tests/test_step_docs.py: {home: run-and-deploy, role: "step pages, file index and system map equal a fresh generation; one home per file; every module reachable"}
   system/agent/tests/test_trace_doc.py: {home: run-and-deploy, role: "follow-one-email equals a fresh trace; every function it names exists"}
   .github/workflows/docs-check.yml: {home: run-and-deploy, role: "GitHub Actions: the docs checks (step-docs, trace) and the real-data guard, no Docker"}
@@ -188,8 +188,7 @@ overrides:
   steps/s02_delay_event/llm_v3.py: {role: "The extraction prompt and output schema (prompt v3, ported from silver)"}
   steps/s02_delay_event/clean.py: {role: "Cleans each extracted line: dates, quantities, PO references"}
   system/agent/src/innova_agent/llm/__init__.py: {home: shared-plumbing, role: "Package marker"}
-  steps/shared/llm/provider.py: {home: step-02, role: "Provider interface, the fake provider for tests and the Ollama provider"}
-  steps/shared/llm/anthropic.py: {home: shared-plumbing, role: "Order confirmations (not wired yet): PDF reader on the Anthropic API, off by default, and its fake"}
+  steps/shared/llm/provider.py: {home: step-02, role: "Provider interface, the fake provider for tests, the Ollama provider, and the PDF extractor protocol with its fake"}
   steps/confirmations/README.md: {home: docs-and-results, role: "Order confirmations: what the reader does, what it does not do yet, how to try it"}
   steps/confirmations/schema.py: {role: "Order confirmations: the reading Haiku returns (values as text) and the forced tool's JSON schema"}
   steps/confirmations/prompt.py: {role: "Order confirmations: prompt conf-v3 (system instructions and user text)"}
@@ -259,24 +258,6 @@ overrides:
   system/agent/src/innova_agent/importer/__init__.py: {home: shared-plumbing, role: "Package marker"}
   system/agent/src/innova_agent/importer/run.py: {role: "Loads reference data from DATA_DIR into Postgres, with row counts"}
   system/agent/src/innova_agent/importer/sources.py: {role: "Maps raw DATA_DIR columns to the names the app reads"}
-  "system/web/src/app/(app)/orders/page.tsx": {role: "Orders at risk: the PO line table, sorted by priority"}
-  "system/web/src/app/(app)/orders/[key]/page.tsx": {role: "Full-page PO line detail"}
-  "system/web/src/app/(app)/orders/loading.tsx": {role: "Loading state of Orders at risk"}
-  "system/web/src/app/api/lines/[key]/route.ts": {role: "Route handler: one PO line for the line sheet"}
-  "system/web/src/app/api/emails/[id]/route.ts": {role: "Route handler: one email text for the line timeline"}
-  system/web/src/components/lines/lines-table.tsx: {role: "The PO line table"}
-  system/web/src/components/lines/line-columns.tsx: {role: "PO line table columns and sort rules"}
-  system/web/src/components/lines/line-row-actions.tsx: {role: "Row actions on hover"}
-  system/web/src/components/line-detail/line-sheet.tsx: {role: "Side sheet opened by ?line=; fetches that one line"}
-  system/web/src/components/line-detail/detail-sheet.tsx: {role: "The right-side sheet frame"}
-  system/web/src/components/line-detail/line-detail-view.tsx: {role: "The line detail body, with the follow-up preview"}
-  system/web/src/components/line-detail/promise-chart.tsx: {role: "Chart of need date, promises and slips"}
-  system/web/src/components/line-detail/carbon-stack.tsx: {role: "Earlier promises shown as carbon copies"}
-  system/web/src/components/line-detail/timeline-feed.tsx: {role: "ERP and email events of the line, email text on expand"}
-  system/web/src/components/line-detail/line-actions.tsx: {role: "Snooze / do-not-chase previews (local only)"}
-  system/web/src/lib/filters.ts: {home: step-06, role: "Whitelist parsing of the Orders at risk URL filters"}
-  system/web/src/lib/state.ts: {home: step-06, role: "PO line state labels and tones"}
-  system/web/src/lib/state-order.ts: {home: step-06, role: "Sort order of the PO line states"}
   system/agent/tests/readmodel_helpers.py: {home: step-06, role: "Test helper: hand-made line facts"}
   system/agent/tests/test_reference_links.py: {home: step-06, role: "Test: events, demands, customer links"}
   system/agent/tests/test_reference_impact.py: {home: step-06, role: "Test: the per-event impact loop"}
@@ -300,13 +281,10 @@ overrides:
   system/agent/tests/test_engine.py: {home: step-06, role: "Test: trigger ladder and guards"}
   system/agent/tests/test_importer_run.py: {home: step-06, role: "Test: import from DATA_DIR into Postgres, idempotent, counted"}
   system/agent/tests/test_importer_sources.py: {home: step-06, role: "Test: raw DATA_DIR columns mapped to canonical names"}
-  system/web/tests/unit/carbon-stack.test.tsx: {home: step-06, role: "Unit test: carbon-copy promise stack"}
 
   # === step-07 · customer orders and margin ====================================================
   steps/s07_customer_orders/margin.py: {role: "Customer slack, and the margin minus T2 per product family (MARGIN_T2=off gives the reference slack)"}
   steps/s07_customer_orders/customer_links.py: {role: "Customer line of each hit production order: pegging as of the email date, else as-built"}
-  "system/web/src/app/(app)/customers/page.tsx": {role: "Customer deliveries at risk (screen 4, read-only for sales)"}
-  system/web/src/components/customers/customer-deliveries-table.tsx: {role: "Customer deliveries at risk table"}
   system/agent/tests/test_reference_margin.py: {home: step-07, role: "Test: customer margin minus T2"}
 
   # === step-08 · risk model ====================================================================
@@ -377,25 +355,9 @@ overrides:
   system/agent/src/innova_agent/drafting.py: {home: step-09, role: "Draft text from facts; an LLM rephrase only if every fact is unchanged"}
   system/evals/delay_cases.jsonl: {role: "The 20 test fixture delay cases with expected action, counts and tool order"}
   system/evals/assistant_tools.jsonl: {role: "Assistant questions with the tools and answer kind expected"}
-  "system/web/src/app/(app)/page.tsx": {role: "Today: one row per delay of the day, sorted by urgency and priority"}
-  "system/web/src/app/(app)/events/[key]/page.tsx": {role: "Delay event detail: impact tree, slack, proposal, draft, assistant"}
-  "system/web/src/app/(app)/events/actions.ts": {role: "Server actions: log the planner's decision"}
-  "system/web/src/app/api/exports/[kind]/route.ts": {role: "Route handler: CSV / PDF download of the day's list or decision log"}
-  system/web/src/components/events/today-list.tsx: {role: "The day's items grouped by urgency, keyboard j/k/Enter"}
-  system/web/src/components/events/today-counters.tsx: {role: "The day's counts, each one a URL filter"}
-  system/web/src/components/events/event-badges.tsx: {role: "Source, urgency, action and link-source tags"}
-  system/web/src/components/events/impact-tree.tsx: {role: "Level-1 demands with the higher-level orders under them"}
-  system/web/src/components/events/decision-panel.tsx: {role: "Accept / Edit / Reject the proposal; one audit entry each"}
-  system/web/src/components/events/draft-box.tsx: {role: "The supplier draft in IT or EN: show, copy, open in mail app; never sent"}
-  system/web/src/components/events/assistant-panel.tsx: {role: "Ask why, what if, which customers; read-only"}
-  system/web/src/components/events/export-menu.tsx: {role: "CSV / PDF of the day's list and of the decision log"}
-  system/web/src/components/events/demo-panel.tsx: {role: "Demo mode: replay day, demo cases, reset"}
-  system/web/src/components/events/replay-day-picker.tsx: {role: "Pick the replay day of Today; kept in the URL"}
-  system/web/src/lib/events.ts: {home: step-10, role: "Helpers for Today and the event detail: filters, grouping, labels, keys"}
-  system/web/src/lib/assistant.ts: {home: step-10, role: "Helpers of the assistant panel"}
-  system/web/src/lib/drafts.ts: {home: step-10, role: "Draft helpers: language, copy text, mailto link"}
-  system/web/src/lib/exports.ts: {home: step-10, role: "Export links and query checks"}
-  system/web/src/lib/demo.ts: {home: step-10, role: "Demo helpers: replay window, case links"}
+  system/web/src/lib/events.ts: {home: step-10, role: "Event key and decision-reason rules of the /api/ui door"}
+  system/web/src/lib/ui-api.ts: {home: step-10, role: "The /api/ui door of the system/ui app: session, Origin, capability, screens by role, required as_of, actor, error codes"}
+  system/web/src/lib/drafts.ts: {home: step-10, role: "The two draft uses logged (copy, open); nothing is sent"}
   system/agent/tests/test_pipeline.py: {home: step-09, role: "Test: daily run vs reference, tool order, predicted items"}
   system/agent/tests/test_pipeline_cases.py: {home: step-09, role: "Test: the 20 eval cases"}
   system/agent/tests/test_tools_draft_log.py: {home: step-10, role: "Test: draft and decision-log tools"}
@@ -412,17 +374,9 @@ overrides:
   system/agent/tests/test_exports.py: {home: step-10, role: "Test: CSV and PDF exports"}
   system/agent/tests/test_localize.py: {home: step-10, role: "Test: IT / EN display text"}
   system/agent/tests/test_reason_line.py: {home: step-10, role: "Test: the proposal's one-line reason"}
-  system/web/tests/unit/events.test.ts: {home: step-10, role: "Unit test: Today and event helpers, impact tree, schemas"}
-  system/web/tests/unit/reliability-reason.test.ts: {home: step-10, role: "Unit test: supplier reliability chip, one-line reason, T2 note"}
-  system/web/tests/unit/drafts.test.ts: {home: step-10, role: "Unit test: draft helpers and mailto link"}
-  system/web/tests/unit/exports.test.ts: {home: step-10, role: "Unit test: export ranges and query checks"}
-  system/web/tests/unit/demo.test.ts: {home: step-10, role: "Unit test: demo window, links, roles"}
-  system/web/tests/unit/assistant.test.ts: {home: step-10, role: "Unit test: assistant panel helpers"}
-  system/web/e2e/events.spec.ts: {home: step-10, role: "e2e: Today ranking and counters, keyboard, event detail, decision logged"}
-  system/web/e2e/console.spec.ts: {home: step-10, role: "e2e: no console errors on Today and the event detail"}
-  system/web/e2e/perf.spec.ts: {home: step-10, role: "e2e: Today load time on the real-scale package (make bench-web)"}
-  system/web/e2e/exports.spec.ts: {home: step-10, role: "e2e: CSV and PDF downloads and their checks"}
-  system/web/e2e/demo.spec.ts: {home: step-10, role: "e2e: demo replay, cases, decision and reset"}
+  system/web/e2e/perf.spec.ts: {home: step-10, role: "e2e: Today (system/ui) load time on the real-scale package (make bench-web)"}
+  system/agent/src/innova_agent/api/customers.py: {home: step-07, role: "Customer deliveries at risk: the day's engine links by customer line (B6)"}
+  system/agent/tests/test_api_customers.py: {home: step-07, role: "Test: customer lines = the run's links grouped, late by the engine rule, order, limit"}
 
   # === app-shell ===============================================================================
   system/agent/src/innova_agent/api/auth.py: {home: app-shell, role: "Internal endpoints the web uses to check credentials and the session"}
@@ -433,94 +387,26 @@ overrides:
   system/agent/src/innova_agent/scoping.py: {home: app-shell, role: "Per-planner scoping: filters the day's run to a buyer's suppliers"}
   system/agent/src/innova_agent/users.py: {home: app-shell, role: "User accounts and password checks (argon2id)"}
   system/agent/src/innova_agent/planners.py: {home: app-shell, role: "Planner assignments (supplier account, buyer code to user)"}
-  "system/web/src/app/(app)/layout.tsx": {role: "Signed-in layout: shell, as_of, user"}
-  "system/web/src/app/(app)/template.tsx": {role: "Per-navigation wrapper of the screens"}
-  "system/web/src/app/(app)/loading.tsx": {role: "Loading state of the screens"}
-  "system/web/src/app/(app)/error.tsx": {role: "Error state of the screens"}
-  "system/web/src/app/(app)/forbidden/page.tsx": {role: "Page shown when a role may not open a screen"}
-  "system/web/src/app/(app)/settings/page.tsx": {role: "Settings: trigger thresholds (admin only)"}
-  "system/web/src/app/(app)/settings/assignments/page.tsx": {role: "Settings: planner assignments (admin, used when scoping is on)"}
-  "system/web/src/app/(app)/settings/actions.ts": {role: "Server actions: save planner assignments"}
-  system/web/src/app/layout.tsx: {role: "Root layout: fonts, theme, language"}
-  system/web/src/app/globals.css: {role: "Design tokens and global styles"}
-  system/web/src/app/fonts.ts: {role: "Geist font setup"}
+  system/web/src/app/layout.tsx: {role: "Root layout of the sign-in and forbidden pages: language"}
   system/web/src/app/favicon.ico: {role: "Browser tab icon"}
-  system/web/src/app/login/page.tsx: {role: "Login page"}
+  system/web/src/app/login/page.tsx: {role: "Login page, in the look of system/ui"}
   system/web/src/app/login/login-form.tsx: {role: "The login form"}
   system/web/src/app/login/actions.ts: {role: "Server action: sign in"}
   system/web/src/app/session-ended/route.ts: {role: "Signs out a session the agent no longer accepts"}
   "system/web/src/app/api/auth/[...nextauth]/route.ts": {role: "Auth.js route handler"}
-  system/web/src/app/api/search/route.ts: {role: "Route handler: search for the command palette"}
   system/web/src/auth.ts: {home: app-shell, role: "Auth.js setup: credentials sign-in through the agent, session with role"}
-  system/web/src/proxy.ts: {home: app-shell, role: "First access check on every request; passes as_of to the layouts"}
-  system/web/src/components/shell/app-shell.tsx: {role: "Puts sidebar, top bar and content together"}
-  system/web/src/components/shell/shell-context.tsx: {role: "Shares as_of, today and data facts with the shell parts"}
-  system/web/src/components/shell/sidebar.tsx: {role: "Navigation per role, keeping the replay date"}
-  system/web/src/components/shell/mobile-nav.tsx: {role: "Navigation sheet on small screens"}
-  system/web/src/components/shell/top-bar.tsx: {role: "Top bar: replay date, search, language toggle, mobile menu"}
-  system/web/src/components/shell/as-of-picker.tsx: {role: "Replay date picker, kept in the URL"}
-  system/web/src/components/shell/replay-banner.tsx: {role: "Amber band whenever as_of is not today"}
-  system/web/src/components/shell/use-as-of-href.ts: {role: "Builds links that keep the replay date"}
-  system/web/src/components/shell/command-palette.tsx: {role: "Cmd-K search and commands"}
-  system/web/src/components/shell/global-shortcuts.tsx: {role: "Keyboard shortcuts (g t, g r, /)"}
-  system/web/src/components/shell/language-toggle.tsx: {role: "IT / EN and light / dark switches"}
-  system/web/src/components/shell/theme-toggle.tsx: {role: "Light / dark theme switch"}
-  system/web/src/components/ui/badge.tsx: {role: "shadcn/ui badge"}
-  system/web/src/components/ui/button.tsx: {role: "shadcn/ui button"}
-  system/web/src/components/ui/calendar.tsx: {role: "shadcn/ui calendar"}
-  system/web/src/components/ui/card.tsx: {role: "shadcn/ui card"}
-  system/web/src/components/ui/command.tsx: {role: "shadcn/ui command menu"}
-  system/web/src/components/ui/dialog.tsx: {role: "shadcn/ui dialog"}
-  system/web/src/components/ui/dropdown-menu.tsx: {role: "shadcn/ui dropdown menu"}
-  system/web/src/components/ui/input-group.tsx: {role: "shadcn/ui input group"}
-  system/web/src/components/ui/input.tsx: {role: "shadcn/ui input"}
-  system/web/src/components/ui/label.tsx: {role: "shadcn/ui label"}
-  system/web/src/components/ui/popover.tsx: {role: "shadcn/ui popover"}
-  system/web/src/components/ui/sheet.tsx: {role: "shadcn/ui sheet"}
-  system/web/src/components/ui/skeleton.tsx: {role: "shadcn/ui skeleton"}
-  system/web/src/components/ui/table.tsx: {role: "shadcn/ui table"}
-  system/web/src/components/ui/textarea.tsx: {role: "shadcn/ui textarea"}
-  system/web/src/components/ui/tooltip.tsx: {role: "shadcn/ui tooltip"}
-  system/web/src/components/data/page-intro.tsx: {role: "The sentence and numbers at the top of each screen"}
-  system/web/src/components/data/panel.tsx: {role: "A titled card section, linkable by anchor"}
-  system/web/src/components/data/empty-state.tsx: {role: "The nothing-here block"}
-  system/web/src/components/data/state.tsx: {role: "State and tone dots and pills"}
-  system/web/src/components/data/gap-badge.tsx: {role: "Promise minus need in working days"}
-  system/web/src/components/data/rel-date.tsx: {role: "A date both relative and absolute, superseded one struck through"}
-  system/web/src/components/data/risk-bar.tsx: {role: "Risk score meter"}
-  system/web/src/components/data/tick-field.tsx: {role: "The slim tick field the risk bar draws on"}
-  system/web/src/components/data/skeletons.tsx: {role: "Loading placeholders in the final layout"}
-  system/web/src/components/table/data-table.tsx: {role: "The shared table: sticky header, virtual rows, j/k/Enter"}
-  system/web/src/components/table/table-features.ts: {role: "Column options shared by every table"}
-  system/web/src/components/table/filter-chips.tsx: {role: "URL-backed filter chips and saved views"}
-  system/web/src/components/settings/assignments-table.tsx: {role: "One row per user with supplier / buyer-code pickers"}
-  system/web/src/components/settings/multi-select.tsx: {role: "Searchable multi-select"}
-  system/web/src/components/settings/thresholds-form.tsx: {role: "Trigger thresholds (read-only)"}
-  system/web/src/components/providers/app-providers.tsx: {role: "Language, theme and tooltip providers around the app"}
-  system/web/src/lib/session.ts: {home: app-shell, role: "requireUser / requireAccess: every page's guard, role fresh from the agent"}
-  system/web/src/lib/access.ts: {home: app-shell, role: "Route guard rules used by the proxy (pure)"}
+  system/web/src/proxy.ts: {home: app-shell, role: "First access check on every request; retired screens redirect to /ui"}
+  system/web/src/lib/session.ts: {home: app-shell, role: "requireUser / getApiUser: the page and route-handler guards, role fresh from the agent"}
+  system/web/src/lib/access.ts: {home: app-shell, role: "Route guard rules and the retired screens' /ui targets, used by the proxy (pure)"}
   system/web/src/lib/agent.ts: {home: app-shell, role: "Credential check and active-user fetch against the agent"}
   system/web/src/lib/roles.ts: {home: app-shell, role: "Role names of both role models, labels and route access"}
-  system/web/src/lib/nav.ts: {home: app-shell, role: "Sidebar order per role"}
   system/web/src/lib/asof.ts: {home: app-shell, role: "Today in Italy, and the as_of URL rules"}
   system/web/src/lib/request-context.ts: {home: app-shell, role: "as_of of this request, validated"}
-  system/web/src/lib/url-state.ts: {home: app-shell, role: "URL updates without a server round trip"}
-  system/web/src/lib/format.ts: {home: app-shell, role: "Every date and number shown in the UI (Italian or English format)"}
-  system/web/src/lib/shortcuts.ts: {home: app-shell, role: "Key-sequence matcher for the shortcuts"}
   system/web/src/lib/i18n/config.ts: {role: "UI language: Italian default, cookie toggle"}
   system/web/src/lib/i18n/server.ts: {role: "UI language on the server"}
-  system/web/src/lib/i18n/client.tsx: {role: "UI language on the client (provider and hooks)"}
   system/web/src/lib/i18n/translate.ts: {role: "t() lookup with placeholders and plurals"}
   system/web/src/lib/i18n/en.ts: {role: "The English dictionary"}
   system/web/src/lib/i18n/it.ts: {role: "The Italian dictionary"}
-  system/web/src/lib/i18n/day-picker.ts: {role: "Calendar locale"}
-  system/web/src/lib/i18n/messages/common.ts: {role: "Messages: common"}
-  system/web/src/lib/i18n/messages/customers.ts: {role: "Messages: Customer deliveries"}
-  system/web/src/lib/i18n/messages/events.ts: {role: "Messages: Today and event detail"}
-  system/web/src/lib/i18n/messages/orders.ts: {role: "Messages: Orders at risk"}
-  system/web/src/lib/i18n/messages/settings.ts: {role: "Messages: Settings"}
-  system/web/src/lib/i18n/messages/shell.ts: {role: "Messages: shell"}
-  system/web/src/lib/i18n/messages/table.ts: {role: "Messages: tables"}
   system/agent/tests/test_api.py: {home: app-shell, role: "Test: /health and /auth/verify"}
   system/agent/tests/test_roles.py: {home: app-shell, role: "Test: role x capability table, migration 0006"}
   system/agent/tests/test_scoping.py: {home: app-shell, role: "Test: scoping across the endpoints"}
@@ -528,17 +414,10 @@ overrides:
   system/agent/tests/test_planners.py: {home: app-shell, role: "Test: planner assignments"}
   system/web/tests/unit/access.test.ts: {home: app-shell, role: "Unit test: route guard and safe redirects"}
   system/web/tests/unit/agent.test.ts: {home: app-shell, role: "Unit test: credential check and active-user fetch"}
-  system/web/tests/unit/asof-state-shortcuts.test.ts: {home: app-shell, role: "Unit test: as_of rules, state labels, shortcuts, URL filters"}
-  system/web/tests/unit/format-workdays.test.ts: {home: app-shell, role: "Unit test: date and number formats, Italian working days"}
-  system/web/tests/unit/i18n.test.tsx: {home: app-shell, role: "Unit test: both dictionaries have the same keys and placeholders"}
-  system/web/tests/unit/page-guards.test.ts: {home: app-shell, role: "Unit test: every app page calls its guard"}
-  system/web/tests/unit/roles-nav.test.ts: {home: app-shell, role: "Unit test: roles, nav per role, page titles"}
-  system/web/tests/unit/tokens-contrast.test.ts: {home: app-shell, role: "Unit test: design tokens reach WCAG AA contrast"}
+  system/web/tests/unit/page-guards.test.ts: {home: app-shell, role: "Unit test: only the login and forbidden pages remain, the forbidden page needs a user"}
+  system/web/tests/unit/tokens-contrast.test.ts: {home: app-shell, role: "Unit test: the sign-in page colours reach WCAG AA contrast"}
   system/web/e2e/auth.spec.ts: {home: app-shell, role: "e2e: login, wrong password, role blocks, sign-out, deactivation"}
-  system/web/e2e/screens.spec.ts: {home: app-shell, role: "e2e: every screen on the replay date"}
-  system/web/e2e/i18n.spec.ts: {home: app-shell, role: "e2e: Italian by default, English toggle"}
-  system/web/e2e/scoping.spec.ts: {home: app-shell, role: "e2e: v2 roles with scoping on: assignments, buyer view, sales read-only"}
-  system/web/e2e/a11y.spec.ts: {home: app-shell, role: "e2e: axe WCAG A/AA checks"}
+  system/web/e2e/scoping.spec.ts: {home: app-shell, role: "e2e: v2 roles with scoping on: assignments in Settings, buyer view, sales sees Customer deliveries only"}
 
   # === shared-plumbing =========================================================================
   system/agent/src/innova_agent/__init__.py: {home: shared-plumbing, role: "Package marker"}
@@ -553,6 +432,8 @@ overrides:
   system/agent/src/innova_agent/data_shell.py: {home: shared-plumbing, role: "make data-shell: read-only SQL (SELECT / WITH) on DATA_DIR, behind the machine lock"}
   system/agent/src/innova_agent/logging_setup.py: {home: shared-plumbing, role: "JSON logging, with email addresses scrubbed"}
   steps/shared/workdays.py: {home: shared-plumbing, role: "Working days on the Italian calendar, supplier closures, today in Rome"}
+  steps/shared/stores/__init__.py: {role: "Package marker"}
+  steps/shared/stores/lock.py: {home: shared-plumbing, role: "One nightly at a time: an exclusive flock on <output_root>/.lock"}
   steps/shared/dates.py: {home: shared-plumbing, role: "Dates written in supplier text: one recogniser for the PDF cleaning and the date check"}
   system/agent/src/innova_agent/bench.py: {home: shared-plumbing, role: "make bench: wall time, peak memory, API latency (aggregates only)"}
   system/agent/src/innova_agent/api/__init__.py: {role: "Package marker"}
@@ -578,11 +459,7 @@ overrides:
   system/web/src/lib/api/config.ts: {role: "The agent URL and internal token (server env only)"}
   system/web/src/lib/api/events.ts: {role: "zod schemas of the impact-events API"}
   system/web/src/lib/api/schemas.ts: {role: "zod schemas of the read API"}
-  system/web/src/lib/api/cached.ts: {role: "Per-request dedupe of agent calls"}
   system/web/src/lib/api/user-header.ts: {role: "Sends the signed-in user's id to the agent"}
-  system/web/src/lib/utils.ts: {home: shared-plumbing, role: "cn() class-name helper"}
-  system/web/src/lib/workdays.ts: {home: shared-plumbing, role: "Italian working days, mirroring steps/shared/workdays.py"}
-  system/web/src/lib/fixtures.ts: {home: shared-plumbing, role: "Invented data for the unit tests"}
   system/agent/tests/__init__.py: {role: "Package marker"}
   system/agent/tests/conftest.py: {role: "Test setup: DB fixtures on the separate innova_test DB; no Anthropic key and no Anthropic call in any test"}
   system/agent/tests/tools_helpers.py: {role: "Test helper: shared fixture package for tool tests"}
@@ -605,7 +482,6 @@ overrides:
   system/agent/tests/test_chain_scale.py: {role: "Test: real-scale generator on a tiny factor"}
   system/web/tests/unit/setup.ts: {role: "Vitest setup"}
   system/web/tests/unit/server-only-stub.ts: {role: "Stub for server-only imports in unit tests"}
-  system/web/tests/unit/fixtures-components.test.tsx: {role: "Unit test: fixtures parse; display components render"}
   system/web/e2e/global-setup.ts: {role: "e2e setup: fresh test DB and one user per role"}
   system/web/e2e/helpers.ts: {role: "e2e helpers: replay date, sign-in, Today rows"}
   system/web/e2e/users.ts: {role: "e2e test users per role model (invented)"}
@@ -624,6 +500,23 @@ overrides:
 # tests: test file -> the main file it tests (helpers have no entry).
 # ---------------------------------------------------------------------------------------------
 tests:
+  system/agent/tests/test_api_sim.py: system/agent/src/innova_agent/api/sim.py
+  system/agent/tests/test_stores_core.py: steps/shared/stores/core.py
+  system/agent/tests/test_originals.py: steps/shared/stores/originals.py
+  system/agent/tests/test_readings_store.py: steps/s02_delay_event/readings_store.py
+  system/agent/tests/test_mail_store.py: steps/s01_email_in/mail_store.py
+  system/agent/tests/test_store_inputs.py: steps/s03_po_line/store_inputs.py
+  system/agent/tests/test_readings_import.py: system/agent/src/innova_agent/nightly/readings_import.py
+  system/agent/tests/test_nightly_stores.py: system/agent/src/innova_agent/nightly/runner.py
+  system/agent/tests/test_confirmation_cli.py: system/agent/src/innova_agent/confirmation_cli.py
+  system/agent/tests/test_confirmation_check.py: steps/s03_po_line/confirmation_check.py
+  system/agent/tests/test_confirmation_verify.py: steps/s02_delay_event/confirmation_verify.py
+  system/agent/tests/test_simulate.py: system/agent/src/innova_agent/nightly/simulate.py
+  system/agent/tests/test_cloud_guard.py: system/agent/src/innova_agent/machine.py
+  system/agent/tests/test_haiku_provider.py: steps/shared/llm/haiku.py
+  system/agent/tests/test_agents.py: system/agent/src/innova_agent/agents/base.py
+  system/agent/tests/test_email_agent.py: system/agent/src/innova_agent/agents/email.py
+  system/agent/tests/test_intake_agent.py: system/agent/src/innova_agent/agents/intake.py
   system/agent/tests/test_step_docs.py: system/agent/scripts/step_docs.py
   system/agent/tests/test_trace_doc.py: system/agent/scripts/trace.py
   system/agent/tests/test_link_replay.py: system/agent/src/innova_agent/nightly/link_replay.py
@@ -639,7 +532,6 @@ tests:
   system/agent/tests/test_nightly_extract.py: steps/s02_delay_event/extract.py
   system/agent/tests/test_nightly_clean.py: steps/s02_delay_event/clean.py
   system/agent/tests/test_llm_provider.py: steps/shared/llm/provider.py
-  system/agent/tests/test_llm_anthropic.py: steps/shared/llm/anthropic.py
   system/agent/tests/test_confirmations_normalize.py: steps/confirmations/normalize.py
   system/agent/tests/test_confirmations_select.py: steps/confirmations/read.py
   system/agent/tests/test_confirmations_read.py: steps/confirmations/read.py
@@ -673,7 +565,6 @@ tests:
   system/agent/tests/test_engine.py: system/agent/src/innova_agent/engine/guards.py
   system/agent/tests/test_importer_run.py: system/agent/src/innova_agent/importer/run.py
   system/agent/tests/test_importer_sources.py: system/agent/src/innova_agent/importer/sources.py
-  system/web/tests/unit/carbon-stack.test.tsx: system/web/src/components/line-detail/carbon-stack.tsx
   # step-07
   system/agent/tests/test_reference_margin.py: steps/s07_customer_orders/margin.py
   # step-08
@@ -697,17 +588,6 @@ tests:
   system/agent/tests/test_exports.py: system/agent/src/innova_agent/exports/tables.py
   system/agent/tests/test_localize.py: system/agent/src/innova_agent/api/localize.py
   system/agent/tests/test_reason_line.py: system/agent/src/innova_agent/api/localize.py
-  system/web/tests/unit/events.test.ts: system/web/src/lib/events.ts
-  system/web/tests/unit/reliability-reason.test.ts: system/web/src/lib/events.ts
-  system/web/tests/unit/drafts.test.ts: system/web/src/lib/drafts.ts
-  system/web/tests/unit/exports.test.ts: system/web/src/lib/exports.ts
-  system/web/tests/unit/demo.test.ts: system/web/src/lib/demo.ts
-  system/web/tests/unit/assistant.test.ts: system/web/src/lib/assistant.ts
-  system/web/e2e/events.spec.ts: "system/web/src/app/(app)/events/[key]/page.tsx"
-  system/web/e2e/console.spec.ts: "system/web/src/app/(app)/page.tsx"
-  system/web/e2e/perf.spec.ts: "system/web/src/app/(app)/page.tsx"
-  system/web/e2e/exports.spec.ts: "system/web/src/app/api/exports/[kind]/route.ts"
-  system/web/e2e/demo.spec.ts: system/web/src/components/events/demo-panel.tsx
   # app-shell
   system/agent/tests/test_api.py: system/agent/src/innova_agent/api/health.py
   system/agent/tests/test_roles.py: system/agent/src/innova_agent/roles.py
@@ -716,17 +596,9 @@ tests:
   system/agent/tests/test_planners.py: system/agent/src/innova_agent/planners.py
   system/web/tests/unit/access.test.ts: system/web/src/lib/access.ts
   system/web/tests/unit/agent.test.ts: system/web/src/lib/agent.ts
-  system/web/tests/unit/asof-state-shortcuts.test.ts: system/web/src/lib/asof.ts
-  system/web/tests/unit/format-workdays.test.ts: system/web/src/lib/format.ts
-  system/web/tests/unit/i18n.test.tsx: system/web/src/lib/i18n/translate.ts
-  system/web/tests/unit/page-guards.test.ts: system/web/src/lib/session.ts
-  system/web/tests/unit/roles-nav.test.ts: system/web/src/lib/nav.ts
-  system/web/tests/unit/tokens-contrast.test.ts: system/web/src/app/globals.css
+  system/web/tests/unit/page-guards.test.ts: system/web/src/app/forbidden/page.tsx
   system/web/e2e/auth.spec.ts: system/web/src/auth.ts
-  system/web/e2e/screens.spec.ts: "system/web/src/app/(app)/layout.tsx"
-  system/web/e2e/i18n.spec.ts: system/web/src/lib/i18n/config.ts
-  system/web/e2e/scoping.spec.ts: "system/web/src/app/(app)/settings/assignments/page.tsx"
-  system/web/e2e/a11y.spec.ts: system/web/src/components/shell/app-shell.tsx
+  system/web/e2e/ui.spec.ts: system/web/next.config.ts
   # shared-plumbing
   system/agent/tests/test_cli.py: system/agent/src/innova_agent/cli.py
   system/agent/tests/test_logging.py: system/agent/src/innova_agent/logging_setup.py
@@ -734,6 +606,7 @@ tests:
   system/agent/tests/test_data_shell.py: system/agent/src/innova_agent/data_shell.py
   system/agent/tests/test_workdays.py: steps/shared/workdays.py
   system/agent/tests/test_today_in_rome.py: steps/shared/workdays.py
+  system/agent/tests/test_run_lock.py: steps/shared/stores/lock.py
   system/agent/tests/test_bench.py: system/agent/src/innova_agent/bench.py
   system/agent/tests/test_app_role.py: system/agent/alembic/versions/0004_app_role.py
   system/agent/tests/test_contract_reader.py: steps/shared/contract/reader.py
@@ -745,9 +618,18 @@ tests:
   system/agent/tests/test_risk_scores.py: steps/shared/data/contract_data.py
   system/agent/tests/test_fixtures.py: system/agent/src/innova_agent/fixtures/scenario.py
   system/agent/tests/test_chain_scale.py: system/agent/src/innova_agent/fixtures/chain_scale.py
-  system/web/tests/unit/fixtures-components.test.tsx: system/web/src/lib/fixtures.ts
   # run-and-deploy
   system/agent/tests/test_export_results.py: system/silver/export_results.py
   system/web/tests/unit/security-headers.test.ts: system/web/next.config.ts
+  system/web/tests/unit/ui-api.test.ts: system/web/src/lib/ui-api.ts
+  system/agent/tests/test_api_customers.py: system/agent/src/innova_agent/api/customers.py
+  system/web/tests/unit/web-lib.test.ts: system/web/src/lib/events.ts
+  system/web/tests/unit/i18n.test.ts: system/web/src/lib/i18n/translate.ts
+  system/web/tests/unit/tokens-contrast.test.ts: system/web/src/app/auth.css
+  system/web/e2e/retired.spec.ts: system/web/src/lib/access.ts
+  system/web/e2e/scoping.spec.ts: system/web/src/lib/ui-api.ts
+  system/web/e2e/perf.spec.ts: system/ui/src/pages/Today.tsx
+  system/web/tests/unit/ui-route-guards.test.ts: system/web/src/lib/ui-api.ts
+  system/web/tests/unit/ui-stock-schema.test.ts: system/web/src/lib/api/events.ts
   # docs-and-results
   system/web/e2e/screenshots.spec.ts: docs/reference/presentation/README.md

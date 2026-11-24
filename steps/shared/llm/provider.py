@@ -5,11 +5,16 @@ Three protocols: `LLMProvider` (status, rephrase), `ChatProvider` (`chat` with t
 assistant loop) and `JsonExtractor` (`extract_json`: one reading constrained by a JSON schema, for
 the nightly email extraction). `FakeProvider` and `OllamaProvider` implement all three;
 `innova_agent/llm/scripted.py` holds the scripted providers of the tests and evals.
+
+A fourth, for the order confirmations only: `PdfJsonExtractor` (`extract_json_pdfs`: one reading
+of PDFs constrained by a JSON schema). `HaikuProvider` (`haiku.py`) is the only real one;
+`FakePdfExtractor` answers without the network.
 """
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import httpx
 
@@ -33,6 +38,9 @@ class ProviderStatus:
     model: str
     model_available: bool
     detail: str = ""
+    probed: bool = True
+    """False when the status was answered without asking the server (the cloud provider): it is
+    then no proof that the provider is alive."""
 
 
 Message = dict[str, Any]
@@ -75,6 +83,37 @@ class JsonExtractor(Protocol):
         ...
 
 
+class PdfJsonExtractor(Protocol):
+    model: str
+
+    def extract_json_pdfs(
+        self,
+        system: str,
+        user: str,
+        pdfs: Sequence[tuple[str, bytes]],
+        schema: dict[str, Any],
+        timeout_s: float,
+    ) -> str:
+        """The model's raw JSON text for `user` and the PDFs (file name, bytes) under `system`,
+        constrained to `schema`."""
+        ...
+
+
+ExtractionFailure = Literal["max_tokens", "refusal", "no_tool_use"]
+
+
+class PdfExtractionError(RuntimeError):
+    """A PDF extractor answered, but not with a usable reading. `reason` says why (a cut-off
+    answer, a refusal, no tool call), never with any text of the document or the answer."""
+
+    def __init__(self, message: str, reason: ExtractionFailure = "no_tool_use") -> None:
+        super().__init__(message)
+        self.reason: ExtractionFailure = reason
+
+
+# What `FakePdfExtractor` answers by default: a valid reading with no documents (nothing invented).
+FAKE_PDF_READING: dict[str, Any] = {"documents": []}
+
 # What `FakeProvider.extract_json` answers: a valid v3 reading with no facts (nothing invented).
 FAKE_READING: dict[str, Any] = {
     "event_type": "other",
@@ -98,6 +137,16 @@ class LLMProvider(Protocol):
     def rephrase(self, text: str, language: str) -> str:
         """Reword a draft politely; facts (codes, numbers, dates) must stay as they are."""
         ...
+
+
+def rephrase_prompt(text: str, language: str) -> str:
+    """The rewording instruction every provider sends with a draft."""
+    target = "Italian" if language == "it" else "English"
+    return (
+        f"Rewrite this purchasing email in polite, concise {target}. Keep every order "
+        "number, item code, quantity and date exactly as written. Do not add facts, "
+        f"promises or numbers. Reply with the email text only.\n\n{text}"
+    )
 
 
 # Ollama context window of the extraction call (tokens, prompt + answer), per prompt version:
@@ -134,6 +183,26 @@ class FakeProvider:
         return json.dumps(FAKE_READING)
 
 
+class FakePdfExtractor:
+    """Deterministic stand-in: no network, returns `answer` (default: no documents)."""
+
+    model = "fake"
+
+    def __init__(self, answer: str | None = None) -> None:
+        self.answer = json.dumps(FAKE_PDF_READING) if answer is None else answer
+        self.last_tokens: tuple[int, int] | None = None
+
+    def extract_json_pdfs(
+        self,
+        system: str,
+        user: str,
+        pdfs: Sequence[tuple[str, bytes]],
+        schema: dict[str, Any],
+        timeout_s: float,
+    ) -> str:
+        return self.answer
+
+
 class OllamaProvider:
     """Local Ollama server. Generation methods arrive with Phase 3."""
 
@@ -160,15 +229,9 @@ class OllamaProvider:
 
     def rephrase(self, text: str, language: str) -> str:
         """One /api/generate call. The caller checks facts and falls back to the template."""
-        target = "Italian" if language == "it" else "English"
-        prompt = (
-            f"Rewrite this purchasing email in polite, concise {target}. Keep every order "
-            "number, item code, quantity and date exactly as written. Do not add facts, "
-            f"promises or numbers. Reply with the email text only.\n\n{text}"
-        )
         response = httpx.post(
             f"{self.base_url}/api/generate",
-            json={"model": self.model, "prompt": prompt, "stream": False},
+            json={"model": self.model, "prompt": rephrase_prompt(text, language), "stream": False},
             timeout=self.timeout_s,
         )
         response.raise_for_status()
@@ -245,7 +308,7 @@ def tool_schema(name: str, description: str, parameters: dict[str, Any]) -> dict
     }
 
 
-def build_provider(settings: ProviderSettings) -> LLMProvider:
+def build_provider(settings: ProviderSettings) -> FakeProvider | OllamaProvider:
     """`LLM_PROVIDER=ollama` uses the local server; anything else uses the fake provider."""
     if settings.llm_provider == "ollama":
         return OllamaProvider(settings.ollama_url, settings.llm_model, settings.llm_timeout_s)

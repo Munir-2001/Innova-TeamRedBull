@@ -15,7 +15,7 @@ the truth stays in the backtest (`reference.run`), never in a daily run.
 """
 
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import pyarrow as pa
@@ -33,7 +33,12 @@ from innova_agent.pipeline.options import PipelineOptions
 from innova_agent.pipeline.triage import run_triage
 from innova_agent.tools.context import DecisionLog, MemoryDecisionLog, ToolContext, ToolTrace
 from innova_agent.tools.impact import LINK_FIELDS, SUMMARY_FIELDS
-from steps.s08_supplier_score.predicted import Selected, Selection, select_predicted
+from steps.s08_supplier_score.predicted import (
+    PREDICTED_EVENT_ID_BASE,
+    Selected,
+    Selection,
+    select_predicted,
+)
 from steps.shared.data.base import ChainData
 from steps.shared.data.pseudo_data import WithPseudoEvents
 from steps.shared.engine.schema import IMPACT_EVENT_COLUMNS, IMPACT_LINK_COLUMNS, arrow_schema
@@ -156,3 +161,36 @@ def run_daily_triage(
         impact_events=impact_events,
         impact_links=impact_links,
     )
+
+
+def last_day_with_items(
+    data: ChainData, through: date, options: PipelineOptions | None = None
+) -> date | None:
+    """The last day on or before `through` whose daily run has at least one item, without
+    running the chain: a day with an announced event (an email sent that day), or a day whose
+    predicted selection keeps a line. None when no day has either.
+
+    Today opens on it: the last complete day of an export can be empty (no email that day and
+    every line of the week's risk list already received), and an empty first screen hides that
+    the package holds anything. Walks back one day at a time from `through` to the last event
+    day; the predicted selection reads only the week's list and the PO lines as of each day."""
+    options = options or PipelineOptions()
+    last_event: date | None = max(
+        (
+            e["as_of"]
+            for e in data.events()
+            if e["as_of"] <= through and int(e["event_id"]) < PREDICTED_EVENT_ID_BASE
+        ),
+        default=None,
+    )
+    if not options.include_predicted:
+        return last_event
+    day = through
+    while last_event is None or day > last_event:
+        selection = select_predicted(data, day, options)
+        if selection.lines:
+            return day
+        if selection.scoring_date is None:  # no list on or before this day, nor before it
+            return last_event
+        day -= timedelta(days=1)
+    return last_event

@@ -14,7 +14,7 @@ import pytest
 
 from steps.confirmations.read import ConfirmationReading, check_lines, read_confirmation
 from steps.confirmations.schema import DOCUMENT_FIELDS, DOCUMENT_SCHEMA, LINE_FIELDS
-from steps.shared.llm.anthropic import FakePdfExtractor
+from steps.shared.llm.provider import FakePdfExtractor
 from tests.nightly_helpers import make_pdf
 
 EMAIL_DATE = date(2025, 11, 20)

@@ -260,7 +260,7 @@ ENTRY_POINTS = {
     "API app (uvicorn `innova_agent.api.main:app`)": ["innova_agent.api.main"],
     # order confirmations, step 1 of 6: the PDF reader is not wired into the app yet
     "Order confirmations (not wired yet)": [
-        "steps.shared.llm.anthropic",
+        "innova_agent.agents.intake",
         "steps.confirmations.read",
     ],
     "Alembic migrations": [],  # filled from alembic/

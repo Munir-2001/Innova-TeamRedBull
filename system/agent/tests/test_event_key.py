@@ -17,6 +17,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
 
 from innova_agent import audit, db
 from innova_agent.api import events as events_api
@@ -254,7 +255,12 @@ def test_a_decision_of_night_1_is_found_on_night_2(
         f"/ui/events/{item_1.key}/decision",
         headers=HEADERS,
         params={"as_of": ANCHOR},
-        json={"planner_action": "accept", "reason": "night 1", "actor": "planner-test"},
+        json={
+            "planner_action": "accept",
+            "event_key": item_1.event_key,
+            "reason": "night 1",
+            "actor": "planner-test",
+        },
     )
     assert response.status_code == 200, response.text
     entry = int(response.json()["entry_id"])
@@ -268,6 +274,22 @@ def test_a_decision_of_night_1_is_found_on_night_2(
     client = _client(night_2_dir, monkeypatch)
     assert entry in _decisions(client, item_2.key)  # same event, new id
     assert entry not in _decisions(client, taken.key)  # another event, the old id
+
+    # a page still open from night 1 posts on the old route key: refused, nothing logged
+    stale = client.post(
+        f"/ui/events/{item_1.key}/decision",
+        headers=HEADERS,
+        params={"as_of": ANCHOR},
+        json={
+            "planner_action": "reject",
+            "event_key": item_1.event_key,
+            "reason": "stale page",
+            "actor": "planner-test",
+        },
+    )
+    assert stale.status_code == 409, stale.text
+    with db.session_scope() as session:
+        assert session.scalar(select(func.max(AuditLog.id))) == entry
 
 
 def test_an_old_row_keyed_by_the_bare_event_id_is_still_read(
@@ -448,7 +470,12 @@ def test_a_decision_does_not_follow_its_line_onto_another_po_line(
         f"/ui/events/{item_1.key}/decision",
         headers=HEADERS,
         params={"as_of": ANCHOR},
-        json={"planner_action": "accept", "reason": "on PO X", "actor": "planner-test"},
+        json={
+            "planner_action": "accept",
+            "event_key": item_1.event_key,
+            "reason": "on PO X",
+            "actor": "planner-test",
+        },
     )
     assert response.status_code == 200, response.text
     entry = int(response.json()["entry_id"])

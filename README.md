@@ -64,11 +64,11 @@ From [docs/status/silver-latest.md](docs/status/silver-latest.md) (numbers from 
 | [02 Delay event](steps/s02_delay_event/README.md) | partial | wave 2: 2,397 emails, 0 errors; 1,142 delay events on 920 PO lines | 2026-11-04 |
 | [03 PO line](steps/s03_po_line/README.md) | done | 816 delay events (v1, the parity base) | 2026-11-04 |
 | [04 New date](steps/s04_new_date/README.md) | done | parity: same outputs as silver's reference on all 816 events, both modes | 2026-11-04 |
-| [05 Stock and other supply](steps/s05_stock_and_other_supply/README.md) | partial | with stock (warehouse 1): events hitting production 315 → 213 | 2026-11-04 |
-| [06 Production orders](steps/s06_production_orders/README.md) | done | flagged production orders late 29.1% vs 17.6% (with stock) | 2026-11-04 |
+| [05 Stock and other supply](steps/s05_stock_and_other_supply/README.md) | partial | stock in the engine behind `STOCK_MODE` (default off); with it (reconstructed stock, our estimate; 2025 events only): events hitting production 130 → 112 of 318 | 2026-11-20 |
+| [06 Production orders](steps/s06_production_orders/README.md) | done | flagged production orders late 18.0% vs 17.7% (816 events, stock = 0); 2025 events with reconstructed stock: 13.7% vs 11.2% | 2026-11-20 |
 | [07 Customer orders](steps/s07_customer_orders/README.md) | done | flagged customer lines late 61.9% vs 36.0%, no hindsight (lift 1.7×) | 2026-11-04 |
 | [08 Supplier score](steps/s08_supplier_score/README.md) | done | risk model (in parallel): top-50/week precision 74–77% vs a 36% base rate | 2026-11-04 |
-| [09 Proposal](steps/s09_proposal/README.md) | partial | with stock: 603 accept / 157 ask_partial / 35 chase + reconfirm / 21 chase | 2026-11-04 |
+| [09 Proposal](steps/s09_proposal/README.md) | partial | 2025 events with reconstructed stock: 206 accept / 81 ask_partial / 28 chase + reconfirm / 3 chase (188 / 96 / 28 / 6 without) | 2026-11-20 |
 | [10 Planner decides](steps/s10_planner_decides/README.md) | done | assistant numbers 11/11 correct; API warm p95 2–5 ms | 2026-11-04 |
 <!-- status:end -->
 
@@ -82,6 +82,7 @@ make setup           # Python and Node dependencies, Playwright browser
 make hooks           # once per clone: the real-data guard runs before every commit
 make whereami        # check: contract package real, ✓ allowed
 make dev             # the full stack: web on http://localhost:3000, API docs on :8000/docs
+                     # Iadi's frontend (system/ui) is served by the web at /ui, behind the same login
 ```
 
 `make test` must pass before any merge; `make help` lists every command.

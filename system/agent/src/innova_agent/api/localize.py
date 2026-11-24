@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict
 from innova_agent.exports.labels import Lang, number, value
 from innova_agent.pipeline.models import DayItem
 from innova_agent.tools.models import ImpactLink
-from steps.s09_proposal.proposal import ACCEPT_REASON, CHASE_REASON
+from steps.s09_proposal.proposal import ACCEPT_REASON, ACCEPT_STOCK_REASON, CHASE_REASON
 
 LANGS: tuple[Lang, ...] = ("it", "en")
 
@@ -77,6 +77,11 @@ _FIXED_REASONS: dict[str, Localized] = {
         "prima della nuova data.",
         en="Stock-independent check: other supply covers every need before the new date.",
     ),
+    ACCEPT_STOCK_REASON: Localized(
+        it="La giacenza (nostra stima) e le altre forniture coprono ogni fabbisogno prima "
+        "della nuova data.",
+        en="Stock on hand (our estimate) and other supply cover every need before the new date.",
+    ),
     CHASE_REASON: Localized(
         it="La produzione slitterebbe, ma le date cliente reggono.",
         en="Production would be delayed, but customer dates still hold.",
@@ -128,6 +133,34 @@ _T_LINES = re.compile(r"customer lines late: (\d+) -> High")
 _T_PROD = re.compile(r"production hit, customers hold: (\d+) demands -> Medium")
 _T_SUPPLIER = re.compile(r"supplier late share ([\d.]+) >= ([\d.]+) with (\d+) demands -> Medium")
 _T_ACTION = re.compile(r"action from reference proposal: (\w+)")
+_T_STOCK = re.compile(
+    r"stock on hand: (\S+) \(our estimate, balance of (\d{4}-\d{2}-\d{2})\)"
+    r"(?:; after overdue needs: (\S+))?"
+)
+_T_STOCK_NEGATIVE = re.compile(
+    r"stock on hand: negative, counted as 0 \(our estimate, balance of (\d{4}-\d{2}-\d{2})\)"
+)
+_T_STOCK_UNKNOWN = re.compile(r"stock unknown: worst case \((unknown_\w+)\)")
+
+STOCK_UNKNOWN_REASON: dict[str, Localized] = {
+    "unknown_no_table": Localized(it="nessuna tabella giacenze", en="no stock table"),
+    "unknown_before_anchor": Localized(
+        it="prima del primo saldo disponibile", en="before the first stock balance"
+    ),
+    "unknown_stale": Localized(it="saldo troppo vecchio", en="the stock balance is too old"),
+    "unknown_item_mismatch": Localized(
+        it="l'articolo dell'email non è quello della riga d'ordine",
+        en="the email's item is not the PO line's item",
+    ),
+    "unknown_other_warehouse": Localized(
+        it="magazzino di consegna non considerato", en="delivery warehouse not counted"
+    ),
+    "unknown_overlap": Localized(
+        it="una riga d'ordine dell'articolo è ricevuta in parte",
+        en="a PO line of the item is partly received",
+    ),
+    "unknown_no_row": Localized(it="nessun saldo per l'articolo", en="no balance for the item"),
+}
 
 _FIXED_TRACE: dict[str, Localized] = {
     "no demand hit -> Low": Localized(
@@ -171,6 +204,31 @@ def trace_text(line: str) -> Localized:
             f"con {plural(n, 'it', DEMANDS)} {_arrow('it', 'Medium')}",
             en=f"supplier late share {_percent(share, 'en')} ≥ {_percent(limit, 'en')} "
             f"with {plural(n, 'en', DEMANDS)} {_arrow('en', 'Medium')}",
+        )
+    if m := _T_STOCK.fullmatch(line):
+        qty, day, left = float(m[1]), _day(m[2]), m[3]
+
+        def stock(lang: Lang) -> str:
+            head = "giacenza" if lang == "it" else "stock on hand"
+            label = "nostra stima, saldo del" if lang == "it" else "our estimate, balance of"
+            text = f"{head}: {number(qty, lang)} ({label} {day})"
+            if left is not None:
+                after = "dopo i fabbisogni scaduti" if lang == "it" else "after overdue needs"
+                text += f"; {after}: {number(float(left), lang)}"
+            return text
+
+        return _both(stock)
+    if m := _T_STOCK_NEGATIVE.fullmatch(line):
+        day = _day(m[1])
+        return Localized(
+            it=f"giacenza negativa: contata come 0 (nostra stima, saldo del {day})",
+            en=f"stock on hand negative: counted as 0 (our estimate, balance of {day})",
+        )
+    if m := _T_STOCK_UNKNOWN.fullmatch(line):
+        why = STOCK_UNKNOWN_REASON.get(m[1], _same(m[1]))
+        return Localized(
+            it=f"giacenza sconosciuta: caso peggiore ({why.it})",
+            en=f"stock unknown: worst case ({why.en})",
         )
     if m := _T_ACTION.fullmatch(line):
         action = m[1]

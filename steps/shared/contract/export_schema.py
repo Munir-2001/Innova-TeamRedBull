@@ -84,6 +84,9 @@ def render() -> str:
         f'| contract_version | string | must equal `"{cs.CONTRACT_VERSION}"` |',
         "| synthetic | boolean | `false` for the real export |",
         "| export_date | string | ISO date, e.g. `2026-10-31`; no row is dated after it |",
+        "| run_date | string | optional: ISO date the nightly export ran (its as_of) |",
+        "| data_through | string or null | optional: latest order / receipt / completion / "
+        "shipment date not after `run_date`; never after `export_date` |",
         "| row_counts | object | table name → row count, one entry per table present |",
         "",
         "```json",

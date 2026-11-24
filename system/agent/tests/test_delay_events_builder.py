@@ -3,12 +3,13 @@ earlier emails, the sender's role and supplier learned in send order, and the co
 the rows. Invented codes only (example sender domains, 9000000x accounts)."""
 
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 
 import pyarrow as pa
 import pytest
 
+from steps.s01_email_in.attachments import PdfText, own_pdf_text
 from steps.s02_delay_event.llm_v3 import V3Line, V3Reading
 from steps.s03_po_line.delay_events import (
     EVENT_COLUMNS,
@@ -186,10 +187,85 @@ def test_line_event_wins_over_order_event() -> None:
     ]
 
 
+ITEM_V = "C100111A"  # in the catalogue, no PO line at all
+UNKNOWN_ITEM = "ZZZ9999999"  # not in the catalogue, no prefix or extension
+
+
+@pytest.mark.parametrize(
+    "line_item",
+    [UNKNOWN_ITEM, None, ITEM_V],
+    ids=["unknown_item", "no_item", "known_item_no_open_line"],
+)
+def test_order_event_rows_carry_the_po_line_item(line_item: str | None) -> None:
+    # audit 2 finding 1: the engine reads `item` first, so a fan-out row must name its own PO
+    # line's part, never the email line's
+    index = PackageIndex(PO_LINES, {**CATALOGUE, ITEM_V: (S1, "")}, LINKING)
+    reading = _reading(_line(order_number="500", item_code=line_item))
+    result = build_delay_events(
+        [_email("e1", 10, reading)], index, LINKING, MAPPED, own_domains=OWN
+    )
+    assert [(e["r"], e["item"], e["item_raw"]) for e in result.events] == [
+        ("1", ITEM_X, line_item),
+        ("2", ITEM_Y, line_item),
+        ("3", SHARED, line_item),
+    ]
+    assert [(r["r"], r["item"]) for r in result.order_events] == [
+        ("1", ITEM_X),
+        ("2", ITEM_Y),
+        ("3", SHARED),
+    ]
+    # the key is the (email, line, PO line): the item does not enter it
+    key_fields = ("email_id", "line_no", "event_scope", "a", "s", "n", "r")
+    assert [event_key_of(e) for e in result.events] == [
+        event_key_of({k: e[k] for k in key_fields}) for e in result.events
+    ]
+    assert [event_key_of(e) for e in result.events] == [
+        event_key_of(
+            {
+                "email_id": "e1",
+                "line_no": 1,
+                "event_scope": "order",
+                "a": "2025",
+                "s": "",
+                "n": "500",
+                "r": r,
+            }
+        )
+        for r in ("1", "2", "3")
+    ]
+
+
 def test_order_event_needs_a_confirmed_date() -> None:
     reading = _reading(_line(order_number="500", item_code=None))
     result = _build([_email("e1", 10, reading, body="nessuna data")], MAPPED)
     assert result.order_events == []
+
+
+# ---- dates confirmed in the email's own PDF ------------------------------------------------------
+@pytest.mark.parametrize(
+    ("body", "pdfs", "line_status", "event_status"),
+    [
+        (DATE_TEXT, (), "explicit", "explicit"),
+        ("vedi allegato", (PdfText("conf.pdf", 1, "ok", DATE_TEXT),), "explicit_pdf", "explicit"),
+        (
+            "vedi allegato",
+            (PdfText("fwd.pdf", 1, "ok", DATE_TEXT, origin="forwarded"),),
+            "not_in_text",
+            None,
+        ),
+    ],
+    ids=["in_body", "only_in_own_pdf", "only_in_forwarded_pdf"],
+)
+def test_pdf_dates_confirm_only_from_own_pdfs(
+    body: str, pdfs: tuple[PdfText, ...], line_status: str, event_status: str | None
+) -> None:
+    reading = _reading(_line(order_number="500", item_code=ITEM_X))
+    email = replace(_email("e1", 10, reading, body=body), pdf_text=own_pdf_text(pdfs))
+    result = _build([email], MAPPED)
+    # the line rows keep the detail; Part A's rows say `explicit`, which it lists
+    assert [r["date_status"] for r in result.lines] == [line_status]
+    assert [e["date_status"] for e in result.events] == ([event_status] if event_status else [])
+    assert all(e["date_status"] in cs.DELAY_EVENTS.enums["date_status"] for e in result.events)
 
 
 # ---- excluded event types ------------------------------------------------------------------------
@@ -325,6 +401,43 @@ def test_sender_learned_only_from_earlier_days() -> None:
         _teacher("t2", 6, sender),
     ]
     assert _build(emails).events == []
+
+
+@pytest.mark.parametrize(
+    ("sender", "cfg", "expected", "ignored", "not_learned"),
+    [
+        # audit 2 finding 2: two S1 emails from a shared domain map the whole domain to S1, and
+        # another supplier's later email from it lands high on S1's PO
+        (
+            "mail.example",
+            SenderConfig(),
+            [("500", "supplier_item_unique", "high")],
+            0,
+            0,
+        ),
+        ("mail.example", SenderConfig(shared_domains=("mail.example",)), [], 3, 2),
+        # no From address: still pooled as before (the empty-key change is the owner's call)
+        ("", SenderConfig(), [("500", "supplier_item_unique", "high")], 0, 0),
+    ],
+    ids=["shared_domain_not_listed", "shared_domain_listed", "empty_key_unchanged"],
+)
+def test_shared_or_empty_sender_key_is_never_learned(
+    sender: str,
+    cfg: SenderConfig,
+    expected: list[tuple[str, str, str]],
+    ignored: int,
+    not_learned: int,
+) -> None:
+    emails = [_teacher("t1", 1, sender), _teacher("t2", 2, sender)]
+    emails.append(_email("late", 10, _reading(_line(item_code=SHARED)), sender=sender))
+    result = _build(emails, cfg)
+    got = [(e["n"], e["match_level"], e["match_confidence"]) for e in result.events]
+    assert got == expected
+    assert result.counts["mapped_senders"] == (1 if expected else 0)
+    assert result.counts["sender_key_ignored"] == ignored
+    assert result.counts["sender_evidence_not_learned"] == not_learned
+    if not expected:
+        assert result.lines[0]["match_level"] == "item_main_supplier_multi"
 
 
 @pytest.mark.parametrize(

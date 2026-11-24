@@ -20,8 +20,9 @@ output-equality tests compare the two.
 
 from bisect import bisect_left
 from collections import OrderedDict, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,7 @@ from innova_agent.config import get_settings
 from steps.pipeline.build_links import build_links
 from steps.s03_po_line.events import build_events
 from steps.s04_new_date.arrival import Arrival, History
+from steps.s05_stock_and_other_supply.stock import StockReading, stock_readings
 from steps.s05_stock_and_other_supply.supply import other_supply
 from steps.s07_customer_orders.margin import MarginTerms, load_margin_terms
 from steps.shared.contract import schema as cs
@@ -74,6 +76,7 @@ class _Engine:
     by_id: dict[int, Row] = field(default_factory=dict)
     links: dict[int, list[Row]] = field(default_factory=lambda: defaultdict(list))
     other: dict[int, list[Arrival]] = field(default_factory=lambda: defaultdict(list))
+    stock: dict[int, StockReading] = field(default_factory=dict)  # empty with STOCK_MODE=off
 
 
 class ContractData:
@@ -82,10 +85,15 @@ class ContractData:
     def __init__(
         self, data_dir: Path, cfg: EngineConfig | None = None, *, fast: bool = True
     ) -> None:
-        # the app's engine settings: the T2 margin from MARGIN_T2 (default median, #7) and the
-        # ship days from WORKDAYS (default off)
+        # the app's engine settings: the T2 margin from MARGIN_T2 (default median, #7), the
+        # ship days from WORKDAYS (default off) and the stock from STOCK_MODE (default off)
         settings = get_settings()
-        self._cfg = cfg or EngineConfig(margin_t2=settings.margin_t2, workdays=settings.workdays)
+        self._cfg = cfg or EngineConfig(
+            margin_t2=settings.margin_t2,
+            workdays=settings.workdays,
+            stock_mode=settings.stock_mode,
+            stock_max_age_days=settings.stock_max_age_days,
+        )
         self._fast = fast
         self._package, self._con = open_contract(Path(data_dir), materialize=fast)
         self._engine: _Engine | None = None
@@ -93,6 +101,7 @@ class ContractData:
         self._lookup: Lookup | None = None if fast else BASELINE
         self._received: dict[str | None, tuple[list[date], list[tuple[date, date]]]] = {}
         self._stock: dict[tuple[str | None, date], float | None] = {}
+        self._readings: dict[tuple[Any, ...], StockReading] = {}
         self._risk: OrderedDict[tuple[date, str], list[Row]] = OrderedDict()
         self._pseudo: OrderedDict[tuple[tuple[Any, ...], ...], EngineTables] = OrderedDict()
         self._supplier_languages: dict[str, str] | None = None
@@ -119,6 +128,25 @@ class ContractData:
     @property
     def export_date(self) -> date:
         return date.fromisoformat(str(self._package.manifest["export_date"]))
+
+    def _manifest_day(self, field: str) -> date | None:
+        value = self._package.manifest.get(field)
+        return date.fromisoformat(str(value)) if value else None
+
+    @property
+    def data_through(self) -> date | None:
+        """The latest business date of the export (nightly packages since 17 Nov 2026)."""
+        return self._manifest_day("data_through")
+
+    @property
+    def last_complete_day(self) -> date:
+        """The last day the package holds in full: the day before the run while the export is
+        fresh, the data's end when it is not (`export_date` then equals it). A package without
+        `run_date` (older nightlies, fixtures, silver's exports): `export_date`."""
+        run = self._manifest_day("run_date")
+        if run is None:
+            return self.export_date
+        return min(self.export_date, run - timedelta(days=1))
 
     @property
     def config(self) -> EngineConfig:
@@ -165,7 +193,20 @@ class ContractData:
         for row in other.to_pylist():
             if row["arr"] is not None:  # reference: `if pd.notna(r.arr)`
                 built.other[int(row["event_id"])].append((row["arr"], float(row["qty"])))
+        built.stock = self._stock_readings(events)
         return built
+
+    def _stock_readings(self, events: pa.Table) -> dict[int, StockReading]:
+        """The stock table is opened only in stock mode: `off` never reads it."""
+        if self._cfg.stock_mode != "on" or events.num_rows == 0:
+            return {}
+        out = stock_readings(self._con, events, self._cfg, self._package.tables)
+        if self._fast:
+            # a reading depends on (item, day, PO line) alone: the tool's later read of the
+            # same event (`stock_reading`) is answered from here, not by one query per event
+            for e in events.select(["event_id", "item", "as_of", "a", "s", "n", "r"]).to_pylist():
+                self._readings[_reading_key(e["item"], e["as_of"], e)] = out[int(e["event_id"])]
+        return out
 
     def _built(self) -> _Engine:
         if self._engine is None:
@@ -206,6 +247,30 @@ class ContractData:
     # Step 5 · Stock and other supply:
     def other_supply(self, event_id: int) -> list[Arrival]:
         return list(self._built().other.get(int(event_id), []))
+
+    # Step 5 · Stock and other supply:
+    def stock_supply(self, event_id: int) -> StockReading | None:
+        return self._built().stock.get(int(event_id))
+
+    # Step 5 · Stock and other supply:
+    def stock_reading(self, item: str, as_of: date, key: PoLineKey | None) -> StockReading | None:
+        if self._cfg.stock_mode != "on":
+            return None
+        a, s, n, r = key if key is not None else (None, None, None, None)
+        row = {"event_id": 0, "as_of": as_of, "item": item, "a": a, "s": s, "n": n, "r": r}
+        memo = _reading_key(item, as_of, row)
+        if self._fast and memo in self._readings:
+            return self._readings[memo]
+        return self.stock_readings_for([row])[0]
+
+    # Step 5 · Stock and other supply:
+    def stock_readings_for(self, events: list[Row]) -> dict[int, StockReading]:
+        if self._cfg.stock_mode != "on" or not events:
+            return {}
+        self._built()  # the package's own events first: cached before the views are reused
+        schema = arrow_schema(EVENT_COLUMNS)
+        shaped = [{name: e.get(name) for name in schema.names} for e in events]
+        return self._stock_readings(pa.Table.from_pylist(shaped, schema=schema))
 
     # Step 8 · Supplier score:
     def reslip_history(self) -> tuple[History, ...]:
@@ -353,6 +418,34 @@ class ContractData:
         ).fetchall()
         return str(rows[0][0]) if rows else None
 
+    # Step 6 · Production orders (the MRP's own proposal, beside our estimate):
+    def mrp_moves(self, codes: Iterable[str | None], as_of: date) -> dict[str, Row]:
+        """The latest Cyberplan move message (`mrp_moves`, ORDER_MOD_HIS) per production-order
+        code, among those exported on or before `as_of` (`EXPDATE <= as_of`, contract B2): the
+        MRP's proposed start, due date and quantity, by normalised code. A code without one is
+        left out. The engine never reads it: the event detail shows it next to our estimate."""
+        wanted = sorted({c for c in (norm(x) for x in codes) if c})
+        if not wanted:
+            return {}
+        rows = self._rows(
+            """WITH m AS (
+                   SELECT upper(trim(CODE)) AS code, ID,
+                          try_cast(STDATE AS TIMESTAMP)::DATE AS proposed_start,
+                          try_cast(DUEDATE AS TIMESTAMP)::DATE AS proposed_due,
+                          try_cast(QTY AS DOUBLE) AS qty,
+                          try_cast(EXPDATE AS TIMESTAMP)::DATE AS exported_on
+                   FROM mrp_moves
+                   WHERE upper(trim(CODE)) IN (SELECT unnest(?::VARCHAR[])))
+               SELECT code, proposed_start, proposed_due, qty, exported_on FROM m
+               WHERE exported_on <= ? AND proposed_due IS NOT NULL
+               QUALIFY row_number() OVER (
+                   PARTITION BY code
+                   ORDER BY exported_on DESC, try_cast(ID AS BIGINT) DESC NULLS LAST,
+                            ID DESC) = 1""",
+            [wanted, as_of],
+        )
+        return {str(r["code"]): r for r in rows}
+
     # Step 9 · Proposal:
     def supplier_language(self, supplier: str) -> str | None:
         return self._languages().get(norm(supplier) or "")
@@ -381,6 +474,11 @@ class ContractData:
             "ORDER BY 1"
         )
         return tuple(str(r["s"]) for r in rows)
+
+
+def _reading_key(item: str | None, as_of: date, line: Row) -> tuple[Any, ...]:
+    # a missing series is '' on a PO line ref and may be null on an event row: one key for both
+    return (norm(item), as_of, *(norm(line[c]) or "" for c in ("a", "s", "n", "r")))
 
 
 def _remember[K, V](memo: "OrderedDict[K, V]", key: K, value: V) -> None:

@@ -123,6 +123,12 @@ class EventCard(Out):
         )
 
 
+DESCRIPTIONS = (
+    "item code -> description (`reference/items.parquet`) of the codes in this response; empty "
+    "without the item reference. Presentation only"
+)
+
+
 class EventDetail(DayItem):
     """The run's `DayItem`, unchanged, plus `text`: the display text of its English strings."""
 
@@ -130,11 +136,12 @@ class EventDetail(DayItem):
         description="reason, trace and top_reasons in it/en (presentation only; the machine "
         "fields are unchanged)"
     )
+    item_descriptions: dict[str, str] = Field(default_factory=dict, description=DESCRIPTIONS)
 
     @classmethod
-    def of(cls, item: DayItem) -> "EventDetail":
+    def of(cls, item: DayItem, descriptions: dict[str, str] | None = None) -> "EventDetail":
         fields = {name: getattr(item, name) for name in DayItem.model_fields}
-        return cls(**fields, text=event_text(item))
+        return cls(**fields, text=event_text(item), item_descriptions=descriptions or {})
 
 
 class ScopeInfo(Out):
@@ -155,6 +162,7 @@ class EventsResponse(Out):
     scope: ScopeInfo | None = Field(
         default=None, description="null: every supplier; else the caller's assignment"
     )
+    item_descriptions: dict[str, str] = Field(default_factory=dict, description=DESCRIPTIONS)
 
 
 class LinksResponse(Out):
@@ -165,10 +173,45 @@ class LinksResponse(Out):
     event_key: str
     items: tuple[ImpactLink, ...]
     total: int = 0  # links of the event before paging (`offset` / `limit`)
+    customer_lines_total: int = Field(
+        default=0, description="distinct customer lines (a, n, r) of all the event's links"
+    )
+    customer_lines_late: int = Field(
+        default=0, description="of which late by the engine's rule (a hit link, margin < 0)"
+    )
+    item_descriptions: dict[str, str] = Field(default_factory=dict, description=DESCRIPTIONS)
+
+
+class MrpProposal(Out):
+    """One production order of the event: our estimate and the MRP's proposal, never mixed."""
+
+    prod_code: str = Field(description="production order code, display only")
+    prod_item: str | None
+    new_completion: date | None = Field(
+        description="our estimate: the latest new completion of the order's links"
+    )
+    mrp_due: date = Field(description="Cyberplan's proposed due date (latest move message)")
+    mrp_start: date | None = Field(description="Cyberplan's proposed start date")
+    mrp_qty: float | None
+    mrp_exported_on: date = Field(description="day Cyberplan exported the message (<= as_of)")
+
+
+class MrpResponse(Out):
+    as_of: date
+    key: str
+    event_key: str
+    orders: int = Field(description="production orders in the event's links")
+    with_proposal: int = Field(description="of which with a Cyberplan move known at as_of")
+    items: tuple[MrpProposal, ...] = Field(description="orders with a proposal, by code")
 
 
 class DecisionRequest(Out):
     planner_action: PlannerAction
+    event_key: str = Field(
+        min_length=1,
+        max_length=200,
+        description="the item's `event_key` the planner saw; another key on the route now -> 409",
+    )
     reason: str = Field(default="", max_length=500)
     actor: str = Field(min_length=1, max_length=100)
 
@@ -196,6 +239,15 @@ class EmailText(Out):
 
 class EventsMeta(Out):
     export_date: date
+    data_through: date | None = Field(
+        default=None, description="latest order/receipt/completion/shipment date of the export"
+    )
+    last_complete_day: date = Field(description="the last day the package holds in full")
+    last_day_with_items: date | None = Field(
+        default=None,
+        description="the last day on or before last_complete_day with at least one item "
+        "(the default day of system/ui's Today); None when no day has one",
+    )
     synthetic: bool
     show_email_text: bool = Field(
         default=False, description="SHOW_EMAIL_TEXT and an email_bodies table in the package"
@@ -205,6 +257,9 @@ class EventsMeta(Out):
     )
     tables: tuple[str, ...]
     risk: RiskMeta
+    sim_id: str | None = Field(
+        default=None, description="simulation mode on (SIM_ROOT and SIM_ID): the simulation's id"
+    )
 
 
 class DecisionEntry(Out):
@@ -216,6 +271,9 @@ class DecisionEntry(Out):
     planner_action: str
     reason: str
     proposal: str
+    sim_id: str | None = Field(
+        default=None, description="the simulation the decision was recorded in; null = live"
+    )
 
 
 class DecisionsResponse(Out):

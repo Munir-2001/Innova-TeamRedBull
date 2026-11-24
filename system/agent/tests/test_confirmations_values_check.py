@@ -20,7 +20,7 @@ from steps.confirmations.read import (
 )
 from steps.confirmations.schema import DOCUMENT_FIELDS, LINE_FIELDS
 from steps.s01_email_in.attachments import read_pdf
-from steps.shared.llm.anthropic import FakePdfExtractor
+from steps.shared.llm.provider import FakePdfExtractor
 from tests.nightly_helpers import make_pdf
 
 EMAIL_DATE = date(2025, 11, 20)

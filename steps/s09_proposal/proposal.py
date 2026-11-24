@@ -12,6 +12,7 @@ from datetime import date
 from typing import Any
 
 from steps.s04_new_date.arrival import Row, event_qty
+from steps.s05_stock_and_other_supply.stock import StockReading
 from steps.s09_proposal.value import (
     CustomerLineKey,
     customer_line_key,
@@ -19,11 +20,15 @@ from steps.s09_proposal.value import (
     value_customers_late,
     value_po_delayed,
 )
-from steps.shared.engine.schema import IMPACT_EVENT_COLUMNS
+from steps.shared.engine.schema import IMPACT_EVENT_COLUMNS, STOCK_EVENT_COLUMNS
 
 NO_HIT_URGENCY_DAYS = 999
 NO_DEMAND_REASON = "No open demand for this item in the next 120 days."
 ACCEPT_REASON = "Stock-independent check: other supply covers every need before the new date."
+ACCEPT_STOCK_REASON = (
+    "Stock on hand (our estimate) and other supply cover every need before the new date."
+)
+"""The accept reason when stock was given to the demands (STOCK_MODE=on, stock_qty > 0)."""
 CHASE_REASON = "Production would be delayed but customer dates still hold."
 _EVENT_KEYS = tuple(c for c, _ in IMPACT_EVENT_COLUMNS)
 
@@ -48,14 +53,17 @@ def _prod_order_keys(rows: list[Row]) -> set[tuple[Any, Any]]:
 
 
 # Step 9 · Proposal:
-def _proposal(d1: list[Row], out_links: list[Row], qty: float, new_arr: date) -> Proposal:
+def _proposal(
+    d1: list[Row], out_links: list[Row], qty: float, new_arr: date, stock_used: bool = False
+) -> Proposal:
     hit = [r for r in out_links if r["hit"]]
     neg = late_links(out_links)
     urgent = [r for r in d1 if r["delay_days"] > 0 and r["need_date"] < new_arr]
     partial_qty = sum(float(r["qty_needed"] or 0) for r in urgent) if urgent else None
     partial_by = min(r["need_date"] for r in urgent) if urgent else None
     if not hit:
-        return Proposal("accept", ACCEPT_REASON, partial_qty, partial_by)
+        reason = ACCEPT_STOCK_REASON if stock_used else ACCEPT_REASON
+        return Proposal("accept", reason, partial_qty, partial_by)
     if partial_qty is not None and partial_by is not None and 0 < partial_qty < qty and neg:
         reason = (
             f"{len(urgent)} needs before the new date; a partial delivery of {partial_qty:g} by "
@@ -68,8 +76,29 @@ def _proposal(d1: list[Row], out_links: list[Row], qty: float, new_arr: date) ->
     return Proposal("chase", CHASE_REASON, partial_qty, partial_by)
 
 
+# Step 5 · Stock and other supply:
+def stock_columns(stock: StockReading | None) -> Row:
+    """The five stock columns of an event row; all null without a reading (STOCK_MODE=off)."""
+    out: Row = dict.fromkeys(STOCK_EVENT_COLUMNS)
+    if stock is not None:
+        out.update(
+            stock_qty=stock.usable,
+            stock_on_hand=stock.on_hand,
+            stock_overdue_qty=stock.overdue if stock.known else None,
+            stock_day=stock.day,
+            stock_note=stock.note,
+        )
+    return out
+
+
 # Step 9 · Proposal:
-def _event_row(event: Row, out_links: list[Row], d1: list[Row], proposal: Proposal) -> Row:
+def _event_row(
+    event: Row,
+    out_links: list[Row],
+    d1: list[Row],
+    proposal: Proposal,
+    stock: StockReading | None = None,
+) -> Row:
     as_of = event["as_of"]
     hit = [r for r in out_links if r["hit"]]
     neg = late_links(out_links)
@@ -102,13 +131,15 @@ def _event_row(event: Row, out_links: list[Row], d1: list[Row], proposal: Propos
         # post-parity: value of the delay (not in the proposal, urgency or priority)
         "value_customers_late": value_customers_late(out_links),
         "value_po_delayed": value_po_delayed(event, event_qty(event)),
+        **stock_columns(stock),
     }
     return {k: row[k] for k in _EVENT_KEYS}
 
 
 # Step 9 · Proposal:
-def _no_demand_row(event: Row) -> Row:
+def _no_demand_row(event: Row, stock: StockReading | None = None) -> Row:
     row: Row = dict.fromkeys(_EVENT_KEYS)
+    row.update(stock_columns(stock))
     row.update(
         event_id=event["event_id"],
         as_of=event["as_of"],

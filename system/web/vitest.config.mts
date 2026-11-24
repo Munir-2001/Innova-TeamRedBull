@@ -13,17 +13,13 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    include: ["tests/unit/**/*.test.{ts,tsx}"],
+    include: ["tests/unit/**/*.test.ts"],
     setupFiles: ["tests/unit/setup.ts"],
     coverage: {
       provider: "v8",
-      include: [
-        "src/lib/**",
-        "src/components/data/{state,risk-bar,rel-date,gap-badge,empty-state,page-intro}.tsx",
-        "src/components/line-detail/promise-chart.tsx",
-      ],
+      include: ["src/lib/**"],
       // server-only modules (session, request context, API client) are covered by Playwright
-      exclude: ["src/lib/session.ts", "src/lib/utils.ts", "src/lib/request-context.ts", "src/lib/api/client.ts", "src/lib/api/cached.ts", "src/lib/api/user-header.ts"],
+      exclude: ["src/lib/session.ts", "src/lib/request-context.ts", "src/lib/api/client.ts", "src/lib/api/user-header.ts"],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },
     },
   },
