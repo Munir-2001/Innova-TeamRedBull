@@ -7,7 +7,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | Home | Files |
 |---|---|
 | [Step 01 · Email in](#step-01--email-in) | 13 |
-| [Step 02 · Delay event](#step-02--delay-event) | 23 |
+| [Step 02 · Delay event](#step-02--delay-event) | 24 |
 | [Step 03 · PO line](#step-03--po-line) | 17 |
 | [Step 04 · New date](#step-04--new-date) | 6 |
 | [Step 05 · Stock and other supply](#step-05--stock-and-other-supply) | 8 |
@@ -18,7 +18,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 10 · Planner decides](#step-10--planner-decides) | 56 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 100 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 91 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 92 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
 | [Docs and results](#docs-and-results) | 88 |
 
@@ -58,6 +58,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`steps/s02_delay_event/migrations/readings/0001_readings.sql`](../steps/s02_delay_event/migrations/readings/0001_readings.sql) | Step 2 file: page, walkthrough or pipeline code | — | — |
 | [`steps/s02_delay_event/readings_store.py`](../steps/s02_delay_event/readings_store.py) | LLM readings keyed by provider, model and prompt version, insert-only; readings_latest view; written by extract with readings: v2 | [`test_readings_store.py`](../system/agent/tests/test_readings_store.py) | `nightly/cli.py`, `nightly/readings_import.py`, `nightly/simulate.py` (+3) · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s02_delay_event/store.py`](../steps/s02_delay_event/store.py) | The extraction store: a DuckDB file keyed by message-id, insert-only | — | `steps/s02_delay_event/extract.py` · reached from: CLI `innova-agent` (make targets) |
+| [`steps/s02_delay_event/thread_context.py`](../steps/s02_delay_event/thread_context.py) | Step 2 file: page, walkthrough or pipeline code | — | `steps/s02_delay_event/extract.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s02_delay_event/walkthrough.yaml`](../steps/s02_delay_event/walkthrough.yaml) | Step 2 file: page, walkthrough or pipeline code | — | — |
 | [`steps/shared/llm/haiku.py`](../steps/shared/llm/haiku.py) | Cloud provider (Haiku, Messages API) behind the consent guard; counts only, no text in logs | [`test_haiku_provider.py`](../system/agent/tests/test_haiku_provider.py) | `agents/base.py`, `agents/factory.py`, `agents/intake.py` (+3) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/shared/llm/provider.py`](../steps/shared/llm/provider.py) | Provider interface, the fake provider for tests, the Ollama provider, and the PDF extractor protocol with its fake | [`test_llm_provider.py`](../system/agent/tests/test_llm_provider.py) | `agents/analysis.py`, `agents/email.py`, `agents/factory.py` (+18) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
@@ -491,6 +492,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/tests/test_stock_run.py`](../system/agent/tests/test_stock_run.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_settings.py`](../system/agent/tests/test_stock_settings.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_tools.py`](../system/agent/tests/test_stock_tools.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_thread_context.py`](../system/agent/tests/test_thread_context.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_working_days_engine.py`](../system/agent/tests/test_working_days_engine.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/tools_helpers.py`](../system/agent/tests/tools_helpers.py) | Test helper: shared fixture package for tool tests | — | — |
 | [`system/web/e2e/global-setup.ts`](../system/web/e2e/global-setup.ts) | e2e setup: fresh test DB and one user per role | — | — |

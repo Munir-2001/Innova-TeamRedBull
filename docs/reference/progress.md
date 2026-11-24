@@ -422,3 +422,8 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 
 ## Confirmation bridge: the same order number in two years (23 Nov 2026, branch `feat/confirmation-bridge`)
 - Several candidate orders are now chosen by the confirmed items (`order_by_items`), a tie by the document's year (`order_by_document_year`); no item in common stays `po_ambiguous`. Bridge tests green (50); `make lint` and `make step-docs-check` green.
+
+## Thread context, the second reading (24 Nov 2026, branch `feat/intake-thread-context`, overnight, #57)
+- `steps/s02_delay_event/thread_context.py` (trigger, prompt `v3ctx` / `v3pdfctx`, the date rule) wired into `extract.py` behind `extract.thread_context.enabled` (default off); the runner builds the Haiku provider through the cloud guard (`thread_context_provider`, agent `intake`). Second readings go to the readings store under their own key; the first reading and the events step are unchanged.
+- Tests: `tests/test_thread_context.py` (39: trigger table, date-rule table, prompt layout, run_extract with scripted providers, refused guard, provider down, config, runner guard). Test results: see the commit and the overnight summary.
+- Not run: any real email (no LLM calls tonight). To do: the measurement on the 300 set (nightly.md §3), then decide whether the events step uses the second reading (first reading, else the context one).
