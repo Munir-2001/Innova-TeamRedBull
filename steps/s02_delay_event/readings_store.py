@@ -215,6 +215,15 @@ class ReadingsStore:
         ).fetchall()
         return {ReadingKey(r[0], r[1], r[2]): int(r[3]) for r in rows}
 
+    def reading(self, key: ReadingKey, message_id: str) -> Row | None:
+        """The latest successful reading of one message under one key (`readings_latest`)."""
+        cur = self._con.execute(
+            f"SELECT * EXCLUDE (pick) FROM readings_latest WHERE {_KEY_WHERE} AND message_id = ?",  # noqa: S608
+            [*key.params(), message_id],
+        )
+        row = cur.fetchone()
+        return dict(zip([d[0] for d in cur.description], row, strict=True)) if row else None
+
     def lines(self, key: ReadingKey, message_id: str) -> list[Row]:
         cur = self._con.execute(
             f"SELECT * FROM reading_lines WHERE {_KEY_WHERE} AND message_id = ? ORDER BY line_no",  # noqa: S608
