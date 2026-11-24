@@ -1,0 +1,451 @@
+/* Dark mode. Loaded last, so it wins over index.css and additions.css.
+ *
+ * Principles: near-black surfaces with a hint of green (never pure black); each raised layer is
+ * one step lighter instead of relying on shadows; three text levels that all pass WCAG AA on every
+ * surface; one mint accent for the brand; status colours used as soft tinted fills with light text,
+ * never as large saturated blocks. */
+
+.theme-dark {
+  /* surfaces, lowest to highest */
+  --d-bg: #0b1110;
+  --d-s1: #111a18;
+  --d-s2: #16211f;
+  --d-s3: #1c2a27;
+  --d-s4: #233431;
+  /* lines */
+  --d-line: #1f2c29;
+  --d-line-2: #2b3c38;
+  /* text */
+  --d-text: #e9f1ee;
+  --d-text-2: #b6c5bf;
+  --d-text-3: #8b9d96;
+  /* brand + status */
+  --d-accent: #5fd6a4;
+  --d-accent-strong: #3dbd88;
+  --d-accent-ink: #052119;
+  --d-accent-soft: rgb(95 214 164 / 12%);
+  --d-warn: #f3c26f;
+  --d-warn-soft: rgb(243 194 111 / 13%);
+  --d-danger: #ff9389;
+  --d-danger-soft: rgb(255 147 137 / 13%);
+  --d-info: #8fbaff;
+  --d-info-soft: rgb(143 186 255 / 13%);
+  --d-violet: #c0aaff;
+  --d-violet-soft: rgb(192 170 255 / 13%);
+
+  /* the app's own variables, re-pointed */
+  --ink: var(--d-text);
+  --muted: var(--d-text-3);
+  --line: var(--d-line-2);
+  --green: var(--d-accent);
+  --green-dark: #8be6c0;
+  --green-soft: var(--d-accent-soft);
+  --high: var(--d-danger);
+  --medium: var(--d-warn);
+
+  color: var(--d-text);
+  background:
+    radial-gradient(1100px 520px at 85% -8%, rgb(61 189 136 / 13%), transparent 60%),
+    radial-gradient(800px 500px at -10% 105%, rgb(56 132 160 / 9%), transparent 60%),
+    var(--d-bg);
+  background-attachment: fixed;
+}
+.theme-dark * {
+  scrollbar-color: #2e403b transparent;
+}
+
+/* ---------------------------------------------------------------- shell */
+.theme-dark .sidebar {
+  background: rgb(14 21 20 / 92%);
+  border-color: var(--d-line);
+  box-shadow: none;
+  backdrop-filter: blur(14px);
+}
+.theme-dark .sidebar nav button {
+  color: var(--d-text-2);
+}
+.theme-dark .sidebar nav button:hover,
+.theme-dark .walkthrough-reset:hover {
+  color: var(--d-text);
+  background: var(--d-s3);
+}
+.theme-dark .sidebar nav button.active {
+  color: var(--d-text);
+  background: linear-gradient(90deg, rgb(95 214 164 / 16%), rgb(95 214 164 / 4%));
+  box-shadow: inset 2px 0 0 var(--d-accent);
+}
+.theme-dark .sidebar nav button.active span {
+  color: var(--d-accent);
+}
+.theme-dark .sidebar-brand img {
+  filter: brightness(1.45) saturate(1.1);
+}
+.theme-dark .topbar {
+  background: rgb(11 17 16 / 78%);
+  border-color: var(--d-line);
+}
+.theme-dark .breadcrumb span {
+  color: var(--d-accent);
+}
+.theme-dark .breadcrumb strong {
+  color: var(--d-text-2);
+}
+.theme-dark .theme-toggle,
+.theme-dark .notification-button,
+.theme-dark .sidebar-brand button,
+.theme-dark .mobile-menu,
+.theme-dark .text-size,
+.theme-dark .language-switch {
+  color: var(--d-text-2);
+  background: var(--d-s2);
+  border-color: var(--d-line-2);
+}
+.theme-dark .theme-toggle:hover,
+.theme-dark .notification-button:hover,
+.theme-dark .text-size button:hover:not(:disabled) {
+  color: var(--d-text);
+  background: var(--d-s3);
+}
+.theme-dark .notification-button.active {
+  color: var(--d-accent);
+  border-color: var(--d-accent);
+}
+.theme-dark .language-switch button.active {
+  color: var(--d-accent-ink);
+  background: var(--d-accent);
+}
+.theme-dark .text-size button,
+.theme-dark .text-size span {
+  color: var(--d-text);
+}
+.theme-dark .nt-badge {
+  border-color: var(--d-bg);
+}
+.theme-dark .top-avatar,
+.theme-dark .user-card > span {
+  color: var(--d-accent-ink);
+  background: var(--d-accent);
+}
+.theme-dark .user-card strong {
+  color: var(--d-text);
+}
+.theme-dark .time-pass {
+  color: var(--d-text-2);
+  background: rgb(22 33 31 / 92%);
+  border-color: var(--d-line-2);
+}
+.theme-dark .time-pass:hover {
+  color: var(--d-text);
+  border-color: var(--d-accent);
+}
+.theme-dark .toast {
+  color: var(--d-text);
+  background: var(--d-s4);
+  border: 1px solid var(--d-line-2);
+}
+
+/* ---------------------------------------------------------------- page headers + cards */
+.theme-dark .welcome h1 {
+  color: var(--d-text);
+}
+.theme-dark .welcome p {
+  color: var(--d-text-2);
+}
+.theme-dark .page-kicker {
+  color: var(--d-accent);
+}
+.theme-dark .sync-state,
+.theme-dark .supplier-search {
+  background: var(--d-s1);
+  border-color: var(--d-line-2);
+  box-shadow: none;
+}
+.theme-dark .table-card,
+.theme-dark .inbox-workspace,
+.theme-dark .metric-row > div,
+.theme-dark .status-why-grid section,
+.theme-dark .email-message,
+.theme-dark .impact-path,
+.theme-dark .draft-card,
+.theme-dark .resolved-card,
+.theme-dark .confirmation-inbox,
+.theme-dark .problem-stack > div,
+.theme-dark .evidence-table,
+.theme-dark .confirmation-draft,
+.theme-dark .matched-products,
+.theme-dark .confirmation-metrics > div,
+.theme-dark .all-confirmations-table,
+.theme-dark .sb-podium-card,
+.theme-dark .hw-intro,
+.theme-dark .hw-stage,
+.theme-dark .hw-steps,
+.theme-dark .hw-card,
+.theme-dark .fu-walkthrough-link {
+  background: var(--d-s1);
+  border-color: var(--d-line-2);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 3%) inset, 0 12px 30px rgb(0 0 0 / 22%);
+}
+.theme-dark .fu-walkthrough-link:hover,
+.theme-dark .sb-podium-card:hover {
+  background: var(--d-s2);
+  border-color: var(--d-accent);
+}
+.theme-dark .metric-icon.green { color: var(--d-accent); background: var(--d-accent-soft); }
+.theme-dark .metric-icon.red { color: var(--d-danger); background: var(--d-danger-soft); }
+.theme-dark .metric-icon.amber { color: var(--d-warn); background: var(--d-warn-soft); }
+.theme-dark .metric-icon.blue { color: var(--d-info); background: var(--d-info-soft); }
+
+/* hero headers: deep green gradients with a soft inner glow */
+.theme-dark .detail-hero,
+.theme-dark .profile-head,
+.theme-dark .sd-head {
+  background:
+    radial-gradient(600px 220px at 100% 0%, rgb(95 214 164 / 22%), transparent 60%),
+    linear-gradient(125deg, #0f2f26, #15493a 60%, #1b5c49);
+  border: 1px solid rgb(95 214 164 / 18%);
+  box-shadow: 0 18px 40px rgb(0 0 0 / 30%);
+}
+.theme-dark .sd-tabs button.active {
+  color: var(--d-accent);
+  background: var(--d-bg);
+}
+.theme-dark .sd-drawer {
+  background: var(--d-bg);
+  border-color: var(--d-line-2);
+}
+.theme-dark .sd-card,
+.theme-dark .sd-kpis > div {
+  background: var(--d-s1);
+  border-color: var(--d-line-2);
+}
+.theme-dark .sd-ring::after {
+  background: #144236 !important;
+}
+
+/* ---------------------------------------------------------------- buttons */
+.theme-dark .rk-primary,
+.theme-dark .fu-resolve,
+.theme-dark .draft-actions .send-button,
+.theme-dark .oc-button.primary {
+  color: var(--d-accent-ink);
+  background: var(--d-accent);
+  box-shadow: 0 6px 18px rgb(61 189 136 / 22%);
+}
+.theme-dark .rk-primary:hover,
+.theme-dark .fu-resolve:hover,
+.theme-dark .draft-actions .send-button:hover {
+  background: #7ee3b8;
+}
+.theme-dark .fu-risk-link {
+  color: var(--d-warn);
+  background: var(--d-warn-soft);
+  border-color: rgb(243 194 111 / 28%);
+}
+.theme-dark .fu-risk-link:hover {
+  background: rgb(243 194 111 / 19%);
+}
+.theme-dark .action-recommendation {
+  color: var(--d-text);
+  background: linear-gradient(120deg, rgb(95 214 164 / 14%), rgb(95 214 164 / 5%));
+  border: 1px solid rgb(95 214 164 / 26%);
+  box-shadow: none;
+}
+.theme-dark .recommendation-icon {
+  color: var(--d-accent-ink);
+  background: var(--d-accent);
+}
+.theme-dark .email-body,
+.theme-dark .draft-card textarea {
+  color: var(--d-text);
+  background: var(--d-bg);
+  border-color: var(--d-line-2);
+}
+
+/* ---------------------------------------------------------------- notifications, dialog, assistant */
+.theme-dark .nt-panel,
+.theme-dark .nt-popup,
+.theme-dark .cd-dialog {
+  background: var(--d-s2);
+  border-color: var(--d-line-2);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 50%);
+}
+.theme-dark .nt-item {
+  border-color: var(--d-line);
+}
+.theme-dark .nt-item.new {
+  background: rgb(95 214 164 / 6%);
+}
+.theme-dark .nt-item:hover,
+.theme-dark .nt-popup-close:hover {
+  background: var(--d-s3);
+}
+.theme-dark .nt-panel footer {
+  background: var(--d-s1);
+}
+.theme-dark .nt-icon { color: var(--d-accent); background: var(--d-accent-soft); }
+.theme-dark .k-mismatch .nt-icon { color: var(--d-danger); background: var(--d-danger-soft); }
+.theme-dark .k-supplier_reply .nt-icon { color: var(--d-info); background: var(--d-info-soft); }
+.theme-dark .k-risk .nt-icon { color: var(--d-violet); background: var(--d-violet-soft); }
+.theme-dark .k-email .nt-icon { color: var(--d-text-2); background: var(--d-s4); }
+.theme-dark .nt-toggle i { background: var(--d-s4); }
+.theme-dark .nt-toggle.on i { background: var(--d-accent-strong); }
+.theme-dark .cd-scrim { background: rgb(0 0 0 / 55%); }
+.theme-dark .cd-icon { color: var(--d-warn); background: var(--d-warn-soft); }
+.theme-dark .cd-risk { color: var(--d-danger); background: var(--d-danger-soft); }
+.theme-dark .cd-confirm { color: #2a0c08; background: var(--d-danger); }
+.theme-dark .cd-confirm:hover { background: #ffaba3; }
+.theme-dark .rk-cleared-icon { color: var(--d-accent); background: var(--d-accent-soft); }
+.theme-dark .rk-item.flash,
+.theme-dark .rk-cleared-row.flash {
+  animation-name: rk-flash-dark;
+}
+@keyframes rk-flash-dark {
+  0%, 30% { box-shadow: inset 0 0 0 2px var(--d-warn); background: var(--d-warn-soft); }
+  100% { box-shadow: inset 0 0 0 2px transparent; }
+}
+.theme-dark .bf-launcher {
+  background: radial-gradient(circle at 35% 30%, #1f3a33, #12201d);
+  border-color: rgb(95 214 164 / 30%);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 40%), 0 0 0 4px rgb(95 214 164 / 6%);
+}
+.theme-dark .bf-panel {
+  background: rgb(17 26 24 / 97%);
+  border-color: var(--d-line-2);
+}
+.theme-dark .bf-panel > header {
+  background: linear-gradient(120deg, #15362d, var(--d-s1) 70%);
+  border-color: var(--d-line-2);
+}
+.theme-dark .bf-msg.user .bf-bubble {
+  color: var(--d-accent-ink);
+  background: var(--d-accent);
+}
+
+/* ---------------------------------------------------------------- pills, badges and status chips:
+   tinted fills + light text instead of light-mode pastel blocks */
+.theme-dark .priority-badge.high,
+.theme-dark .confirmation-severity.critical,
+.theme-dark .confirmation-severity.high,
+.theme-dark .outcome.late,
+.theme-dark .impact-node b.late,
+.theme-dark .evidence-row .bad,
+.theme-dark .confirmation-list-icon.mismatched {
+  color: var(--d-danger);
+  background: var(--d-danger-soft);
+}
+.theme-dark .confirmation-severity.high {
+  color: var(--d-warn);
+  background: var(--d-warn-soft);
+}
+.theme-dark .priority-badge.medium,
+.theme-dark .confirmation-severity.medium,
+.theme-dark .evidence-row .unknown {
+  color: var(--d-warn);
+  background: var(--d-warn-soft);
+}
+.theme-dark .priority-badge.low,
+.theme-dark .outcome.safe,
+.theme-dark .impact-node b.safe,
+.theme-dark .evidence-row .good,
+.theme-dark .confirmation-list-icon.matched,
+.theme-dark .confirmation-metrics span {
+  color: var(--d-accent);
+  background: var(--d-accent-soft);
+}
+.theme-dark .priority-badge i {
+  background: currentColor;
+}
+.theme-dark .supplier-avatar,
+.theme-dark .sb-name i,
+.theme-dark .sd-avatar {
+  color: var(--d-accent);
+  background: var(--d-s4);
+}
+.theme-dark .node-icon {
+  color: var(--d-info);
+  background: var(--d-info-soft);
+}
+.theme-dark .cascade-line {
+  background: var(--d-line-2);
+}
+.theme-dark .problem-stack > div > b {
+  color: var(--d-danger);
+  background: var(--d-danger-soft);
+}
+.theme-dark .problem-stack em {
+  color: var(--d-danger);
+}
+.theme-dark .evidence-row {
+  color: var(--d-text-2);
+  border-color: var(--d-line);
+}
+.theme-dark .oc-sql summary,
+.theme-dark .oc-link,
+.theme-dark .confirmation-draft > div > span {
+  color: var(--d-accent);
+}
+.theme-dark .nt-badge {
+  background: #d9443a;
+}
+.theme-dark .sd-status.on_track,
+.theme-dark .sd-status.confirmed,
+.theme-dark .sd-status.ev-ok,
+.theme-dark .sd-status.ev-done,
+.theme-dark .cal-status.s-ok {
+  color: var(--d-accent);
+  background: var(--d-accent-soft);
+}
+.theme-dark .sd-status.unconfirmed,
+.theme-dark .sd-status.at_risk,
+.theme-dark .sd-status.ev-at_risk,
+.theme-dark .sd-status.ev-todo {
+  color: var(--d-warn);
+  background: var(--d-warn-soft);
+}
+.theme-dark .sd-status.late,
+.theme-dark .sd-status.ev-late {
+  color: var(--d-danger);
+  background: var(--d-danger-soft);
+}
+.theme-dark .problem-stack em {
+  color: var(--d-danger);
+  background: var(--d-danger-soft);
+}
+.theme-dark .confirmation-draft footer .oc-link {
+  color: var(--d-accent);
+}
+.theme-dark .confirmation-draft footer button:not(.oc-secondary):not(.oc-link) {
+  color: var(--d-accent-ink);
+  background: var(--d-accent);
+}
+.theme-dark .nt-badge {
+  background: #c7362c;
+}
+.theme-dark .source-badge.email {
+  color: var(--d-accent);
+  background: var(--d-accent-soft);
+}
+.theme-dark .source-badge.model {
+  color: var(--d-info);
+  background: var(--d-info-soft);
+}
+.theme-dark .rk-detail h4 {
+  color: var(--d-text-3);
+}
+.theme-dark .rk-next {
+  color: var(--d-text);
+  background: var(--d-accent-soft);
+  border-color: rgb(95 214 164 / 22%);
+}
+.theme-dark .rk-next p {
+  color: var(--d-text);
+}
+.theme-dark .rk-next svg {
+  color: var(--d-accent);
+}
+.theme-dark .sb-medal.gold { color: #f6d27a; background: rgb(246 210 122 / 14%); }
+.theme-dark .sb-medal.silver { color: #d4dde3; background: rgb(212 221 227 / 12%); }
+.theme-dark .sb-medal.bronze { color: #f0b48a; background: rgb(240 180 138 / 13%); }
+.theme-dark .sd-initials {
+  color: #0f3a2e;
+}

@@ -13,12 +13,14 @@ from innova_agent.api import (
     assistant,
     auth,
     customers,
+    day_decisions,
     demo,
     drafts,
     events,
     exports,
     health,
     sim,
+    suppliers,
     ui,
 )
 from innova_agent.config import get_settings
@@ -61,6 +63,8 @@ def create_app() -> FastAPI:
     app.include_router(admin.router)
     app.include_router(sim.router)
     app.include_router(customers.router)
+    app.include_router(suppliers.router)
+    app.include_router(day_decisions.router)
     return app
 
 

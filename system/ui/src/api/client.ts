@@ -2,12 +2,19 @@
  * The only place that talks to the server: same-origin calls to the web app's /api/ui/* (the
  * session cookie goes along; no token lives here). Every data call carries the day (`as_of`),
  * and a failure becomes a code the pages can localise.
+ *
+ * Two layers: `api` is the engine's routes as they answer (types in ./engine.ts); the functions
+ * at the end are Iadi's client (her `listCases`, `getRisk`, `listSuppliers`, ...) built on them
+ * through ./adapt.ts, so her pages render the engine's output in her types (./types.ts).
  */
+import { casesFrom, riskFrom, suppliersFrom } from "./adapt";
+import type { RiskOverview, SupplierCase, SupplierScore } from "./types";
 import type {
   AdminUsers,
   AssignedUser,
   AssistantAnswer,
   CustomerImpact,
+  DayDecisions,
   DecisionResponse,
   DecisionsResponse,
   DraftUse,
@@ -23,8 +30,9 @@ import type {
   PlannerAction,
   SimInfo,
   SupplierDraft,
+  SuppliersResponse,
   WhatIf,
-} from "./types";
+} from "./engine";
 
 export const ERROR_CODES = [
   "bad_as_of",
@@ -85,7 +93,22 @@ export async function errorOf(response: Response): Promise<ApiError> {
 
 type Params = Record<string, string | undefined>;
 
-async function call<T>(method: "GET" | "POST", path: string, params: Params, body?: unknown): Promise<T> {
+/**
+ * The calls still waiting for an answer. Sign-out waits for them: every answer that passes the
+ * web's proxy renews the session cookie, and one landing after the sign-out's deletion would sign
+ * the user back in. Each call ends within TIMEOUT_MS, so the wait is bounded.
+ */
+const inFlight = new Set<Promise<unknown>>();
+
+function call<T>(method: "GET" | "POST", path: string, params: Params, body?: unknown): Promise<T> {
+  const pending = send<T>(method, path, params, body);
+  inFlight.add(pending);
+  const done = () => inFlight.delete(pending);
+  pending.then(done, done);
+  return pending;
+}
+
+async function send<T>(method: "GET" | "POST", path: string, params: Params, body?: unknown): Promise<T> {
   const query = new URLSearchParams();
   for (const [name, value] of Object.entries(params)) if (value !== undefined) query.set(name, value);
   const qs = query.toString();
@@ -137,6 +160,9 @@ export const api = {
   ask: (asOf: string, key: string, mode: Mode, body: { question: string; what_if?: WhatIf; lang: Lang }) =>
     call<AssistantAnswer>("POST", `/events/${enc(key)}/assistant`, { as_of: asOf, mode }, body),
   customers: (asOf: string, mode: Mode) => call<CustomerImpact>("GET", "/customers", { as_of: asOf, mode }),
+  /** The latest planner action per decided item of the day (the tabs of Supplier follow-up). */
+  dayDecisions: (asOf: string, mode: Mode) => call<DayDecisions>("GET", "/day-decisions", { as_of: asOf, mode }),
+  suppliers: (asOf: string) => call<SuppliersResponse>("GET", "/suppliers", { as_of: asOf }),
   sim: () => call<SimInfo>("GET", "/sim", {}),
   /** Admin and mrp_controller: one audit row by the signed-in user. */
   moveClock: (day: string) => call<{ day?: string }>("POST", "/sim/clock", {}, { day }),
@@ -145,6 +171,29 @@ export const api = {
     call<AssignedUser>("POST", `/admin/users/${id}`, {}, body),
   /** Admin: one audit row with the old and the new role; never the caller's own role. */
   setRole: (id: number, role: string) => call<AssignedUser>("POST", `/admin/users/${id}/role`, {}, { role }),
-  signOut: () => call<{ ok: boolean }>("POST", "/sign-out", {}, {}),
+  /** After the calls still running (see `inFlight`), so no late answer renews the session. */
+  signOut: async () => {
+    await Promise.allSettled([...inFlight]);
+    return call<{ ok: boolean }>("POST", "/sign-out", {}, {});
+  },
 };
 export type Api = typeof api;
+
+// ------------------------------------------------------------------ Iadi's client, on the engine
+/** The day and mode every call of a page carries (from the route, else the server's day). */
+export type Day = { asOf: string; mode: Mode };
+
+/** Supplier follow-up: the day's items, each with its tab from the decision log. */
+export async function listCases(day: Day): Promise<SupplierCase[]> {
+  const [events, decided] = await Promise.all([api.events(day.asOf, day.mode), api.dayDecisions(day.asOf, day.mode)]);
+  return casesFrom(events, decided);
+}
+
+/** Orders at risk: the same engine run as Supplier follow-up. */
+export async function getRisk(day: Day): Promise<RiskOverview> {
+  return riskFrom(await api.events(day.asOf, day.mode));
+}
+
+export async function listSuppliers(day: Day): Promise<SupplierScore[]> {
+  return suppliersFrom(await api.suppliers(day.asOf));
+}

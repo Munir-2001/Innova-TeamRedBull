@@ -1,36 +1,44 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+
 import { api } from "./api/client";
+import type { Lang, Me, Screen } from "./api/engine";
+import { ZOOMS, loadTheme, loadZoom, saveTheme, saveZoom, type Theme } from "./api/prefs";
 import { saveLocale, session } from "./api/session";
-import type { Lang, Me, Screen } from "./api/types";
 import { useLoad } from "./api/useLoad";
 import { fill, fmtDay } from "./format";
-import { ui } from "./i18n";
+import { ui as iadi } from "./i18n";
+import { ui } from "./labels";
 import { Customers } from "./pages/Customers";
-import { EventDetail } from "./pages/EventDetail";
-import { OrdersAtRisk } from "./pages/OrdersAtRisk";
+import { FollowUpPage } from "./pages/FollowUpPage";
 import type { PageProps } from "./pages/props";
+import { RiskPage } from "./pages/RiskPage";
 import { Settings } from "./pages/Settings";
-import { Today } from "./pages/Today";
-import { formatRoute, isDay, parseRoute, type Page, type Route } from "./route";
+import { SuppliersPage } from "./pages/SuppliersPage";
+import { formatRoute, isDay, type Page, type Route } from "./route";
+import { parseRoute } from "./route";
 import { Icon } from "./ui/Icon";
 import { SimBand } from "./ui/SimBand";
 import { ErrorState, Loading } from "./ui/States";
 
-const TITLE: Record<Page, "today" | "risk" | "event" | "customers" | "settings"> = {
-  today: "today",
-  orders: "risk",
-  event: "event",
-  customers: "customers",
-  settings: "settings",
-};
+type NavPage = Exclude<Page, "event">;
 
 /** The navigation, in this order; each entry only for a role whose `screens` (from the server) hold it. */
-const NAV: { page: Exclude<Page, "event">; label: "today" | "risk" | "customers" | "settings"; icon: string }[] = [
+const NAV: { page: NavPage; label: "today" | "risk" | "suppliers" | "customers" | "settings"; icon: string }[] = [
   { page: "today", label: "today", icon: "mail" },
   { page: "orders", label: "risk", icon: "package" },
+  { page: "suppliers", label: "suppliers", icon: "trophy" },
   { page: "customers", label: "customers", icon: "user" },
   { page: "settings", label: "settings", icon: "database" },
 ];
+
+const TITLE: Record<Page, "today" | "risk" | "suppliers" | "customers" | "settings"> = {
+  today: "today",
+  event: "today",
+  orders: "risk",
+  suppliers: "suppliers",
+  customers: "customers",
+  settings: "settings",
+};
 
 function initials(name: string): string {
   return name
@@ -55,13 +63,13 @@ function DataBanner({ me, lang }: { me: Me; lang: Lang }) {
   );
 }
 
-function PageView(props: PageProps) {
+function PageView(props: PageProps & { setCount: (page: NavPage) => (n: number) => void }) {
   const { page } = props.route;
-  if (page === "today") return <Today {...props} />;
-  if (page === "event") return <EventDetail {...props} key={`${props.route.key}|${props.asOf}|${props.mode}`} />;
+  if (page === "today" || page === "event") return <FollowUpPage {...props} onCountChange={props.setCount("today")} />;
+  if (page === "orders") return <RiskPage {...props} onCountChange={props.setCount("orders")} />;
+  if (page === "suppliers") return <SuppliersPage {...props} />;
   if (page === "customers") return <Customers {...props} />;
-  if (page === "settings") return <Settings {...props} />;
-  return <OrdersAtRisk {...props} />;
+  return <Settings {...props} />;
 }
 
 /** The first screen a role may open: where an app link that is not for it lands. */
@@ -75,9 +83,15 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 760);
   const [chosenLang, setChosenLang] = useState<Lang | null>(null);
   const [toast, setToast] = useState("");
+  const [userMenu, setUserMenu] = useState(false);
+  const [theme, setTheme] = useState<Theme>(loadTheme);
+  const [zoom, setZoom] = useState(loadZoom);
+  const [viewport, setViewport] = useState(() => window.innerWidth);
+  const [counts, setCounts] = useState<Partial<Record<NavPage, number>>>({});
 
   const lang: Lang = chosenLang ?? (me.state === "ok" ? me.data.locale : "it");
   const t = ui[lang];
+  const ti = iadi[lang];
   const unauthorized = me.state === "error" && me.code === "unauthorized";
 
   useEffect(() => {
@@ -85,28 +99,54 @@ export default function App() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-
+  useEffect(() => {
+    const onResize = () => setViewport(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  useEffect(() => saveTheme(theme), [theme]);
+  useEffect(() => saveZoom(zoom), [zoom]);
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
-
   useEffect(() => {
     if (unauthorized) session.goToLogin();
   }, [unauthorized]);
-
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [route.page, route.key]);
+  }, [route.page]);
+  // close the avatar menu on Esc or any click outside it
+  useEffect(() => {
+    if (!userMenu) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent && e.key !== "Escape") return;
+      if (e.target instanceof Element && e.target.closest(".user-menu-wrap")) return;
+      setUserMenu(false);
+    };
+    window.addEventListener("mousedown", close);
+    window.addEventListener("keydown", close);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("keydown", close);
+    };
+  }, [userMenu]);
+
+  // phones keep 100%; the layout breakpoints follow the zoomed width (`.bp-1100` in her CSS)
+  const z = viewport <= 760 ? 1 : zoom;
+  const narrow = viewport > 760 && viewport / z <= 1100;
+  const stepZoom = (dir: -1 | 1) => setZoom((cur) => ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(cur as (typeof ZOOMS)[number]) + dir))]);
 
   const chooseLang = (next: Lang) => {
     saveLocale(next);
     setChosenLang(next);
   };
 
-  const notify = (message: string) => {
+  const notify = useCallback((message: string) => {
     setToast(message);
-    window.setTimeout(() => setToast(""), 3000);
-  };
+    window.setTimeout(() => setToast((cur) => (cur === message ? "" : cur)), 3600);
+  }, []);
+
+  const setCount = useCallback((page: NavPage) => (n: number) => setCounts((c) => (c[page] === n ? c : { ...c, [page]: n })), []);
 
   const data = me.state === "ok" ? me.data : null;
   // the day comes from the link, else from the server: never from the browser clock
@@ -115,17 +155,18 @@ export default function App() {
   const allowed = data ? data.screens.includes(route.page) : true;
   const home = data ? homeOf(data.screens) : null;
 
-  // the app opens on Today; a role without it (sales) opens on its own first screen instead
+  // the app opens on Supplier follow-up; a role without it (sales) opens on its own first screen
   useEffect(() => {
     if (!allowed && route.page === "today" && home) window.location.replace(formatRoute({ ...route, page: home }));
   }, [allowed, route, home]);
 
   const signOut = () => {
+    setUserMenu(false);
     api.signOut().then(session.goToSignIn, session.goToSignIn);
   };
 
   return (
-    <div className={`application theme-light ${sidebarOpen ? "nav-open" : "nav-closed"}`}>
+    <div className={`application theme-${theme} ${sidebarOpen ? "nav-open" : "nav-closed"} ${narrow ? "bp-1100" : ""}`} style={{ zoom: z, "--z": z } as React.CSSProperties}>
       <aside className="sidebar">
         <div className="sidebar-brand">
           <img src="/ui/innova-logo-transparent.png" alt="Innova" />
@@ -137,16 +178,12 @@ export default function App() {
           {NAV.filter((entry) => data?.screens.includes(entry.page)).map((entry) => {
             const active = route.page === entry.page || (entry.page === "today" && route.page === "event");
             return (
-              <a
-                key={entry.page}
-                className={active ? "active" : ""}
-                aria-current={route.page === entry.page ? "page" : undefined}
-                href={go({ page: entry.page, mode: route.mode })}
-              >
+              <a key={entry.page} className={active ? "active" : ""} aria-current={route.page === entry.page ? "page" : undefined} href={go({ page: entry.page, mode: route.mode })} title={t[entry.label]}>
                 <span>
                   <Icon name={entry.icon} />
                 </span>
                 <b>{t[entry.label]}</b>
+                {counts[entry.page] ? <em>{counts[entry.page]}</em> : null}
               </a>
             );
           })}
@@ -159,14 +196,14 @@ export default function App() {
                 <strong>{data.name}</strong>
                 <small data-testid="current-role">{data.role}</small>
               </div>
+              <button className="logout-button" onClick={signOut} title={t.signOut} aria-label={t.signOut}>
+                <Icon name="logout" size={16} />
+              </button>
             </div>
-            <button className="sign-out" onClick={signOut}>
-              <Icon name="arrow" size={15} />
-              <b>{t.signOut}</b>
-            </button>
           </div>
         )}
       </aside>
+      {sidebarOpen && viewport <= 760 && <div className="nav-scrim" onClick={() => setSidebarOpen(false)} />}
 
       <main className="main-area">
         <header className="topbar">
@@ -193,6 +230,25 @@ export default function App() {
                 />
               </label>
             )}
+            <div className="text-size" role="group" aria-label={ti.textSize}>
+              {/* the name is the sr-only text: a label unlike the visible "A−" fails WCAG 2.5.3 */}
+              <button onClick={() => stepZoom(-1)} disabled={zoom === ZOOMS[0]} title={ti.smaller}>
+                <span aria-hidden="true">
+                  A<sup>−</sup>
+                </span>
+                <span className="sr-only">{ti.smaller}</span>
+              </button>
+              <span>{Math.round(zoom * 100)}%</span>
+              <button onClick={() => stepZoom(1)} disabled={zoom === ZOOMS[ZOOMS.length - 1]} title={ti.bigger}>
+                <span aria-hidden="true">
+                  A<sup>+</sup>
+                </span>
+                <span className="sr-only">{ti.bigger}</span>
+              </button>
+            </div>
+            <button className="theme-toggle" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={theme === "light" ? ti.darkMode : ti.lightMode}>
+              <Icon name={theme === "light" ? "moon" : "sun"} size={17} />
+            </button>
             <div className="language-switch" role="group" aria-label={t.language}>
               <button className={lang === "en" ? "active" : ""} aria-pressed={lang === "en"} onClick={() => chooseLang("en")}>
                 EN
@@ -201,29 +257,40 @@ export default function App() {
                 IT
               </button>
             </div>
+            {data && (
+              <div className="user-menu-wrap">
+                <button className="top-avatar" onClick={() => setUserMenu(!userMenu)} aria-haspopup="menu" aria-expanded={userMenu} title={data.name}>
+                  <span aria-hidden="true">{initials(data.name)}</span>
+                  <span className="sr-only">{data.name}</span>
+                </button>
+                {userMenu && (
+                  <div className="user-menu" role="menu">
+                    <div>
+                      <strong>{data.name}</strong>
+                      <small>{data.role}</small>
+                    </div>
+                    <button role="menuitem" onClick={signOut}>
+                      <Icon name="logout" size={15} />
+                      {t.signOut}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </header>
 
         <div className="page-content">
           {me.state === "loading" && <Loading lang={lang} />}
-          {me.state === "error" && !unauthorized && (
-            <ErrorState code={me.code} lang={lang} lastDay="" route={route} onRetry={me.reload} />
-          )}
+          {me.state === "error" && !unauthorized && <ErrorState code={me.code} lang={lang} lastDay="" route={route} onRetry={me.reload} />}
           {data && (
             <>
               <DataBanner me={data} lang={lang} />
               {data.sim && <SimBand me={data} lang={lang} route={route} notify={notify} onMoved={me.reload} />}
               {allowed ? (
-                <PageView me={data} lang={lang} asOf={asOf} mode={route.mode} route={route} notify={notify} />
+                <PageView key={`${asOf}|${route.mode}`} me={data} lang={lang} asOf={asOf} mode={route.mode} route={route} notify={notify} setCount={setCount} />
               ) : (
-                <ErrorState
-                  code="forbidden"
-                  lang={lang}
-                  lastDay={asOf}
-                  route={route}
-                  onRetry={me.reload}
-                  homeHref={home ? go({ page: home, mode: route.mode }) : undefined}
-                />
+                <ErrorState code="forbidden" lang={lang} lastDay={asOf} route={route} onRetry={me.reload} homeHref={home ? go({ page: home, mode: route.mode }) : undefined} />
               )}
             </>
           )}

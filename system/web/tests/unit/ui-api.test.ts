@@ -34,6 +34,8 @@ const mocks = vi.hoisted(() => {
       eventEmailText: vi.fn(),
       eventMrp: vi.fn(),
       setRole: vi.fn(),
+      dayDecisions: vi.fn(),
+      suppliers: vi.fn(),
     },
   };
 });
@@ -61,6 +63,8 @@ import {
   getEvents,
   getAdminUsers,
   getCustomers,
+  getDayDecisions,
+  getSuppliers,
   getMe,
   getSim,
   isJson,
@@ -373,7 +377,7 @@ describe("/api/ui/me", () => {
       name: PLANNER.name,
       role: "planner",
       capabilities: PLANNER.capabilities,
-      screens: ["today", "orders", "event"],
+      screens: ["today", "orders", "event", "suppliers"],
       can_move_clock: false,
       scoped: false,
       locale: "en",
@@ -427,11 +431,11 @@ describe("screens by role: enforced on the data routes, not only hidden", () => 
   it.each([
     ["sales", SALES, ["customers"]],
     ["sales without view_customers", { ...SALES, capabilities: [] }, []],
-    ["planner", PLANNER, ["today", "orders", "event"]],
-    ["buyer", { ...PLANNER, role: "buyer", capabilities: ["act_on_events", "view_customers"] }, ["today", "orders", "event", "customers"]],
-    ["mrp_controller", { ...PLANNER, role: "mrp_controller", capabilities: ["act_on_events", "view_customers"] }, ["today", "orders", "event", "customers"]],
-    ["legacy controller (read-only)", { ...PLANNER, role: "controller", capabilities: ["export", "view_customers"] }, ["today", "orders", "event", "customers"]],
-    ["admin", ADMIN, ["today", "orders", "event", "customers", "settings"]],
+    ["planner", PLANNER, ["today", "orders", "event", "suppliers"]],
+    ["buyer", { ...PLANNER, role: "buyer", capabilities: ["act_on_events", "view_customers"] }, ["today", "orders", "event", "suppliers", "customers"]],
+    ["mrp_controller", { ...PLANNER, role: "mrp_controller", capabilities: ["act_on_events", "view_customers"] }, ["today", "orders", "event", "suppliers", "customers"]],
+    ["legacy controller (read-only)", { ...PLANNER, role: "controller", capabilities: ["export", "view_customers"] }, ["today", "orders", "event", "suppliers", "customers"]],
+    ["admin", ADMIN, ["today", "orders", "event", "suppliers", "customers", "settings"]],
   ] as const)("%s", (_name, user, want) => {
     expect(screensFor(user as Parameters<typeof screensFor>[0])).toEqual(want);
   });
@@ -616,6 +620,29 @@ describe("email text and the Cyberplan proposal on the event", () => {
     mocks.getApiUser.mockResolvedValue(SALES);
     expect(await codeOf(await text(get(`/api/ui/events/${KEY}/email-text?as_of=${DAY}`), keyParams()))).toEqual([403, "forbidden"]);
     expect(await codeOf(await mrp(get(`/api/ui/events/${KEY}/mrp?as_of=${DAY}`), keyParams()))).toEqual([403, "forbidden"]);
+  });
+});
+
+describe("Supplier follow-up tabs and Supplier analysis (24 Nov 2026)", () => {
+  const decided = uiRoute({ name: "day-decisions", screen: "today" }, getDayDecisions);
+  const suppliers = uiRoute({ name: "suppliers", screen: "suppliers" }, getSuppliers);
+
+  it("pass the day (and the mode) to the agent", async () => {
+    mocks.api.dayDecisions.mockResolvedValue({ as_of: DAY, items: [] });
+    mocks.api.suppliers.mockResolvedValue({ as_of: DAY, total: 0, items: [] });
+    expect((await decided(get(`/api/ui/day-decisions?as_of=${DAY}&mode=with_slip`), noParams)).status).toBe(200);
+    expect((await suppliers(get(`/api/ui/suppliers?as_of=${DAY}`), noParams)).status).toBe(200);
+    expect(mocks.api.dayDecisions).toHaveBeenCalledWith(DAY, "with_slip");
+    expect(mocks.api.suppliers).toHaveBeenCalledWith(DAY);
+  });
+
+  it("need the day; sales opens neither", async () => {
+    expect(await codeOf(await suppliers(get("/api/ui/suppliers"), noParams))).toEqual([400, "bad_as_of"]);
+    mocks.getApiUser.mockResolvedValue(SALES);
+    expect(await codeOf(await decided(get(`/api/ui/day-decisions?as_of=${DAY}`), noParams))).toEqual([403, "forbidden"]);
+    expect(await codeOf(await suppliers(get(`/api/ui/suppliers?as_of=${DAY}`), noParams))).toEqual([403, "forbidden"]);
+    expect(mocks.api.dayDecisions).not.toHaveBeenCalled();
+    expect(mocks.api.suppliers).not.toHaveBeenCalled();
   });
 });
 

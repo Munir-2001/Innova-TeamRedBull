@@ -61,7 +61,7 @@ test.describe("system/ui behind the login", () => {
     expect(errors).toEqual([]);
   });
 
-  test("Today shows the engine's items of the day, group by group, with their marks", async ({ page }) => {
+  test("Supplier follow-up shows the engine's items of the day in Iadi's tabs, with their marks", async ({ page }) => {
     await signIn(page, "planner");
     await page.goto(`/ui#/?as_of=${ANCHOR}`);
     await expect(page.getByRole("heading", { level: 1, name: /Welcome back/ })).toBeVisible();
@@ -70,18 +70,18 @@ test.describe("system/ui behind the login", () => {
     const { items, summary } = await eventsOf(page, ANCHOR);
     expect(items.length).toBe(summary.announced + summary.predicted);
     const rows = page.locator("a[data-row]");
+    await expect(rows.first()).toBeVisible();
     let shown = 0;
     let estimates = 0;
-    for (const tab of await page.getByRole("tablist", { name: "Planner groups" }).getByRole("tab").all()) {
+    for (const tab of await page.getByRole("tablist", { name: "Case status" }).getByRole("tab").all()) {
       await tab.click();
       shown += await rows.count();
       estimates += await rows.filter({ hasText: "our estimate" }).count();
     }
     expect(shown).toBe(items.length);
     expect(estimates).toBe(items.filter((c) => c.estimated).length);
-    for (const urgency of ["High", "Medium", "Low"]) {
-      await expect(page.locator(`li[data-urgency="${urgency}"] b`)).toHaveText(String(summary.by_urgency[urgency] ?? 0));
-    }
+    // the live app has none of the demo's controls
+    for (const name of [/Time pass/, /Reset demo/]) await expect(page.getByRole("button", { name })).toHaveCount(0);
     expect(await violations(page)).toEqual([]);
   });
 
@@ -174,16 +174,17 @@ test.describe("system/ui behind the login", () => {
     await page.goto(`/ui#/orders?as_of=${ANCHOR}`);
     await expect(page.getByRole("heading", { level: 1, name: "Orders at risk" })).toBeVisible();
     const { items, summary } = await eventsOf(page, ANCHOR);
-    const rows = page.locator("tr[data-row]");
+    const rows = page.locator("div[data-row]");
     await expect(rows).toHaveCount(items.length);
     const top = [...items].sort((a, b) => b.priority - a.priority)[0];
     await expect(rows.first()).toHaveAttribute("data-row", top.key);
-    await expect(page.locator('tr[data-source="announced"]')).toHaveCount(summary.announced);
-    await expect(page.locator('tr[data-source="predicted"]')).toHaveCount(summary.predicted);
+    await expect(page.locator('div[data-source="announced"]')).toHaveCount(summary.announced);
+    await expect(page.locator('div[data-source="predicted"]')).toHaveCount(summary.predicted);
     await expect(page.locator('[data-tile="total"] b')).toHaveText(String(summary.announced + summary.predicted));
     expect(await violations(page)).toEqual([]);
-    // a row opens its event, and the navigation keeps the day
-    await rows.first().getByRole("link").click();
+    // a row opens, then its case, and the navigation keeps the day
+    await rows.first().locator("button.rk-row").click();
+    await rows.first().getByRole("link", { name: /Open the case/ }).click();
     await expect(page).toHaveURL(new RegExp(`#/events/${top.key}\\?as_of=${ANCHOR}$`));
     await expect(page.getByTestId("links-count")).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Supplier follow-up" })).toHaveAttribute("href", `#/?as_of=${ANCHOR}`);
@@ -191,7 +192,10 @@ test.describe("system/ui behind the login", () => {
 
   test("the assistant on the event answers from the engine's tools (rules, fake provider)", async ({ page }) => {
     await signIn(page, "planner");
+    // her heron floats; with reduced motion it stands still (and can be clicked)
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`/ui#/events/${EVENT}?as_of=${ANCHOR}`);
+    await page.getByRole("button", { name: "Open the Airone assistant" }).click();
     const panel = page.getByRole("region", { name: "Ask about this delay" });
     await expect(panel).toBeVisible();
     await panel.getByRole("button", { name: "Why this proposal?" }).click();
@@ -200,6 +204,20 @@ test.describe("system/ui behind the login", () => {
     await panel.getByRole("button", { name: /What if it arrives/ }).click();
     await expect(panel.getByTestId("assistant-answer")).toBeVisible();
     expect(await violations(page)).toEqual([]);
+  });
+
+  test("Supplier analysis: the agent's per-supplier numbers of the day, and a profile with the day's delays", async ({ page }) => {
+    await signIn(page, "planner");
+    await page.goto(`/ui#/suppliers?as_of=${ANCHOR}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Supplier analysis" })).toBeVisible();
+    const data = (await (await page.request.get(`/api/ui/suppliers?as_of=${ANCHOR}`)).json()) as { total: number; items: { supplier: string }[] };
+    expect(data.items.length).toBeGreaterThan(0);
+    const rows = page.locator("a[data-supplier]");
+    await expect(rows).toHaveCount(data.items.length);
+    expect(await violations(page)).toEqual([]);
+    await rows.first().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`#/suppliers/[^?]+\\?as_of=${ANCHOR}$`));
   });
 
   test("Customer deliveries: the engine's links by customer line, read-only, with the API's counts", async ({ page }) => {
@@ -264,7 +282,7 @@ test.describe("system/ui behind the login", () => {
     });
     page.on("pageerror", (e) => problems.push(`pageerror: ${e.message.slice(0, 200)}`));
     await signIn(page, "admin");
-    for (const hash of [`#/?as_of=${ANCHOR}`, `#/orders?as_of=${ANCHOR}`, `#/events/${EVENT}?as_of=${ANCHOR}`, `#/customers?as_of=${ANCHOR}`, "#/settings"]) {
+    for (const hash of [`#/?as_of=${ANCHOR}`, `#/orders?as_of=${ANCHOR}`, `#/events/${EVENT}?as_of=${ANCHOR}`, `#/suppliers?as_of=${ANCHOR}`, `#/customers?as_of=${ANCHOR}`, "#/settings"]) {
       await page.goto(`/ui${hash}`);
       await page.waitForLoadState("networkidle");
     }
@@ -275,7 +293,7 @@ test.describe("system/ui behind the login", () => {
     await signIn(page, "planner");
     const me = (await (await page.request.get("/api/ui/me")).json()) as { capabilities: string[]; name: string };
     expect(me.capabilities).toContain("act_on_events");
-    expect((me as unknown as { screens: string[] }).screens).toEqual(["today", "orders", "event", "customers"]);
+    expect((me as unknown as { screens: string[] }).screens).toEqual(["today", "orders", "event", "suppliers", "customers"]);
     expect(JSON.stringify(me)).not.toContain(USERS.planner.email);
   });
 });

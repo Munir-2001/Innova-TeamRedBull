@@ -102,19 +102,20 @@ export function isJson(request: Request): boolean {
 
 // ---------------------------------------------------------------- screens by role
 /** The screens of the app (system/ui). Each `/api/ui/*` data route belongs to one. */
-export const SCREENS = ["today", "orders", "event", "customers", "settings"] as const;
+export const SCREENS = ["today", "orders", "event", "suppliers", "customers", "settings"] as const;
 export type Screen = (typeof SCREENS)[number];
 
 /**
  * What a role may open, decided here and enforced on every data route (the SPA only hides what
  * this denies): sales reads Customer deliveries and nothing else; the planner roles (and the
- * legacy read-only controller) get Today, Orders at risk and the event detail, plus Customer
+ * legacy read-only controller) get Today, Orders at risk, the event detail and Supplier
+ * analysis, plus Customer
  * deliveries with `view_customers`; Settings needs `manage_users` (admin).
  */
 export function screensFor(user: { role: Role; capabilities: readonly string[] }): Screen[] {
   const customers = can(user, "view_customers");
   if (user.role === "sales") return customers ? ["customers"] : [];
-  const screens: Screen[] = ["today", "orders", "event"];
+  const screens: Screen[] = ["today", "orders", "event", "suppliers"];
   if (customers) screens.push("customers");
   if (can(user, "manage_users")) screens.push("settings");
   return screens;
@@ -366,6 +367,17 @@ export async function postEventAssistant({ user, request, url, params }: Ctx<Key
   const mode = modeOf(url);
   const body = assistantAgentBody(user, await bodyOf(request, AssistantBody), cookieLocale(request));
   return api.eventAssistant(await asOfOf(url), key, mode, body);
+}
+
+/** The latest planner action per decided item of the day: Supplier follow-up's to do / waiting / resolved. */
+export async function getDayDecisions({ url }: Ctx<Record<string, never>>) {
+  const mode = modeOf(url);
+  return api.dayDecisions(await asOfOf(url), mode);
+}
+
+/** Supplier analysis: per supplier account, what was known at as_of (scoped by the agent). */
+export async function getSuppliers({ url }: Ctx<Record<string, never>>) {
+  return api.suppliers(await asOfOf(url));
 }
 
 /** Customer deliveries at risk: the day's engine links grouped by customer line (B6). */
