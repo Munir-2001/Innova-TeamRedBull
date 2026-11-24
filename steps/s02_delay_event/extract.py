@@ -761,8 +761,6 @@ def _read_and_store(
         run_row, lines, cands = _read(job, msg, run)
         run_row["seconds"] = time.monotonic() - started
         store.insert_reading(run_row, lines, cands)
-        if job.ctx is not None:
-            _second_pass(job, job.ctx, msg, run_row, lines, counts)
     except ReadingError as exc:
         if exc.reason.startswith(PROVIDER_ERROR + ":"):
             return _Failure(run, exc.reason, started)
@@ -775,6 +773,13 @@ def _read_and_store(
     counts["lines"] += len(lines)
     counts["candidates"] += len(cands)
     counts["usable_events"] += sum(1 for line in lines if line["usable"])
+    if job.ctx is not None:
+        try:
+            _second_pass(job, job.ctx, msg, run_row, lines, counts)
+        except Exception as exc:  # the first reading is stored: a second-pass error stays its own
+            log.warning("thread-context reading failed", extra={"error": type(exc).__name__})
+            counts["ctx_failed"] += 1
+            counts["ctx_failed_error"] += 1
     return None
 
 

@@ -15,6 +15,7 @@ from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
 from innova_agent.llm.scripted import ScriptedExtractor
 from innova_agent.nightly.runner import thread_context_provider
+from steps.s02_delay_event import extract as extract_module
 from steps.s02_delay_event.extract import context_key, reading_key, run_extract
 from steps.s02_delay_event.llm_v3 import ATTACHMENTS, SYSTEM, V3Reading
 from steps.s02_delay_event.readings_store import ReadingKey, ReadingsStore
@@ -380,6 +381,24 @@ def test_invalid_second_answers_are_stored_as_failures(
         _cfg(mbox, **ON), tmp_path / "stores", package, _first_pass(po), context_provider=second
     )
     assert counts["ctx_failed_invalid_json"] == 1 and counts["read_ok"] == 2
+
+
+def test_an_error_around_the_second_pass_keeps_the_first_reading(
+    package: Path, po: OpenLine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: Any) -> None:
+        raise OSError("store")
+
+    monkeypatch.setattr(extract_module._ReadingsSink, "earlier", broken)
+    mbox = write_mbox(tmp_path / "in.mbox", _thread(po))
+    cfg, root = _cfg(mbox, **ON), tmp_path / "stores"
+    second = ScriptedExtractor([], model="ctx")
+
+    counts = _run(cfg, root, package, _first_pass(po), context_provider=second)
+
+    assert counts["read_ok"] == 2 and counts["ctx_failed_error"] == 1 and "failed" not in counts
+    with ReadingsStore.read_only(root / "readings.duckdb") as store:
+        assert len(store.done_ids(reading_key(cfg))) == 2
 
 
 # ---- config and runner -------------------------------------------------------------------------
