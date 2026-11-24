@@ -30,6 +30,7 @@ text; later mail waits for its night), and each reading into the readings store 
 per key. The link columns and candidates are not stored there: the `events` step links.
 """
 
+import hashlib
 import json
 import logging
 import re
@@ -63,8 +64,18 @@ from steps.s02_delay_event.llm_v3 import (
 )
 from steps.s02_delay_event.readings_store import LINE_COLUMNS, ReadingKey, ReadingsStore
 from steps.s02_delay_event.store import ExtractionStore, Row
+from steps.s02_delay_event.thread_context import (
+    EarlierLine,
+    EarlierReading,
+    ctx_prompt_version,
+    ctx_system_prompt,
+    ctx_user_prompt,
+    drop_unsupported_dates,
+    second_pass_reason,
+)
 from steps.s03_po_line.link import PackageIndex, candidates, qty_scope
 from steps.shared.contract import schema as cs
+from steps.shared.llm.haiku import HaikuProvider
 from steps.shared.llm.provider import FakeProvider, JsonExtractor, OllamaProvider
 from steps.shared.nightly.config import ExtractConfig
 
@@ -105,6 +116,13 @@ def build_extractor(cfg: ExtractConfig) -> JsonExtractor:
     raise ExtractError(
         "extract.provider haiku is built by the nightly runner through the cloud guard"
     )
+
+
+def context_key(cfg: ExtractConfig, provider: JsonExtractor) -> ReadingKey:
+    """The key the thread-context readings are stored under: never the first pass's, so a v3
+    or v3pdf reading stays comparable and "already read" stays per key."""
+    name = "haiku" if isinstance(provider, HaikuProvider) else "fake"
+    return ReadingKey(name, provider.model, ctx_prompt_version(cfg.read_pdfs))
 
 
 def reading_key(cfg: ExtractConfig) -> ReadingKey:
@@ -168,6 +186,20 @@ class _ReadingsSink:
 
     def counts(self) -> dict[str, int]:
         return self._readings.counts()
+
+    def earlier(self, message_id: str) -> EarlierReading | None:
+        """The stored facts of a message's successful reading under this key, or None (not read
+        yet, failed, Innova's own mail)."""
+        eid = self._ids.get(message_id)
+        run = self._readings.reading(self._key, eid) if eid else None
+        if run is None or eid is None:
+            return None
+        lines = tuple(
+            EarlierLine(ln["order_number"], ln["item"], ln["old_date"], ln["new_date"])
+            for ln in self._readings.lines(self._key, eid)
+        )
+        orders = json.loads(run["order_numbers"]) if run["order_numbers"] else []
+        return EarlierReading(run["sent_date"], tuple(str(o) for o in orders), lines)
 
 
 def _email_ids(mail: MailStore, messages: list[MailMessage]) -> dict[str, str]:
@@ -371,6 +403,24 @@ class _Job:
     index: PackageIndex
     threads: dict[str, list[MailMessage]]
     own: frozenset[str]
+    ctx: "_CtxPass | None" = None  # the thread-context pass (`extract.thread_context`)
+
+
+@dataclass
+class _CtxPass:
+    """The second reading's provider (Haiku, built by the runner through the cloud guard; None
+    when the guard refused), where its readings go (`sink`, key v3ctx / v3pdfctx), where the
+    first readings are (`first`) and whether lines could be linked at all (`linked`). After
+    `provider_down_after` provider errors in a row the pass stops for the night."""
+
+    provider: JsonExtractor | None
+    refused: str | None
+    system: str
+    sink: "_ReadingsSink | None"
+    first: "_ReadingsSink"
+    linked: bool
+    errors_in_row: int = 0
+    stopped: bool = False
 
 
 def _read(job: _Job, msg: MailMessage, run: Row) -> tuple[Row, list[Row], list[Row]]:
@@ -381,20 +431,49 @@ def _read(job: _Job, msg: MailMessage, run: Row) -> tuple[Row, list[Row], list[R
     prompt, truncated, pdf_truncated = user_prompt(
         sent, msg.subject, msg.body, context, _attached(msg.attachments)
     )
+    cloud = job.cfg.provider == "haiku"
+    prompted = (prompt, truncated, pdf_truncated)
+    run_row, lines, cands, _ = _ask(job, job.provider, job.system, msg, run, prompted, cloud)
+    return run_row, lines, cands
+
+
+def _ask(
+    job: _Job,
+    provider: JsonExtractor,
+    system: str,
+    msg: MailMessage,
+    run: Row,
+    prompted: tuple[str, bool, bool],
+    cloud: bool,
+    *,
+    drop_context_dates: bool = False,
+) -> tuple[Row, list[Row], list[Row], int]:
+    """One `extract_json` call, validated, cleaned and linked: (run row, lines, candidates,
+    dates dropped). `drop_context_dates` (the thread-context pass): new dates this email and its
+    own PDFs do not support are dropped before the cleaning
+    (`thread_context.drop_unsupported_dates`), also counted in `dates_nulled`."""
+    sent = msg.sent_date
+    if sent is None:
+        raise ReadingError("missing_date")
+    prompt, truncated, pdf_truncated = prompted
     try:
-        raw = job.provider.extract_json(job.system, prompt, SCHEMA, job.cfg.timeout_s)
+        raw = provider.extract_json(system, prompt, SCHEMA, job.cfg.timeout_s)
     except Exception as exc:  # any provider failure is recorded, never its message
         stop = getattr(exc, "reason", None)
         if isinstance(stop, str) and _is_model_stop(stop):
             raise ReadingError(f"{MODEL_STOP}:{stop}") from None
         raise ReadingError(f"{PROVIDER_ERROR}:{type(exc).__name__}") from None
-    tokens: tuple[int, int] | None = getattr(job.provider, "last_tokens", None)
+    tokens: tuple[int, int] | None = getattr(provider, "last_tokens", None)
     reading = _parse(raw)
     # dates and quantities are confirmed against the email itself (body, then its own PDFs),
     # never against context (thread, forwarded PDFs): an old date cannot pass as a new promise
     text = (msg.subject or "") + "\n" + cut(msg.body)
     pdf_text = own_pdf_text(msg.attachments)
+    dropped = 0
+    if drop_context_dates:
+        reading, dropped = drop_unsupported_dates(reading, sent, text, pdf_text)
     proposed, nulled = clean_date(reading.proposed_date, sent)
+    nulled += dropped
     base = {"run_id": run["run_id"], "message_id": msg.message_id, "sent_date": sent}
     lines: list[Row] = []
     cands: list[Row] = []
@@ -409,12 +488,10 @@ def _read(job: _Job, msg: MailMessage, run: Row) -> tuple[Row, list[Row], list[R
         "status": "ok",
         "truncated": truncated,
         "pdf_truncated": pdf_truncated,
-        "prompt_chars": len(job.system) + len(prompt),
+        "prompt_chars": len(system) + len(prompt),
         "prompt_tokens": tokens[0] if tokens else None,
         # the window is Ollama's `num_ctx`: it says nothing about a cloud reading
-        "ctx_full": None
-        if job.cfg.provider == "haiku"
-        else (sum(tokens) >= job.cfg.context_window if tokens else None),
+        "ctx_full": None if cloud else (sum(tokens) >= job.cfg.context_window if tokens else None),
         "tokens_in": tokens[0] if tokens else None,
         "tokens_out": tokens[1] if tokens else None,
         "event_type": reading.event_type,
@@ -431,7 +508,7 @@ def _read(job: _Job, msg: MailMessage, run: Row) -> tuple[Row, list[Row], list[R
         "n_candidates": len(cands),
         "raw_json": raw,
     }
-    return run_row, lines, cands
+    return run_row, lines, cands, dropped
 
 
 def _select(
@@ -468,10 +545,15 @@ def run_extract(
     provider: JsonExtractor,
     stores_root: Path | None = None,
     run_id: str | None = None,
+    context_provider: JsonExtractor | None = None,
+    context_refused: str | None = None,
 ) -> ExtractResult:
     """Read every new email of the mailbox; resumable (done message-ids are skipped).
 
-    `stores_root` and `run_id` (the night's) are used with `readings: v2` only."""
+    `stores_root` and `run_id` (the night's) are used with `readings: v2` only.
+    `context_provider` reads the emails that need the thread's context (`thread_context`), when
+    `extract.thread_context.enabled`; with none, `context_refused` is the guard's reason code
+    and those emails are only counted."""
     base = cfg.system_prompt_file.read_text("utf-8") if cfg.system_prompt_file else None
     system = system_prompt(base) if cfg.read_pdfs else (base if base is not None else SYSTEM)
     version = PROMPT_VERSION_PDF if cfg.read_pdfs else PROMPT_VERSION
@@ -492,7 +574,20 @@ def run_extract(
             MailStore(stores_root / "mail.duckdb") as mail,
             ReadingsStore(stores_root / "readings.duckdb") as readings,
         ):
-            sink = _ReadingsSink(readings, reading_key(cfg), _email_ids(mail, messages), night)
+            ids = _email_ids(mail, messages)
+            sink = _ReadingsSink(readings, reading_key(cfg), ids, night)
+            if cfg.thread_context.enabled:
+                ctx_system = ctx_system_prompt(system)
+                ctx_sink = None
+                if context_provider is not None:
+                    key = context_key(cfg, context_provider)
+                    ctx_sink = _ReadingsSink(readings, key, ids, night)
+                elif context_refused is not None:
+                    counts[f"ctx_refused_{context_refused}"] = 1
+                ctx = _CtxPass(
+                    context_provider, context_refused, ctx_system, ctx_sink, sink, has_package
+                )
+                job = replace(job, ctx=ctx)
             _extract(job, sink, messages, as_of, counts, mail=mail, night=night)
             counts.update({f"mail_store_{k}": v for k, v in mail.counts().items()})
     else:
@@ -666,6 +761,8 @@ def _read_and_store(
         run_row, lines, cands = _read(job, msg, run)
         run_row["seconds"] = time.monotonic() - started
         store.insert_reading(run_row, lines, cands)
+        if job.ctx is not None:
+            _second_pass(job, job.ctx, msg, run_row, lines, counts)
     except ReadingError as exc:
         if exc.reason.startswith(PROVIDER_ERROR + ":"):
             return _Failure(run, exc.reason, started)
@@ -687,3 +784,111 @@ def _fail(store: _Store, run: Row, reason: str, started: float, counts: Counter[
     )
     counts["failed"] += 1
     counts[f"failed_{reason.split(':', 1)[0]}"] += 1
+
+
+def _first_message(thread: list[MailMessage], msg: MailMessage) -> MailMessage | None:
+    """The thread's first message, when it is earlier than `msg`."""
+    dated = [m for m in thread if m.sent_at is not None and m.message_id != msg.message_id]
+    first = min(dated, key=lambda m: m.sent_at or datetime.max, default=None)
+    if first is None or msg.sent_at is None or first.sent_at is None:
+        return None
+    return first if first.sent_at < msg.sent_at else None
+
+
+def _earlier_readings(ctx: _CtxPass, thread: list[MailMessage], msg: MailMessage) -> list[Any]:
+    """The stored first-pass readings of every earlier message of the thread, most recent
+    first (the prompt keeps `thread_context.MAX_EARLIER`)."""
+    sent = msg.sent_at
+    if sent is None:
+        return []
+    earlier = [m for m in thread if m.sent_at is not None and m.sent_at < sent]
+    earlier.sort(key=lambda m: m.sent_at or sent, reverse=True)
+    found = (ctx.first.earlier(m.message_id) for m in earlier)
+    return [r for r in found if r is not None]
+
+
+def _second_pass(
+    job: _Job, ctx: _CtxPass, msg: MailMessage, first: Row, lines: list[Row], counts: Counter[str]
+) -> None:
+    """Read `msg` again with the thread's context when its first reading needs it. Its result
+    is stored under the context key; the first reading is never changed. Any failure here is
+    the second reading's (stored with a reason code), never the email's."""
+    reason = second_pass_reason(first.get("affects_delivery"), lines, ctx.linked)
+    if reason is None:
+        return
+    counts["ctx_needed"] += 1
+    counts[f"ctx_needed_{reason}"] += 1
+    if ctx.provider is None or ctx.sink is None:
+        counts["ctx_skipped_refused"] += 1
+        return
+    if ctx.stopped:
+        counts["ctx_skipped_provider_down"] += 1
+        return
+    sent = msg.sent_date
+    if sent is None:
+        return
+    thread = job.threads.get(msg.thread_id, [])
+    first_msg = _first_message(thread, msg)
+    head = (
+        (first_msg.sent_date or sent, first_msg.sender_domain in job.own, first_msg.body)
+        if first_msg is not None and first_msg.sent_date is not None
+        else None
+    )
+    earlier = _earlier_readings(ctx, thread, msg)
+    own_pdfs = tuple(p for p in msg.attachments if p.origin == "own")  # earlier PDFs not re-sent
+    prompted = ctx_user_prompt(sent, msg.subject, msg.body, head, earlier, _attached(own_pdfs))
+    run: dict[str, Any] = {
+        "run_id": job.cfg.run_id,
+        "message_id": msg.message_id,
+        "attempt": ctx.sink.attempts().get(msg.message_id, 0) + 1,
+        "model": ctx.provider.model,
+        "prompt_version": ctx_prompt_version(job.cfg.read_pdfs),
+        "sent_date": sent,
+        "thread_id": msg.thread_id,
+    }
+    # the minimum-data rule: the log keeps sizes and a hash, never the prompt
+    log.info(
+        "thread-context reading",
+        extra={
+            "reason": reason,
+            "prompt_chars": len(prompted[0]),
+            "prompt_sha256": hashlib.sha256(prompted[0].encode()).hexdigest()[:16],
+            "earlier_readings": len(earlier),
+            "first_message": head is not None,
+        },
+    )
+    started = time.monotonic()
+    try:
+        row, ctx_lines, cands, dropped = _ask(
+            job, ctx.provider, ctx.system, msg, run, prompted, True, drop_context_dates=True
+        )
+        row["seconds"] = time.monotonic() - started
+        ctx.sink.insert_reading(row, ctx_lines, cands)
+    except ReadingError as exc:
+        if exc.reason.startswith(PROVIDER_ERROR + ":"):
+            ctx.errors_in_row += 1
+            if ctx.errors_in_row >= job.cfg.provider_down_after:
+                ctx.stopped = True
+                counts["ctx_stopped_provider_down"] = 1
+        _ctx_fail(ctx, run, exc.reason, started, counts)
+        return
+    except Exception as exc:  # e.g. a store error: recorded, the first reading stands
+        _ctx_fail(ctx, run, f"error:{type(exc).__name__}", started, counts)
+        return
+    ctx.errors_in_row = 0
+    counts["ctx_read_ok"] += 1
+    counts["ctx_dates_dropped"] += dropped
+    usable_before = sum(1 for ln in lines if ln["usable"])
+    usable_after = sum(1 for ln in ctx_lines if ln["usable"])
+    counts["ctx_usable_lines"] += usable_after
+    if usable_before == 0 and usable_after > 0:
+        counts["ctx_newly_linked"] += 1
+
+
+def _ctx_fail(ctx: _CtxPass, run: Row, reason: str, started: float, counts: Counter[str]) -> None:
+    if ctx.sink is not None:
+        ctx.sink.insert_failure(
+            {**run, "status": "failed", "error": reason, "seconds": time.monotonic() - started}
+        )
+    counts["ctx_failed"] += 1
+    counts[f"ctx_failed_{reason.split(':', 1)[0]}"] += 1
