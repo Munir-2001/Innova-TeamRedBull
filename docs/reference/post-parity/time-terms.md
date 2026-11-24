@@ -105,3 +105,17 @@ SELECT count(*) AS produced_items, count(ar_famprod) AS with_family,
 FROM '{c}/item_master.parquet' WHERE ar_makebuy = 'M'"""))
 PY
 ```
+
+## Live data run (24 Nov 2026, data machine, dev `ad8acf4`)
+
+`time_terms` (13 families, from silver's T7; families under 30 links carry the overall 2 / 8 d) and `item_master.ar_famprod` (from the ERP item master) built into a view of the live package; `contract-check` OK. 97.8% of produced items have a family with terms; T2 reaches 99.8% of the links with a customer slack. Stock off, calendar days, 816 events:
+
+| announced | off | median | p80 |
+|---|---|---|---|
+| distinct customer lines late | 5,654 | 6,072 | 6,676 |
+| events with customer lines late | 289 | 292 | 298 |
+| slack on hit links, p50 (days) | -5 | -12 | -19 |
+| events whose proposal changes vs off | - | 3 | 9 |
+| line backtest: flagged lines > 7 d late / recall | 64.4% / 55.6% | 54.6% / 88.7% | 47.8% / 98.1% |
+
+Risk mode: lines late 8,704 / 9,206 / 9,758; proposals change in 5 / 17 events. `off` equals a run without the table (PARITY); allocation, cover dates and `hit` are identical in every mode. p80 flags 98.6% of hit links late, so it is not a usable default. Numbers register rows T1–T7 (`docs/evidence/numbers-register-2026-11-25.md`).

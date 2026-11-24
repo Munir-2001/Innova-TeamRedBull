@@ -30,6 +30,7 @@ from innova_agent.evidence.report import (
 from innova_agent.evidence.truth import Truth, load_truth
 from innova_agent.evidence.value import (
     CostsError,
+    costs_label,
     load_costs,
     replay_workload,
     value_for,
@@ -208,7 +209,7 @@ def _value(args: argparse.Namespace, data: ContractData, truth: Truth) -> Report
     result, window = _do_replay(args, data)
     work = replay_workload(result.alerts, window)
     values = [value_for(costs, work, sim) for sim in _simulations(args, result, truth)]
-    meta = [*_whatif_meta(args), ("costs", args.costs.name)]
+    meta = [*_whatif_meta(args), ("costs", costs_label(costs, args.costs.name))]
     stats = [
         Stat("inputs", "all", "review units per working day", work.reviews_per_day),
         Stat("inputs", "all", "chases per working day", work.chases_per_day),
