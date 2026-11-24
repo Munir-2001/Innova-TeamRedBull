@@ -275,7 +275,7 @@ test.describe("system/ui behind the login", () => {
     await signIn(page, "planner");
     const me = (await (await page.request.get("/api/ui/me")).json()) as { capabilities: string[]; name: string };
     expect(me.capabilities).toContain("act_on_events");
-    expect((me as unknown as { screens: string[] }).screens).toEqual(["today", "orders", "event", "customers"]);
+    expect((me as unknown as { screens: string[] }).screens).toEqual(["today", "orders", "event", "suppliers", "customers"]);
     expect(JSON.stringify(me)).not.toContain(USERS.planner.email);
   });
 });

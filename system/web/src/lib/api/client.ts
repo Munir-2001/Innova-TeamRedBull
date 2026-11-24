@@ -10,6 +10,7 @@ import { AssignedUser, Assignments } from "@/lib/api/schemas";
 import {
   AssistantAnswer,
   CustomerImpactResponse,
+  DayDecisionsResponse,
   DecisionResponse,
   DraftUseResponse,
   SupplierDraft,
@@ -20,6 +21,7 @@ import {
   EventsResponse,
   LinksResponse,
   MrpResponse,
+  SuppliersResponse,
   type ArrivalMode,
   type PlannerAction,
   type WhatIfInput,
@@ -128,6 +130,10 @@ export const api = {
   setSimClock: (day: string, actor: string) => post("/ui/sim/clock", SimClock, { day, actor }),
   // customer deliveries at risk (B6): the day's engine links by customer line (view_customers)
   customerImpact: (asOf: string, mode: ArrivalMode) => get("/ui/customer-impact", CustomerImpactResponse, { as_of: asOf, mode, limit: 5000 }),
+  // the latest planner action per decided item of the day (Supplier follow-up's tabs)
+  dayDecisions: (asOf: string, mode: ArrivalMode) => get("/ui/day-decisions", DayDecisionsResponse, { as_of: asOf, mode }),
+  // supplier analysis: per account, only what was known at as_of
+  suppliers: (asOf: string) => get("/ui/suppliers", SuppliersResponse, { as_of: asOf, limit: 1000 }),
   eventAssistant: (asOf: string, key: string, mode: ArrivalMode, body: { question: string; what_if?: WhatIfInput; lang?: Locale; actor?: string }) =>
     post(`/ui/events/${enc(key)}/assistant`, AssistantAnswer, body, { as_of: asOf, mode }),
 };
