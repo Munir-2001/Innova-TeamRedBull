@@ -57,6 +57,13 @@ export default defineConfig({
         // the Makefile exports the developer's .env: pin the demo switches the specs assume off
         SHOW_EMAIL_TEXT: "false",
         DEMO_REAL_DATA: "false",
+        // ... and the cloud agents: the specs use the fake provider, never a cloud LLM
+        AGENT_INTAKE_PROVIDER: "",
+        AGENT_ANALYSIS_PROVIDER: "",
+        AGENT_EMAIL_PROVIDER: "",
+        CLOUD_LLM_AGENTS: "",
+        CLOUD_LLM_CONSENT: "",
+        ANTHROPIC_API_KEY: "",
       },
       reuseExistingServer: false,
       timeout: 60_000,
