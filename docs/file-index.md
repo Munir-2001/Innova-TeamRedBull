@@ -17,9 +17,9 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 09 · Proposal](#step-09--proposal) | 26 |
 | [Step 10 · Planner decides](#step-10--planner-decides) | 54 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
-| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 76 |
+| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 77 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 87 |
-| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 41 |
+| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
 | [Docs and results](#docs-and-results) | 88 |
 
 ## Step 01 · Email in
@@ -321,6 +321,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/ui/index.html`](../system/ui/index.html) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/package.json`](../system/ui/package.json) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/pnpm-lock.yaml`](../system/ui/pnpm-lock.yaml) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/public/innova-logo-transparent.png`](../system/ui/public/innova-logo-transparent.png) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/App.test.tsx`](../system/ui/src/App.test.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/App.tsx`](../system/ui/src/App.tsx) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/api/client.test.ts`](../system/ui/src/api/client.test.ts) | Iadi's frontend, the only one (Vite app served by the web at /ui/): Today, event detail with the assistant, Orders at risk, Customer deliveries, Settings, the simulation band | — | — |
@@ -519,6 +520,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/playwright.config.ts`](../system/web/playwright.config.ts) | e2e settings: real agent API on the test DB plus the Next dev server | — | — |
 | [`system/web/pnpm-lock.yaml`](../system/web/pnpm-lock.yaml) | Locked web dependency versions | — | — |
 | [`system/web/public/.gitkeep`](../system/web/public/.gitkeep) | Static files folder (kept empty) | — | — |
+| [`system/web/public/innova-logo-transparent.png`](../system/web/public/innova-logo-transparent.png) | Static files folder (kept empty) | — | — |
 | [`system/web/tsconfig.json`](../system/web/tsconfig.json) | TypeScript settings (strict) | — | — |
 | [`system/web/vitest.config.mts`](../system/web/vitest.config.mts) | Unit-test settings and coverage threshold | — | — |
 

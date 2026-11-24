@@ -29,6 +29,7 @@ export function LoginForm({ callbackUrl, labels }: { callbackUrl: string; labels
       ) : null}
       <button type="submit" className="auth-button" disabled={pending}>
         {pending ? labels.pending : labels.submit}
+        {pending ? null : <span aria-hidden="true"> ›</span>}
       </button>
     </form>
   );

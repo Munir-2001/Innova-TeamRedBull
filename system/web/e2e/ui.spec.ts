@@ -64,7 +64,7 @@ test.describe("system/ui behind the login", () => {
   test("Today shows the engine's items of the day, group by group, with their marks", async ({ page }) => {
     await signIn(page, "planner");
     await page.goto(`/ui#/?as_of=${ANCHOR}`);
-    await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /Welcome back/ })).toBeVisible();
     await expect(page.getByLabel("Day")).toHaveValue(ANCHOR);
     await expect(page.getByRole("note")).toContainText("Generated test data");
     const { items, summary } = await eventsOf(page, ANCHOR);
@@ -186,7 +186,7 @@ test.describe("system/ui behind the login", () => {
     await rows.first().getByRole("link").click();
     await expect(page).toHaveURL(new RegExp(`#/events/${top.key}\\?as_of=${ANCHOR}$`));
     await expect(page.getByTestId("links-count")).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Today" })).toHaveAttribute("href", `#/?as_of=${ANCHOR}`);
+    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Supplier follow-up" })).toHaveAttribute("href", `#/?as_of=${ANCHOR}`);
   });
 
   test("the assistant on the event answers from the engine's tools (rules, fake provider)", async ({ page }) => {

@@ -1402,3 +1402,8 @@ A real run on a 3-page confirmation of about 42 lines ended in `extractor_error`
 - `anthropic.py` and its test stay deleted; #62's tests use `provider.FakePdfExtractor` / `PdfExtractionError` and `HaikuError`. The httpx error cases are gone: API errors arrive as `HaikuError("api:<type>[:<status>]")`.
 - The try script keeps the Intake-agent path (machine lock, audit row, guard) and adds #62's per-document checks on stderr; token counts stay on stdout.
 Everything else of #62 (`read.py` values and lines checks, `normalize.py`, `schema.py`, `prompt.py` conf-v5, the new tests) is taken as written.
+
+## 2026-11-24 — Iadi's names and landing look in `system/ui`
+- **Tab names as in her prototype:** "Today" is "Supplier follow-up" / "Follow-up fornitori" again (her `followup` page; the route stays `#/`). The page opens with her "Welcome back, {name}." heading and the butterfly; the sidebar shows Innova's logo (her `innova-logo-transparent.png`, the only file taken from her repo; `backend/` with its real PDF and thread stays out).
+- **Landing / sign-in page** rebuilt from a photo of her latest, unpushed design (dark green, glowing arcs, butterfly, "Delivery dates won't chase themselves."), keeping the real email + password sign-in; her "demo · no password needed" line is not copied. To be replaced by her code when she pushes it.
+- **Sign-out is left out of the proxy matcher:** the proxy's `auth()` wrapper re-issued the session cookie on the sign-out response, which could keep the session alive (e2e `auth.spec.ts:42` failed on `unsupervised-build` too). The handler checks session, Origin and content type itself.

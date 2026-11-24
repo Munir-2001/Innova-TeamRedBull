@@ -31,6 +31,10 @@ export const proxy = auth((request) => {
   }
 });
 
+// /api/ui/sign-out is left out: the proxy's auth() wrapper re-issues the session cookie on every
+// response it sees, and on sign-out that refreshed cookie could land after the handler's deletion
+// and keep the session alive. The handler checks the session, Origin and content type itself
+// (`uiRoute`), so nothing is reachable without a session.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|svg|ico|webp|woff2)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/ui/sign-out$|.*\\.(?:png|svg|ico|webp|woff2)$).*)"],
 };

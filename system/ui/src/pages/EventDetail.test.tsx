@@ -264,7 +264,7 @@ describe("event detail: the decision", () => {
 
 describe("event detail: states", () => {
   it.each([
-    ["not_found", 404, "This item is no longer on the day's list.", "Back to Today"],
+    ["not_found", 404, "This item is no longer on the day's list.", "Back to Supplier follow-up"],
     ["after_data", 422, "This day is after the data. Pick a day up to 30/12/2025.", "Go to 30/12/2025"],
     ["data_unavailable", 503, "The data is not available right now.", "Try again"],
   ] as const)("%s", async (code, status, text, action) => {

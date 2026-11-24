@@ -8,15 +8,15 @@ import { PASSWORD, USERS } from "./users";
 async function signIn(page: Page, email: string, password = PASSWORD) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Log in" }).click();
 }
 
 test("unauthenticated visitors are sent to the login page, in the app's look", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/login\?callbackUrl=%2Fui(#.*)?$/);
   await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
-  await expect(page.getByText("INNOVA", { exact: true })).toBeVisible();
-  await expect(page.locator(".auth-card")).toHaveCSS("border-radius", "18px");
+  await expect(page.locator(".splash-word")).toContainText("innova");
+  await expect(page.locator(".splash-mark img")).toBeVisible(); // Innova's butterfly, served without a session
 });
 
 test("wrong password shows an error and stays on login", async ({ page }) => {
@@ -30,10 +30,10 @@ test("a planner lands on /ui with Today, Orders at risk and Customer deliveries,
   await page.goto("/login");
   await signIn(page, USERS.planner.email);
   await expect(page).toHaveURL(/\/ui(#.*)?$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Welcome back/ })).toBeVisible();
   await expect(page.getByTestId("current-role")).toHaveText("planner");
   const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link")).toHaveText(["Today", "Orders at risk", "Customer deliveries"]);
+  await expect(nav.getByRole("link")).toHaveText(["Supplier follow-up", "Orders at risk", "Customer deliveries"]);
   // a signed-in visit to the login page goes back to the app
   await page.goto("/login");
   await expect(page).toHaveURL(/\/ui(#.*)?$/);
@@ -62,7 +62,7 @@ test("login never returns to another origin", async ({ page }) => {
 test("deactivating a user ends their session on the next call, in the app's look", async ({ page }) => {
   await page.goto("/login");
   await signIn(page, USERS.revoked.email);
-  await expect(page.getByRole("heading", { level: 1, name: "Today" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Welcome back/ })).toBeVisible();
 
   agent([
     "python", "-c",

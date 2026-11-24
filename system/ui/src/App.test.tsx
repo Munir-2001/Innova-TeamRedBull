@@ -58,9 +58,9 @@ describe("the shell", () => {
   });
 
   it.each([
-    [["today", "orders", "event", "customers"], ["Today", "Orders at risk", "Customer deliveries"]],
-    [["today", "orders", "event"], ["Today", "Orders at risk"]],
-    [["today", "orders", "event", "customers", "settings"], ["Today", "Orders at risk", "Customer deliveries", "Settings"]],
+    [["today", "orders", "event", "customers"], ["Supplier follow-up", "Orders at risk", "Customer deliveries"]],
+    [["today", "orders", "event"], ["Supplier follow-up", "Orders at risk"]],
+    [["today", "orders", "event", "customers", "settings"], ["Supplier follow-up", "Orders at risk", "Customer deliveries", "Settings"]],
     [["customers"], ["Customer deliveries"]],
   ] as const)("navigation by the server's screens %j", async (screens, labels) => {
     window.location.hash = "#/customers";
@@ -136,7 +136,7 @@ describe("the shell", () => {
     mocked.me.mockResolvedValue(makeMe());
     render(<App />);
     await screen.findByLabelText("Day");
-    expect(screen.getByRole("link", { name: "Today" })).toHaveAttribute("href", "#/?as_of=2025-03-04");
+    expect(screen.getByRole("link", { name: "Supplier follow-up" })).toHaveAttribute("href", "#/?as_of=2025-03-04");
     expect(screen.getByRole("link", { name: "Orders at risk" })).toHaveAttribute("aria-current", "page");
   });
 });
