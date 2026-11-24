@@ -10,11 +10,14 @@ The LLM only extracts what the PDF and the email say; whether something matches 
 here, in plain code, so the same input always gives the same verdict. Rules:
 - lines are matched by item code (the Innova code first, then the supplier's code), then by
   quantity; one PO line confirmed as several deliveries is one pair and its quantities are summed;
+  several PO lines of one item confirmed as ONE line are one pair too: compared with their sum,
+  the earliest requested date, and a price only when every line has the same one;
 - quantity must be equal; the unit price is compared net of discount, within
   `price_tolerance`; a LOWER confirmed price is a note (probably an error in Innova's PO), not a
   mismatch;
 - the delivery date is compared with the ORIGINAL requested date `d_original` (the stable date
-  of the PO line, never the current due date); later is a mismatch, earlier a note;
+  of the PO line, never the current due date); later is a mismatch, earlier a note; late by
+  up to `date_tolerance_days` (default 0: off, Innova sets it) is a note, not a mismatch;
 - whether a printed price is gross or already net is read from the line amount, never
   assumed (`net_unit_price`); a discount with no line amount, or an amount that fits neither
   reading, is "not checked";
@@ -64,7 +67,8 @@ _BASIS_WHY: dict[str, str] = {
 
 RULE_TEXT = (
     "Lines are matched by item code (then quantity); one PO line may be confirmed as several "
-    "deliveries. Dates are compared with the ORIGINAL requested date (d_original). Prices are "
+    "deliveries, and several PO lines of one item confirmed as one line are compared with their "
+    "sum. Dates are compared with the ORIGINAL requested date (d_original). Prices are "
     "compared net of discount (±€0.005); a lower confirmed price is a note, not a mismatch. "
     "The line amount tells whether a price is already net; a discount without a line amount is "
     "not checked. Blank or hidden quantities and prices are reported as not checked."
@@ -78,6 +82,8 @@ class ConfirmationConfig:
     price_tolerance: float = 0.005  # EUR per unit, net of discount
     price_critical_eur: float = 500.0  # a price gap worth this much over the line is critical
     date_high_days: int = 14  # this many days late or more is high, less is medium
+    # late by up to this many days is a note, not a mismatch; 0 = off (Innova sets the value)
+    date_tolerance_days: int = 0
     qty_tolerance: float = 1e-6
     # price × quantity "gives" the line amount within the larger of the two
     amount_tolerance_abs: float = 0.01  # EUR
@@ -200,6 +206,8 @@ class _Pair:
     po: PoConfirmLine
     conf: list[int]
     split: bool
+    # several PO lines of one item confirmed as one line: the lines `po` sums (else empty)
+    merged: tuple[PoConfirmLine, ...] = ()
 
 
 @dataclass
@@ -447,6 +455,10 @@ def _match(
             ):
                 pairs.append(_Pair(p_left[0], c_left, True))
                 continue
+        # 2b) several PO lines of the item confirmed as ONE line: compared with their sum
+        if len(c_left) == 1 and len(p_left) > 1:
+            pairs.append(_Pair(_merged_po_line(p_left), c_left, False, tuple(p_left)))
+            continue
         # 3) pair the rest in order
         for pl, i in zip(p_left, c_left, strict=False):
             pairs.append(_Pair(pl, [i], False))
@@ -454,6 +466,26 @@ def _match(
         extra += c_left[len(p_left) :]
     pairs.sort(key=lambda p: min(p.conf))
     return pairs, sorted(extra), missing
+
+
+def _merged_po_line(lines: Sequence[PoConfirmLine]) -> PoConfirmLine:
+    """Several PO lines of one item as one: quantities (and stated values) summed, the earliest
+    requested date (the first need), a price or discount only when every line has the same."""
+
+    def same(values: Sequence[float | None]) -> float | None:
+        return values[0] if len(set(values)) == 1 else None
+
+    qtys = [pl.qty_ordered for pl in lines]
+    values = [pl.line_value for pl in lines]
+    dates = [pl.d_original for pl in lines if pl.d_original is not None]
+    return replace(
+        lines[0],
+        qty_ordered=sum(q for q in qtys if q is not None) if None not in qtys else None,
+        unit_price=same([pl.unit_price for pl in lines]),
+        discount_pct=same([pl.discount_pct for pl in lines]),
+        d_original=min(dates) if dates else None,
+        line_value=sum(v for v in values if v is not None) if None not in values else None,
+    )
 
 
 def _line_name(cl: ConfirmationLine) -> str:
@@ -560,7 +592,19 @@ def _check_pair(
     cfg: ConfirmationConfig,
 ) -> None:
     pl = pair.po
-    line_label = f"PO line {pl.line_no}"
+    line_nos = tuple(p.line_no for p in pair.merged) or (pl.line_no,)
+    line_label = (
+        f"PO lines {'+'.join(map(str, line_nos))}" if pair.merged else f"PO line {pl.line_no}"
+    )
+    if pair.merged:
+        acc.notes.append(
+            f"{line_label} ({pl.item}) are confirmed as one line: the quantities are summed and "
+            "the date is compared with the earliest requested date."
+        )
+        if pl.unit_price is None and any(p.unit_price is not None for p in pair.merged):
+            acc.notes.append(
+                f"{line_label}: the PO lines have different prices; price not checked."
+            )
     pq = pl.qty_ordered
     po_net, po_basis = net_unit_price(
         _known(pl.unit_price), pl.discount_pct, pl.line_value, pq, cfg
@@ -620,7 +664,7 @@ def _check_pair(
                     "high",
                     f"Quantity differs on {line_label} ({pl.item})",
                     f"PO {fmt_qty(pq)} pcs, confirmed {fmt_qty(cq)} pcs{split_txt}.",
-                    po_line_no=(pl.line_no,),
+                    po_line_no=line_nos,
                     po_value=fmt_qty(pq),
                     confirmed_value=fmt_qty(cq),
                     delta=delta,
@@ -630,8 +674,9 @@ def _check_pair(
     for i, q in zip(pair.conf, qs, strict=True):
         cl = conf_lines[i]
         sub = f"{fmt_qty(q)} pcs {pl.item}" if q else label
-        _check_price(cl, i, q, pq, po_net, po_basis, sub, line_label, pl, acc, cfg)
-        _check_date(cl, i, q, req, sub, line_label, pl, pair.split, acc, cfg)
+        _check_price(cl, i, q, pq, po_net, po_basis, sub, line_label, line_nos, pl, acc, cfg)
+        split = pair.split or bool(pair.merged)
+        _check_date(cl, i, q, req, sub, line_label, line_nos, pl, split, acc, cfg)
 
 
 def _check_price(
@@ -643,6 +688,7 @@ def _check_price(
     po_basis: PriceBasis,
     sub: str,
     line_label: str,
+    line_nos: tuple[int, ...],
     pl: PoConfirmLine,
     acc: _Acc,
     cfg: ConfirmationConfig,
@@ -737,7 +783,7 @@ def _check_price(
                     f"Price differs on {line_label}",
                     f"PO {fmt_eur(po_net)}/pc, confirmed {fmt_eur(cf_net)}/pc on "
                     f"{fmt_qty(qty_for_value)} pcs.",
-                    po_line_no=(pl.line_no,),
+                    po_line_no=line_nos,
                     po_value=fmt_eur(po_net),
                     confirmed_value=fmt_eur(cf_net),
                     delta=f"+{fmt_eur(impact)}",
@@ -753,6 +799,7 @@ def _check_date(
     req: dt.date | None,
     sub: str,
     line_label: str,
+    line_nos: tuple[int, ...],
     pl: PoConfirmLine,
     split: bool,
     acc: _Acc,
@@ -781,7 +828,8 @@ def _check_date(
         )
         return
     days = (cdate - req).days
-    if days <= 0 and "delivery_date" in cl.unread_updates:
+    tolerated = 0 < days <= cfg.date_tolerance_days
+    if (days <= 0 or tolerated) and "delivery_date" in cl.unread_updates:
         acc.checks.append(
             Check(
                 sub,
@@ -802,19 +850,26 @@ def _check_date(
             "Delivery date",
             fmt_date(req),
             fmt_date(cdate) + src,
-            "ok" if days <= 0 else "mismatch",
-            "on time" if days == 0 else f"{days:+d} days",
+            "ok" if days <= 0 else "info" if tolerated else "mismatch",
+            "on time"
+            if days == 0
+            else f"{days:+d} days" + (" (within tolerance)" if tolerated else ""),
             i,
         )
     )
-    if days > 0:
+    if tolerated:
+        acc.notes.append(
+            f"{line_label} is confirmed {days} days later than requested, within the "
+            f"{cfg.date_tolerance_days}-day tolerance."
+        )
+    elif days > 0:
         acc.mismatches.append(
             Mismatch(
                 "date",
                 "high" if days >= cfg.date_high_days else "medium",
                 f"{fmt_qty(q) if q else 'Some'} pcs {pl.item} are {days} days late",
                 f"Requested {fmt_date(req)}, confirmed {fmt_date(cdate)}{src}.",
-                po_line_no=(pl.line_no,),
+                po_line_no=line_nos,
                 po_value=fmt_date(req),
                 confirmed_value=fmt_date(cdate),
                 delta=f"+{days} days",

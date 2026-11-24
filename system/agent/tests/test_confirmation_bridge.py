@@ -106,6 +106,7 @@ def _doc(lines: list[ReadLine], **extra: Any) -> ConfirmationDocument:
         "usable": True,
         "unusable_reason": None,
         "lines_check": "ok",
+        "values_checked": True,
     }
     return ConfirmationDocument(**(values | extra))
 
@@ -171,8 +172,8 @@ CASES: list[tuple[str, ConfirmationDocument, tuple[PoLine, ...], str, str | None
         _doc([_line(qty="60")]),
         (_po(r="1", qty=30), _po(r="2", qty=30)),
         "checked",
-        "mismatch",
-        None,  # the check's own verdict on a merged confirmation: asserted below
+        "matched",  # compared with the sum of the two PO lines
+        [],
     ),
     (
         "order not found",
@@ -269,13 +270,21 @@ def test_check_reading(
 
 
 def test_two_po_lines_of_one_item_confirmed_as_one() -> None:
-    """30 + 30 on the PO, 60 confirmed: the check pairs the 60 with neither 30 by quantity; it
-    reports what is different, never `matched`, and the bridge passes both PO lines."""
+    """30 + 30 on the PO, 60 confirmed: the check compares the 60 with the sum of both PO lines
+    (one pair, with a note), not a quantity mismatch plus a missing line."""
     check = _check(_doc([_line(qty="60")]), _source(_po(r="1", qty=30), _po(r="2", qty=30)))
-    assert check.result is not None and check.result.verdict == "mismatch"
+    assert check.result is not None
     assert check.po_key == ("2025", "", "8036")
-    # the check sums several deliveries of ONE PO line, not several PO lines into one
-    assert sorted(_kinds(check)) == ["missing_line", "quantity"]
+    assert not {"quantity", "missing_line"} & set(_kinds(check))
+    (qty,) = [c for c in check.result.checks if c.field == "Quantity"]
+    assert (qty.po_line, qty.status) == ("PO lines 1+2", "ok")
+
+
+def test_values_not_checked_against_the_pdf_are_never_compared() -> None:
+    """The bridge tells the check the values are verified: a document that says they were not
+    (a reading from another source) goes to a person instead."""
+    check = _check(_doc([_line()], values_checked=False), _source(*PO))
+    assert (check.status, check.reason, check.result) == ("to_check", "values_not_checked", None)
 
 
 def test_found_order_and_po_number() -> None:
