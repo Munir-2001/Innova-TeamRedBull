@@ -1,10 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
-import { ERROR_CODES, type ErrorCode } from "../api/client";
+import { DAY_POLL_MS, ERROR_CODES, api, type ErrorCode } from "../api/client";
 import { ui } from "../labels";
-import { ErrorState, errorText } from "./States";
+import { ErrorState, Loading, errorText } from "./States";
 
 const ROUTE = { page: "event", key: "announced-22", asOf: "2026-11-20", mode: "announced" } as const;
 
@@ -39,6 +39,33 @@ describe("ErrorState: each code has a message and a way out", () => {
       for (const lang of ["it", "en"] as const) {
         expect(errorText(code as ErrorCode, lang, "2025-12-30").length, `${code} ${lang}`).toBeGreaterThan(10);
       }
+    }
+  });
+});
+
+describe("Loading while the agent computes the day (#51)", () => {
+  it("says the day is computing, then goes back to plain loading", async () => {
+    vi.useFakeTimers();
+    try {
+      const states = ["computing", "ready"];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => {
+          const body = url.includes("/day-status") ? { as_of: "2025-06-16", mode: "announced", state: states.shift() } : { items: [] };
+          return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+        }),
+      );
+      render(<Loading lang="en" />);
+      expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+      const events = api.events("2025-06-16", "announced");
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      expect(screen.getByRole("status")).toHaveTextContent("Computing this day (16/06/2025)…");
+      await act(() => vi.advanceTimersByTimeAsync(DAY_POLL_MS));
+      await act(() => events);
+      expect(screen.getByRole("status")).toHaveTextContent("Loading…");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
     }
   });
 });

@@ -422,3 +422,19 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 
 ## Confirmation bridge: the same order number in two years (23 Nov 2026, branch `feat/confirmation-bridge`)
 - Several candidate orders are now chosen by the confirmed items (`order_by_items`), a tie by the document's year (`order_by_document_year`); no item in common stays `po_ambiguous`. Bridge tests green (50); `make lint` and `make step-docs-check` green.
+
+## Simulation runtime (24 Nov 2026, #51, branch `perf/simulation-runtime`)
+- Profile of one simulated day on the live data (aggregates; the machine was shared, load 8–40): export source, per process ≈ 1 s open + 6–13 s engine tables for all 816 events once, then ≈ 0.6–1.3 s per day (half of it the engine on the day's ~50 predicted lines, ~15% `statistics.mean` in `supplier_history`, the rest ~100 small DuckDB reads). Store source, mid-2025, per day: the reader 9.6 s (one query per read email: 3.4 s of 3.9 s), the builder over every email sent by then 24 s (regexes 13.6 s, catalogue fixes 4.2 s), contract check 2 s, reopening the package 2.8 s, the engine on every event again 6–18 s, the day 3 s. So the store source grew with the year; 40 min a year and more.
+- Done: days in a process pool (`--workers`, `SIM_WORKERS`, default min(4, CPUs − 1)), the parent writes in day order; store days keep the open package (`reload_delay_events`, engine only on new event rows), the linking index, the regex matches and the stored lines; `mean` → `sum/len`. New `GET /ui/day-status` and "Computing this day…" in `system/ui` (polls every second, 3 min max) instead of the web's 10 s timeout; cached package and runs read without the lock.
+- Timings on the live data (scratch sim folders, never `current`):
+
+| run | before (dev `ad8acf4`, serial) | after |
+|---|---|---|
+| export, full 2025 (365 days) | 268 s | 141 s with 4 workers (220 s at load ≈ 40) |
+| store, 3 days (Jun 2–4) | 105 s | 36 s serial |
+| store, one day (cold process) | 21 s (Mar) / 31 s (Nov) | first day still pays the full build |
+| store, full 2025 | ≈ 2.5 h (365 × 20–31 s, estimated from single days) | 664 s (11 min) with 4 workers |
+
+- Same results: export full year, old serial vs new 4 workers: 730 of 730 day and digest files equal (sim_id aside); rerun with 4 workers: all files and the log identical. Store: 3 days old vs new equal; old single days (Mar 3, Nov 3) equal to the new full-year run.
+- Left: the engine's event-independent temp tables are rebuilt per day (~0.15 s of a day); a per-day cost of the store builder still grows with the mail (now ≈ 9 CPU-s per day on average); the day stepper / Time pass in the new UI.
+- Checks (24 Nov, under the shared test lock): `make test` → lint and step-docs-check green, agent 3646 passed / 2 skipped (coverage 97.75%); then web 311 passed, UI 165 passed; `make test-e2e` main pass 29 passed / 2 skipped (the new "Computing this day…" spec included). The scoping pass (3 specs) passed on its own run; inside `make test-e2e` its `next dev` start was stopped twice by Next.js's own upgrade notice (an environment issue, not a test failure). The e2e agent now pins the cloud agents off (the developer's `.env` made the draft test pick the cloud email agent).

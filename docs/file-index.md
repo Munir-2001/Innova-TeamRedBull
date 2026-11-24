@@ -15,7 +15,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 07 · Customer orders](#step-07--customer-orders) | 6 |
 | [Step 08 · Supplier score](#step-08--supplier-score) | 15 |
 | [Step 09 · Proposal](#step-09--proposal) | 26 |
-| [Step 10 · Planner decides](#step-10--planner-decides) | 56 |
+| [Step 10 · Planner decides](#step-10--planner-decides) | 57 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 100 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 91 |
@@ -79,7 +79,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`steps/s03_po_line/delay_events.py`](../steps/s03_po_line/delay_events.py) | Step 3 file: page, walkthrough or pipeline code | — | `nightly/link_replay.py`, `steps/s03_po_line/package_events.py`, `steps/s03_po_line/store_inputs.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s03_po_line/events.py`](../steps/s03_po_line/events.py) | The engine's events table: each delay event on its PO line | — | `steps/shared/data/contract_data.py`, `steps/shared/engine/run.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s03_po_line/groups.py`](../steps/s03_po_line/groups.py) | Step 3 file: page, walkthrough or pipeline code | — | `api/events_schemas.py`, `nightly/link_replay.py`, `pipeline/chain.py` (+1) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
-| [`steps/s03_po_line/link.py`](../steps/s03_po_line/link.py) | Finds the PO lines an extracted email line may be about | — | `nightly/link_replay.py`, `steps/s02_delay_event/extract.py`, `steps/s03_po_line/confirmation_bridge.py` (+3) · reached from: CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`steps/s03_po_line/link.py`](../steps/s03_po_line/link.py) | Finds the PO lines an extracted email line may be about | — | `nightly/link_replay.py`, `nightly/simulate.py`, `steps/s02_delay_event/extract.py` (+4) · reached from: CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s03_po_line/package_events.py`](../steps/s03_po_line/package_events.py) | Writes the app's own delay_events into the night's package | [`test_nightly_events.py`](../system/agent/tests/test_nightly_events.py) | `nightly/runner.py`, `nightly/simulate.py`, `steps/s03_po_line/store_inputs.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s03_po_line/rules.py`](../steps/s03_po_line/rules.py) | Step 3 file: page, walkthrough or pipeline code | — | `steps/s03_po_line/delay_events.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s03_po_line/sender_map.py`](../steps/s03_po_line/sender_map.py) | Step 3 file: page, walkthrough or pipeline code | — | `steps/s03_po_line/delay_events.py` · reached from: CLI `innova-agent` (make targets) |
@@ -243,6 +243,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/src/app/api/ui/admin/users/route.ts`](../system/web/src/app/api/ui/admin/users/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/customers/route.ts`](../system/web/src/app/api/ui/customers/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/day-decisions/route.ts`](../system/web/src/app/api/ui/day-decisions/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/day-status/route.ts`](../system/web/src/app/api/ui/day-status/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/events/[key]/assistant/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/assistant/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/events/[key]/decisions/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/decisions/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/events/[key]/draft-use/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/draft-use/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
