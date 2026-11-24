@@ -1,12 +1,13 @@
 /**
- * Hash routes without a router dependency: `#/`, `#/orders`, `#/events/<key>`, `#/customers`,
+ * Hash routes without a router dependency: `#/` (Supplier follow-up), `#/events/<key>` (the same
+ * page with that case open), `#/orders`, `#/suppliers`, `#/suppliers/<account>`, `#/customers`,
  * `#/settings`, each with `?as_of=&mode=`.
  */
-import type { Mode } from "./api/types";
+import type { Mode } from "./api/engine";
 
-export type Page = "today" | "orders" | "event" | "customers" | "settings";
+export type Page = "today" | "orders" | "event" | "suppliers" | "customers" | "settings";
 
-const PATHS: Partial<Record<Page, string>> = { orders: "/orders", customers: "/customers", settings: "/settings" };
+const PATHS: Partial<Record<Page, string>> = { orders: "/orders", suppliers: "/suppliers", customers: "/customers", settings: "/settings" };
 export type Route = { page: Page; key?: string; asOf?: string; mode: Mode };
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -14,6 +15,11 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 /** `announced-<n>` / `predicted-<n>`, as the web's `isEventKey`. */
 export function isEventKey(key: string): boolean {
   return /^(announced|predicted)-\d{1,12}$/.test(key);
+}
+
+/** A supplier account as the route carries it (letters, digits, `-`, `_`). */
+export function isSupplierId(id: string): boolean {
+  return /^[A-Za-z0-9_-]{1,40}$/.test(id);
 }
 
 export function isDay(value: string | null | undefined): value is string {
@@ -32,11 +38,18 @@ export function parseRoute(hash: string): Route {
   if (page) return { page, ...base };
   const event = /^\/events\/([^/]+)$/.exec(path);
   if (event && isEventKey(event[1])) return { page: "event", key: event[1], ...base };
+  const supplier = /^\/suppliers\/([^/]+)$/.exec(path);
+  if (supplier && isSupplierId(supplier[1])) return { page: "suppliers", key: supplier[1], ...base };
   return { page: "today", ...base };
 }
 
 export function formatRoute(route: Route): string {
-  const path = route.page === "event" && route.key ? `/events/${route.key}` : (PATHS[route.page] ?? "/");
+  const path =
+    route.page === "event" && route.key
+      ? `/events/${route.key}`
+      : route.page === "suppliers" && route.key
+        ? `/suppliers/${route.key}`
+        : (PATHS[route.page] ?? "/");
   const params = new URLSearchParams();
   if (route.asOf) params.set("as_of", route.asOf);
   if (route.mode !== "announced") params.set("mode", route.mode);

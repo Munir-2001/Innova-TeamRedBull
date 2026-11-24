@@ -1,7 +1,7 @@
 import type { ErrorCode } from "../api/client";
-import type { Lang } from "../api/types";
+import type { Lang } from "../api/engine";
 import { fill, fmtDay } from "../format";
-import { ui, type UiKey } from "../i18n";
+import { ui, type UiKey } from "../labels";
 import { formatRoute, type Route } from "../route";
 import { Icon } from "./Icon";
 

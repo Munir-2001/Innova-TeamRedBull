@@ -1,5 +1,5 @@
 /** Hand-written test objects with invented codes: no real value, no copy of an API response. */
-import type { DecisionEntry, EventCard, EventDetail, EventsResponse, ImpactLink, Me, SupplierDraft } from "../api/types";
+import type { DayDecisions, DecisionEntry, EventCard, EventDetail, EventsResponse, ImpactLink, Me, SupplierDraft, SupplierRow } from "../api/engine";
 
 export const DAY = "2025-06-16";
 
@@ -8,7 +8,7 @@ export function makeMe(over: Partial<Me> = {}): Me {
     name: "Test Planner",
     role: "planner",
     capabilities: ["act_on_events", "approve_drafts", "export", "view_customers"],
-    screens: ["today", "orders", "event", "customers"],
+    screens: ["today", "orders", "event", "suppliers", "customers"],
     can_move_clock: false,
     scoped: false,
     locale: "en",
@@ -167,4 +167,28 @@ export function makeDraft(over: Partial<SupplierDraft> = {}): SupplierDraft {
 
 export function makeDecision(id: number, over: Partial<DecisionEntry> = {}): DecisionEntry {
   return { id, at: "2025-06-16T10:00:00+00:00", actor: "planner@e2e.example", planner_action: "accept", reason: "", proposal: "chase", ...over };
+}
+
+/** The day's latest decisions: `[key, action]` pairs. */
+export function makeDecided(...rows: [string, string][]): DayDecisions {
+  return { as_of: DAY, items: rows.map(([key, planner_action]) => ({ key, event_key: `ek-${key.split("-")[1]}`, planner_action })) };
+}
+
+export function makeSupplierRow(n: number, over: Partial<SupplierRow> = {}): SupplierRow {
+  return {
+    supplier: `SUP-${n}`,
+    score: 90 - n,
+    trend: n % 2 ? 3 : -2,
+    lines: 40,
+    open_lines: 10 + n,
+    received: 30,
+    on_time_share: (90 - n) / 100,
+    mean_days_late: 1.5,
+    at_risk: n,
+    delay_emails: 4,
+    delay_emails_90d: 2,
+    items: [{ item: `ITEM-${n}`, description: null, lines: 12, received: 10, on_time_share: 0.8 }],
+    reason: { en: `reason ${n}`, it: `motivo ${n}` },
+    ...over,
+  };
 }
