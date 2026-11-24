@@ -183,7 +183,7 @@ test.describe("system/ui behind the login", () => {
       return route.continue();
     });
     await page.goto(`/ui#/orders?as_of=${ANCHOR}`);
-    await expect(page.getByRole("status")).toContainText("Computing this day (16/06/2025)…");
+    await expect(page.locator(".board-empty[role=status]")).toContainText("Computing this day (16/06/2025)…");
     await expect(page.locator("div[data-row]").first()).toBeVisible();
     await expect(page.getByText(/Computing this day/)).toHaveCount(0);
     expect(held).toBeLessThan(0); // asked again until the agent said ready
