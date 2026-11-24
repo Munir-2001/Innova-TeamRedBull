@@ -12,7 +12,7 @@ type Labels = { email: string; password: string; submit: string; pending: string
 export function LoginForm({ callbackUrl, labels }: { callbackUrl: string; labels: Labels }) {
   const [state, action, pending] = useActionState(login, INITIAL);
   return (
-    <form action={action} className="auth-form">
+    <form action={action} className="auth-form login-form">
       <input type="hidden" name="callbackUrl" value={callbackUrl} />
       <label className="auth-field">
         {labels.email}
@@ -27,7 +27,7 @@ export function LoginForm({ callbackUrl, labels }: { callbackUrl: string; labels
           {state.error}
         </p>
       ) : null}
-      <button type="submit" className="auth-button" disabled={pending}>
+      <button type="submit" className="login-button" disabled={pending}>
         {pending ? labels.pending : labels.submit}
         {pending ? null : <span aria-hidden="true"> ›</span>}
       </button>

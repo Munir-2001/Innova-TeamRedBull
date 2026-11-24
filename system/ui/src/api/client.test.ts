@@ -88,6 +88,27 @@ describe("the client", () => {
     await expect(api.me()).rejects.toBeInstanceOf(ApiError);
   });
 
+  it("sign-out waits for the calls still running (a late answer would renew the session)", async () => {
+    let answer: (r: Response) => void = () => {};
+    const order: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        order.push(`start ${url}`);
+        if (url.includes("/events")) return new Promise<Response>((resolve) => (answer = resolve));
+        return Promise.resolve(jsonResponse(200, { ok: true }));
+      }),
+    );
+    const events = api.events("2025-06-16", "announced");
+    const out = api.signOut();
+    await Promise.resolve();
+    expect(order).toEqual(["start /api/ui/events?as_of=2025-06-16&mode=announced"]);
+    answer(jsonResponse(200, { items: [] }));
+    await events;
+    await out;
+    expect(order.at(-1)).toBe("start /api/ui/sign-out");
+  });
+
   it("no answer in time is `timeout`", async () => {
     vi.useFakeTimers();
     vi.stubGlobal(
