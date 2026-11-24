@@ -1,14 +1,25 @@
-import type { ErrorCode } from "../api/client";
+import { useSyncExternalStore } from "react";
+
+import { computingDay, type ErrorCode } from "../api/client";
 import type { Lang } from "../api/engine";
 import { fill, fmtDay } from "../format";
 import { ui, type UiKey } from "../labels";
 import { formatRoute, type Route } from "../route";
 import { Icon } from "./Icon";
 
+/** "Loading…", or "Computing this day…" while the agent runs a day the page waits for (#51). */
 export function Loading({ lang }: { lang: Lang }) {
+  const computing = useSyncExternalStore(computingDay.subscribe, computingDay.get);
   return (
     <div className="board-empty" role="status" aria-busy="true">
-      <span>{ui[lang].loading}</span>
+      {computing ? (
+        <span data-computing={computing.asOf}>
+          {fill(ui[lang].computingDay, { date: fmtDay(computing.asOf, lang) })}
+          <small className="state-hint">{ui[lang].computingHint}</small>
+        </span>
+      ) : (
+        <span>{ui[lang].loading}</span>
+      )}
     </div>
   );
 }

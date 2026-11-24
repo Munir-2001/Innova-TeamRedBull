@@ -11,6 +11,7 @@ import {
   AssistantAnswer,
   CustomerImpactResponse,
   DayDecisionsResponse,
+  DayStatus,
   DecisionResponse,
   DraftUseResponse,
   SupplierDraft,
@@ -99,6 +100,8 @@ const enc = encodeURIComponent;
 export const api = {
   // impact events (#11): the day's announced and predicted items
   eventsMeta: () => get("/ui/events-meta", EventsMeta, {}, META_TIMEOUT_MS),
+  // never waits for the run: starts it in the background and says `computing` (#51)
+  dayStatus: (asOf: string, mode: ArrivalMode) => get("/ui/day-status", DayStatus, { as_of: asOf, mode }),
   events: (asOf: string, mode: ArrivalMode, source: string) =>
     get("/ui/events", EventsResponse, { as_of: asOf, mode, source, limit: 1000 }),
   event: (asOf: string, key: string, mode: ArrivalMode) => get(`/ui/events/${enc(key)}`, EventDetail, { as_of: asOf, mode }),

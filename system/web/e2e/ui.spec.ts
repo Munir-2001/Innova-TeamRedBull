@@ -169,6 +169,26 @@ test.describe("system/ui behind the login", () => {
     expect(form.status()).toBe(403);
   });
 
+  test("a day the agent is still computing shows 'Computing this day…', then its items (#51)", async ({ page }) => {
+    await signIn(page, "planner");
+    // the real route: never waits for the run, starts it and answers a state
+    const real = await page.request.get(`/api/ui/day-status?as_of=${ANCHOR}&mode=with_slip`);
+    expect(real.status()).toBe(200);
+    expect(["ready", "computing"]).toContain(((await real.json()) as { state: string }).state);
+    expect((await page.request.get("/api/ui/day-status")).status()).toBe(400);
+    // a slow day, played by the first two answers of the status route
+    let held = 2;
+    await page.route("**/api/ui/day-status?*", async (route) => {
+      if (held-- > 0) return route.fulfill({ json: { as_of: ANCHOR, mode: "announced", state: "computing" } });
+      return route.continue();
+    });
+    await page.goto(`/ui#/orders?as_of=${ANCHOR}`);
+    await expect(page.getByRole("status")).toContainText("Computing this day (16/06/2025)…");
+    await expect(page.locator("div[data-row]").first()).toBeVisible();
+    await expect(page.getByText(/Computing this day/)).toHaveCount(0);
+    expect(held).toBeLessThan(0); // asked again until the agent said ready
+  });
+
   test("Orders at risk lists every item of the day by priority, with the summary's counts", async ({ page }) => {
     await signIn(page, "planner");
     await page.goto(`/ui#/orders?as_of=${ANCHOR}`);

@@ -15,6 +15,7 @@ import type {
   AssistantAnswer,
   CustomerImpact,
   DayDecisions,
+  DayStatus,
   DecisionResponse,
   DecisionsResponse,
   DraftUse,
@@ -138,15 +139,85 @@ async function send<T>(method: "GET" | "POST", path: string, params: Params, bod
 
 const enc = encodeURIComponent;
 
+// ------------------------------------------------------------------ the day's run (#51)
+/** How often a day still computing is asked about again, and how long at most. */
+export const DAY_POLL_MS = 1_000;
+export const DAY_WAIT_MS = 180_000;
+
+type DayKey = { asOf: string; mode: Mode };
+let computing: DayKey | null = null;
+const listeners = new Set<() => void>();
+
+function setComputing(day: DayKey | null): void {
+  computing = day;
+  for (const listener of listeners) listener();
+}
+
+/** The day the agent is computing for this page, if any (`useSyncExternalStore`). */
+export const computingDay = {
+  subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
+  get: (): DayKey | null => computing,
+};
+
+const waits = new Map<string, Promise<void>>();
+
+/**
+ * Resolves when the agent holds the day's run, so the day's data call answers at once instead of
+ * running into the server's 10 s limit: `/day-status` starts the run in the agent's background
+ * and is asked again every DAY_POLL_MS while it says `computing` (the page shows "Computing this
+ * day…" meanwhile). Concurrent calls of one day share one wait. A `failed` state or a failing
+ * status call lets the data call go: it answers with the real error.
+ */
+export function dayReady(asOf: string, mode: Mode): Promise<void> {
+  const id = `${asOf}|${mode}`;
+  let wait = waits.get(id);
+  if (!wait) {
+    wait = untilReady({ asOf, mode }).finally(() => waits.delete(id));
+    waits.set(id, wait);
+  }
+  return wait;
+}
+
+async function untilReady(day: DayKey): Promise<void> {
+  const started = Date.now();
+  try {
+    for (;;) {
+      let state: DayStatus["state"];
+      try {
+        ({ state } = await call<DayStatus>("GET", "/day-status", { as_of: day.asOf, mode: day.mode }));
+      } catch {
+        return; // the data call reports what is wrong
+      }
+      if (state !== "computing") return;
+      if (Date.now() - started >= DAY_WAIT_MS) throw new ApiError("timeout", 0);
+      setComputing(day);
+      await new Promise((resolve) => window.setTimeout(resolve, DAY_POLL_MS));
+    }
+  } finally {
+    if (computing?.asOf === day.asOf && computing.mode === day.mode) setComputing(null);
+  }
+}
+
+/** A call that reads the day's engine run: after `dayReady`. */
+function onDay<T>(asOf: string, mode: Mode, load: () => Promise<T>): Promise<T> {
+  return dayReady(asOf, mode).then(load);
+}
+
 export const api = {
   me: () => call<Me>("GET", "/me", {}),
-  events: (asOf: string, mode: Mode) => call<EventsResponse>("GET", "/events", { as_of: asOf, mode }),
-  event: (asOf: string, key: string, mode: Mode) => call<EventDetail>("GET", `/events/${enc(key)}`, { as_of: asOf, mode }),
-  links: (asOf: string, key: string, mode: Mode) => call<LinksResponse>("GET", `/events/${enc(key)}/links`, { as_of: asOf, mode }),
+  events: (asOf: string, mode: Mode) => onDay(asOf, mode, () => call<EventsResponse>("GET", "/events", { as_of: asOf, mode })),
+  event: (asOf: string, key: string, mode: Mode) =>
+    onDay(asOf, mode, () => call<EventDetail>("GET", `/events/${enc(key)}`, { as_of: asOf, mode })),
+  links: (asOf: string, key: string, mode: Mode) =>
+    onDay(asOf, mode, () => call<LinksResponse>("GET", `/events/${enc(key)}/links`, { as_of: asOf, mode })),
   decisions: (asOf: string, key: string) => call<DecisionsResponse>("GET", `/events/${enc(key)}/decisions`, { as_of: asOf }),
   /** Only on the planner's click, and only while the server's switch is on. */
   emailText: (asOf: string, key: string, mode: Mode) => call<EmailText>("GET", `/events/${enc(key)}/email-text`, { as_of: asOf, mode }),
-  mrp: (asOf: string, key: string, mode: Mode) => call<MrpResponse>("GET", `/events/${enc(key)}/mrp`, { as_of: asOf, mode }),
+  mrp: (asOf: string, key: string, mode: Mode) =>
+    onDay(asOf, mode, () => call<MrpResponse>("GET", `/events/${enc(key)}/mrp`, { as_of: asOf, mode })),
   /** No actor in the body: the server takes it from the session. */
   decide: (asOf: string, key: string, mode: Mode, body: { planner_action: PlannerAction; event_key: string; reason: string }) =>
     call<DecisionResponse>("POST", `/events/${enc(key)}/decisions`, { as_of: asOf, mode }, body),
@@ -159,9 +230,9 @@ export const api = {
   /** Read-only: the engine's tools answer (the agent logs names and counts, never the text). */
   ask: (asOf: string, key: string, mode: Mode, body: { question: string; what_if?: WhatIf; lang: Lang }) =>
     call<AssistantAnswer>("POST", `/events/${enc(key)}/assistant`, { as_of: asOf, mode }, body),
-  customers: (asOf: string, mode: Mode) => call<CustomerImpact>("GET", "/customers", { as_of: asOf, mode }),
+  customers: (asOf: string, mode: Mode) => onDay(asOf, mode, () => call<CustomerImpact>("GET", "/customers", { as_of: asOf, mode })),
   /** The latest planner action per decided item of the day (the tabs of Supplier follow-up). */
-  dayDecisions: (asOf: string, mode: Mode) => call<DayDecisions>("GET", "/day-decisions", { as_of: asOf, mode }),
+  dayDecisions: (asOf: string, mode: Mode) => onDay(asOf, mode, () => call<DayDecisions>("GET", "/day-decisions", { as_of: asOf, mode })),
   suppliers: (asOf: string) => call<SuppliersResponse>("GET", "/suppliers", { as_of: asOf }),
   sim: () => call<SimInfo>("GET", "/sim", {}),
   /** Admin and mrp_controller: one audit row by the signed-in user. */
