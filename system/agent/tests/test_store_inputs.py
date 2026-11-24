@@ -287,6 +287,41 @@ def test_stored_line_numbers_are_kept(po: OpenLine, tmp_path: Path) -> None:
     readings.close()
 
 
+def test_later_days_read_the_stored_lines_once_and_give_the_same_emails(
+    po: OpenLine, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A store simulation asks the same reader every day: the lines of a read email are read
+    once, and every day gives what a new reader gives."""
+    lines = [_line(po), _line(po, quantity=1.0)]
+    mails = [
+        Mail(_mail(1, at(AS_OF), "uno"), _reading(lines), line_nos=(1, 3)),
+        Mail(_mail(2, at(AS_OF + timedelta(days=1)), "due"), _reading([_line(po)])),
+        Mail(_mail(3, at(AS_OF + timedelta(days=2)), "tre"), None),
+    ]
+    mail_store, readings, _ = _night(tmp_path, mails)
+    asked: list[str] = []
+    real = ReadingsStore.lines
+
+    def counted(self: ReadingsStore, key: ReadingKey, message_id: str) -> list[dict[str, Any]]:
+        asked.append(message_id)
+        return real(self, key, message_id)
+
+    monkeypatch.setattr(ReadingsStore, "lines", counted)
+    days = [AS_OF + timedelta(days=offset) for offset in range(4)]
+    reused = StoreEventInputs(mail_store, readings, KEY)
+    seen = []
+    for day in days:
+        seen.append((reused.emails(day), dict(reused.counts)))
+    assert len(asked) == len(set(asked)) == 2  # one read per read email, over the four days
+    monkeypatch.undo()
+    for day, (got, counts) in zip(days, seen, strict=True):
+        fresh = StoreEventInputs(mail_store, readings, KEY)
+        assert got == fresh.emails(day) and counts == dict(fresh.counts)
+    assert [len(got) for got, _ in seen] == [1, 2, 3, 3]
+    mail_store.close()
+    readings.close()
+
+
 def test_a_reading_of_another_key_is_not_used(po: OpenLine, tmp_path: Path) -> None:
     mail_store, readings, _ = _night(
         tmp_path, [Mail(_mail(1, at(AS_OF), "t"), _reading([_line(po)]))]

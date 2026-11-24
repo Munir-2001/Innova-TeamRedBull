@@ -19,7 +19,9 @@ commit: a change of any of them is another simulation, never a mix in one folder
 Per calendar day D:
 - `source: export`: `run_daily_triage(D)` on the copy; its `delay_events` are the export's.
 - `source: store`: first `write_delay_events` rebuilds the copy's `delay_events` from an
-  `EventInputs` reader as of D (every email sent on or before D), then the daily run.
+  `EventInputs` reader as of D (every email sent on or before D), then the daily run. The open
+  package reads the new table again (`ContractData.reload_delay_events`): the engine runs only
+  on the events whose row is new since the day before.
   `run_simulation` takes any `EventInputs` (tests pass `InMemoryEventInputs`); the CLI builds
   `LazyStoreEventInputs` from `--mail-store`, `--readings-store` and `--reading-key` (plan S8). The
   stores are only read; the reading key is part of the simulation's identity, their content not.
@@ -66,6 +68,7 @@ from innova_agent.pipeline.run import run_daily_triage
 from steps.s01_email_in.mail_store import MailStore
 from steps.s01_email_in.package import copy_package
 from steps.s02_delay_event.readings_store import ReadingKey, ReadingsStore
+from steps.s03_po_line.link import PackageIndex
 from steps.s03_po_line.package_events import EventInputs, EventsError, write_delay_events
 from steps.s03_po_line.store_inputs import LazyStoreEventInputs
 from steps.shared.contract import schema as cs
@@ -297,14 +300,19 @@ class _DayRunner:
     ) -> None:
         self._package, self._cfg, self._sim_id, self._reader = package, cfg, sim_id, reader
         self._data: ContractData | None = None
+        # store: the linking's index of po_lines and the catalogue, which no day changes
+        self._index: PackageIndex | None = None
 
     def day(self, day: date) -> DayFiles:
         events_step = None
         if self._cfg.source == "store":
-            if self._data is not None:  # the table is rewritten: reopen after it
-                self._data.close()
-                self._data = None
-            events_step = write_delay_events(self._package, self._reader, self._cfg.extract, day)
+            if self._index is None and self._cfg.extract is not None:
+                self._index = PackageIndex.load(self._package, self._cfg.extract.linking)
+            events_step = write_delay_events(
+                self._package, self._reader, self._cfg.extract, day, index=self._index
+            )
+            if self._data is not None:  # the table is rewritten: read it again
+                self._data.reload_delay_events()
         if self._data is None:
             self._data = ContractData(self._package)
         run = run_daily_triage(self._data, day, self._cfg.options)

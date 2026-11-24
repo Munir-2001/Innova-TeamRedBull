@@ -114,6 +114,10 @@ class StoreEventInputs:
         self._readings = readings
         self._key = key
         self.counts: Counter[str] = Counter()
+        # the stored lines per message: read once (a store simulation asks every day for all
+        # mail sent by then, and this one query per read email was most of the reader's time).
+        # The stores are open read-only, so no other process can change them meanwhile.
+        self._lines: dict[str, list[Row]] = {}
 
     def emails(self, as_of: date) -> list[EmailInput]:
         counts: Counter[str] = Counter()
@@ -126,7 +130,11 @@ class StoreEventInputs:
             reading, line_nos = None, None
             run = runs.get(email.email_id)
             if run is not None:
-                lines = self._readings.lines(self._key, email.email_id)
+                lines = self._lines.get(email.email_id)
+                if lines is None:
+                    lines = self._lines[email.email_id] = self._readings.lines(
+                        self._key, email.email_id
+                    )
                 try:
                     reading = reading_of(run, lines)
                 except ValidationError:

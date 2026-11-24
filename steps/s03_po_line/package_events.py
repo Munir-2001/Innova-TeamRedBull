@@ -98,9 +98,16 @@ def _key_readings(inputs: EventInputs, emails: int) -> int | None:
 
 
 def write_delay_events(
-    package: Path, inputs: EventInputs | None, extract_cfg: ExtractConfig | None, as_of: date
+    package: Path,
+    inputs: EventInputs | None,
+    extract_cfg: ExtractConfig | None,
+    as_of: date,
+    *,
+    index: PackageIndex | None = None,
 ) -> dict[str, int]:
-    """Rebuild `delay_events` into `package` from `inputs`; return counts only."""
+    """Rebuild `delay_events` into `package` from `inputs`; return counts only. `index` is the
+    package's `PackageIndex` (po_lines and the item catalogue, never delay_events) when the
+    caller keeps one over several days (`simulate --source store`); None = read it here."""
     if inputs is None:
         raise EventsError(
             "delay_events.source is store but no store reader was passed "
@@ -112,7 +119,8 @@ def write_delay_events(
     given = list(inputs.emails(as_of))
     emails = [e for e in given if e.sent_at.date() <= as_of]  # a reader must never leak later mail
     for_key = _key_readings(inputs, len(emails))  # before the table is replaced
-    index = PackageIndex.load(package, extract_cfg.linking)
+    if index is None:
+        index = PackageIndex.load(package, extract_cfg.linking)
     result = build_delay_events(
         emails,
         index,
