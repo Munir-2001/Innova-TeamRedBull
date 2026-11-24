@@ -473,8 +473,83 @@ def test_parallel_resume_fills_the_gaps_in_day_order(package: Path, tmp_path: Pa
     ]
 
 
+def _store_emails(package: Path) -> list[EmailInput]:
+    """Read emails on three days, each about another PO line open then (synthetic)."""
+    from steps.s02_delay_event.llm_v3 import V3Reading
+
+    out = []
+    for k, day in enumerate((date(2025, 6, 15), date(2025, 6, 16), date(2025, 6, 18))):
+        with duckdb.connect() as con:
+            a, s, n, r, item, qty = con.execute(
+                "SELECT a, s, n, r, item, qty FROM read_parquet(?) "
+                "WHERE d_order <= ? AND (d_received IS NULL OR d_received >= ?) "
+                "ORDER BY d_order, a, n, r LIMIT 1 OFFSET ?",
+                [str(package / cs.CONTRACT_DIR / cs.PO_LINES.file), day - timedelta(7), day, k],
+            ).fetchone()
+        reading = V3Reading.model_validate(
+            {
+                "event_type": "new_delivery_date",
+                "sender_role": "supplier",
+                "affects_delivery": True,
+                "reason_category": "production_capacity",
+                "reason_summary": "synthetic",
+                "order_numbers": [n],
+                "supplier_refs": [],
+                "lines": [
+                    {"order_number": n, "item_code": item, "quantity": qty,
+                     "new_date": "2025-07-20", "date_kind": "arrival"}
+                ],
+                "proposed_date": None,
+                "confidence": "high",
+            }
+        )  # fmt: skip
+        sender = f"supplier{k}.example.test"
+        body = f"Ordine {n}: nuova data 20/07/2025"
+        out.append(
+            EmailInput(
+                f"synthetic-email-1{k}", at(day), f"t{k}", "", sender, sender, "Ritardo", body,
+                reading,
+            )
+        )  # fmt: skip
+    return out
+
+
+def test_store_days_equal_a_fresh_package_each_day(package: Path, tmp_path: Path) -> None:
+    """The store source keeps the open package (reloads delay_events) and the linking index
+    over the days: every day file equals the former way, a new index and a new ContractData
+    each day."""
+    from innova_agent.nightly.simulate import day_record, digest_record
+    from innova_agent.pipeline.run import run_daily_triage
+    from steps.s03_po_line.package_events import write_delay_events
+    from steps.shared.data.contract_data import ContractData
+
+    reader = InMemoryEventInputs([_store_email(package), *_store_emails(package)])
+    end = date(2025, 6, 19)
+    cfg = _cfg(package, tmp_path / "sims", end=end, source="store", extract=STORE_EXTRACT)
+    out = run_simulation(cfg, events_reader=reader, workers=1)
+
+    work = tmp_path / "former"
+    shutil.copytree(package / cs.CONTRACT_DIR, work / cs.CONTRACT_DIR)
+    day = START
+    while day <= end:
+        step = write_delay_events(work, reader, STORE_EXTRACT, day)
+        with ContractData(work) as data:
+            run = run_daily_triage(data, day, FAST)
+        name = f"{day.isoformat()}.json"
+        want_day = json.loads(json.dumps(day_record(out.sim_id, run, step), default=str))
+        want_digest = digest_record(out.sim_id, run)
+        assert json.loads((out.folder / DAYS_DIR / name).read_text("utf-8")) == want_day, name
+        assert json.loads((out.folder / DIGESTS_DIR / name).read_text("utf-8")) == want_digest
+        day += timedelta(days=1)
+    events = [
+        json.loads(p.read_text("utf-8"))["events_step"]["delay_events"]
+        for p in sorted((out.folder / DAYS_DIR).glob("*.json"))
+    ]
+    assert events == [1, 3, 3, 4, 4]  # the table grows over the days
+
+
 def test_parallel_store_source_equals_serial(package: Path, tmp_path: Path) -> None:
-    reader = InMemoryEventInputs([_store_email(package)])
+    reader = InMemoryEventInputs([_store_email(package), *_store_emails(package)])
     cfg = _cfg(package, tmp_path / "serial", source="store", extract=STORE_EXTRACT)
     serial = run_simulation(cfg, events_reader=reader, workers=1)
     parallel = run_simulation(

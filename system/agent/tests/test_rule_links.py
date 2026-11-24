@@ -6,6 +6,7 @@ from datetime import date
 
 import pytest
 
+from steps.s03_po_line import rules
 from steps.s03_po_line.link import PackageIndex, PoLine
 from steps.s03_po_line.rules import Mode, RuleLink, rule_links
 from steps.shared.nightly.config import LinkingConfig
@@ -208,6 +209,40 @@ def test_rule_links(case: Case) -> None:
         case.text, case.sent, case.accounts, case.is_forwarder, index, CFG, mode=case.mode
     )
     assert got == [RuleLink(*e) for e in case.expected]
+
+
+def test_scan_memo_gives_the_same_links(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The pattern matches are memoised per (text head, package years): every case gives the
+    same links from an empty memo, from a full one, and with a memo that keeps being cleared."""
+
+    def run_all() -> list[list[RuleLink]]:
+        return [
+            rule_links(
+                c.text, c.sent, c.accounts, c.is_forwarder, PackageIndex(c.lines, {}), CFG,
+                mode=c.mode,
+            )
+            for c in CASES
+        ]  # fmt: skip
+
+    rules._scans.clear()
+    cold = run_all()
+    assert rules._scans
+    assert run_all() == cold  # from the memo
+    monkeypatch.setattr(rules, "SCAN_MEMO_SIZE", 1)
+    rules._scans.clear()
+    assert run_all() == cold  # cleared on every new text
+    assert len(rules._scans) == 1
+
+
+def test_scan_memo_is_keyed_by_the_package_years() -> None:
+    text = "rif. 24/4321"
+    in_2024 = PackageIndex((_po("4321", a="2024"),), {})
+    in_2025 = PackageIndex((_po("4321"),), {})
+    assert rule_links(text, MARCH, None, False, in_2025, CFG) == []
+    assert rule_links(text, MARCH, None, False, in_2024, CFG) == [
+        RuleLink("2024", "", "4321", "po_yy_format", "medium")
+    ]
+    assert rule_links(text, MARCH, None, False, in_2025, CFG) == []
 
 
 def test_window_follows_config() -> None:

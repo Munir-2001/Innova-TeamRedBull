@@ -221,6 +221,17 @@ def _with_optional_columns(
     return rel.project(f"*, {extra}")
 
 
+def load_table(
+    con: duckdb.DuckDBPyConnection, package: ContractPackage, name: str, *, materialize: bool
+) -> None:
+    """One table of `package` on `con`: loaded into memory (`materialize`) or a parquet view."""
+    rel = _with_optional_columns(con.read_parquet(str(package.path(name))), cs.BY_NAME[name])
+    if materialize:
+        rel.create(name)
+    else:
+        con.register(name, rel)
+
+
 def open_contract(
     data_dir: Path, *, materialize: bool = True
 ) -> tuple[ContractPackage, duckdb.DuckDBPyConnection]:
@@ -235,13 +246,7 @@ def open_contract(
     con = duckdb.connect()
     try:
         for name in package.tables:
-            rel = _with_optional_columns(
-                con.read_parquet(str(package.path(name))), cs.BY_NAME[name]
-            )
-            if materialize:
-                rel.create(name)
-            else:
-                con.register(name, rel)
+            load_table(con, package, name, materialize=materialize)
     except Exception:
         con.close()
         raise
