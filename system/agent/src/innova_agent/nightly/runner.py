@@ -319,13 +319,40 @@ def require_cloud(
         raise
 
 
-def _cloud_counts(provider: HaikuProvider) -> dict[str, int]:
+def thread_context_provider(
+    cfg: NightlyConfig, steps: tuple[str, ...], injected: JsonExtractor | None
+) -> tuple[JsonExtractor | None, str | None]:
+    """The provider of the thread-context pass (`extract.thread_context`, issue #57) and, when
+    there is none, the reason code. Haiku only, always through the cloud guard (agent
+    `intake`); `injected` is for tests and evals. A refusal does not fail the night: the first
+    readings are made as before and the emails that needed the second one are counted."""
+    extract = cfg.extract
+    if "extract" not in steps or extract is None or not extract.thread_context.enabled:
+        return None, None
+    if injected is not None:
+        return injected, None
+    try:
+        model = extract.thread_context.model
+        return factory.cloud_provider("intake", get_settings(), model=model), None
+    except CloudLockError as exc:
+        log.warning(
+            "thread context: cloud refused, second pass skipped", extra={"reason": str(exc)}
+        )
+        return None, "guard"
+    except RuntimeError as exc:
+        if isinstance(exc.__cause__, ImportError):
+            log.warning("thread context: the 'cloud' extra is missing, second pass skipped")
+            return None, "sdk_missing"
+        raise
+
+
+def _cloud_counts(provider: HaikuProvider, prefix: str = "cloud") -> dict[str, int]:
     """Cloud use of the night for the extract step's counts; calls count failed ones too."""
     usage = provider.usage
     return {
-        "cloud_calls": usage.calls,
-        "cloud_input_tokens": usage.input_tokens,
-        "cloud_output_tokens": usage.output_tokens,
+        f"{prefix}_calls": usage.calls,
+        f"{prefix}_input_tokens": usage.input_tokens,
+        f"{prefix}_output_tokens": usage.output_tokens,
     }
 
 
@@ -353,6 +380,7 @@ def run_nightly(
     *,
     extractor: JsonExtractor | None = None,
     events_reader: EventInputs | None = None,
+    context_extractor: JsonExtractor | None = None,
 ) -> RunOutcome:
     """Run `steps` in order; stop at the first failure and keep the previous package.
 
@@ -367,10 +395,12 @@ def run_nightly(
     night is recorded in `catalog.duckdb` (`RunCatalog`).
 
     With `extract.provider: haiku` the cloud provider is built before any step
-    (`require_cloud`); the extract step's counts and journal line then carry the cloud use."""
+    (`require_cloud`); the extract step's counts and journal line then carry the cloud use.
+    With `extract.thread_context.enabled` the second pass's provider is built there too
+    (`thread_context_provider`, `context_extractor` in tests); a refusal skips that pass only."""
     _require_sections(cfg, steps)
     with exclusive(cfg.output_root / LOCK_FILE):
-        return _run_locked(cfg, steps, as_of, extractor, events_reader)
+        return _run_locked(cfg, steps, as_of, extractor, events_reader, context_extractor)
 
 
 def _run_locked(
@@ -379,6 +409,7 @@ def _run_locked(
     as_of: date,
     extractor: JsonExtractor | None,
     events_reader: EventInputs | None,
+    context_extractor: JsonExtractor | None = None,
 ) -> RunOutcome:
     run_id = f"{as_of.isoformat()}_{datetime.now(UTC):%H%M%S}_{uuid.uuid4().hex[:6]}"
     outcome = RunOutcome(run_id=run_id, ok=False)
@@ -438,6 +469,7 @@ def _run_locked(
         require_machine(cfg, steps, previous)
         require_real_provider(cfg, steps, previous, extractor)
         cloud = require_cloud(cfg, steps, extractor)
+        ctx_provider, ctx_refused = thread_context_provider(cfg, steps, context_extractor)
     except Exception:
         catalog.run(cfg, outcome, as_of, started_at)  # a refusal is recorded as failed
         raise
@@ -461,7 +493,11 @@ def _run_locked(
                     provider=provider,
                     stores_root=cfg.stores.root,
                     run_id=run_id,
+                    context_provider=ctx_provider,
+                    context_refused=ctx_refused,
                 ).counts
+                if isinstance(ctx_provider, HaikuProvider):
+                    counts |= _cloud_counts(ctx_provider, "ctx_cloud")
                 return counts | _cloud_counts(cloud) if cloud is not None else counts
 
             if cloud is None:
