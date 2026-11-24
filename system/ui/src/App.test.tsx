@@ -63,6 +63,7 @@ describe("the shell", () => {
     [["today", "orders", "event"], ["Supplier follow-up", "Orders at risk"]],
     [["today", "orders", "event", "suppliers", "customers", "settings"], ["Supplier follow-up", "Orders at risk", "Supplier analysis", "Customer deliveries", "Settings"]],
     [["customers"], ["Customer deliveries"]],
+    [["today", "orders", "event", "suppliers", "confirmations", "customers"], ["Supplier follow-up", "Orders at risk", "Supplier analysis", "Confirmations", "Customer deliveries"]],
   ] as const)("navigation by the server's screens %j", async (screens, labels) => {
     window.location.hash = "#/customers";
     mocked.me.mockResolvedValue(makeMe({ screens: [...screens] }));

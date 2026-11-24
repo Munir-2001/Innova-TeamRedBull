@@ -17,6 +17,7 @@ from innova_agent.api.main import create_app
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
 from innova_agent.fixtures.confirmations import CASES, seed_confirmations
+from innova_agent.scoping import Scope
 from steps.confirmations.read import ConfirmationReading
 from steps.s03_po_line.confirmations_store import ConfirmationsStore
 from steps.shared.contract import schema as cs
@@ -148,3 +149,20 @@ def test_as_of_after_the_data_and_the_token(client: TestClient, export_date: dt.
 )
 def test_section_of(status: str, verdict: str | None, want: str | None) -> None:
     assert section_of({"status": status, "verdict": verdict}) == want
+
+
+def test_a_scoped_buyer_sees_only_assigned_suppliers(
+    package_dir: Path, store: Path, export_date: dt.date, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = _client(package_dir, store, monkeypatch)
+    every = _get(client, export_date)["items"]
+    assigned = next(i["supplier"] for i in every if i["section"] == "mismatched")
+    scope = Scope(suppliers=frozenset({assigned}), buyer_codes=frozenset(), items=frozenset())
+    app = client.app
+    app.dependency_overrides[events_api.scope_of] = lambda: scope  # type: ignore[attr-defined]
+    try:
+        body = _get(client, export_date)
+    finally:
+        app.dependency_overrides.clear()  # type: ignore[attr-defined]
+    assert body["items"] and {i["supplier"] for i in body["items"]} == {assigned}
+    assert sum(body["counts"].values()) == len(body["items"]) < len(every)
