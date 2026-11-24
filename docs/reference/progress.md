@@ -410,3 +410,15 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 - A long confirmation (~42 lines) failed with `PdfExtractionError` and no tokens: probably cut at `max_tokens` 8192. Now: `error_type` says the reason (max_tokens / refusal / no_tool_use) and tokens are kept; `max_tokens` 16000 (Haiku 5.5 allows 128K, Models overview); evidence at most 160 characters; one retry after a cut answer asking for short evidence; `lines_check = "not_checked"` when the reading failed.
 - Tests: confirmation, Anthropic and guard tests green (392), `make lint` (Python and web) and `make step-docs-check` green. PARITY and the full `make test` are left for the second PR.
 - To do: re-run the long confirmation with `--timeout 300` and look at output tokens and the number of lines.
+
+## Confirmation bridge (23 Nov 2026, branch `feat/confirmation-bridge`, from `unsupervised-build`)
+- `steps/s03_po_line/confirmation_bridge.py`: from a reading to `check_confirmation`, per document (checked / to_check / not_confirmation), order found through `PackageIndex` (app) or the ERP Parquet tables (manual test), delivery date through `arrival_date`. The try script gets `--check --erp-parquet`. Nothing of the check, verify, link, arrival or provider changed.
+- Tests: 35 new (bridge table, sources, script). Full `make test-agent`: 3562 passed, 1 failed (the real-data guard on the synthetic 8-digit accounts of the new test, fixed by using non-account codes; the affected files then rerun: 304 passed). In the `-k confirmation` subset one existing test (`test_without_out_no_reading_is_written`) fails, also without these changes (it passes alone and in the full suite); `make lint` and `make step-docs-check` green; PARITY in 4 modes, impact tables byte-identical to `unsupervised-build`.
+- To do: first run on the real export (discount reading counts), the ERP header key names, the 30 + 30 → 60 case in the check.
+
+## Confirmation bridge: fixes after the first real run (23 Nov 2026, branch `feat/confirmation-bridge`)
+- First real run on 19 documents: three errors of ours fixed. A reference without a series takes the blank series first (`series_assumed` when only another one exists); one confirmed line against one PO line with different codes is paired (`paired_single_line`), except two different Innova codes (a wrong item); a date written with a time is found by its value in the PDF text.
+- Tests: confirmation, bridge, check, verify, CLI and guard tests green through `make` (679); `make lint` and `make step-docs-check` green. No PARITY: the engine is not touched.
+
+## Confirmation bridge: the same order number in two years (23 Nov 2026, branch `feat/confirmation-bridge`)
+- Several candidate orders are now chosen by the confirmed items (`order_by_items`), a tie by the document's year (`order_by_document_year`); no item in common stays `po_ambiguous`. Bridge tests green (50); `make lint` and `make step-docs-check` green.

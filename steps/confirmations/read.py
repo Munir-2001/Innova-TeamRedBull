@@ -59,7 +59,7 @@ from steps.confirmations.schema import (
     RawReading,
 )
 from steps.s01_email_in.attachments import MAX_PAGES, PdfText, relevance, unreadable
-from steps.shared.dates import explicit_dates
+from steps.shared.dates import ISO, NUMERIC, explicit_dates
 from steps.shared.llm.haiku import HaikuError
 from steps.shared.llm.provider import PdfExtractionError, PdfJsonExtractor
 
@@ -434,9 +434,29 @@ def _checked_code(
     return None, "not_in_pdf_dropped"
 
 
-def check_values(line: ConfirmationLine, text: str) -> ConfirmationLine:
-    """The line with every value checked against the PDF text (see the module docstring)."""
+def dates_in_text(text: str) -> set[date]:
+    """The dates written in full (with the year) in a text: "18/11/2024", "18.11.24",
+    "2024-11-18". A day and month alone ("18/11") do not count: they could fit any year."""
+    found = (m.group(0) for pattern in (NUMERIC, ISO) for m in pattern.finditer(text))
+    return {d for written in found for d in explicit_dates(written, date.min)}
+
+
+def _date_in_pdf(value: DateValue, squashed: str, text_dates: set[date]) -> bool:
+    """A date is in the PDF when its text is, or when the DATE is written in full in the text:
+    "18/11/2024 00:00:00" is found although pdfplumber puts the time elsewhere."""
+    if _in_pdf(value.text, squashed):
+        return True
+    return value.flag == "ok" and value.value is not None and value.value in text_dates
+
+
+def check_values(
+    line: ConfirmationLine, text: str, text_dates: set[date] | None = None
+) -> ConfirmationLine:
+    """The line with every value checked against the PDF text (see the module docstring).
+    Dates are also found by their value (`dates_in_text`, computed once per text when given)."""
     squashed = _squash(text)
+    if text_dates is None:
+        text_dates = dates_in_text(text)
     missing: list[str] = []
     update: dict[str, object] = {}
     code, fix = _checked_code(line, text, squashed)
@@ -445,11 +465,16 @@ def check_values(line: ConfirmationLine, text: str) -> ConfirmationLine:
         update |= {"innova_item": code, "item_fix": fix}
     if not _in_pdf(line.supplier_item, squashed):
         missing.append("supplier_item")
-    for raw_field, name in (CHECKED_NUMBERS | CHECKED_DATES).items():
-        value: NumberValue | DateValue = getattr(line, name)
-        if not _in_pdf(value.text, squashed):
+    for raw_field, name in CHECKED_NUMBERS.items():
+        number: NumberValue = getattr(line, name)
+        if not _in_pdf(number.text, squashed):
             missing.append(raw_field)
-            update[name] = value.model_copy(update={"flag": "not_in_pdf"})
+            update[name] = number.model_copy(update={"flag": "not_in_pdf"})
+    for raw_field, name in CHECKED_DATES.items():
+        when: DateValue = getattr(line, name)
+        if not _date_in_pdf(when, squashed, text_dates):
+            missing.append(raw_field)
+            update[name] = when.model_copy(update={"flag": "not_in_pdf"})
     if not missing:
         return line
     return line.model_copy(update=update | {"not_in_pdf": missing})
@@ -564,9 +589,13 @@ def _checked(reading: ConfirmationReading, texts: Sequence[str | None]) -> Confi
     documents = list(reading.documents)
     if texts and all(texts):
         text = "\n".join(t for t in texts if t)
+        text_dates = dates_in_text(text)
         documents = [
             d.model_copy(
-                update={"lines": [check_values(x, text) for x in d.lines], "values_checked": True}
+                update={
+                    "lines": [check_values(x, text, text_dates) for x in d.lines],
+                    "values_checked": True,
+                }
             )
             for d in documents
         ]

@@ -209,3 +209,46 @@ def test_a_standing_order_alone_is_none() -> None:
 
 def test_quantity_kept_as_number() -> None:
     assert _only_line(_read_doc()).quantity.value == Decimal("120")
+
+
+# --- dates with a time (first real run of the bridge) ------------------------------------------
+
+# pdfplumber puts the date and its time apart (another column, another line)
+TEXT_WITH_TIME = TEXT.replace("24/11/2025", "18/11/2024") + "Ora consegna\n00:00:00\n"
+
+
+@pytest.mark.parametrize(
+    ("date_text", "in_pdf"),
+    [
+        ("18/11/2024 00:00:00", True),  # the date is written in full, the time elsewhere
+        ("18/11/2024 08:30", True),
+        ("18.11.2024 00:00:00", True),  # another separator, same date
+        ("19/11/2024 00:00:00", False),  # a date the text does not have
+        ("18/11/2023 00:00:00", False),  # same day and month, another year
+    ],
+)
+def test_a_date_is_found_by_its_value(date_text: str, in_pdf: bool) -> None:
+    doc = _read_doc(TEXT_WITH_TIME, date_text=date_text)
+    line = _only_line(doc)
+    if in_pdf:
+        assert line.not_in_pdf == [] and line.date.flag == "ok" and doc.usable
+        assert line.date.value == date(2024, 11, 18)
+    else:
+        assert line.not_in_pdf == ["date_text"] and line.date.flag == "not_in_pdf"
+        assert doc.unusable_reason == "values_not_in_pdf"
+
+
+def test_a_day_and_month_alone_do_not_prove_a_date() -> None:
+    text = TEXT.replace("24/11/2025", "18/11") + "Ora 00:00:00\n"
+    line = _only_line(_read_doc(text, date_text="18/11/2024 00:00:00"))
+    assert line.not_in_pdf == ["date_text"]
+
+
+def test_requested_date_is_found_by_its_value_too() -> None:
+    line = _only_line(_read_doc(TEXT, requested_date_text="20/11/2025 00:00:00"))
+    assert line.not_in_pdf == [] and line.requested_date.value == date(2025, 11, 20)
+
+
+def test_other_fields_still_compare_the_text() -> None:
+    line = _only_line(_read_doc(TEXT, quantity_text="120,00"))
+    assert line.not_in_pdf == ["quantity_text"]
