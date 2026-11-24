@@ -11,12 +11,15 @@ what the former path returned, on the normal synthetic package and on a small re
 - `/ui/events/{key}/links` paging: the default is every link; pages concatenate to it
 """
 
+import shutil
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from fastapi.testclient import TestClient
 
@@ -31,8 +34,10 @@ from innova_agent.pipeline.models import DailyRun
 from innova_agent.pipeline.options import PipelineOptions
 from innova_agent.pipeline.run import run_daily_triage
 from innova_agent.tools.context import ToolContext
+from steps.s01_email_in.package import replace_table
 from steps.s08_supplier_score.predicted import select_predicted
 from steps.shared.contract import reader
+from steps.shared.contract import schema as cs
 from steps.shared.data.contract_data import ContractData
 from steps.shared.data.lookup import BASELINE, INDEXED
 from steps.shared.data.pseudo_data import WithPseudoEvents
@@ -183,6 +188,71 @@ def test_engine_tables_memo_is_bounded(normal_dir: Path, monkeypatch: pytest.Mon
         for k in range(1, 5):
             data.engine_tables_for(events[:k])
         assert len(data._pseudo) == 2
+
+
+# ---- reload_delay_events (simulate --source store): equal to opening the package again ---------
+def _engine_reads(data: ContractData) -> tuple[Any, ...]:
+    events = data.events()
+    ids = [int(e["event_id"]) for e in events]
+    return (
+        events,
+        {i: data.links(i) for i in ids},
+        {i: data.other_supply(i) for i in ids},
+        {i: data.stock_supply(i) for i in ids},
+        data.reslip_history(),
+    )
+
+
+def _variants(table: pa.Table) -> list[tuple[str, pa.Table]]:
+    """The delay_events of a store simulation's days: a prefix that grows, a row that changes
+    (new date: one event's row differs, the ids stay), the same table twice."""
+    rows, schema = table.to_pylist(), table.schema
+    cut = sorted(r["sent_date"] for r in rows)[len(rows) // 2]
+    changed = [dict(r) for r in rows]
+    changed[len(rows) // 3]["new_date"] += timedelta(days=3)
+    return [
+        ("first half", pa.Table.from_pylist([r for r in rows if r["sent_date"] <= cut], schema)),
+        ("all", table),
+        ("one row changed", pa.Table.from_pylist(changed, schema)),
+        ("the same again", pa.Table.from_pylist(changed, schema)),
+        ("none", table.slice(0, 0)),
+        ("all again", table),
+    ]
+
+
+@pytest.mark.parametrize("stock_mode", ["off", "on"])
+def test_reload_delay_events_equals_a_fresh_open(
+    package: Path, tmp_path: Path, stock_mode: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    copy = tmp_path / "package"
+    shutil.copytree(package / cs.CONTRACT_DIR, copy / cs.CONTRACT_DIR)
+    cfg = EngineConfig(stock_mode="on" if stock_mode == "on" else "off")
+    built: list[int] = []
+    real = ContractData._run_engine
+
+    def counted(self: ContractData, events: pa.Table) -> Any:
+        built.append(events.num_rows)
+        return real(self, events)
+
+    monkeypatch.setattr(ContractData, "_run_engine", counted)
+    original = pq.read_table(copy / cs.CONTRACT_DIR / cs.DELAY_EVENTS.file)
+    with ContractData(copy, cfg) as data:
+        data.events()
+        for name, table in _variants(original):
+            replace_table(copy, cs.DELAY_EVENTS.name, table)
+            data.reload_delay_events()
+            built.clear()
+            with ContractData(copy, cfg) as fresh:
+                assert _engine_reads(data) == _engine_reads(fresh), name
+                for day in (ANCHOR, date(2025, 6, 19)):
+                    want = _dump(run_daily_triage(fresh, day))
+                    assert _dump(run_daily_triage(data, day)) == want, (name, day)
+            # the reloaded package ran the engine on the new rows only (first), then the fresh one
+            # on all of them
+            if name == "one row changed":
+                assert built[:2] == [1, table.num_rows]
+            if name == "the same again":
+                assert built[0] == table.num_rows
 
 
 # ---- the assistant: the item's data cut from the day's selection --------------------------------

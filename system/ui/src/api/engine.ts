@@ -287,6 +287,9 @@ export type SimDay = {
   link_by_hand: number;
 };
 
+/** `/day-status`: is the day's engine run ready? `computing`: ask again; `failed`: the day's own call says why. */
+export type DayStatus = { as_of: string; mode: Mode; state: "ready" | "computing" | "failed" };
+
 export type SimInfo =
   | { enabled: false }
   | { enabled: true; sim_id: string; start: string; end: string; status: string; days_total: number; days_done: number; days: SimDay[]; day: string };

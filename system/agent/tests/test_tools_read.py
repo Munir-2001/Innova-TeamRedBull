@@ -1,6 +1,7 @@
 """The read tools on the synthetic package: read_email, find_po_line, supplier_history,
 stock_and_supply. Assertions on counts, keys and dates; never a printed row."""
 
+import statistics
 from collections.abc import Iterator
 from datetime import date, timedelta
 from pathlib import Path
@@ -23,6 +24,7 @@ from innova_agent.tools.models import (
 from steps.s04_new_date.arrival import reslip
 from steps.shared.contract import schema as cs
 from steps.shared.data.base import AsOfError
+from steps.shared.engine.schema import EngineConfig
 from tests.tools_helpers import (
     Row,
     assert_no_truth,
@@ -222,6 +224,28 @@ def test_supplier_history_matches_a_hand_computation(ctx: ToolContext, po_lines:
     slip = reslip(ctx.data.reslip_history(), supplier, as_of)
     assert out.p80_reslip_days == slip.supplier_p80 and out.n_reslip_events == slip.supplier_n
     assert_no_truth(out)
+
+
+@pytest.mark.parametrize(
+    "days",
+    [[0], [1, 2], [1, 2, 4], [-3, 10, 7], [5] * 7, [1, 1, 2] * 333, list(range(-40, 2_000, 7))],
+)
+def test_supplier_history_mean_is_bit_equal_to_statistics_mean(
+    days: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The mean is `sum / len` (fast); it must be the very float `statistics.mean` gave."""
+    lines = [(date(2025, 1, 1), date(2025, 1, 1) + timedelta(days=d)) for d in days]
+
+    class Data:
+        def received_lines(self, _supplier: str, _as_of: date) -> list[tuple[date, date]]:
+            return lines
+
+        def reslip_history(self) -> tuple[()]:
+            return ()
+
+    ctx = ToolContext(data=Data(), cfg=EngineConfig())  # type: ignore[arg-type]
+    out = sh.run(ctx, SupplierHistoryInput(supplier="1", as_of=date(2030, 1, 1)))
+    assert out.mean_days_late == float(statistics.mean(days))
 
 
 def test_supplier_history_is_empty_for_an_unknown_supplier(ctx: ToolContext) -> None:
