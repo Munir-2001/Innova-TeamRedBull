@@ -1,4 +1,4 @@
-import type { Lang } from "./api/types";
+import type { Lang } from "./api/engine";
 
 const INTL: Record<Lang, string> = { it: "it-IT", en: "en-GB" };
 

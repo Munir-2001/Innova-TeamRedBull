@@ -1,10 +1,10 @@
 import { useState } from "react";
 
 import { ApiError, api, type ErrorCode } from "../api/client";
-import type { AssignedUser, Lang } from "../api/types";
+import type { AssignedUser, Lang } from "../api/engine";
 import { useLoad } from "../api/useLoad";
 import { fill } from "../format";
-import { ui, type UiKey } from "../i18n";
+import { ui, type UiKey } from "../labels";
 import { ErrorState, Loading, errorText } from "../ui/States";
 import type { PageProps } from "./props";
 

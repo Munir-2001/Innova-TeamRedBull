@@ -8,8 +8,8 @@ import { session } from "./api/session";
 import { makeMe } from "./test/fixtures";
 
 vi.mock("./api/client", async (original) => {
-  const real = await original<typeof import("./api/client")>();
-  return { ...real, api: Object.fromEntries(Object.keys(real.api).map((name) => [name, vi.fn()])) };
+  const { mockClient } = await import("./test/mockClient");
+  return mockClient(await original<typeof import("./api/client")>());
 });
 
 const mocked = vi.mocked(api);
@@ -17,6 +17,7 @@ const mocked = vi.mocked(api);
 beforeEach(() => {
   for (const call of Object.values(mocked)) call.mockReset();
   mocked.events.mockReturnValue(new Promise(() => {}));
+  mocked.dayDecisions.mockReturnValue(new Promise(() => {}));
   mocked.sim.mockReturnValue(new Promise(() => {}));
   vi.spyOn(session, "goToLogin").mockImplementation(() => {});
 });
@@ -58,9 +59,9 @@ describe("the shell", () => {
   });
 
   it.each([
-    [["today", "orders", "event", "customers"], ["Supplier follow-up", "Orders at risk", "Customer deliveries"]],
+    [["today", "orders", "event", "suppliers", "customers"], ["Supplier follow-up", "Orders at risk", "Supplier analysis", "Customer deliveries"]],
     [["today", "orders", "event"], ["Supplier follow-up", "Orders at risk"]],
-    [["today", "orders", "event", "customers", "settings"], ["Supplier follow-up", "Orders at risk", "Customer deliveries", "Settings"]],
+    [["today", "orders", "event", "suppliers", "customers", "settings"], ["Supplier follow-up", "Orders at risk", "Supplier analysis", "Customer deliveries", "Settings"]],
     [["customers"], ["Customer deliveries"]],
   ] as const)("navigation by the server's screens %j", async (screens, labels) => {
     window.location.hash = "#/customers";
@@ -69,7 +70,7 @@ describe("the shell", () => {
     render(<App />);
     const nav = await screen.findByRole("navigation", { name: "Main" });
     await screen.findByLabelText("Day");
-    expect(Array.from(nav.querySelectorAll("a")).map((a) => a.textContent)).toEqual([...labels]);
+    expect(Array.from(nav.querySelectorAll("a b")).map((b) => b.textContent)).toEqual([...labels]);
   });
 
   it("sales opens on Customer deliveries, never on Today", async () => {
@@ -97,6 +98,23 @@ describe("the shell", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(goToSignIn).toHaveBeenCalledTimes(1));
     expect(mocked.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("no demo controls in the live app: no Time pass, no Reset, no notifications bell", async () => {
+    mocked.me.mockResolvedValue(makeMe());
+    render(<App />);
+    await screen.findByLabelText("Day");
+    for (const name of [/Time pass/i, /Reset demo/i, /Notifications/i]) expect(screen.queryByRole("button", { name })).toBeNull();
+  });
+
+  it("text size and theme are the viewer's choices (Iadi's top bar)", async () => {
+    mocked.me.mockResolvedValue(makeMe());
+    const { container } = render(<App />);
+    await screen.findByLabelText("Day");
+    await userEvent.click(screen.getByRole("button", { name: "Use dark mode" }));
+    expect(container.querySelector(".application")).toHaveClass("theme-dark");
+    await userEvent.click(screen.getByRole("button", { name: "Bigger text" }));
+    expect(screen.getByRole("group", { name: "Text size" })).toHaveTextContent("140%");
   });
 
   it("shows the role", async () => {

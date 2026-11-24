@@ -37,6 +37,11 @@ export default defineConfig([
     },
   },
   {
+    // the viewer's theme and text size only (src/api/prefs.ts writes two fixed keys, no API data)
+    files: ["src/api/prefs.ts"],
+    rules: { "no-restricted-properties": "off" },
+  },
+  {
     // every network call goes through the one client, which adds as_of handling and error codes
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/api/client.ts", "src/**/*.test.{ts,tsx}", "src/test/**"],

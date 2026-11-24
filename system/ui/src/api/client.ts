@@ -2,12 +2,19 @@
  * The only place that talks to the server: same-origin calls to the web app's /api/ui/* (the
  * session cookie goes along; no token lives here). Every data call carries the day (`as_of`),
  * and a failure becomes a code the pages can localise.
+ *
+ * Two layers: `api` is the engine's routes as they answer (types in ./engine.ts); the functions
+ * at the end are Iadi's client (her `listCases`, `getRisk`, `listSuppliers`, ...) built on them
+ * through ./adapt.ts, so her pages render the engine's output in her types (./types.ts).
  */
+import { casesFrom, riskFrom, suppliersFrom } from "./adapt";
+import type { RiskOverview, SupplierCase, SupplierScore } from "./types";
 import type {
   AdminUsers,
   AssignedUser,
   AssistantAnswer,
   CustomerImpact,
+  DayDecisions,
   DecisionResponse,
   DecisionsResponse,
   DraftUse,
@@ -23,8 +30,9 @@ import type {
   PlannerAction,
   SimInfo,
   SupplierDraft,
+  SuppliersResponse,
   WhatIf,
-} from "./types";
+} from "./engine";
 
 export const ERROR_CODES = [
   "bad_as_of",
@@ -137,6 +145,9 @@ export const api = {
   ask: (asOf: string, key: string, mode: Mode, body: { question: string; what_if?: WhatIf; lang: Lang }) =>
     call<AssistantAnswer>("POST", `/events/${enc(key)}/assistant`, { as_of: asOf, mode }, body),
   customers: (asOf: string, mode: Mode) => call<CustomerImpact>("GET", "/customers", { as_of: asOf, mode }),
+  /** The latest planner action per decided item of the day (the tabs of Supplier follow-up). */
+  dayDecisions: (asOf: string, mode: Mode) => call<DayDecisions>("GET", "/day-decisions", { as_of: asOf, mode }),
+  suppliers: (asOf: string) => call<SuppliersResponse>("GET", "/suppliers", { as_of: asOf }),
   sim: () => call<SimInfo>("GET", "/sim", {}),
   /** Admin and mrp_controller: one audit row by the signed-in user. */
   moveClock: (day: string) => call<{ day?: string }>("POST", "/sim/clock", {}, { day }),
@@ -148,3 +159,22 @@ export const api = {
   signOut: () => call<{ ok: boolean }>("POST", "/sign-out", {}, {}),
 };
 export type Api = typeof api;
+
+// ------------------------------------------------------------------ Iadi's client, on the engine
+/** The day and mode every call of a page carries (from the route, else the server's day). */
+export type Day = { asOf: string; mode: Mode };
+
+/** Supplier follow-up: the day's items, each with its tab from the decision log. */
+export async function listCases(day: Day): Promise<SupplierCase[]> {
+  const [events, decided] = await Promise.all([api.events(day.asOf, day.mode), api.dayDecisions(day.asOf, day.mode)]);
+  return casesFrom(events, decided);
+}
+
+/** Orders at risk: the same engine run as Supplier follow-up. */
+export async function getRisk(day: Day): Promise<RiskOverview> {
+  return riskFrom(await api.events(day.asOf, day.mode));
+}
+
+export async function listSuppliers(day: Day): Promise<SupplierScore[]> {
+  return suppliersFrom(await api.suppliers(day.asOf));
+}

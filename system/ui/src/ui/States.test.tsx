@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { ERROR_CODES, type ErrorCode } from "../api/client";
-import { ui } from "../i18n";
+import { ui } from "../labels";
 import { ErrorState, errorText } from "./States";
 
 const ROUTE = { page: "event", key: "announced-22", asOf: "2026-11-20", mode: "announced" } as const;
