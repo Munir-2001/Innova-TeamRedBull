@@ -6,7 +6,7 @@ import hashlib
 import json
 import shutil
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -23,9 +23,12 @@ from innova_agent.nightly.simulate import (
     DIGESTS_DIR,
     LOG_FILE,
     SIM_FILE,
+    WORK_DIR,
     SimConfig,
     SimError,
+    _chunks,
     compare_sims,
+    default_workers,
     run_simulation,
 )
 from innova_agent.pipeline.options import PipelineOptions
@@ -33,7 +36,7 @@ from steps.s01_email_in.mail_store import MailStore
 from steps.s01_email_in.mailbox import parse_message
 from steps.s02_delay_event.readings_store import ReadingsStore
 from steps.s03_po_line.delay_events import EmailInput
-from steps.s03_po_line.package_events import InMemoryEventInputs
+from steps.s03_po_line.package_events import EventsError, InMemoryEventInputs
 from steps.shared.contract import schema as cs
 from steps.shared.nightly.config import ExtractConfig
 from tests.nightly_helpers import (
@@ -210,7 +213,8 @@ def test_compare_counts(package: Path, tmp_path: Path) -> None:
     assert total_a - total_b == a15
 
 
-def test_store_source_rebuilds_events_each_day(package: Path, tmp_path: Path) -> None:
+def _store_email(package: Path) -> EmailInput:
+    """One read email of 16 June quoting an open PO line, with a new date."""
     po = open_po_line(package, date(2025, 6, 16))
     from steps.s02_delay_event.llm_v3 import V3Reading
 
@@ -237,7 +241,7 @@ def test_store_source_rebuilds_events_each_day(package: Path, tmp_path: Path) ->
         }
     )
     sender = "supplier.example.test"
-    email = EmailInput(
+    return EmailInput(
         "synthetic-email-0001",
         at(date(2025, 6, 16)),
         "thread-1",
@@ -248,14 +252,19 @@ def test_store_source_rebuilds_events_each_day(package: Path, tmp_path: Path) ->
         f"Ordine {po.n}: nuova data 10/07/2025",
         reading,
     )
-    extract = ExtractConfig.model_validate(
-        {"mailbox": {"kind": "mbox", "path": "unused.mbox"}, "own_domains": [OWN_DOMAIN]}
-    )
-    cfg = _cfg(package, tmp_path / "sims", source="store", extract=extract)
+
+
+STORE_EXTRACT = ExtractConfig.model_validate(
+    {"mailbox": {"kind": "mbox", "path": "unused.mbox"}, "own_domains": [OWN_DOMAIN]}
+)
+
+
+def test_store_source_rebuilds_events_each_day(package: Path, tmp_path: Path) -> None:
+    cfg = _cfg(package, tmp_path / "sims", source="store", extract=STORE_EXTRACT)
 
     with pytest.raises(SimError, match="reader"):
         run_simulation(cfg)
-    out = run_simulation(cfg, events_reader=InMemoryEventInputs([email]))
+    out = run_simulation(cfg, events_reader=InMemoryEventInputs([_store_email(package)]))
 
     days = {
         p.stem: json.loads(p.read_text("utf-8")) for p in (out.folder / DAYS_DIR).glob("*.json")
@@ -407,3 +416,133 @@ def _fake_mail(n: int, sent: date) -> FakeMail:
     return FakeMail(
         f"<s{n}@supplier.example.test>", "vendite@supplier.example.test", "Ordine", "t", at(sent)
     )
+
+
+# ---- parallel days (#51 runtime) ----------------------------------------------------------------
+def _run_files(folder: Path) -> dict[str, bytes]:
+    """Every file a run writes, the package copy aside: day files, digests, sim.json, the log."""
+    return {
+        str(p.relative_to(folder)): p.read_bytes()
+        for p in sorted(folder.rglob("*"))
+        if p.is_file() and p.relative_to(folder).parts[0] != "package"
+    }
+
+
+@pytest.mark.parametrize(
+    ("options", "end", "workers"),
+    [
+        (FAST, date(2025, 6, 22), 3),  # 8 days: chunks of 3, 3, 2
+        (PipelineOptions(), date(2025, 6, 18), 2),  # with the predicted lines (risk_scores)
+        (PipelineOptions(mode="with_slip"), date(2025, 6, 17), 4),  # more workers than days
+    ],
+    ids=["announced", "with-predicted", "risk-mode"],
+)
+def test_parallel_days_write_the_bytes_of_a_serial_run(
+    package: Path, tmp_path: Path, options: PipelineOptions, end: date, workers: int
+) -> None:
+    cfg = _cfg(package, tmp_path / "serial", end=end, options=options)
+    serial = run_simulation(cfg, workers=1)
+    parallel = run_simulation(replace(cfg, root=tmp_path / "parallel"), workers=workers)
+
+    assert parallel.sim_id == serial.sim_id  # the workers are not part of the identity
+    assert (parallel.days_run, parallel.days_skipped) == (serial.days_run, 0)
+    assert _run_files(parallel.folder) == _run_files(serial.folder)
+    assert not (parallel.folder / WORK_DIR).exists()
+
+
+def test_parallel_resume_fills_the_gaps_in_day_order(package: Path, tmp_path: Path) -> None:
+    cfg = _cfg(package, tmp_path, end=date(2025, 6, 21))
+    first = run_simulation(cfg, workers=1)
+    before = _day_files(first.folder)
+    for name in ("2025-06-16.json", "2025-06-19.json", "2025-06-20.json"):
+        (first.folder / DAYS_DIR / name).unlink()
+
+    again = run_simulation(cfg, resume=True, workers=3)
+
+    assert (again.days_run, again.days_skipped) == (3, 4)
+    assert _day_files(again.folder) == before
+    log = [json.loads(x) for x in (first.folder / LOG_FILE).read_text("utf-8").splitlines()]
+    assert [(r["day"][-2:], r["status"]) for r in log[-7:]] == [
+        ("15", "skipped"),
+        ("16", "done"),
+        ("17", "skipped"),
+        ("18", "skipped"),
+        ("19", "done"),
+        ("20", "done"),
+        ("21", "skipped"),
+    ]
+
+
+def test_parallel_store_source_equals_serial(package: Path, tmp_path: Path) -> None:
+    reader = InMemoryEventInputs([_store_email(package)])
+    cfg = _cfg(package, tmp_path / "serial", source="store", extract=STORE_EXTRACT)
+    serial = run_simulation(cfg, events_reader=reader, workers=1)
+    parallel = run_simulation(
+        replace(cfg, root=tmp_path / "parallel"), events_reader=reader, workers=2
+    )
+
+    assert _run_files(parallel.folder) == _run_files(serial.folder)
+    assert not (parallel.folder / WORK_DIR).exists()
+
+
+class _BrokenReader:
+    """An `EventInputs` that fails on every day (picklable, so a worker can take it)."""
+
+    def emails(self, as_of: date) -> list[EmailInput]:
+        raise EventsError("broken reader")
+
+
+def test_a_worker_error_is_logged_and_raised(package: Path, tmp_path: Path) -> None:
+    cfg = _cfg(package, tmp_path, source="store", extract=STORE_EXTRACT)
+
+    with pytest.raises(EventsError, match="broken reader"):
+        run_simulation(cfg, events_reader=_BrokenReader(), workers=2)
+
+    [folder] = tmp_path.iterdir()
+    log = [json.loads(x) for x in (folder / LOG_FILE).read_text("utf-8").splitlines()]
+    assert log == [{"status": "failed", "error": "EventsError: broken reader"}]
+    assert not list(folder.glob(f"{DAYS_DIR}/*.json"))
+    assert not (folder / WORK_DIR).exists()
+
+
+@pytest.mark.parametrize(
+    ("n_days", "workers", "sizes"),
+    [(1, 4, [1]), (3, 1, [3]), (8, 3, [3, 3, 2]), (30, 2, [7, 7, 7, 7, 2]), (5, 8, [1] * 5)],
+)
+def test_chunks_keep_day_order(n_days: int, workers: int, sizes: list[int]) -> None:
+    days = [START + timedelta(days=i) for i in range(n_days)]
+    chunks = _chunks(days, workers)
+    assert [len(c) for c in chunks] == sizes
+    assert [d for c in chunks for d in c] == days
+
+
+@pytest.mark.parametrize(
+    ("setting", "cpus", "expected"),
+    [("0", 12, 4), ("0", 2, 1), ("0", None, 1), ("0", 3, 2), ("6", 12, 6), ("", 8, 4)],
+)
+def test_default_workers(
+    setting: str, cpus: int | None, expected: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from innova_agent.config import get_settings
+
+    monkeypatch.setenv("SIM_WORKERS", setting) if setting else monkeypatch.delenv(
+        "SIM_WORKERS", raising=False
+    )
+    monkeypatch.setattr("os.cpu_count", lambda: cpus)
+    get_settings.cache_clear()
+    try:
+        assert default_workers() == expected
+    finally:
+        get_settings.cache_clear()
+
+
+def test_cli_takes_workers(
+    package: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ["simulate", "--package", str(package), "--from", "2025-06-15", "--to", "2025-06-17"]
+    assert cli.main([*args, "--root", str(tmp_path / "a"), "--workers", "2"]) == 0
+    assert cli.main([*args, "--root", str(tmp_path / "b"), "--workers", "1"]) == 0
+    assert cli.main([*args, "--root", str(tmp_path / "c"), "--workers", "0"]) == 1
+    assert "--workers" in capsys.readouterr().err
+    a, b = (next((tmp_path / x).iterdir()) for x in "ab")
+    assert _run_files(a) == _run_files(b)
