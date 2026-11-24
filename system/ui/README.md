@@ -35,6 +35,7 @@ her pages ── her client (src/api/client.ts: listCases, getRisk, listSupplier
 |---|---|
 | `GET /api/ui/me` | the shell |
 | `GET /api/ui/events?as_of&mode` | Supplier follow-up, Orders at risk, the supplier drawer (the day's delays of the supplier) |
+| `GET /api/ui/day-status?as_of&mode` | before every call on a day's engine run (events, case, links, Cyberplan, customers, day decisions): `computing` = the agent runs the day in the background; the page says "Computing this day…" and asks again every second (at most 3 min), instead of running into the 10 s limit (#51) |
 | `GET /api/ui/day-decisions?as_of&mode` | Supplier follow-up's tabs: the latest planner action per decided item of the day |
 | `GET /api/ui/events/<key>?as_of&mode`, `…/links`, `…/decisions` | the opened case |
 | `GET /api/ui/events/<key>/mrp?as_of&mode` | the case: Cyberplan's proposal per production order, in its own columns beside our estimate |

@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => {
       eventMrp: vi.fn(),
       setRole: vi.fn(),
       dayDecisions: vi.fn(),
+      dayStatus: vi.fn(),
       suppliers: vi.fn(),
     },
   };
@@ -64,6 +65,7 @@ import {
   getAdminUsers,
   getCustomers,
   getDayDecisions,
+  getDayStatus,
   getSuppliers,
   getMe,
   getSim,
@@ -643,6 +645,31 @@ describe("Supplier follow-up tabs and Supplier analysis (24 Nov 2026)", () => {
     expect(await codeOf(await suppliers(get(`/api/ui/suppliers?as_of=${DAY}`), noParams))).toEqual([403, "forbidden"]);
     expect(mocks.api.dayDecisions).not.toHaveBeenCalled();
     expect(mocks.api.suppliers).not.toHaveBeenCalled();
+  });
+});
+
+describe("day status (#51: Computing this day…)", () => {
+  const status = uiRoute({ name: "day-status" }, getDayStatus);
+
+  it("passes the day and the mode; the answer is the agent's state", async () => {
+    mocks.api.dayStatus.mockResolvedValue({ as_of: DAY, mode: "with_slip", state: "computing" });
+    const response = await status(get(`/api/ui/day-status?as_of=${DAY}&mode=with_slip`), noParams);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ as_of: DAY, mode: "with_slip", state: "computing" });
+    expect(mocks.api.dayStatus).toHaveBeenCalledWith(DAY, "with_slip");
+  });
+
+  it("needs a day the data holds and a known mode, before the agent is asked", async () => {
+    expect(await codeOf(await status(get("/api/ui/day-status"), noParams))).toEqual([400, "bad_as_of"]);
+    expect(await codeOf(await status(get(`/api/ui/day-status?as_of=2026-01-05`), noParams))).toEqual([422, "after_data"]);
+    expect(await codeOf(await status(get(`/api/ui/day-status?as_of=${DAY}&mode=x`), noParams))).toEqual([400, "bad_param"]);
+    expect(mocks.api.dayStatus).not.toHaveBeenCalled();
+  });
+
+  it("sales may ask too (Customer deliveries reads a day's run)", async () => {
+    mocks.getApiUser.mockResolvedValue({ ...PLANNER, role: "sales", capabilities: ["view_customers"] });
+    mocks.api.dayStatus.mockResolvedValue({ as_of: DAY, mode: "announced", state: "ready" });
+    expect((await status(get(`/api/ui/day-status?as_of=${DAY}`), noParams)).status).toBe(200);
   });
 });
 

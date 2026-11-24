@@ -237,6 +237,15 @@ class EmailText(Out):
     body: str
 
 
+class DayStatus(Out):
+    as_of: date
+    mode: ArrivalMode
+    state: Literal["ready", "computing", "failed"] = Field(
+        description="ready: the day's run is cached; computing: it runs in the background, ask "
+        "again; failed: that run raised (said once), the day's own call gives the error"
+    )
+
+
 class EventsMeta(Out):
     export_date: date
     data_through: date | None = Field(

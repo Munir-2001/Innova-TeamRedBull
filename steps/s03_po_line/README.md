@@ -187,8 +187,8 @@ cd system/agent && uv run pytest tests/test_contract_reader.py tests/test_data_c
 - [`test_contract_reader.py::test_valid_package`](../../system/agent/tests/test_contract_reader.py#L50-L55)
 - [`test_data_contract.py::test_delay_events_as_of_guard`](../../system/agent/tests/test_data_contract.py#L330-L336)
 - [`test_pipeline.py::test_link_confidence_is_the_lowest_candidate`](../../system/agent/tests/test_pipeline.py#L163-L175)
-- [`test_tools_read.py::test_read_email_returns_the_engine_events_of_the_email`](../../system/agent/tests/test_tools_read.py#L68-L80)
-- [`test_tools_read.py::test_find_po_line_by_email_gives_the_linked_lines`](../../system/agent/tests/test_tools_read.py#L111-L126)
+- [`test_tools_read.py::test_read_email_returns_the_engine_events_of_the_email`](../../system/agent/tests/test_tools_read.py#L70-L82)
+- [`test_tools_read.py::test_find_po_line_by_email_gives_the_linked_lines`](../../system/agent/tests/test_tools_read.py#L113-L128)
 - [`test_reference_links.py::test_one_event_per_delay_event_with_dense_ordered_ids`](../../system/agent/tests/test_reference_links.py#L151-L157)
 <!-- tests:end -->
 
@@ -214,8 +214,8 @@ cd system/agent && uv run pytest tests/test_contract_reader.py tests/test_data_c
 | 5 | The contract reader checks every table, column, type and count against the contract. | [`reader.py` → `check_package`](../../steps/shared/contract/reader.py#L146-L170) | [`test_contract_reader.py::test_valid_package`](../../system/agent/tests/test_contract_reader.py#L50-L55) | — |
 | 6 | ContractData serves the delay events of one email and refuses an email sent after as_of. | [`contract_data.py` → `ContractData.delay_events`](../../steps/shared/data/contract_data.py#L174-L181) | [`test_data_contract.py::test_delay_events_as_of_guard`](../../system/agent/tests/test_data_contract.py#L330-L336) | — |
 | 7 | Triage of one email: read it, find its PO lines, keep the lowest link confidence. | [`triage.py` → `triage_email`](../../system/agent/src/innova_agent/pipeline/triage.py#L43-L58) | [`test_pipeline.py::test_link_confidence_is_the_lowest_candidate`](../../system/agent/tests/test_pipeline.py#L163-L175) | — |
-| 8 | Tool read_email: the delay events of the email as the engine sees them. | [`read_email.py` → `run`](../../system/agent/src/innova_agent/tools/read_email.py#L11-L21) | [`test_tools_read.py::test_read_email_returns_the_engine_events_of_the_email`](../../system/agent/tests/test_tools_read.py#L68-L80) | — |
-| 9 | Tool find_po_line: the linked PO lines with their confidence; receipts after as_of stay blank. | [`find_po_line.py` → `run`](../../system/agent/src/innova_agent/tools/find_po_line.py#L52-L61) | [`test_tools_read.py::test_find_po_line_by_email_gives_the_linked_lines`](../../system/agent/tests/test_tools_read.py#L111-L126) | — |
+| 8 | Tool read_email: the delay events of the email as the engine sees them. | [`read_email.py` → `run`](../../system/agent/src/innova_agent/tools/read_email.py#L11-L21) | [`test_tools_read.py::test_read_email_returns_the_engine_events_of_the_email`](../../system/agent/tests/test_tools_read.py#L70-L82) | — |
+| 9 | Tool find_po_line: the linked PO lines with their confidence; receipts after as_of stay blank. | [`find_po_line.py` → `run`](../../system/agent/src/innova_agent/tools/find_po_line.py#L52-L61) | [`test_tools_read.py::test_find_po_line_by_email_gives_the_linked_lines`](../../system/agent/tests/test_tools_read.py#L113-L128) | — |
 | 10 | Each delay event becomes one engine event, dated as_of = the email date. | [`events.py` → `build_events`](../../steps/s03_po_line/events.py#L19-L39) | [`test_reference_links.py::test_one_event_per_delay_event_with_dense_ordered_ids`](../../system/agent/tests/test_reference_links.py#L151-L157) | `analysis/silver_pipeline/build_supply_demand_links.py` (pending) |
 <!-- walkthrough:end -->
 

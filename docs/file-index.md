@@ -15,7 +15,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 07 · Customer orders](#step-07--customer-orders) | 6 |
 | [Step 08 · Supplier score](#step-08--supplier-score) | 15 |
 | [Step 09 · Proposal](#step-09--proposal) | 26 |
-| [Step 10 · Planner decides](#step-10--planner-decides) | 56 |
+| [Step 10 · Planner decides](#step-10--planner-decides) | 57 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 100 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 91 |
@@ -243,6 +243,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/src/app/api/ui/admin/users/route.ts`](../system/web/src/app/api/ui/admin/users/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/customers/route.ts`](../system/web/src/app/api/ui/customers/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/day-decisions/route.ts`](../system/web/src/app/api/ui/day-decisions/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/day-status/route.ts`](../system/web/src/app/api/ui/day-status/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/events/[key]/assistant/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/assistant/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/events/[key]/decisions/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/decisions/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/events/[key]/draft-use/route.ts`](../system/web/src/app/api/ui/events/%5Bkey%5D/draft-use/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |

@@ -294,6 +294,15 @@ export async function getMe({ user, request }: Ctx<Record<string, never>>) {
   };
 }
 
+/**
+ * Whether the day's engine run is ready (`ready` / `computing` / `failed`). The SPA polls it before
+ * a day's data calls and shows "Computing this day…" meanwhile, instead of a 10 s timeout (#51).
+ */
+export async function getDayStatus({ url }: Ctx<Record<string, never>>) {
+  const mode = modeOf(url);
+  return api.dayStatus(await asOfOf(url), mode);
+}
+
 /** The day's announced and predicted items (engine output), by priority. */
 export async function getEvents({ url }: Ctx<Record<string, never>>) {
   const mode = modeOf(url);
