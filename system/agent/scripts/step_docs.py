@@ -262,6 +262,7 @@ ENTRY_POINTS = {
     "Order confirmations (not wired yet)": [
         "innova_agent.agents.intake",
         "steps.confirmations.read",
+        "steps.s03_po_line.confirmation_bridge",
     ],
     "Alembic migrations": [],  # filled from alembic/
 }
