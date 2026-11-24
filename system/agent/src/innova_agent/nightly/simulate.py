@@ -21,8 +21,16 @@ Per calendar day D:
 - `source: store`: first `write_delay_events` rebuilds the copy's `delay_events` from an
   `EventInputs` reader as of D (every email sent on or before D), then the daily run.
   `run_simulation` takes any `EventInputs` (tests pass `InMemoryEventInputs`); the CLI builds
-  `StoreEventInputs` from `--mail-store`, `--readings-store` and `--reading-key` (plan S8). The
+  `LazyStoreEventInputs` from `--mail-store`, `--readings-store` and `--reading-key` (plan S8). The
   stores are only read; the reading key is part of the simulation's identity, their content not.
+
+Days run in parallel with `workers` > 1 (`--workers`, setting SIM_WORKERS; default
+`default_workers()`): a pool of spawned processes, each with its own `ContractData` (and, for
+`source: store`, its own copy of the package under `<sim_id>/.work/`, since a store day rewrites
+`delay_events`). Days are handed out in chunks, the results come back in day order and only this
+process writes the day files and the log, so a parallel run writes the same bytes as a serial
+one, and an interrupted run leaves a prefix of done days for `--resume`. The number of workers is
+not part of `sim_id`: it never changes a result.
 
 Rules: the source package is opened read-only (copied once) and no `current` is touched; a root
 inside the source package, inside DATA_DIR or inside the repo is refused (and a root holding the
@@ -35,11 +43,15 @@ dates of events or text. No LLM is called: the daily run uses the fake provider.
 import argparse
 import hashlib
 import json
+import math
+import multiprocessing
 import os
 import shutil
 import sys
+import tempfile
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -55,7 +67,7 @@ from steps.s01_email_in.mail_store import MailStore
 from steps.s01_email_in.package import copy_package
 from steps.s02_delay_event.readings_store import ReadingKey, ReadingsStore
 from steps.s03_po_line.package_events import EventInputs, EventsError, write_delay_events
-from steps.s03_po_line.store_inputs import StoreEventInputs
+from steps.s03_po_line.store_inputs import LazyStoreEventInputs
 from steps.shared.contract import schema as cs
 from steps.shared.data.contract_data import ContractData
 from steps.shared.engine.schema import EngineConfig
@@ -71,6 +83,8 @@ SIM_FILE, PACKAGE_DIR, DAYS_DIR, DIGESTS_DIR, LOG_FILE = (
     "digests",
     "logs/sim.jsonl",
 )
+WORK_DIR = ".work"  # the workers' package copies (store source), removed after the run
+MAX_CHUNK_DAYS = 7  # days per task handed to a worker
 # scalar counts of a day file, compared one by one by sim-compare
 DAY_COUNTS = ("emails", "events", "announced", "predicted", "link_by_hand")
 DAY_GROUPS = ("by_urgency", "by_proposal", "by_group")
@@ -262,12 +276,117 @@ def _copy_once(source: Path, folder: Path) -> Path:
     return package
 
 
+# ---- the days: here or in a pool ----------------------------------------------------------------
+DayFiles = tuple[dict[str, Any], dict[str, Any]]  # (day record, digest record)
+
+
+def default_workers() -> int:
+    """SIM_WORKERS when set (> 0), else min(4, CPUs - 1), at least 1. Each worker loads the
+    package into memory (about 1-1.5 GB on the live package), hence the cap."""
+    configured = get_settings().sim_workers
+    if configured > 0:
+        return configured
+    return max(1, min(4, (os.cpu_count() or 2) - 1))
+
+
+class _DayRunner:
+    """Simulates days on one package copy: the serial run, or one worker of the pool."""
+
+    def __init__(
+        self, package: Path, cfg: SimConfig, sim_id: str, reader: EventInputs | None
+    ) -> None:
+        self._package, self._cfg, self._sim_id, self._reader = package, cfg, sim_id, reader
+        self._data: ContractData | None = None
+
+    def day(self, day: date) -> DayFiles:
+        events_step = None
+        if self._cfg.source == "store":
+            if self._data is not None:  # the table is rewritten: reopen after it
+                self._data.close()
+                self._data = None
+            events_step = write_delay_events(self._package, self._reader, self._cfg.extract, day)
+        if self._data is None:
+            self._data = ContractData(self._package)
+        run = run_daily_triage(self._data, day, self._cfg.options)
+        return day_record(self._sim_id, run, events_step), digest_record(self._sim_id, run)
+
+    def close(self) -> None:
+        if self._data is not None:
+            self._data.close()
+            self._data = None
+
+
+_worker: _DayRunner | None = None  # one per pool process
+
+
+def _worker_init(folder: Path, cfg: SimConfig, sim_id: str, reader: EventInputs | None) -> None:
+    global _worker
+    package = folder / PACKAGE_DIR
+    if cfg.source == "store":  # a store day rewrites delay_events: one copy per worker
+        work = Path(tempfile.mkdtemp(prefix="worker-", dir=folder / WORK_DIR))
+        copy_package(package, work / PACKAGE_DIR)
+        package = work / PACKAGE_DIR
+    _worker = _DayRunner(package, cfg, sim_id, reader)
+
+
+def _worker_days(days: list[date]) -> list[DayFiles]:
+    if _worker is None:
+        raise SimError("the simulation worker was not initialised")
+    return [_worker.day(day) for day in days]
+
+
+def _chunks(days: list[date], workers: int) -> list[list[date]]:
+    size = max(1, min(MAX_CHUNK_DAYS, math.ceil(len(days) / max(workers, 1))))
+    return [days[i : i + size] for i in range(0, len(days), size)]
+
+
+def _day_files(
+    folder: Path,
+    cfg: SimConfig,
+    sim_id: str,
+    reader: EventInputs | None,
+    days: list[date],
+    workers: int,
+) -> Generator[DayFiles]:
+    """The files of `days`, in day order: computed here, or by a pool of `workers` processes."""
+    chunks = _chunks(days, workers)
+    if workers <= 1 or len(chunks) <= 1:
+        runner = _DayRunner(folder / PACKAGE_DIR, cfg, sim_id, reader)
+        try:
+            for day in days:
+                yield runner.day(day)
+        finally:
+            runner.close()
+        return
+    work = folder / WORK_DIR
+    shutil.rmtree(work, ignore_errors=True)  # a crashed run's copies
+    work.mkdir()
+    pool = ProcessPoolExecutor(
+        max_workers=min(workers, len(chunks)),
+        # spawn, never fork: this process may hold DuckDB connections and threads
+        mp_context=multiprocessing.get_context("spawn"),
+        initializer=_worker_init,
+        initargs=(folder, cfg, sim_id, reader),
+    )
+    try:
+        for files in pool.map(_worker_days, chunks):  # in submission (= day) order
+            yield from files
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+        shutil.rmtree(work, ignore_errors=True)
+
+
 # ---- the run -------------------------------------------------------------------------------------
 def run_simulation(
-    cfg: SimConfig, *, events_reader: EventInputs | None = None, resume: bool = False
+    cfg: SimConfig,
+    *,
+    events_reader: EventInputs | None = None,
+    resume: bool = False,
+    workers: int | None = None,
 ) -> SimOutcome:
     """Simulate every calendar day of [start, end]. The caller passes the `EventInputs` reader for
-    `source: store` (`store_inputs.StoreEventInputs`, plan S8)."""
+    `source: store` (`store_inputs.LazyStoreEventInputs`, plan S8); with `workers` > 1 it is
+    pickled to each worker. `workers` None = `default_workers()`."""
     if cfg.end < cfg.start:
         raise SimError("simulate refused: --to is before --from")
     if cfg.source not in SOURCES:
@@ -277,6 +396,8 @@ def run_simulation(
             "source store needs an events reader and the extract section (linking, sender); "
             "the CLI builds the store-backed reader (plan S8)"
         )
+    if workers is not None and workers < 1:
+        raise SimError("simulate refused: --workers must be at least 1")
     ensure_package_allowed(cfg.package)  # MachineLockError before any table is read
     check_root(cfg.root, cfg.package)
     identity = sim_identity(cfg)
@@ -287,27 +408,20 @@ def run_simulation(
     folder.mkdir(parents=True, exist_ok=True)
     days = list(_days(cfg.start, cfg.end))
     _write(folder / SIM_FILE, {"sim_id": sim_id, **identity, "status": "running"})
-    package = _copy_once(cfg.package, folder)
+    _copy_once(cfg.package, folder)
 
-    ran = skipped = 0
-    data: ContractData | None = None
+    skip = {day for day in days if resume and _done(folder, sim_id, day)}
+    todo = [day for day in days if day not in skip]
+    n_workers = default_workers() if workers is None else workers
+    files = _day_files(folder, cfg, sim_id, events_reader, todo, n_workers)
+    ran = 0
     try:
         for day in days:
-            if resume and _done(folder, sim_id, day):
-                skipped += 1
+            if day in skip:
                 _log(folder, {"day": day.isoformat(), "status": "skipped"})
                 continue
-            events_step = None
-            if cfg.source == "store":
-                if data is not None:  # the table is rewritten: reopen after it
-                    data.close()
-                    data = None
-                events_step = write_delay_events(package, events_reader, cfg.extract, day)
-            if data is None:
-                data = ContractData(package)
-            run = run_daily_triage(data, day, cfg.options)
-            record = day_record(sim_id, run, events_step)
-            _write(folder / DIGESTS_DIR / f"{day.isoformat()}.json", digest_record(sim_id, run))
+            record, digest = next(files)
+            _write(folder / DIGESTS_DIR / f"{day.isoformat()}.json", digest)
             _write(folder / DAYS_DIR / f"{day.isoformat()}.json", record)
             ran += 1
             counts = {k: record[k] for k in DAY_COUNTS}
@@ -318,13 +432,12 @@ def run_simulation(
         _log(folder, {"status": "failed", "error": describe_error(exc)})
         raise
     finally:
-        if data is not None:
-            data.close()
+        files.close()
     _write(
         folder / SIM_FILE,
         {"sim_id": sim_id, **identity, "status": "done", "days": len(days)},
     )
-    return SimOutcome(sim_id=sim_id, folder=folder, days_run=ran, days_skipped=skipped)
+    return SimOutcome(sim_id=sim_id, folder=folder, days_run=ran, days_skipped=len(skip))
 
 
 # ---- compare -------------------------------------------------------------------------------------
@@ -437,6 +550,12 @@ def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
     p.add_argument(
         "--reading-key", help="PROVIDER/MODEL/PROMPT of the readings (needed for --source store)"
     )
+    p.add_argument(
+        "--workers",
+        type=int,
+        help="processes that run days in parallel (default SIM_WORKERS, else min(4, CPUs - 1)); "
+        "1 = serial. Never changes a result",
+    )
     p.set_defaults(func=_run)
 
     c = sub.add_parser("sim-compare", help="compare two simulations (aggregates only)")
@@ -476,25 +595,27 @@ def _run(args: argparse.Namespace) -> int:
         extract=extract,
         reading_key=args.reading_key if args.source == "store" else None,
     )
-    mail: MailStore | None = None
-    readings: ReadingsStore | None = None
+    reader: LazyStoreEventInputs | None = None
     try:
-        reader: EventInputs | None = None
         if args.source == "store" and key is not None:
+            mail_path = Path(args.mail_store).expanduser()
             readings_path = Path(args.readings_store).expanduser()
             if not readings_path.is_file():
                 raise SimError(f"simulate refused: no readings store at {readings_path}")
-            mail = MailStore.read_only(Path(args.mail_store).expanduser())
-            readings = ReadingsStore.read_only(readings_path)
-            reader = StoreEventInputs(mail, readings, key)
-        outcome = run_simulation(cfg, events_reader=reader, resume=args.resume)
+            # opened here once to refuse a missing or outdated store with its own message; the
+            # run reads through a lazy reader, which a worker process can take and open itself
+            MailStore.read_only(mail_path).close()
+            ReadingsStore.read_only(readings_path).close()
+            reader = LazyStoreEventInputs(mail_path, readings_path, key)
+        outcome = run_simulation(
+            cfg, events_reader=reader, resume=args.resume, workers=args.workers
+        )
     except (SimError, FileNotFoundError, MigrationError, EventsError) as exc:
         print(exc, file=sys.stderr)
         return 1
     finally:
-        for store in (mail, readings):
-            if store is not None:
-                store.close()
+        if reader is not None:
+            reader.close()
     print(
         f"sim {outcome.sim_id}: {outcome.days_run} days run, {outcome.days_skipped} skipped; "
         f"wrote {outcome.folder}"
