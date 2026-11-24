@@ -173,139 +173,283 @@ body {
   white-space: nowrap;
 }
 
-.auth-splash {
+/* ================================================================== sign-in screen
+   Iadi's LoginScreen (system/ui/src/styles/brand.css, 19 Nov 2026), unchanged but for the frame:
+   a page here (not a fixed overlay), and the real email + password form under the tagline. */
+.login-screen {
   position: relative;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
   overflow: hidden;
+  padding: 24px 16px 60px;
+  color: #eafff6;
   background:
-    radial-gradient(circle at 50% 38%, rgb(46 140 104 / 22%) 0, transparent 42%),
-    radial-gradient(circle at 50% 100%, #0f2a22 0, #07130f 70%);
-  color: #e8f5ef;
+    radial-gradient(700px 480px at 50% 42%, rgb(40 190 140 / 16%), transparent 70%),
+    radial-gradient(1200px 700px at 50% 120%, rgb(18 90 70 / 35%), transparent 70%),
+    #030907;
+  animation: login-in 0.6s ease both;
+}
+.login-screen.leaving {
+  animation: login-out 0.42s ease forwards;
+}
+@keyframes login-in {
+  from { opacity: 0; }
+}
+@keyframes login-out {
+  to { opacity: 0; transform: scale(1.04); filter: blur(4px); }
 }
 
-.auth-splash::before,
-.auth-splash::after {
+/* glowing arcs, like light leaking around curved glass */
+.login-arcs i {
   position: absolute;
-  border: 2px solid rgb(95 211 154 / 55%);
+  border: 1.5px solid rgb(70 230 190 / 55%);
   border-radius: 50%;
   box-shadow:
-    0 0 24px rgb(95 211 154 / 35%),
-    inset 0 0 24px rgb(95 211 154 / 15%);
-  content: "";
-  pointer-events: none;
+    0 0 28px rgb(40 220 180 / 35%),
+    inset 0 0 70px rgb(40 220 180 / 18%);
+  animation: login-drift 26s ease-in-out infinite alternate;
+}
+.login-arcs i:nth-child(1) {
+  width: 110vmax;
+  height: 110vmax;
+  top: -78vmax;
+  left: -52vmax;
+}
+.login-arcs i:nth-child(2) {
+  width: 90vmax;
+  height: 90vmax;
+  right: -62vmax;
+  bottom: -30vmax;
+  animation-duration: 32s;
+}
+.login-arcs i:nth-child(3) {
+  width: 70vmax;
+  height: 70vmax;
+  right: -50vmax;
+  bottom: -50vmax;
+  opacity: 0.7;
+  animation-duration: 22s;
+}
+.login-arcs i:nth-child(4) {
+  width: 60vmax;
+  height: 60vmax;
+  bottom: -52vmax;
+  left: -18vmax;
+  opacity: 0.55;
+  animation-duration: 30s;
+}
+@keyframes login-drift {
+  to { transform: rotate(8deg) translate(2vmax, 1vmax); }
 }
 
-.auth-splash::before {
-  top: -55vh;
-  left: -38vw;
-  width: 90vw;
-  height: 110vh;
-}
-
-.auth-splash::after {
-  right: -42vw;
-  bottom: -60vh;
-  width: 85vw;
-  height: 120vh;
-}
-
-.splash-card {
+.login-card {
   position: relative;
   z-index: 1;
   display: flex;
-  width: 100%;
-  max-width: 380px;
+  max-width: 440px;
   flex-direction: column;
   align-items: center;
   text-align: center;
 }
-
-.splash-mark {
-  display: block;
-  width: 116px;
-  height: 140px;
-  overflow: hidden;
-  margin-bottom: 18px;
-  filter: brightness(1.55) saturate(0.75) drop-shadow(0 0 16px rgb(95 211 154 / 70%));
+.login-butterfly {
+  width: min(300px, 64vw);
+  height: auto;
+  overflow: visible;
+}
+.login-butterfly .lb-base {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.login-butterfly .lb-halo {
+  fill: none;
+  stroke: rgb(79 227 176 / 32%);
+  stroke-width: 18;
+}
+.login-butterfly .lb-drop {
+  fill: #effff8;
+  filter: drop-shadow(0 0 8px rgb(110 255 200 / 70%));
+  animation: lb-drop 2.6s ease-in-out infinite;
+}
+.login-butterfly .lb-trace {
+  fill: none;
+  stroke-linecap: round;
+  stroke-dasharray: 10 90;
+  animation: lb-run 5.5s linear infinite;
+}
+.login-butterfly .lb-trace.glow {
+  stroke: #7dffd2;
+  stroke-width: 24;
+  opacity: 0.95;
+}
+.login-butterfly .lb-trace.core {
+  stroke: #ffffff;
+  stroke-width: 5;
+  filter: drop-shadow(0 0 6px #9dffe0);
+}
+.login-butterfly .lb-trace.echo {
+  stroke-dasharray: 4 96;
+  opacity: 0.55;
+  animation-delay: -2.75s;
+}
+@keyframes lb-run {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes lb-drop {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
 }
 
-.splash-mark img {
-  height: 140px;
-  width: auto;
-  max-width: none;
+.login-word {
+  margin-top: 26px;
+  color: #f2fff9;
+  font-size: 38px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 24px rgb(95 230 180 / 35%);
 }
-
-.splash-word {
-  margin: 0;
-  color: #f4fbf8;
-  font-size: 40px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-
-.splash-kicker {
-  margin-top: 4px;
-  color: #5fd39a;
-  font-size: 12px;
+.login-kicker {
+  margin-top: 10px;
+  color: #6ff0bf;
+  font-size: 11px;
   font-weight: 800;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
 }
-
-.splash-tagline {
-  margin: 18px 0 26px;
-  color: #f4fbf8;
-  font-size: 18px;
-  font-weight: 700;
+.login-tagline {
+  min-height: 2.8em;
+  margin-top: 22px;
+  color: #d9f3e9;
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.4;
+  animation: tagline-in 0.6s ease both;
+}
+@keyframes tagline-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+.login-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 14px 34px;
+  color: #032419;
+  font-size: 15px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #7af2c6, #2fcf98);
+  border-radius: 999px;
+  box-shadow:
+    0 0 0 1px rgb(150 255 215 / 40%) inset,
+    0 10px 34px rgb(47 207 152 / 35%),
+    0 0 60px rgb(47 207 152 / 20%);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.login-button:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 1px rgb(150 255 215 / 60%) inset,
+    0 14px 40px rgb(47 207 152 / 45%),
+    0 0 80px rgb(47 207 152 / 30%);
+}
+.login-button:focus-visible {
+  outline: 2px solid #b6ffe4;
+  outline-offset: 4px;
+}
+.login-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+  padding: 6px 14px 6px 6px;
+  background: rgb(255 255 255 / 4%);
+  border: 1px solid rgb(120 230 190 / 16%);
+  border-radius: 999px;
+}
+.login-user > span {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  color: #032419;
+  font-size: 10px;
+  font-weight: 800;
+  background: #8ff0c9;
+  border-radius: 50%;
+}
+.login-user small {
+  color: #b5d2c7;
+  font-size: 12px;
+}
+.login-user b {
+  color: #f2fff9;
+}
+.login-foot {
+  position: absolute;
+  bottom: 18px;
+  left: 0;
+  right: 0;
+  color: #7f9d93;
+  font-size: 11.5px;
+  text-align: center;
+}
+@media (max-width: 520px) {
+  .login-word { font-size: 30px; }
+  .login-tagline { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-arcs i,
+  .login-butterfly *,
+  .login-tagline {
+    animation: none !important;
+  }
 }
 
-.auth-splash .auth-form {
-  width: 100%;
+
+/* the real sign-in form on her dark screen */
+.login-form {
+  width: min(340px, 86vw);
+  margin-top: 8px;
   text-align: left;
 }
-
-.auth-splash .auth-field {
+.login-form .auth-field {
   color: #cfe9de;
 }
-
-.auth-splash .auth-field input {
+.login-form .auth-field input {
   color: #f4fbf8;
   background: rgb(255 255 255 / 6%);
-  border-color: rgb(255 255 255 / 18%);
+  border-color: rgb(255 255 255 / 22%);
 }
-
-.auth-splash .auth-button {
+.login-form .auth-field input:focus-visible,
+.login-form .login-button:focus-visible {
+  outline: 2px solid #b6ffe4;
+  outline-offset: 3px;
+}
+.login-form .login-button {
   align-self: center;
-  min-width: 170px;
-  margin-top: 10px;
-  padding: 0 26px;
-  color: #06251a;
-  background: #5fd39a;
-  border: 2px solid #b9f1d4;
-  border-radius: 999px;
-  box-shadow: 0 0 22px rgb(95 211 154 / 45%);
+  justify-content: center;
+  border: 0;
+  cursor: pointer;
 }
-
-.auth-splash .auth-button:hover {
-  background: #7fe0b0;
+.login-form .login-button:disabled {
+  opacity: 0.7;
+  cursor: progress;
 }
-
-.auth-splash .auth-field input:focus-visible,
-.auth-splash .auth-button:focus-visible {
-  outline-color: #b9f1d4;
-}
-
-.auth-splash .auth-error {
+.login-form .auth-error {
   color: #ffb4a9;
 }
-
-.auth-splash .auth-note {
+.login-screen .auth-note {
   color: #0d2a20;
   background: #cfeee0;
 }
-
-.splash-footer {
-  margin: 28px 0 0;
+.login-foot {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 0 16px;
   color: #9fc4b5;
-  font-size: 12px;
   line-height: 1.5;
 }

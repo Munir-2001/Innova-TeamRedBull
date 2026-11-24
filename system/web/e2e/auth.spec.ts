@@ -15,8 +15,9 @@ test("unauthenticated visitors are sent to the login page, in the app's look", a
   await page.goto("/");
   await expect(page).toHaveURL(/\/login\?callbackUrl=%2Fui(#.*)?$/);
   await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
-  await expect(page.locator(".splash-word")).toContainText("innova");
-  await expect(page.locator(".splash-mark img")).toBeVisible(); // Innova's butterfly, served without a session
+  await expect(page.locator(".login-word")).toContainText("innova");
+  await expect(page.locator(".login-butterfly")).toBeVisible(); // Iadi's glowing butterfly (inline SVG)
+  await expect(page.getByText(/no password/i)).toHaveCount(0); // the real sign-in, not her demo's
 });
 
 test("wrong password shows an error and stays on login", async ({ page }) => {
@@ -33,7 +34,7 @@ test("a planner lands on /ui with Today, Orders at risk and Customer deliveries,
   await expect(page.getByRole("heading", { level: 1, name: /Welcome back/ })).toBeVisible();
   await expect(page.getByTestId("current-role")).toHaveText("planner");
   const nav = page.getByRole("navigation", { name: "Main" });
-  await expect(nav.getByRole("link")).toHaveText(["Supplier follow-up", "Orders at risk", "Customer deliveries"]);
+  await expect(nav.locator("a b")).toHaveText(["Supplier follow-up", "Orders at risk", "Supplier analysis", "Customer deliveries"]);
   // a signed-in visit to the login page goes back to the app
   await page.goto("/login");
   await expect(page).toHaveURL(/\/ui(#.*)?$/);

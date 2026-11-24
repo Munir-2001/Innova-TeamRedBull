@@ -764,3 +764,57 @@ ul.itree-cols {
   font-size: 10px;
   font-weight: 650;
 }
+
+/* contrast (axe, WCAG AA 4.5:1) on the parts of her new design that fell short, light theme only;
+   the hue stays hers */
+.application:not(.theme-dark) .urgency-legend-toggle small {
+  color: #56635e;
+}
+.application:not(.theme-dark) .supplier-search kbd {
+  color: #56635e;
+}
+.application:not(.theme-dark) .urgency-badge.u-high {
+  color: #a9392e;
+}
+.application:not(.theme-dark) .urgency-badge.u-medium {
+  color: #85540a;
+}
+.application:not(.theme-dark) .rk-row .expected,
+.application:not(.theme-dark) .rk-row .expected small {
+  color: #a9392e;
+}
+.application:not(.theme-dark) .sb-head {
+  color: #5f6b66;
+}
+
+/* reduced motion: the floating heron stands still (it is also what lets a test click it) */
+@media (prefers-reduced-motion: reduce) {
+  .bf-launcher,
+  .bf-launcher *,
+  .heron *,
+  .bfly * {
+    animation: none !important;
+  }
+}
+.application:not(.theme-dark) .rk-row small,
+.application:not(.theme-dark) .rk-detail h4,
+.application:not(.theme-dark) .sb-row small,
+.application:not(.theme-dark) .erp-row small,
+.application:not(.theme-dark) .erp-row.head,
+.application:not(.theme-dark) .erp-needs,
+.application:not(.theme-dark) .itree small,
+.application:not(.theme-dark) .itree-needs,
+.application:not(.theme-dark) .itree-link,
+.application:not(.theme-dark) .sd-kpis small,
+.application:not(.theme-dark) .sd-product small {
+  color: #56635e;
+}
+.application:not(.theme-dark) .erp-status.late,
+.application:not(.theme-dark) .itree-outcome.late,
+.application:not(.theme-dark) .itree-shift.late,
+.application:not(.theme-dark) em.bad {
+  color: #a9392e;
+}
+.application:not(.theme-dark) .sb-trend .up {
+  color: #136b4b;
+}

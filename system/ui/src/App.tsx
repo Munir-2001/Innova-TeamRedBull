@@ -231,12 +231,19 @@ export default function App() {
               </label>
             )}
             <div className="text-size" role="group" aria-label={ti.textSize}>
-              <button onClick={() => stepZoom(-1)} disabled={zoom === ZOOMS[0]} aria-label={ti.smaller}>
-                A<sup>−</sup>
+              {/* the name is the sr-only text: a label unlike the visible "A−" fails WCAG 2.5.3 */}
+              <button onClick={() => stepZoom(-1)} disabled={zoom === ZOOMS[0]} title={ti.smaller}>
+                <span aria-hidden="true">
+                  A<sup>−</sup>
+                </span>
+                <span className="sr-only">{ti.smaller}</span>
               </button>
               <span>{Math.round(zoom * 100)}%</span>
-              <button onClick={() => stepZoom(1)} disabled={zoom === ZOOMS[ZOOMS.length - 1]} aria-label={ti.bigger}>
-                A<sup>+</sup>
+              <button onClick={() => stepZoom(1)} disabled={zoom === ZOOMS[ZOOMS.length - 1]} title={ti.bigger}>
+                <span aria-hidden="true">
+                  A<sup>+</sup>
+                </span>
+                <span className="sr-only">{ti.bigger}</span>
               </button>
             </div>
             <button className="theme-toggle" onClick={() => setTheme(theme === "light" ? "dark" : "light")} aria-label={theme === "light" ? ti.darkMode : ti.lightMode}>
@@ -252,8 +259,9 @@ export default function App() {
             </div>
             {data && (
               <div className="user-menu-wrap">
-                <button className="top-avatar" onClick={() => setUserMenu(!userMenu)} aria-haspopup="menu" aria-expanded={userMenu} aria-label={data.name}>
-                  {initials(data.name)}
+                <button className="top-avatar" onClick={() => setUserMenu(!userMenu)} aria-haspopup="menu" aria-expanded={userMenu} title={data.name}>
+                  <span aria-hidden="true">{initials(data.name)}</span>
+                  <span className="sr-only">{data.name}</span>
                 </button>
                 {userMenu && (
                   <div className="user-menu" role="menu">

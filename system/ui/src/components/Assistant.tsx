@@ -85,7 +85,7 @@ export function Assistant({ eventKey, day, lang, defaultDate }: { eventKey: stri
             <Icon name="close" size={16} />
           </button>
         </header>
-        <div className="bf-messages" ref={listRef} aria-live="polite" aria-busy={pending}>
+        <div className="bf-messages" ref={listRef} aria-live="polite" aria-busy={pending} tabIndex={0}>
           {messages.length === 0 && (
             <div className="bf-msg assistant">
               <span className="bf-mini">

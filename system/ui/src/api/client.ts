@@ -93,7 +93,22 @@ export async function errorOf(response: Response): Promise<ApiError> {
 
 type Params = Record<string, string | undefined>;
 
-async function call<T>(method: "GET" | "POST", path: string, params: Params, body?: unknown): Promise<T> {
+/**
+ * The calls still waiting for an answer. Sign-out waits for them: every answer that passes the
+ * web's proxy renews the session cookie, and one landing after the sign-out's deletion would sign
+ * the user back in. Each call ends within TIMEOUT_MS, so the wait is bounded.
+ */
+const inFlight = new Set<Promise<unknown>>();
+
+function call<T>(method: "GET" | "POST", path: string, params: Params, body?: unknown): Promise<T> {
+  const pending = send<T>(method, path, params, body);
+  inFlight.add(pending);
+  const done = () => inFlight.delete(pending);
+  pending.then(done, done);
+  return pending;
+}
+
+async function send<T>(method: "GET" | "POST", path: string, params: Params, body?: unknown): Promise<T> {
   const query = new URLSearchParams();
   for (const [name, value] of Object.entries(params)) if (value !== undefined) query.set(name, value);
   const qs = query.toString();
@@ -156,7 +171,11 @@ export const api = {
     call<AssignedUser>("POST", `/admin/users/${id}`, {}, body),
   /** Admin: one audit row with the old and the new role; never the caller's own role. */
   setRole: (id: number, role: string) => call<AssignedUser>("POST", `/admin/users/${id}/role`, {}, { role }),
-  signOut: () => call<{ ok: boolean }>("POST", "/sign-out", {}, {}),
+  /** After the calls still running (see `inFlight`), so no late answer renews the session. */
+  signOut: async () => {
+    await Promise.allSettled([...inFlight]);
+    return call<{ ok: boolean }>("POST", "/sign-out", {}, {});
+  },
 };
 export type Api = typeof api;
 

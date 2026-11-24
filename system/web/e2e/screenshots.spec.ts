@@ -14,8 +14,8 @@ const LANG = process.env.LANG_UI ?? (process.env.LANG === "en" ? "en" : "it");
 const SET = process.env.SCREENSHOT_SET ?? "presentation";
 const OUT = path.resolve(__dirname, "../../../docs/screenshots", LANG === "en" ? SET : `${SET}-it`);
 const L = {
-  it: { signIn: "Accedi", nav: "Principale", why: "Perché questa proposta?" },
-  en: { signIn: "Log in", nav: "Main", why: "Why this proposal?" },
+  it: { signIn: "Accedi", nav: "Principale", why: "Perché questa proposta?", heron: "Apri l'assistente Airone" },
+  en: { signIn: "Log in", nav: "Main", why: "Why this proposal?", heron: "Open the Airone assistant" },
 }[LANG === "en" ? "en" : "it"];
 const DAY = "2025-06-16";
 
@@ -42,12 +42,14 @@ test("screens", async ({ page }) => {
   await page.goto(`/ui#/events/announced-22?as_of=${DAY}`);
   await expect(page.getByTestId("links-count")).toBeVisible();
   await shot(page, "delay-event");
+  await page.getByRole("button", { name: L.heron }).click();
   await page.getByRole("button", { name: L.why }).click();
   await expect(page.getByTestId("assistant-answer")).toBeVisible();
   await page.getByTestId("assistant-answer").screenshot({ path: path.join(OUT, "assistant.png") });
 
   for (const [hash, name] of [
     [`#/orders?as_of=${DAY}`, "orders-at-risk"],
+    [`#/suppliers?as_of=${DAY}`, "supplier-analysis"],
     [`#/customers?as_of=${DAY}`, "customer-deliveries"],
     ["#/settings", "settings"],
   ] as const) {
