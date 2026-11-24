@@ -8,6 +8,7 @@ import { useLoad } from "./api/useLoad";
 import { fill, fmtDay } from "./format";
 import { ui as iadi } from "./i18n";
 import { ui } from "./labels";
+import { ConfirmationsPage } from "./pages/ConfirmationsPage";
 import { Customers } from "./pages/Customers";
 import { FollowUpPage } from "./pages/FollowUpPage";
 import type { PageProps } from "./pages/props";
@@ -23,19 +24,23 @@ import { ErrorState, Loading } from "./ui/States";
 type NavPage = Exclude<Page, "event">;
 
 /** The navigation, in this order; each entry only for a role whose `screens` (from the server) hold it. */
-const NAV: { page: NavPage; label: "today" | "risk" | "suppliers" | "customers" | "settings"; icon: string }[] = [
+type NavLabel = "today" | "risk" | "suppliers" | "confirmations" | "customers" | "settings";
+
+const NAV: { page: NavPage; label: NavLabel; icon: string }[] = [
   { page: "today", label: "today", icon: "mail" },
   { page: "orders", label: "risk", icon: "package" },
   { page: "suppliers", label: "suppliers", icon: "trophy" },
+  { page: "confirmations", label: "confirmations", icon: "clipboard" },
   { page: "customers", label: "customers", icon: "user" },
   { page: "settings", label: "settings", icon: "database" },
 ];
 
-const TITLE: Record<Page, "today" | "risk" | "suppliers" | "customers" | "settings"> = {
+const TITLE: Record<Page, NavLabel> = {
   today: "today",
   event: "today",
   orders: "risk",
   suppliers: "suppliers",
+  confirmations: "confirmations",
   customers: "customers",
   settings: "settings",
 };
@@ -68,6 +73,7 @@ function PageView(props: PageProps & { setCount: (page: NavPage) => (n: number) 
   if (page === "today" || page === "event") return <FollowUpPage {...props} onCountChange={props.setCount("today")} />;
   if (page === "orders") return <RiskPage {...props} onCountChange={props.setCount("orders")} />;
   if (page === "suppliers") return <SuppliersPage {...props} />;
+  if (page === "confirmations") return <ConfirmationsPage {...props} />;
   if (page === "customers") return <Customers {...props} />;
   return <Settings {...props} />;
 }

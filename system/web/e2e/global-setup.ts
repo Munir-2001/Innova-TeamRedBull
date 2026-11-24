@@ -1,5 +1,8 @@
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
+
+import { CONFIRMATIONS_STORE, DATA_DIR as SERVED_DIR } from "./paths";
 
 import { PASSWORD, USERS } from "./users";
 
@@ -26,6 +29,9 @@ export default function globalSetup() {
     );
   }
   agent(["innova-agent", "import", "--data-dir", DATA_DIR]);
+  // a fresh synthetic confirmations store on this run's package (the store is insert-only)
+  for (const file of [CONFIRMATIONS_STORE, `${CONFIRMATIONS_STORE}.wal`]) fs.rmSync(file, { force: true });
+  agent(["innova-agent", "confirmations", "seed-synthetic", "--data-dir", SERVED_DIR, "--out", CONFIRMATIONS_STORE]);
 }
 
 /** Read-only SQL against the test database (counts only), for audit assertions. */

@@ -1,11 +1,14 @@
-# App (steps 1, 2, 3, 8): runs export -> extract -> events -> score -> analytics in order and
-#   switches `current` only if all pass.
+# App (steps 1, 2, 3, 8): runs export -> extract -> events -> score -> confirmations -> analytics
+#   in order and switches `current` only if all pass.
 # Input -> output: nightly config -> a new contract package.
 # Called by: innova_agent/nightly/cli.py (make nightly).
-"""The nightly runner: export → extract → events → score → analytics, then an atomic switch of
-`current`. The `events` step runs only with `delay_events.source: store`: it rebuilds the
-package's `delay_events` from the stored readings (`s03_po_line/package_events.py`). With
-`source: export` (the default) the package is exactly the export's.
+"""The nightly runner: export → extract → events → score → confirmations → analytics, then an
+atomic switch of `current`. The `events` step runs only with `delay_events.source: store`: it
+rebuilds the package's `delay_events` from the stored readings (`s03_po_line/package_events.py`).
+With `source: export` (the default) the package is exactly the export's. The `confirmations`
+step runs only with a `confirmations:` section: it checks the stored order-confirmation readings
+against the night's package (or `current`) into `<stores.root>/confirmations.duckdb`
+(`s03_po_line/confirmations_nightly.py`) and never changes the package.
 
 Layout under `output_root`:
 
@@ -56,14 +59,22 @@ from steps.s01_email_in.mailbox import MailboxError
 from steps.s01_email_in.package import copy_package, replace_table
 from steps.s01_email_in.sqlguard import UnsafeSqlError
 from steps.s02_delay_event.extract import ExtractError, build_extractor, reading_key, run_extract
+from steps.s02_delay_event.readings_store import ReadingKey
+from steps.s03_po_line.confirmations_nightly import run_confirmations
 from steps.s03_po_line.package_events import EventInputs, EventsError, write_delay_events
 from steps.s08_supplier_score.score import ScoreError, run_score
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import ContractError, check_package
+from steps.shared.engine.schema import EngineConfig
 from steps.shared.llm.haiku import HaikuProvider
 from steps.shared.llm.provider import JsonExtractor
 from steps.shared.nightly.analytics import build_store
-from steps.shared.nightly.config import NightlyConfig, NightlyConfigError, ScoreConfig
+from steps.shared.nightly.config import (
+    ConfirmationsConfig,
+    NightlyConfig,
+    NightlyConfigError,
+    ScoreConfig,
+)
 from steps.shared.stores import originals
 from steps.shared.stores.catalog import CatalogStore
 from steps.shared.stores.lock import LOCK_FILE, RunLockedError, exclusive
@@ -513,6 +524,12 @@ def _run_locked(
         if "score" in steps and cfg.score is not None and package is not None:
             score_cfg, target = cfg.score, package
             step("score", lambda: _score(score_cfg, target, as_of))
+        checked = package if package is not None else previous
+        if cfg.confirmations is not None and checked is not None:
+            conf_cfg, conf_package = cfg.confirmations, checked
+            step(
+                "confirmations", lambda: _confirmations(cfg, conf_cfg, conf_package, as_of, run_id)
+            )
         if package is not None:
             step("analytics", lambda: build_store(package))
             step("swap", lambda: _swap(cfg, package))
@@ -569,6 +586,28 @@ def _events(
             own.params() != [linked.provider, linked.model, linked.prompt_version]
         )
     return counts
+
+
+def _confirmations(
+    cfg: NightlyConfig, conf: ConfirmationsConfig, package: Path, as_of: date, run_id: str
+) -> dict[str, Any]:
+    """The stored confirmation readings checked against the night's package (or `current`
+    when the night builds none), into `<stores.root>/confirmations.duckdb`. No LLM call."""
+    store = cfg.stores.confirmations
+    if store is None:  # the config refuses `confirmations` without stores.root
+        raise NightlyError("confirmations needs stores.root")
+    engine = EngineConfig() if conf.ship_days is None else EngineConfig(ship_days=conf.ship_days)
+    key = conf.reading_key
+    return run_confirmations(
+        store,
+        package,
+        as_of,
+        run_id=run_id,
+        synthetic=read_synthetic_flag(package / CONTRACT_MANIFEST) is True,
+        engine=engine,
+        readings=cfg.stores.readings,
+        reading_key=ReadingKey(key.provider, key.model, key.prompt_version) if key else None,
+    )
 
 
 def _score(score_cfg: ScoreConfig, package: Path, as_of: date) -> dict[str, Any]:

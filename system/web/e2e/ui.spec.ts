@@ -258,6 +258,30 @@ test.describe("system/ui behind the login", () => {
     await expect(page.getByTestId("links-count")).toBeVisible();
   });
 
+  test("Confirmations: the nightly check's verdicts in three tabs, PO vs confirmation values", async ({ page }) => {
+    await signIn(page, "planner");
+    const me = (await (await page.request.get("/api/ui/me")).json()) as { max_as_of: string };
+    const day = me.max_as_of;
+    type Confirmations = { available: boolean; counts: Record<string, number>; not_confirmation: number; items: { section: string; fields: string[] }[] };
+    const data = (await (await page.request.get(`/api/ui/confirmations?as_of=${day}`)).json()) as Confirmations;
+    // the synthetic store (global-setup): one order as ordered, four with one field off, one unclear
+    expect(data.available).toBe(true);
+    expect(data.counts).toEqual({ mismatched: 4, to_check: 1, matched: 1 });
+    expect(data.not_confirmation).toBe(1);
+    expect(data.items.flatMap((i) => i.fields).sort()).toEqual(["date", "item", "price", "quantity"]);
+    await page.goto(`/ui#/confirmations?as_of=${day}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Confirmations" })).toBeVisible();
+    const tabs = page.getByRole("tablist", { name: "Confirmation status" });
+    await expect(tabs.getByRole("tab", { name: /Mismatched/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator('tr[data-section="mismatched"]')).toHaveCount(4);
+    await expect(page.locator('tr[data-section="mismatched"] li[data-field="quantity"]')).toContainText("→");
+    expect(await violations(page)).toEqual([]);
+    await tabs.getByRole("tab", { name: /Matched/ }).click();
+    await expect(page.locator('tr[data-section="matched"]')).toHaveCount(1);
+    await tabs.getByRole("tab", { name: /To check/ }).click();
+    await expect(page.getByTestId("reason")).toContainText("order number");
+  });
+
   test("Settings (admin): users and roles", async ({ page }) => {
     await signIn(page, "admin");
     await page.goto("/ui#/settings");
@@ -302,7 +326,7 @@ test.describe("system/ui behind the login", () => {
     });
     page.on("pageerror", (e) => problems.push(`pageerror: ${e.message.slice(0, 200)}`));
     await signIn(page, "admin");
-    for (const hash of [`#/?as_of=${ANCHOR}`, `#/orders?as_of=${ANCHOR}`, `#/events/${EVENT}?as_of=${ANCHOR}`, `#/suppliers?as_of=${ANCHOR}`, `#/customers?as_of=${ANCHOR}`, "#/settings"]) {
+    for (const hash of [`#/?as_of=${ANCHOR}`, `#/orders?as_of=${ANCHOR}`, `#/events/${EVENT}?as_of=${ANCHOR}`, `#/suppliers?as_of=${ANCHOR}`, `#/confirmations?as_of=${ANCHOR}`, `#/customers?as_of=${ANCHOR}`, "#/settings"]) {
       await page.goto(`/ui${hash}`);
       await page.waitForLoadState("networkidle");
     }
@@ -313,7 +337,7 @@ test.describe("system/ui behind the login", () => {
     await signIn(page, "planner");
     const me = (await (await page.request.get("/api/ui/me")).json()) as { capabilities: string[]; name: string };
     expect(me.capabilities).toContain("act_on_events");
-    expect((me as unknown as { screens: string[] }).screens).toEqual(["today", "orders", "event", "suppliers", "customers"]);
+    expect((me as unknown as { screens: string[] }).screens).toEqual(["today", "orders", "event", "suppliers", "confirmations", "customers"]);
     expect(JSON.stringify(me)).not.toContain(USERS.planner.email);
   });
 });

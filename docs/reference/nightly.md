@@ -30,6 +30,7 @@ Everything the jobs write lives under `output_root`:
 | `current -> packages/<run_id>` | A relative symlink. **Point the app's `DATA_DIR` here**, and run `make reload-data` after each night |
 | `extraction/extract.duckdb` | The insert-only extraction store (§3), with `extract.readings: legacy` (the default) |
 | `<stores.root>/mail.duckdb`, `readings.duckdb`, `catalog.duckdb` | Our own stores (§3b), only when `stores.root` is set; may live outside `output_root` |
+| `<stores.root>/confirmations.duckdb` | Order-confirmation readings and their checks against the PO (§3c), only with a `confirmations:` section |
 | `logs/nightly.jsonl` | One JSON line per step: `run_id`, `as_of`, `step`, `status`, `seconds`, `counts` or `error` |
 
 **Order of work**
@@ -37,7 +38,7 @@ Everything the jobs write lives under `output_root`:
 1. The night's package is built in a new folder: by `export`, or, when only `score` runs, as a copy of `current`.
 2. `extract` reads the mail and writes to the store. It links against the new package, or against `current` when there is no new package.
 3. `events`, only with `delay_events.source: store` and a new package: rebuilds the package's `delay_events` from the stored readings (§3a). With `source: export` (the default) there is no `events` step and the package is the export's, byte for byte.
-4. `score` appends to the new package.
+4. `score` appends to the new package. Then `confirmations`, only with a `confirmations:` section: the stored confirmation readings checked against the new package (or `current` when the night builds none), into `confirmations.duckdb` (§3c); the package is not changed.
 5. `analytics` writes the app's analytics store next to the package (§1a).
 6. The package is checked with the contract reader (`check_package`), and the store must open (`DataStore`).
 7. `current` is replaced by `os.replace` of a fresh symlink. This is atomic on POSIX.
@@ -238,6 +239,27 @@ The order matters: a `source: store` night whose stores hold mail but no reading
 If a v2 night already ran before the import, the import needs a fresh `stores.root` (an empty folder): the store is never edited and no row is deleted. Ask the owner before doing that on real files. `DRY_RUN=1` runs the same check, prints `emails_conflicting_id` and `emails_already_stored_by_nightly`, and exits 1 like the real run when either is not 0.
 
 An import batch is (source file, run, reading key). The same file and run under the same key is refused once its batch row is written; under a corrected provider / model / prompt it is imported again as another key (the mail is skipped, the rows under the wrong key stay: insert-only). An interrupted import has no batch row and is simply run again.
+
+## 3c. `confirmations`: order confirmations checked against the PO (#53, 24 Nov 2026)
+
+Code: `steps/s03_po_line/confirmations_nightly.py` (the step), `confirmations_store.py` (the store), `confirmation_bridge.py` and `confirmation_check.py` (the rules, unchanged). No LLM call: the step only compares readings that are already stored.
+
+**Reads:** `confirmation_readings` of `<stores.root>/confirmations.duckdb` (the PDF reader's `ConfirmationReading` per email, keyed by mail store `email_id`, model and prompt version; stored by `innova-agent confirmations import-reading` from a reader file, later by the reader itself), the night's `po_lines` (read-only), and, with `confirmations.reading_key`, the readings store (counts only).
+
+**Writes:** `confirmation_checks`, insert-only: one row per document of a reading under `CHECK_VERSION` (status checked / to_check / not_confirmation, reason, the order found and its supplier, verdict, the fields that differ, the check's result as JSON without email quotes, run id, package export date, synthetic mark).
+
+**Rules:**
+- Only emails sent on or before `as_of` (Rome date, as the events step); a confirmation is never matched to PO lines ordered after its email (`KnownBy`).
+- A failed reading or one without documents is one `to_check` row (`reading_<status>`, `no_documents`).
+- Idempotent: a reading already checked under `CHECK_VERSION` is skipped; bump the version when the rules change and the next night checks everything again beside the old rows.
+- The email's sender accounts are not passed to the bridge: every supplier's order of the number counts, the bridge's choice by items applies.
+- `confirmation_emails` / `confirmation_emails_not_read`: with `reading_key`, the emails the LLM reading classed `order_confirmation` and those still without a PDF reading.
+
+**Counts** (journal and catalog): `readings`, `already_checked`, `checked_now`, `documents`, `status_*`, `verdict_*`, `mismatch_<field>` (quantity, price, date, item, line, po).
+
+**The app** reads the store at `CONFIRMATIONS_STORE` (read-only, machine lock by the rows' synthetic mark): `GET /ui/confirmations?as_of`, the Confirmations list (Mismatched / To check / Matched). Unset = an empty list.
+
+**Alone:** `innova-agent confirmations check --store S --package DIR [--as-of D] [--readings R --reading-key provider/model/prompt]`; `innova-agent confirmations seed-synthetic --data-dir DIR --out S` builds the synthetic store of the e2e run.
 
 ## 4. `score`: weekly risk scores
 

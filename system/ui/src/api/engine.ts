@@ -16,7 +16,7 @@ export type Confidence = "high" | "medium" | "low";
 export type DraftUse = "draft_copied" | "draft_opened";
 
 /** The app's screens; the server decides which a role may open (`screens`) and enforces it. */
-export type Screen = "today" | "orders" | "event" | "suppliers" | "customers" | "settings";
+export type Screen = "today" | "orders" | "event" | "suppliers" | "confirmations" | "customers" | "settings";
 
 export type Me = {
   name: string;
@@ -334,3 +334,46 @@ export type SupplierRow = {
   reason: Localized;
 };
 export type SuppliersResponse = { as_of: string; total: number; items: SupplierRow[] };
+
+/** Order confirmations checked against the PO by the nightly (`GET /api/ui/confirmations`, #53). */
+export type ConfirmationSection = "mismatched" | "matched" | "to_check";
+/** quantity | price | date | item | line (a missing or extra line) | po (the order was not found) */
+export type ConfirmationField = "quantity" | "price" | "date" | "item" | "line" | "po";
+
+export type ConfirmationDifference = {
+  field: ConfirmationField | string;
+  kind: string;
+  severity: string;
+  po_line_no: number[];
+  po_value: string;
+  confirmed_value: string;
+  delta: string;
+  days_late: number | null;
+};
+
+export type ConfirmationRow = {
+  id: string;
+  sent_date: string;
+  section: ConfirmationSection;
+  /** why it was not compared (to_check), a code */
+  reason: string | null;
+  po_number: string | null;
+  supplier: string | null;
+  verdict: string | null;
+  severity: string | null;
+  fields: string[];
+  differences: ConfirmationDifference[];
+  n_ok: number | null;
+  n_unknown: number | null;
+  notes: string[];
+};
+
+export type ConfirmationsResponse = {
+  as_of: string;
+  /** false: the server has no confirmations store */
+  available: boolean;
+  check_version: string;
+  counts: Record<ConfirmationSection, number>;
+  not_confirmation: number;
+  items: ConfirmationRow[];
+};
