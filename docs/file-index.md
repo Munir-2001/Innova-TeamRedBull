@@ -7,7 +7,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | Home | Files |
 |---|---|
 | [Step 01 · Email in](#step-01--email-in) | 13 |
-| [Step 02 · Delay event](#step-02--delay-event) | 23 |
+| [Step 02 · Delay event](#step-02--delay-event) | 24 |
 | [Step 03 · PO line](#step-03--po-line) | 17 |
 | [Step 04 · New date](#step-04--new-date) | 6 |
 | [Step 05 · Stock and other supply](#step-05--stock-and-other-supply) | 8 |
@@ -18,7 +18,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 10 · Planner decides](#step-10--planner-decides) | 57 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 100 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 91 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 92 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
 | [Docs and results](#docs-and-results) | 88 |
 
@@ -45,8 +45,8 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
 | [`steps/s02_delay_event/README.md`](../steps/s02_delay_event/README.md) | Step 2 file: page, walkthrough or pipeline code | — | — |
-| [`steps/s02_delay_event/__init__.py`](../steps/s02_delay_event/__init__.py) | Step 2 file: page, walkthrough or pipeline code | — | `originals_cli.py`, `steps/s02_delay_event/clean.py`, `steps/s02_delay_event/confirmation_verify.py` (+8) · reached from: CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
-| [`steps/s02_delay_event/clean.py`](../steps/s02_delay_event/clean.py) | Cleans each extracted line: dates, quantities, PO references | [`test_nightly_clean.py`](../system/agent/tests/test_nightly_clean.py) | `nightly/readings_import.py`, `steps/s02_delay_event/extract.py`, `steps/s03_po_line/delay_events.py` (+1) · reached from: CLI `innova-agent` (make targets) |
+| [`steps/s02_delay_event/__init__.py`](../steps/s02_delay_event/__init__.py) | Step 2 file: page, walkthrough or pipeline code | — | `originals_cli.py`, `steps/s02_delay_event/clean.py`, `steps/s02_delay_event/confirmation_verify.py` (+9) · reached from: CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`steps/s02_delay_event/clean.py`](../steps/s02_delay_event/clean.py) | Cleans each extracted line: dates, quantities, PO references | [`test_nightly_clean.py`](../system/agent/tests/test_nightly_clean.py) | `nightly/readings_import.py`, `steps/s02_delay_event/extract.py`, `steps/s02_delay_event/thread_context.py` (+2) · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s02_delay_event/confirmation_verify.py`](../steps/s02_delay_event/confirmation_verify.py) | Checks each value read from a confirmation PDF against its own row of the text layer (not wired yet) | [`test_confirmation_verify.py`](../system/agent/tests/test_confirmation_verify.py) | `confirmation_cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s02_delay_event/extract.py`](../steps/s02_delay_event/extract.py) | The LLM reads each new email and stores delay events, insert-only | [`test_nightly_extract.py`](../system/agent/tests/test_nightly_extract.py) | `nightly/runner.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s02_delay_event/labels/__init__.py`](../steps/s02_delay_event/labels/__init__.py) | Step 2 file: page, walkthrough or pipeline code | — | `steps/s02_delay_event/labels/metrics.py`, `steps/s02_delay_event/labels/read.py`, `steps/s02_delay_event/labels/report.py` (+1) · reached from: CLI `innova-agent` (make targets) |
@@ -54,12 +54,13 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`steps/s02_delay_event/labels/read.py`](../steps/s02_delay_event/labels/read.py) | Loads the labelling sheets and the key | — | `labels/cli.py`, `steps/s02_delay_event/labels/score.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s02_delay_event/labels/report.py`](../steps/s02_delay_event/labels/report.py) | Writes label_score.md and label_score.csv | — | `labels/cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s02_delay_event/labels/score.py`](../steps/s02_delay_event/labels/score.py) | Compares extraction with the labels, into aggregate records | [`test_label_score.py`](../system/agent/tests/test_label_score.py) | `labels/cli.py`, `steps/s02_delay_event/labels/report.py` · reached from: CLI `innova-agent` (make targets) |
-| [`steps/s02_delay_event/llm_v3.py`](../steps/s02_delay_event/llm_v3.py) | The extraction prompt and output schema (prompt v3, ported from silver) | — | `nightly/link_replay.py`, `nightly/readings_import.py`, `steps/s02_delay_event/clean.py` (+4) · reached from: CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`steps/s02_delay_event/llm_v3.py`](../steps/s02_delay_event/llm_v3.py) | The extraction prompt and output schema (prompt v3, ported from silver) | — | `nightly/link_replay.py`, `nightly/readings_import.py`, `steps/s02_delay_event/clean.py` (+5) · reached from: CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s02_delay_event/migrations/readings/0001_readings.sql`](../steps/s02_delay_event/migrations/readings/0001_readings.sql) | Step 2 file: page, walkthrough or pipeline code | — | — |
 | [`steps/s02_delay_event/readings_store.py`](../steps/s02_delay_event/readings_store.py) | LLM readings keyed by provider, model and prompt version, insert-only; readings_latest view; written by extract with readings: v2 | [`test_readings_store.py`](../system/agent/tests/test_readings_store.py) | `nightly/cli.py`, `nightly/readings_import.py`, `nightly/simulate.py` (+3) · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s02_delay_event/store.py`](../steps/s02_delay_event/store.py) | The extraction store: a DuckDB file keyed by message-id, insert-only | — | `steps/s02_delay_event/extract.py` · reached from: CLI `innova-agent` (make targets) |
+| [`steps/s02_delay_event/thread_context.py`](../steps/s02_delay_event/thread_context.py) | Step 2 file: page, walkthrough or pipeline code | — | `steps/s02_delay_event/extract.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s02_delay_event/walkthrough.yaml`](../steps/s02_delay_event/walkthrough.yaml) | Step 2 file: page, walkthrough or pipeline code | — | — |
-| [`steps/shared/llm/haiku.py`](../steps/shared/llm/haiku.py) | Cloud provider (Haiku, Messages API) behind the consent guard; counts only, no text in logs | [`test_haiku_provider.py`](../system/agent/tests/test_haiku_provider.py) | `agents/base.py`, `agents/factory.py`, `agents/intake.py` (+2) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`steps/shared/llm/haiku.py`](../steps/shared/llm/haiku.py) | Cloud provider (Haiku, Messages API) behind the consent guard; counts only, no text in logs | [`test_haiku_provider.py`](../system/agent/tests/test_haiku_provider.py) | `agents/base.py`, `agents/factory.py`, `agents/intake.py` (+3) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/shared/llm/provider.py`](../steps/shared/llm/provider.py) | Provider interface, the fake provider for tests, the Ollama provider, and the PDF extractor protocol with its fake | [`test_llm_provider.py`](../system/agent/tests/test_llm_provider.py) | `agents/analysis.py`, `agents/email.py`, `agents/factory.py` (+18) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/agent/src/innova_agent/agents/intake.py`](../system/agent/src/innova_agent/agents/intake.py) | Intake agent around the confirmation reader (not wired yet); counts only and a hash of the PDFs in the audit row | [`test_intake_agent.py`](../system/agent/tests/test_intake_agent.py) | package marker · reached from: Order confirmations (not wired yet) |
 | [`system/agent/src/innova_agent/labels/cli.py`](../system/agent/src/innova_agent/labels/cli.py) | The innova-agent label-score command | — | `cli.py` · reached from: CLI `innova-agent` (make targets) |
@@ -267,7 +268,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | File | Role | Tests | Imported by / entry point |
 |---|---|---|---|
-| [`steps/__init__.py`](../steps/__init__.py) | Marks steps/ as the pipeline package | — | `steps/confirmations/normalize.py`, `steps/confirmations/prompt.py`, `steps/confirmations/read.py` (+72) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`steps/__init__.py`](../steps/__init__.py) | Marks steps/ as the pipeline package | — | `steps/confirmations/normalize.py`, `steps/confirmations/prompt.py`, `steps/confirmations/read.py` (+73) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/confirmations/__init__.py`](../steps/confirmations/__init__.py) | Order confirmations (not wired yet): read supplier confirmation PDFs, separate from the delays | — | `steps/confirmations/normalize.py`, `steps/confirmations/prompt.py`, `steps/confirmations/read.py` (+1) · reached from: Order confirmations (not wired yet) |
 | [`steps/confirmations/normalize.py`](../steps/confirmations/normalize.py) | Order confirmations: numbers, dates, order references, reference labels (customer / supplier), units, Innova item shape and date kind from the label | [`test_confirmations_normalize.py`](../system/agent/tests/test_confirmations_normalize.py) | `steps/confirmations/read.py`, `steps/confirmations/schema.py`, `steps/s03_po_line/confirmation_bridge.py` · reached from: Order confirmations (not wired yet) |
 | [`steps/confirmations/prompt.py`](../steps/confirmations/prompt.py) | Order confirmations: prompt conf-v3 (system instructions and user text) | — | `steps/confirmations/read.py` · reached from: Order confirmations (not wired yet) |
@@ -492,6 +493,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/tests/test_stock_run.py`](../system/agent/tests/test_stock_run.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_settings.py`](../system/agent/tests/test_stock_settings.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_tools.py`](../system/agent/tests/test_stock_tools.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_thread_context.py`](../system/agent/tests/test_thread_context.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_working_days_engine.py`](../system/agent/tests/test_working_days_engine.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/tools_helpers.py`](../system/agent/tests/tools_helpers.py) | Test helper: shared fixture package for tool tests | — | — |
 | [`system/web/e2e/global-setup.ts`](../system/web/e2e/global-setup.ts) | e2e setup: fresh test DB and one user per role | — | — |
