@@ -112,6 +112,14 @@ delay_events:
   source: export
   # reading_key: {provider: ollama, model: qwen2.5:14b, prompt_version: v3}
 
+# Order confirmations (#53): the stored PDF readings (confirmations.duckdb under stores.root;
+# `innova-agent confirmations import-reading`) checked against the night's PO lines, no LLM
+# call. Needs stores.root; the reading key only counts the emails the LLM classed as
+# confirmations that still have no PDF reading. Off when the section is absent.
+# confirmations:
+#   ship_days: 3          # default: the engine's setting
+#   reading_key: {provider: ollama, model: qwen2.5:14b, prompt_version: v3pdf}
+
 score:
   model_card: <path/to/risk_v2/card.json>   # see docs/reference/nightly.md, "Model card"
   scored_by: tuned_train_only               # tuned_train_only | v2_final_in_sample

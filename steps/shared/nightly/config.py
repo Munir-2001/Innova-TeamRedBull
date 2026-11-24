@@ -340,6 +340,10 @@ class StoresConfig(_Strict):
     def catalog(self) -> Path | None:
         return self._file("catalog.duckdb")
 
+    @property
+    def confirmations(self) -> Path | None:
+        return self._file("confirmations.duckdb")
+
 
 class DelayEventsConfig(_Strict):
     """Where the package's `delay_events` come from.
@@ -358,6 +362,20 @@ class DelayEventsConfig(_Strict):
     )
 
 
+class ConfirmationsConfig(_Strict):
+    """The `confirmations` step (s03_po_line/confirmations_nightly.py): stored order-confirmation
+    readings checked against the PO into `<stores.root>/confirmations.duckdb`. No LLM call;
+    the check's rules and thresholds are the check's own defaults."""
+
+    ship_days: int | None = Field(
+        default=None, ge=0, description="ship date -> arrival; default: the engine's setting"
+    )
+    reading_key: ReadingKeyConfig | None = Field(
+        default=None,
+        description="the LLM readings that class an email as a confirmation (counts only)",
+    )
+
+
 class NightlyConfig(_Strict):
     output_root: Path
     log_file: Path | None = None
@@ -367,6 +385,9 @@ class NightlyConfig(_Strict):
     score: ScoreConfig | None = None
     delay_events: DelayEventsConfig = Field(default_factory=DelayEventsConfig)
     stores: StoresConfig = Field(default_factory=StoresConfig)
+    confirmations: ConfirmationsConfig | None = Field(
+        default=None, description="check the stored confirmation readings (needs stores.root)"
+    )
     originals_registry: Path | None = Field(
         default=None, description="REGISTRY.json verified before every night (unset: no check)"
     )
@@ -382,6 +403,8 @@ class NightlyConfig(_Strict):
                 raise ValueError("delay_events.source store needs extract.readings v2")
             if self.delay_events.reading_key is None:
                 raise ValueError("delay_events.source store needs delay_events.reading_key")
+        if self.confirmations is not None and self.stores.root is None:
+            raise ValueError("confirmations needs stores.root")
         return self
 
     @property

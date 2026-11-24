@@ -6,8 +6,8 @@
 
 `originals register --registry R [--class C] [--replace] PATH…` hashes the files and adds them;
 `originals verify --registry R` re-hashes every registered file and exits 1 on any problem,
-printing path and kind only. `stores info --store catalog|mail|readings PATH` prints the version and
-row counts of a store, never its rows.
+printing path and kind only. `stores info --store catalog|mail|readings|confirmations PATH`
+prints the version and row counts of a store, never its rows.
 """
 
 import argparse
@@ -16,6 +16,7 @@ from pathlib import Path
 
 from steps.s01_email_in import mail_store
 from steps.s02_delay_event import readings_store
+from steps.s03_po_line import confirmations_store
 from steps.shared.stores import catalog, originals
 from steps.shared.stores.core import open_read_only, store_version, table_counts
 
@@ -23,6 +24,7 @@ STORES = {
     catalog.NAME: catalog.TABLES,
     mail_store.NAME: mail_store.TABLES,
     readings_store.NAME: readings_store.TABLES,
+    confirmations_store.NAME: confirmations_store.TABLES,
 }
 
 

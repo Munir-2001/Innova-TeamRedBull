@@ -443,6 +443,7 @@ def build_parser() -> argparse.ArgumentParser:
     ea.set_defaults(func=_eval_assistant)
 
     from innova_agent.confirmation_cli import add_parser as add_confirmation_check
+    from innova_agent.confirmations_cli import add_parser as add_confirmations
     from innova_agent.evidence.cli import add_parser as add_evidence
     from innova_agent.labels.cli import add_parser as add_label_score
     from innova_agent.nightly.cli import add_parser as add_nightly
@@ -458,6 +459,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_readings_import(sub)
     add_simulate(sub)
     add_confirmation_check(sub)
+    add_confirmations(sub)
     add_originals(sub)
 
     return parser
