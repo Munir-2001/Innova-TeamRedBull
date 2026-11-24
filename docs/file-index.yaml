@@ -157,6 +157,8 @@ overrides:
   system/agent/tests/test_trace_doc.py: {home: run-and-deploy, role: "follow-one-email equals a fresh trace; every function it names exists"}
   .github/workflows/docs-check.yml: {home: run-and-deploy, role: "GitHub Actions: the docs checks (step-docs, trace) and the real-data guard, no Docker"}
   docs/setup.md: {home: docs-and-results, role: "Setup guide: laptop quick start, databases, live data on silver, troubleshooting"}
+  docs/evidence/numbers-register-2026-11-25.md: {home: docs-and-results, role: "Numbers register 25 Nov, masked copy: every slide number with script, source, range, caveat, issue"}
+  docs/evidence/planner-test-script.md: {home: docs-and-results, role: "Planner test (#15): tasks on the new UI, timing, decisions vs proposal, results template"}
   system/agent/scripts/check_no_real_data.py: {home: run-and-deploy, role: "Real-data guard (pre-commit + CI): data files, /Users/ paths, accounts, order codes, emails, sender tokens; never prints a value"}
   system/agent/scripts/synthetic_codes.txt: {home: run-and-deploy, role: "Registry of the invented codes the repo may carry (read by the real-data guard)"}
   system/agent/scripts/profile_env.py: {home: run-and-deploy, role: "Reads profiles/<name>.yaml for the Makefile (flat KEY: value, allowed keys only)"}
