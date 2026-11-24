@@ -818,3 +818,8 @@ ul.itree-cols {
 .application:not(.theme-dark) .sb-trend .up {
   color: #136b4b;
 }
+a.sd-product .urgency-badge {
+  flex-direction: row;
+  justify-self: end;
+  white-space: nowrap;
+}

@@ -155,7 +155,7 @@ export function productionRows(links: ImpactLink[], descriptions?: Descriptions)
 export function analysisFrom(detail: EventDetail, links: ImpactLink[], descriptions?: Descriptions): ImpactAnalysis {
   const { event } = detail;
   const component: PoLineRef = {
-    po_line: [event.po_line.a, event.po_line.s, event.po_line.n, event.po_line.r].join(" / "),
+    po_line: [event.po_line.a, event.po_line.s, event.po_line.n, event.po_line.r].filter(Boolean).join(" / "),
     erp_doc: [event.po_line.n, event.po_line.r].join("/"),
     item: event.item ?? "—",
     description: describe(event.item, descriptions) ?? "",

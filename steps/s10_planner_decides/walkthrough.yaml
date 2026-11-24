@@ -1,7 +1,7 @@
 step: 10
 title: Planner decides
-summary: Shows Today and the event detail; the planner accepts, edits or rejects, and every decision goes
-  to the audit log.
+summary: Shows Supplier follow-up and the opened case; the planner accepts, edits or rejects, and every
+  decision goes to the audit log.
 main:
   path: system/agent/src/innova_agent/api/events.py
   symbol: event_decision
@@ -11,7 +11,7 @@ inputs:
 - The planner's accept / edit / reject, or a draft copy / open
 - The day list and the audit log
 outputs:
-- API `GET /ui/events`, `GET /ui/events/{key}`, `/links`, `/draft` → the Today and event detail screens
+- API `GET /ui/events`, `GET /ui/day-decisions`, `GET /ui/events/{key}`, `/links`, `/draft` → Supplier follow-up and the opened case
 - API `POST /ui/events/{key}/assistant` → an answer whose every number comes from a tool
 - One `audit_log` row each
 entries:
@@ -22,12 +22,12 @@ entries:
   test: system/agent/tests/test_api_events.py::test_cards_equal_the_daily_run
   produces: /ui/events
 - order: 2
-  description: 'Today (system/ui): the day''s items by planner group in the engine''s priority order,
-    with the counts by urgency.'
-  path: system/ui/src/pages/Today.tsx
-  symbol: Today
-  test: system/web/e2e/ui.spec.ts::Today shows the engine's items of the day, group by group, with their
-    marks
+  description: 'Supplier follow-up (system/ui, Iadi''s page): the day''s items in the engine''s priority
+    order, in her to do / waiting / resolved tabs taken from the decision log.'
+  path: system/ui/src/pages/FollowUpPage.tsx
+  symbol: FollowUpPage
+  test: system/web/e2e/ui.spec.ts::Supplier follow-up shows the engine's items of the day in Iadi's tabs,
+    with their marks
 - order: 3
   description: 'Assistant: rule-based answers to why, what if and which customers, every number from a
     tool.'
@@ -35,8 +35,8 @@ entries:
   symbol: answer
   test: system/agent/tests/test_assistant.py::test_why_states_urgency_action_and_numbers_from_the_tools
 - order: 4
-  description: 'Decision box on the event detail (system/ui): accept, edit or reject the proposal.'
-  path: system/ui/src/pages/EventDetail.tsx
+  description: 'Decision box on the opened case (system/ui): accept, edit or reject the proposal.'
+  path: system/ui/src/pages/CaseExtras.tsx
   symbol: DecisionBox
   test: 'system/web/e2e/ui.spec.ts::an event opens with its impact tree and no draft call; accept adds
     one decision row by the signed-in user'

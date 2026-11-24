@@ -52,7 +52,7 @@ export function EventFacts({ detail, lang, number }: { detail: Detail; lang: Lan
           <span className="detail-label">
             {number} · {t.summary}
           </span>
-          <h2>{[event.po_line.a, event.po_line.s, event.po_line.n, event.po_line.r].join(" / ")}</h2>
+          <h2>{[event.po_line.a, event.po_line.s, event.po_line.n, event.po_line.r].filter(Boolean).join(" / ")}</h2>
         </div>
       </div>
       <dl className="email-meta event-facts">
