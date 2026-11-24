@@ -13,7 +13,9 @@ comparison is `check_confirmation`, unchanged.
 Per document of the reading:
 1. not usable (`usable == False`): never compared. `not_a_confirmation` -> `not_confirmation`;
    any other reason (`codes_missing`, `values_not_in_pdf`, `no_text`, `no_lines`) -> `to_check`
-   with that reason.
+   with that reason. A usable document whose values were not checked against the PDF text
+   (`values_checked == False`, e.g. a reading from another source) -> `to_check`,
+   `values_not_checked`: step 5 tells the check they were.
 2. Innova's order number not chosen by the reader (`order_ref_source` ambiguous / none, or no
    readable number) -> `to_check`, `po_ref_unclear`.
 3. the order: number and series from `order_ref` (series compared with upper(trim()); a
@@ -158,6 +160,8 @@ def _check_document(
         if doc.unusable_reason == "not_a_confirmation":
             return not_compared("not_confirmation", "not_a_confirmation")
         return not_compared("to_check", doc.unusable_reason or "not_usable")
+    if not doc.values_checked:
+        return not_compared("to_check", "values_not_checked")
     ref = doc.order_ref
     if doc.order_ref_source in ("ambiguous", "none") or ref is None or not ref.number:
         return not_compared("to_check", "po_ref_unclear")
@@ -330,6 +334,10 @@ class ContractPoSource:
     def __init__(self, index: PackageIndex, prices: Mapping[tuple[str, str, str, str], float]):
         self.index = index
         self.prices = prices
+        # order number -> its (year, number) keys, so a lookup does not scan every order
+        self.by_number: dict[int, list[tuple[str, int]]] = {}
+        for key in index.by_order:
+            self.by_number.setdefault(key[1], []).append(key)
 
     @classmethod
     def load(cls, data_dir: Path) -> "ContractPoSource":
@@ -344,10 +352,10 @@ class ContractPoSource:
 
     def orders(self, n: int, years: Collection[int] | None) -> list[OrderRow]:
         out: dict[OrderKey, str] = {}
-        for (a, number), lines in self.index.by_order.items():
-            if number != n or (years is not None and not (a.isdigit() and int(a) in years)):
+        for a, number in self.by_number.get(n, []):
+            if years is not None and not (a.isdigit() and int(a) in years):
                 continue
-            for line in lines:
+            for line in self.index.by_order[(a, number)]:
                 out.setdefault((line.a, line.s, line.n), line.supplier)
         return [(a, s, n_, sup) for (a, s, n_), sup in out.items()]
 

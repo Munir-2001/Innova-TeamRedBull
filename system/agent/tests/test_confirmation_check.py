@@ -863,3 +863,90 @@ def test_parse_date(text: str, expected: date | None) -> None:
 )
 def test_base_code(code: str | None, expected: str) -> None:
     assert base_code(code) == expected
+
+
+# --- several PO lines of one item confirmed as one line (bridge question 1) ---------------------
+
+TWO_OF_A = (
+    PoConfirmLine(3, "KA-100", 10, 2.00, None, D1),
+    PoConfirmLine(4, "KA-100", 36, 2.00, None, D2),
+)
+
+
+@pytest.mark.parametrize(
+    ("qty", "verdict", "kinds"),
+    [
+        pytest.param(46, "matched", [], id="sum_confirmed"),
+        pytest.param(40, "mismatch", ["quantity"], id="short_by_6_is_one_quantity_mismatch"),
+    ],
+)
+def test_po_lines_of_one_item_confirmed_as_one_line_are_summed(
+    qty: float, verdict: str, kinds: list[str]
+) -> None:
+    res = check_confirmation([_with(A, quantity=qty, delivery_date=D1)], TWO_OF_A)
+    assert res.verdict == verdict
+    assert [m.kind for m in res.mismatches] == kinds
+    (check,) = [c for c in res.checks if c.field == "Quantity"]
+    assert (check.po_line, check.po_value) == ("PO lines 3+4", "46")
+    assert any("confirmed as one line" in n for n in res.notes)
+    if kinds:
+        assert (res.mismatches[0].po_line_no, res.mismatches[0].delta) == ((3, 4), "-6 pcs")
+
+
+def test_summed_po_lines_compare_the_earliest_requested_date() -> None:
+    res = check_confirmation([_with(A, quantity=46, delivery_date=D2)], TWO_OF_A)
+    (m,) = res.mismatches
+    assert (m.kind, m.days_late, m.po_line_no) == ("date", 7, (3, 4))
+
+
+def test_summed_po_lines_with_different_prices_leave_the_price_unchecked() -> None:
+    po = (TWO_OF_A[0], replace(TWO_OF_A[1], unit_price=2.20))
+    res = check_confirmation([_with(A, quantity=46, delivery_date=D1)], po)
+    (price,) = [c for c in res.checks if c.field == "Unit price"]
+    assert price.status == "unknown"
+    assert any("different prices" in n for n in res.notes)
+    assert res.mismatches == ()
+
+
+def test_an_exact_quantity_match_still_wins_over_summing() -> None:
+    # 36 confirmed: PO line 4 is that line, PO line 3 is not confirmed
+    res = check_confirmation([_with(A, quantity=36, delivery_date=D2)], TWO_OF_A)
+    assert [(m.kind, m.po_line_no) for m in res.mismatches] == [("missing_line", (3,))]
+
+
+# --- date tolerance (bridge question 2) ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("tolerance", "delivery", "verdict", "status", "days_late"),
+    [
+        pytest.param(0, date(2026, 3, 5), "mismatch", "mismatch", 3, id="off_by_default"),
+        pytest.param(3, date(2026, 3, 5), "matched", "info", None, id="within_tolerance"),
+        pytest.param(3, date(2026, 3, 6), "mismatch", "mismatch", 4, id="past_tolerance"),
+        pytest.param(3, date(2026, 2, 27), "matched", "ok", None, id="early_is_unchanged"),
+    ],
+)
+def test_date_tolerance(
+    tolerance: int, delivery: date, verdict: str, status: str, days_late: int | None
+) -> None:
+    cfg = ConfirmationConfig(date_tolerance_days=tolerance)
+    res = check_confirmation([_with(A, delivery_date=delivery), B], PO, cfg=cfg)
+    assert res.verdict == verdict
+    (check,) = [c for c in res.checks if c.po_line == "PO line 1" and c.field == "Delivery date"]
+    assert check.status == status
+    assert [m.days_late for m in res.mismatches if m.kind == "date"] == (
+        [days_late] if days_late else []
+    )
+    assert any("within the 3-day tolerance" in n for n in res.notes) == (status == "info")
+
+
+def test_date_tolerance_defaults_to_off() -> None:
+    assert ConfirmationConfig().date_tolerance_days == 0
+
+
+def test_tolerated_date_with_an_unreadable_email_update_is_unknown() -> None:
+    cfg = ConfirmationConfig(date_tolerance_days=3)
+    line = _with(A, delivery_date=date(2026, 3, 5), unread_updates=("delivery_date",))
+    res = check_confirmation([line, B], PO, cfg=cfg)
+    (check,) = [c for c in res.checks if c.po_line == "PO line 1" and c.field == "Delivery date"]
+    assert check.status == "unknown"
