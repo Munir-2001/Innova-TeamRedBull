@@ -2,7 +2,7 @@
 ranked last, supplier promises labelled solicitation, the sister-line choice. Invented codes
 only (the builder tests' accounts and items, example domains)."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 
 import pytest
@@ -251,3 +251,136 @@ def test_forwarder_solicitation_is_not_kept() -> None:
     assert result.events == []
     assert result.counts["excluded_solicitation"] + result.counts["solicitation_kept"] <= 1
     assert result.counts["solicitation_kept"] == 0
+
+
+# ---- 4. sister lines: what the email knows, then medium on a tie -------------------------------
+def _sister(n: str, original: date, qty: float = 10.0, r: str = "1") -> PoLine:
+    return PoLine("2025", "", n, r, S1, ITEM_X, qty, date(2025, 4, 1), original, None)
+
+
+SISTERS = (_sister("100", date(2025, 6, 1)), _sister("200", date(2025, 7, 1)))
+SAME_ORDER = (_sister("500", date(2025, 6, 1), r="1"), _sister("500", date(2025, 7, 1), r="2"))
+
+
+@dataclass(frozen=True)
+class SisterCase:
+    name: str
+    lines: tuple[PoLine, ...]
+    expected: tuple[str, str, str, bool]  # (n/r of the pick, level, confidence, sister_tie)
+    quantity: float | None = None
+    old_date: date | None = None
+    order_n: int | None = None
+    promises: dict[tuple[str, str, str, str], date] | None = None
+    sister_lines: bool = True
+
+
+SISTER_CASES = (
+    SisterCase(
+        "quantity_tells",
+        (SISTERS[0], _sister("200", date(2025, 7, 1), qty=25.0)),
+        ("200/1", "supplier_item_qty", "high", False),
+        quantity=25.0,
+    ),
+    SisterCase(
+        "same_quantity_tie_medium",
+        SISTERS,
+        ("100/1", "supplier_item_qty", "medium", True),
+        quantity=10.0,
+    ),
+    SisterCase(
+        "old_date_tells",
+        SISTERS,
+        ("200/1", "supplier_item_qty", "high", False),
+        quantity=10.0,
+        old_date=date(2025, 7, 1),
+    ),
+    SisterCase(
+        "last_promise_tells",
+        SISTERS,
+        ("100/1", "supplier_item_qty", "high", False),
+        quantity=10.0,
+        old_date=date(2025, 7, 10),
+        promises={("2025", "", "100", "1"): date(2025, 7, 10)},
+    ),
+    SisterCase(
+        "setting_off",
+        SISTERS,
+        ("100/1", "supplier_item_qty", "high", False),
+        quantity=10.0,
+        sister_lines=False,
+    ),
+    SisterCase(
+        "setting_off_ignores_promises",
+        SISTERS,
+        ("200/1", "supplier_item_qty", "high", False),
+        quantity=10.0,
+        old_date=date(2025, 7, 10),
+        promises={("2025", "", "100", "1"): date(2025, 7, 10)},
+        sister_lines=False,
+    ),
+    SisterCase(
+        "two_lines_of_the_quoted_order",
+        SAME_ORDER,
+        ("500/1", "llm_order", "medium", True),
+        order_n=500,
+    ),
+    # already medium: the tie is flagged, the confidence does not move
+    SisterCase(
+        "multi_level_stays_medium", SISTERS, ("100/1", "supplier_item_multi", "medium", True)
+    ),
+)
+
+
+@pytest.mark.parametrize("case", SISTER_CASES, ids=lambda c: c.name)
+def test_sister_lines(case: SisterCase) -> None:
+    cfg = LinkingConfig(sister_lines=case.sister_lines)
+    index = PackageIndex(case.lines, {ITEM_X: (S1, "")}, cfg)
+    found = candidates(
+        index,
+        item=ITEM_X,
+        order_n=case.order_n,
+        order_years="2025",
+        quantity=case.quantity,
+        old_date=case.old_date,
+        sent=EMAIL_DAY,
+        sender_accounts=frozenset({S1}),
+        promises=case.promises,
+    )
+    pick = found[0]
+    got = (f"{pick.po.n}/{pick.po.r}", pick.match_level, pick.match_confidence, pick.sister_tie)
+    assert got == case.expected
+    assert not any(c.sister_tie for c in found[1:])  # only the pick carries the flag
+
+
+def test_other_supplier_is_no_sister() -> None:
+    # the same item at two suppliers, both main: a tie of levels, but not of one supplier
+    lines = (
+        _sister("100", date(2025, 6, 1)),
+        replace(_sister("200", date(2025, 6, 1)), supplier="90000002"),
+    )
+    index = PackageIndex(lines, {ITEM_X: (S1, "90000002")}, LinkingConfig())
+    found = candidates(
+        index,
+        item=ITEM_X,
+        order_n=None,
+        order_years=None,
+        quantity=None,
+        old_date=None,
+        sent=EMAIL_DAY,
+    )
+    assert [c.sister_tie for c in found] == [False, False]
+
+
+@pytest.mark.parametrize(("earlier_day", "pick"), [(5, "100"), (10, "200"), (None, "200")])
+def test_builder_uses_earlier_promises_only(earlier_day: int | None, pick: str) -> None:
+    # email 1 promises 07-10 on line 100 (order number); email 2 (day 10, 09:00) names only the
+    # item with old date 07-10: line 100 when email 1 came first, else the original dates rank
+    promise = _reading(_line(order_number="100", item_code=ITEM_X, new_date="2025-07-10"))
+    asked = _reading(_line(item_code=ITEM_X, quantity=10.0, old_date="2025-07-10"))
+    emails = [_email("e2", 10, asked, body=DATE_TEXT, hour=9)]
+    if earlier_day is not None:
+        # day 10 at 09:00 is the same send time: not before, so not known
+        emails.append(_email("e1", earlier_day, promise, body="consegna il 10/07/2025", hour=9))
+    result = _build(emails, po_lines=SISTERS)
+    [line] = [r for r in result.lines if r["email_id"] == "e2"]
+    assert line["n"] == pick
