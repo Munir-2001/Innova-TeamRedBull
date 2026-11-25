@@ -26,14 +26,16 @@ def demand_order(row: Row) -> tuple[tuple[bool, Any], ...]:
 
 
 # Step 5 · Stock and other supply:
+def is_level1(row: Row) -> bool:
+    """A demand the allocation serves: a level-1 production order or a BOM demand."""
+    return bool(row["level"] == 1 or row["demand_source"] == "bom")
+
+
+# Step 5 · Stock and other supply:
 def _level1(
     links: list[Row], new: list[Arrival], base: list[Arrival], horizon_end: date
 ) -> list[Row]:
-    d1 = [
-        dict(r)
-        for r in links
-        if (r["level"] == 1 or r["demand_source"] == "bom") and r["need_date"] is not None
-    ]
+    d1 = [dict(r) for r in links if is_level1(r) and r["need_date"] is not None]
     demands = sorted(
         ((k, r["need_date"], float(r["qty_needed"] or 0)) for k, r in enumerate(d1)),
         key=lambda x: (*demand_order(d1[x[0]]), x[0]),

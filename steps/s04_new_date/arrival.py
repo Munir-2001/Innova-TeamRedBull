@@ -12,6 +12,9 @@ truncated to an integer toward zero, and ship days are calendar days.
 Post-parity (setting WORKDAYS, `EngineConfig.workdays`): with `on`, the ship days are added as
 Italian working days (`steps.shared.workdays.add_working_days`) to each announced date; the re-slip
 stays in calendar days. `off` (the default) = the reference exactly.
+
+Post-parity (setting SHIP_DAYS_BY_SUPPLIER, `EngineConfig.ship_days_by_supplier`): a supplier
+listed there takes its own ship days; any other supplier takes `ship_days` (3, parity).
 """
 
 import math
@@ -70,10 +73,37 @@ def _reslip_days(rows: Sequence[History]) -> list[float]:
 
 
 # Step 4 · New date:
+def parse_ship_days(text: str) -> tuple[tuple[str, int], ...]:
+    """SHIP_DAYS_BY_SUPPLIER ("account:days,account:days", empty = none) -> sorted pairs with the
+    account normalised upper(trim). Raises ValueError on a malformed entry or negative days."""
+    out: dict[str, int] = {}
+    for part in (p.strip() for p in text.split(",")):
+        if not part:
+            continue
+        account, sep, days = part.partition(":")
+        if not sep or not account.strip() or not days.strip().isdigit():
+            raise ValueError("SHIP_DAYS_BY_SUPPLIER: each entry is account:days, days >= 0")
+        out[account.strip().upper()] = int(days)
+    return tuple(sorted(out.items()))
+
+
+# Step 4 · New date:
+def ship_days_for(event: Row, cfg: EngineConfig) -> int:
+    """The supplier's own ship days when SHIP_DAYS_BY_SUPPLIER lists it, else `cfg.ship_days`."""
+    if cfg.ship_days_by_supplier:
+        supplier = str(event.get("po_supplier") or "").strip().upper()
+        for account, days in cfg.ship_days_by_supplier:
+            if account == supplier:
+                return days
+    return cfg.ship_days
+
+
+# Step 4 · New date:
 def arrival_shift(event: Row, cfg: EngineConfig, slip: Reslip | None) -> timedelta:
     """Calendar days added to every announced date (the reference, WORKDAYS = off): ship days
     (date_kind = ship) plus the p80 re-slip in risk mode. `arrival_date` also covers `on`."""
-    shift = timedelta(days=cfg.ship_days) if event["date_kind"] == "ship" else timedelta(0)
+    ship = ship_days_for(event, cfg)
+    shift = timedelta(days=ship) if event["date_kind"] == "ship" else timedelta(0)
     return shift + _reslip_shift(cfg, slip)
 
 
@@ -92,7 +122,7 @@ def arrival_date(announced: date, event: Row, cfg: EngineConfig, slip: Reslip | 
     """Arrival of one announced date: + ship days (date_kind = ship; Italian working days with
     WORKDAYS = on, else calendar days) + the p80 re-slip in risk mode (calendar days)."""
     if cfg.workdays == "on" and event["date_kind"] == "ship":
-        return add_working_days(announced, cfg.ship_days) + _reslip_shift(cfg, slip)
+        return add_working_days(announced, ship_days_for(event, cfg)) + _reslip_shift(cfg, slip)
     return announced + arrival_shift(event, cfg, slip)
 
 

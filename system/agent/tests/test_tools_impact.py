@@ -36,7 +36,8 @@ from tests.tools_helpers import (
 )
 
 MODES: tuple[ArrivalMode, ...] = ("announced", "with_slip")
-APP_T2 = get_settings().margin_t2  # what ContractData runs with (MARGIN_T2, default median)
+APP = get_settings()  # the planner-case rules ContractData runs with (25 Nov 2026)
+APP_T2 = APP.margin_t2  # what ContractData runs with (MARGIN_T2, default median)
 
 
 @pytest.fixture(scope="module")
@@ -60,7 +61,14 @@ def ctx(package_dir: Path) -> Iterator[ToolContext]:
 def reference(package_dir: Path) -> dict[ArrivalMode, RunResult]:
     return {
         mode: run_reference(
-            package_dir, EngineConfig(arrival=MODE_TO_ARRIVAL[mode], margin_t2=APP_T2)
+            package_dir,
+            EngineConfig(
+                arrival=MODE_TO_ARRIVAL[mode],
+                margin_t2=APP_T2,
+                past_due_demand=APP.past_due_demand,
+                overdue_supply=APP.overdue_supply,
+                need_date_basis=APP.need_date_basis,
+            ),
         )
         for mode in MODES
     }

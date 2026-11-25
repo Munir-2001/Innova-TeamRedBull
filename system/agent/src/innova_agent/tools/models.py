@@ -261,6 +261,11 @@ class ImpactLink(Strict):
     customer_line_value: float | None = Field(
         default=None, description="the linked customer line's value as exported (EUR, no FX)"
     )
+    already_short: bool | None = Field(
+        default=None,
+        description="PAST_DUE_DEMAND=separate: true = needed before as_of, already short and not "
+        "caused by this delay (never a hit); null with include / exclude",
+    )
 
 
 class ImpactSummary(Strict):
@@ -291,6 +296,19 @@ class ImpactSummary(Strict):
     )
     value_po_delayed: float | None = Field(
         default=None, description="PO line value x delayed qty / ordered qty; null = unknown"
+    )
+    already_short_demands: int | None = Field(
+        default=None,
+        description="PAST_DUE_DEMAND=separate: demands needed before as_of, already short and not "
+        "caused by this delay; never summed with the hit. Null with include / exclude",
+    )
+    already_short_qty: float | None = Field(
+        default=None, description="their quantity (PAST_DUE_DEMAND=separate), null otherwise"
+    )
+    accept_until: date | None = Field(
+        default=None,
+        description="the latest arrival of the delayed quantity that hits no need on or after "
+        "as_of (our estimate); null = no demand, or no arrival in the horizon hits one",
     )
     stock_qty: float | None = Field(
         default=None,

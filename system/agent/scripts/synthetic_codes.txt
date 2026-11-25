@@ -65,3 +65,4 @@ R202500005361  # web unit test events
 # --- system/ui Settings test (invented supplier accounts) ---
 10000001  # system/ui/src/pages/Settings.test.tsx
 10000002  # system/ui/src/pages/Settings.test.tsx
+21001011  # tests/test_planner_rules.py (a second invented supplier)
