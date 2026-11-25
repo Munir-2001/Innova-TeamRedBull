@@ -1504,3 +1504,24 @@ Taken without asking (overnight mode); the most conservative option each time.
 - **Register: the new dated version carries the 3 Nov rows unchanged** after the new rows, so it is complete on its own; the 3 Nov file is not edited. Placeholder rows for the Haiku-vs-Qwen 300 comparison (X8), LightGBM (M1) and the planner test (P1, P2).
 - **Planner test on a replay, not on today's mailbox** (simulation band, a past window of the live package), with the synthetic package as fallback. Results as aggregates only, counted from the audit log.
 - **Export script not edited:** `pipeline/export_contract_v3.py` on the data machine needs `ar_famprod` in the `item_master` columns and a `time_terms` writer (same logic as `eval_2026-11-24/t2/build_t2_package.py`); noted in that report for Munir.
+
+## 2026-11-25 — Planner-case rules in the engine (branch `feat/engine-planner-fixes`, from `overnight/2026-11-25`)
+**Why.** On 13 planner-decided delay cases (19 items) the engine's proposal agreed with the planner on 11/19 (58%), below "always accept" (12/19). Diagnosis: past-due demand counted as hit, overdue supply counted as arrived in the past, need date = completion − 1, fixed +3 ship days, no "accept until" date. Each fix is a post-parity setting; at its parity value the outputs equal the reference (data-contract B16).
+- **PAST_DUE_DEMAND = include | separate | exclude**, engine default `include` (parity), **app default `separate`**. A level-1 / BOM need before as_of is left out of the allocation and the hit; `separate` reports it per event as "already short (not caused by this delay)" (`already_short*` columns), never summed with the hit. Choices: level ≥ 2 rows stay (they take their delay from the judged level-1 rows only); `demands` keeps counting every impact_links row so the `event_demands` invariant holds; with `exclude` an event left with no row gets the no-demand row (priority 0.0, `no_hit_priority`).
+- **OVERDUE_SUPPLY = as_planned | at_as_of**, app default `at_as_of`. Applied to every arrival (other open lines, the delayed line with and without the delay, the proposal's new arrival), the baseline included: if not delayed further, an overdue line would arrive now, not in the past.
+- **NEED_DATE_BASIS = completion_minus_1 | production_start**, default stays `completion_minus_1`. No stable planned start exists: `production_orders.d_plan_start` is a final value (and equals `d_plan_end` in the export). The option reads a new optional column `d_plan_start_original` (planned start at creation) and the run refuses it when the package has none. Unavailable on the real package until silver exports it.
+- **accept_until** (no setting): the latest arrival of the delayed quantity (later part of a split) that hits no need on or after as_of. Computed by binary search on the dates where "hits" can switch (the later of each future need and its baseline cover; a common part short in the baseline counts only the extra), checked against a day-by-day scan in the tests. It is an *arrival* date (ship days in), our estimate. The proposal values are unchanged; the UI shows "accept until X" next to `accept`.
+- **Ship days per supplier**: setting `SHIP_DAYS_BY_SUPPLIER` (`account:days,...`, `.env` only); empty = 3 days (parity). Hook only, no values learned. A setting rather than a contract table: a new table touches the generator, the nightly export and every table-list test, for a hook without data.
+
+**Measured** (scripts and outputs in `Innova_Work/eval_2026-11-24/planner_cases_v2/`, local only; agreement = accept vs not-accept):
+
+| run (19 items) | agreement |
+|---|---|
+| parity (joint / native) | 11/19 / 11/19 |
+| new defaults (joint / native) | 13/19 / 14/19 |
+| `separate` alone / `exclude` alone / `at_as_of` alone (joint) | 13 / 13 / 11 |
+| defaults with ship days 0 or 1 (joint) | 13 / 13 |
+| defaults + STOCK_MODE=on (joint, sensitivity) | 15/19 |
+| always accept | 12/19 |
+
+Joint, parity → defaults: planner-accept items the engine accepts 7 → 9 of 12; planner-reject items it flags stay 4 of 7. On the 816-event reference set, parity → defaults: proposal changes on 128 events (83 to accept, 2 from accept); events with customer lines late 289 → 203, customer lines late 8,786 → 4,998; 583 events carry already-short demands (18,030 rows), 390 of them without any hit. `at_as_of` alone changes 26 proposals and nothing once `separate` is on (defaults = `separate` alone on both sets).
