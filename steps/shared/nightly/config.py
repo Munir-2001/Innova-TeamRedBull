@@ -158,6 +158,18 @@ class LinkingConfig(_Strict):
         "domain, not a forwarder) with a date written in the email or its PDF, is a promise: "
         "kept as new_delivery_date instead of excluded",
     )
+    text_items: bool = Field(
+        default=False,
+        description="a supplier's reading whose lines name no catalogue item takes the catalogue "
+        "items the email names that are open at the sender's supplier (reading_fixes.py); off: "
+        "no gain in correct events on the dev set (25 Nov)",
+    )
+    quoted_reader: bool = Field(
+        default=False,
+        description="an own-domain reply without a reading whose parent is not in the mailbox "
+        "is read by rule on its quoted supplier block (reading_fixes.py); off: +2 correct "
+        "events on the dev set but +732 live events of unchecked precision (25 Nov)",
+    )
     sister_lines: bool = Field(
         default=True,
         description="lines of one item at one supplier: the email's old date is also compared "
