@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   IN["Inputs<br/>po_lines<br/>item_master<br/>delay_events"]
-  SC["Scripts<br/>confirmation_bridge.py<br/>confirmation_check.py<br/>confirmations_nightly.py<br/>confirmations_store.py<br/>delay_events.py<br/>events.py<br/>groups.py<br/>link.py<br/>package_events.py<br/>rules.py<br/>sender_map.py<br/>store_inputs.py"]
+  SC["Scripts<br/>confirmation_bridge.py<br/>confirmation_check.py<br/>confirmations_nightly.py<br/>confirmations_store.py<br/>delay_events.py<br/>events.py<br/>groups.py<br/>link.py<br/>package_events.py<br/>reading_fixes.py<br/>rules.py<br/>sender_map.py<br/>store_inputs.py"]
   SQ[("SQL on<br/>delay_events<br/>po_lines")]
   OUT["Outputs<br/>link_candidates<br/>The current package, checked…<br/>events"]
   IN --> SC
@@ -59,11 +59,12 @@ The diagram box: **PO line**: link to the open purchase line.
 | [`confirmation_check.py`](../../steps/s03_po_line/confirmation_check.py) | Checks a supplier's order confirmation against the PO: quantity, net price, date vs d_original | [`ConfirmationConfig`](../../steps/s03_po_line/confirmation_check.py#L78-L90), [`ConfirmationLine`](../../steps/s03_po_line/confirmation_check.py#L93-L111), [`EmailUpdate`](../../steps/s03_po_line/confirmation_check.py#L114-L122), [`PoConfirmLine`](../../steps/s03_po_line/confirmation_check.py#L125-L142), [`Check`](../../steps/s03_po_line/confirmation_check.py#L145-L154), [`Mismatch`](../../steps/s03_po_line/confirmation_check.py#L157-L172) |
 | [`confirmations_nightly.py`](../../steps/s03_po_line/confirmations_nightly.py) | Step 3 file: page, walkthrough or pipeline code | [`KnownBy`](../../steps/s03_po_line/confirmations_nightly.py#L70-L98), [`result_json`](../../steps/s03_po_line/confirmations_nightly.py#L111-L130), [`fields_of`](../../steps/s03_po_line/confirmations_nightly.py#L133-L139), [`check_rows`](../../steps/s03_po_line/confirmations_nightly.py#L142-L194), [`classed_confirmations`](../../steps/s03_po_line/confirmations_nightly.py#L197-L208), [`run_confirmations`](../../steps/s03_po_line/confirmations_nightly.py#L211-L261) |
 | [`confirmations_store.py`](../../steps/s03_po_line/confirmations_store.py) | Step 3 file: page, walkthrough or pipeline code | [`ConfirmationsStore`](../../steps/s03_po_line/confirmations_store.py#L91-L234), [`result_from_json`](../../steps/s03_po_line/confirmations_store.py#L237-L242) |
-| [`delay_events.py`](../../steps/s03_po_line/delay_events.py) | Step 3 file: page, walkthrough or pipeline code | [`EmailInput`](../../steps/s03_po_line/delay_events.py#L68-L91), [`DelayEventsResult`](../../steps/s03_po_line/delay_events.py#L94-L100), [`build_delay_events`](../../steps/s03_po_line/delay_events.py#L525-L543) |
+| [`delay_events.py`](../../steps/s03_po_line/delay_events.py) | Step 3 file: page, walkthrough or pipeline code | [`EmailInput`](../../steps/s03_po_line/delay_events.py#L79-L102), [`DelayEventsResult`](../../steps/s03_po_line/delay_events.py#L105-L111), [`build_delay_events`](../../steps/s03_po_line/delay_events.py#L613-L631) |
 | [`events.py`](../../steps/s03_po_line/events.py) | The engine's events table: each delay event on its PO line | [`build_events`](../../steps/s03_po_line/events.py#L19-L39) |
 | [`groups.py`](../../steps/s03_po_line/groups.py) | Step 3 file: page, walkthrough or pipeline code | [`planner_group`](../../steps/s03_po_line/groups.py#L41-L51) |
-| [`link.py`](../../steps/s03_po_line/link.py) | Finds the PO lines an extracted email line may be about | [`PackageIndex.load`](../../steps/s03_po_line/link.py#L163-L177), [`candidates`](../../steps/s03_po_line/link.py#L297-L365), [`qty_scope`](../../steps/s03_po_line/link.py#L368-L391) |
+| [`link.py`](../../steps/s03_po_line/link.py) | Finds the PO lines an extracted email line may be about | [`PackageIndex.load`](../../steps/s03_po_line/link.py#L174-L188), [`candidates`](../../steps/s03_po_line/link.py#L308-L404), [`qty_scope`](../../steps/s03_po_line/link.py#L421-L444) |
 | [`package_events.py`](../../steps/s03_po_line/package_events.py) | Writes the app's own delay_events into the night's package | [`EventsError`](../../steps/s03_po_line/package_events.py#L46-L47), [`EventInputs`](../../steps/s03_po_line/package_events.py#L50-L55), [`InMemoryEventInputs`](../../steps/s03_po_line/package_events.py#L58-L65), [`events_table`](../../steps/s03_po_line/package_events.py#L68-L82), [`write_delay_events`](../../steps/s03_po_line/package_events.py#L100-L146) |
+| [`reading_fixes.py`](../../steps/s03_po_line/reading_fixes.py) |  | [`tokens`](../../steps/s03_po_line/reading_fixes.py#L63-L65), [`OpenItems`](../../steps/s03_po_line/reading_fixes.py#L76-L92), [`text_items`](../../steps/s03_po_line/reading_fixes.py#L95-L117), [`line_numbers`](../../steps/s03_po_line/reading_fixes.py#L125-L129), [`quoted_block`](../../steps/s03_po_line/reading_fixes.py#L132-L152), [`quoted_reading`](../../steps/s03_po_line/reading_fixes.py#L196-L233) |
 | [`rules.py`](../../steps/s03_po_line/rules.py) | Step 3 file: page, walkthrough or pipeline code | [`RuleLink`](../../steps/s03_po_line/rules.py#L84-L90), [`rule_links`](../../steps/s03_po_line/rules.py#L183-L247) |
 | [`sender_map.py`](../../steps/s03_po_line/sender_map.py) | Step 3 file: page, walkthrough or pipeline code | [`SenderHistory`](../../steps/s03_po_line/sender_map.py#L26-L130) |
 | [`store_inputs.py`](../../steps/s03_po_line/store_inputs.py) | Store-backed EventInputs: mail + readings stores as of a Rome date | [`reading_of`](../../steps/s03_po_line/store_inputs.py#L86-L106), [`StoreEventInputs`](../../steps/s03_po_line/store_inputs.py#L109-L170), [`LazyStoreEventInputs`](../../steps/s03_po_line/store_inputs.py#L173-L216) |
@@ -176,13 +177,13 @@ LEFT JOIN (SELECT DISTINCT ON (email_id, line_no, a, s, n, r) * FROM delay_event
 ORDER BY event_id
 ```
 
-[`link.py` → `PackageIndex.load`](../../steps/s03_po_line/link.py#L163-L177) (line 168), reads —:
+[`link.py` → `PackageIndex.load`](../../steps/s03_po_line/link.py#L174-L188) (line 179), reads —:
 
 ```sql
 SELECT a, s, n, r, upper(trim(supplier)), upper(trim(item)), qty, d_order, d_original, d_received, d_due FROM read_parquet(?)
 ```
 
-[`link.py` → `PackageIndex.load`](../../steps/s03_po_line/link.py#L163-L177) (line 173), reads —:
+[`link.py` → `PackageIndex.load`](../../steps/s03_po_line/link.py#L174-L188) (line 184), reads —:
 
 ```sql
 SELECT upper(trim(ar_codart)), upper(trim(coalesce(ar_forn, ''))), upper(trim(coalesce(ar_forn2, ''))) FROM read_parquet(?)
@@ -262,9 +263,9 @@ cd system/agent && uv run pytest tests/test_contract_reader.py tests/test_data_c
 <!-- generated by `make step-docs`: do not edit by hand -->
 | # | What happens | Function | Test | Silver script |
 |---|---|---|---|---|
-| 1 | The open PO lines and the item catalogue of the package are indexed so each email line can be matched. | [`link.py` → `PackageIndex.load`](../../steps/s03_po_line/link.py#L163-L177) | [`test_nightly_extract.py::test_without_a_package_lines_are_kept_unlinked`](../../system/agent/tests/test_nightly_extract.py#L573-L584) | — |
-| 2 | Candidates are ranked: order number first, then the main supplier, then any supplier; quantity and old date break ties. | [`link.py` → `candidates`](../../steps/s03_po_line/link.py#L297-L365) | [`test_nightly_clean.py::test_candidates_rank_order_number_then_main_supplier_then_any`](../../system/agent/tests/test_nightly_clean.py#L312-L331) | `analysis/silver_pipeline/relink_v2.py` (pending) |
-| 3 | The quantity scope says whether the email talks about the whole line or only part of it. | [`link.py` → `qty_scope`](../../steps/s03_po_line/link.py#L368-L391) | [`test_nightly_clean.py::test_qty_scope`](../../system/agent/tests/test_nightly_clean.py#L404-L425) | — |
+| 1 | The open PO lines and the item catalogue of the package are indexed so each email line can be matched. | [`link.py` → `PackageIndex.load`](../../steps/s03_po_line/link.py#L174-L188) | [`test_nightly_extract.py::test_without_a_package_lines_are_kept_unlinked`](../../system/agent/tests/test_nightly_extract.py#L573-L584) | — |
+| 2 | Candidates are ranked: order number first, then the main supplier, then any supplier; quantity and old date break ties. | [`link.py` → `candidates`](../../steps/s03_po_line/link.py#L308-L404) | [`test_nightly_clean.py::test_candidates_rank_order_number_then_main_supplier_then_any`](../../system/agent/tests/test_nightly_clean.py#L312-L331) | `analysis/silver_pipeline/relink_v2.py` (pending) |
+| 3 | The quantity scope says whether the email talks about the whole line or only part of it. | [`link.py` → `qty_scope`](../../steps/s03_po_line/link.py#L421-L444) | [`test_nightly_clean.py::test_qty_scope`](../../system/agent/tests/test_nightly_clean.py#L404-L425) | — |
 | 4 | The new package (its delay_events still come from silver's build) is checked and becomes current. | [`runner.py` → `_swap`](../../system/agent/src/innova_agent/nightly/runner.py#L618-L622) | [`test_nightly_runner.py::test_a_failed_step_keeps_the_previous_package`](../../system/agent/tests/test_nightly_runner.py#L135-L156) | `analysis/silver_pipeline/build_delay_events.py` (pending) |
 | 5 | The contract reader checks every table, column, type and count against the contract. | [`reader.py` → `check_package`](../../steps/shared/contract/reader.py#L146-L170) | [`test_contract_reader.py::test_valid_package`](../../system/agent/tests/test_contract_reader.py#L50-L55) | — |
 | 6 | ContractData serves the delay events of one email and refuses an email sent after as_of. | [`contract_data.py` → `ContractData.delay_events`](../../steps/shared/data/contract_data.py#L184-L191) | [`test_data_contract.py::test_delay_events_as_of_guard`](../../system/agent/tests/test_data_contract.py#L330-L336) | — |

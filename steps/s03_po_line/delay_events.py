@@ -26,7 +26,9 @@ Which rows become `delay_events`: usable line events (high / medium link and a c
 plus medium order-level events no line event of the same email already puts on that PO line.
 Event types in `exclude_event_types` (solicitation) and types outside Part A are dropped and
 counted; a "solicitation" from a supplier with an explicit date is a promise and is kept as
-`new_delivery_date` (`keep_supplier_dated_solicitation`, 25 Nov). Contract mapping (decisions
+`new_delivery_date` (`keep_supplier_dated_solicitation`, 25 Nov). Before step 4, the
+deterministic reading fixes of `reading_fixes.py` apply when their settings are on
+(`quoted_reader`, `text_items`). Contract mapping (decisions
 16 Nov, S1): `selection_reason` is null; `sender_role` comes from the sender (own domain →
 internal, forwarder → forwarder, else supplier), and the LLM's role stays on the line row as
 `llm_sender_role`. A date confirmed only in the email's own PDF
@@ -35,7 +37,7 @@ internal, forwarder → forwarder, else supplier), and the LLM's role stays on t
 
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
@@ -50,6 +52,12 @@ from steps.s03_po_line.link import (
     SupplierCodeMap,
     candidates,
     qty_scope,
+)
+from steps.s03_po_line.reading_fixes import (
+    OpenItems,
+    line_numbers,
+    quoted_reading,
+    text_items,
 )
 from steps.s03_po_line.rules import RuleLink, rule_links
 from steps.s03_po_line.sender_map import SenderHistory
@@ -220,6 +228,7 @@ class _Builder:
         # PO line -> (send time, new date) of earlier usable line events, in send order
         self.promises: dict[LineKey, list[tuple[datetime, date]]] = {}
         self._promise_cache: tuple[datetime | None, dict[LineKey, date]] = (None, {})
+        self._open_items: OpenItems | None = None  # built on first use (text_items)
         self.result = DelayEventsResult([], [], [], [], Counter())
 
     def _sender(self, email: EmailInput, sent: date) -> _Sender:
@@ -284,6 +293,7 @@ class _Builder:
 
         lines: list[Row] = []
         orders: list[Row] = []
+        email = self._fixed_reading(email, who, sent)
         if email.reading is not None:
             counts["emails_read"] += 1
             text = (email.subject or "") + "\n" + cut(email.body)
@@ -308,6 +318,34 @@ class _Builder:
                 self.promises.setdefault(key, []).append((email.sent_at, row["new_date"]))
         self.threads.add(email, rule_keys | inherited)
         return lines, orders
+
+    def _fixed_reading(self, email: EmailInput, who: _Sender, sent: date) -> EmailInput:
+        """The email with the deterministic reading fixes applied (`reading_fixes.py`): a rule
+        reading of the quoted block for an own reply whose parent is missing (`quoted_reader`),
+        the items the text names for a reading without one (`text_items`)."""
+        counts = self.result.counts
+        if (
+            email.reading is None
+            and self.cfg.quoted_reader
+            and who.own
+            and not email.in_reply_to
+            and (quoted := quoted_reading(email.body, self.index.catalogue, sent)) is not None
+        ):
+            counts["quoted_reader"] += 1
+            email = replace(email, reading=quoted, line_nos=None)
+        if email.reading is None or not self.cfg.text_items or not who.accounts:
+            return email
+        if self._open_items is None:
+            self._open_items = OpenItems(self.index)
+        text = (email.subject or "") + "\n" + cut(email.body) + "\n" + email.pdf_text
+        fixed = text_items(email.reading, text, self.index, self._open_items, who.accounts, sent)
+        if fixed is None:
+            return email
+        counts["text_items"] += 1
+        numbers = line_numbers(_line_numbers(email, email.reading), len(fixed))
+        return replace(
+            email, reading=email.reading.model_copy(update={"lines": fixed}), line_nos=numbers
+        )
 
     def _promises_before(self, sent_at: datetime) -> dict[LineKey, date]:
         """The last promise per PO line from emails sent strictly before `sent_at` (computed
