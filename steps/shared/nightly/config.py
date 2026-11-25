@@ -158,11 +158,11 @@ class LinkingConfig(_Strict):
         "domain, not a forwarder) with a date written in the email or its PDF, is a promise: "
         "kept as new_delivery_date instead of excluded",
     )
-    sister_tie_medium: bool = Field(
+    sister_lines: bool = Field(
         default=True,
-        description="when the best two candidates are lines of one item at one supplier that "
-        "the quantity and the old date (vs the original date or the last promise before the "
-        "email) cannot tell apart, a high pick becomes medium",
+        description="lines of one item at one supplier: the email's old date is also compared "
+        "with the last promise an earlier email gave for each line, and when the best two "
+        "still tie on what the email can tell, a high pick becomes medium",
     )
 
     @field_validator("exclude_event_types")

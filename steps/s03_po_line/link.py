@@ -22,6 +22,11 @@ package holds (`docs/reference/nightly.md`, gaps):
   matches. The sender's supplier ranks; it never filters. Within a level, a line whose
   original date is more than `stale_line_days` before the email (a forgotten residual) ranks
   after the others (25 Nov; silver has no such rule).
+- sister lines (several open lines of one item at one supplier): the quantity, then the email's
+  old date against each line's original date OR the last promise an earlier email gave for it
+  (`promises`), then the original date and the order number rank them; when the best two still
+  tie on all of these, a high pick is medium (`sister_lines`, 25 Nov). Nothing after the
+  email is read.
 - order-level events (step 3) are built by the delay-event builder (S6), not here.
 
 Strict replay: silver learns the supplier-code map from all readings (hindsight); here a
@@ -29,7 +34,7 @@ reading only uses codes learned from readings sent before it.
 """
 
 from bisect import bisect_left, insort
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -66,6 +71,7 @@ _MEDIUM_LEVELS = frozenset(
 )
 
 OrderKey = tuple[str, str, str]  # (a, s, n)
+LineKey = tuple[str, str, str, str]  # (a, s, n, r)
 
 
 @dataclass(frozen=True)
@@ -99,6 +105,9 @@ class Candidate:
     same_supplier: bool = False
     rule_link_hit: bool = False
     thread_link_hit: bool = False
+    # the next candidate is a line of the same item at the same supplier that nothing known at
+    # the email date tells apart (confidence capped at medium)
+    sister_tie: bool = False
 
 
 class SupplierCodeMap:
@@ -308,12 +317,15 @@ def candidates(
     sender_accounts: frozenset[str] = frozenset(),
     rule_keys: frozenset[OrderKey] = frozenset(),
     thread_keys: frozenset[OrderKey] = frozenset(),
+    promises: Mapping[LineKey, date] | None = None,
 ) -> list[Candidate]:
     """Every candidate PO line, best first (rank 1 = silver's pick).
 
     `sender_accounts`: the sender's supplier accounts (empty: unknown or forwarder).
     `rule_keys`: the `(a, s, n)` orders of this email's rule links. `thread_keys`: orders linked
-    by earlier emails of the thread (the caller keeps them to emails before this one)."""
+    by earlier emails of the thread (the caller keeps them to emails before this one).
+    `promises`: the last new date an earlier email gave per PO line (the caller keeps them to
+    emails before this one)."""
     if item is None:
         return []
     years = set((order_years or "").split(","))
@@ -337,7 +349,7 @@ def candidates(
         qty_hit = _qty_hit(quantity, po.qty)
         level = _level(order_hit, rule_hit, thread_hit, same, qty_hit, is_main)
         level += AFTER_EMAIL_PENALTY if after and not order_hit else 0
-        gap = abs((old_date - po.d_original).days) if old_date and po.d_original else 0
+        gap = _old_date_gap(old_date, po, promises if index.cfg.sister_lines else None)
         stale = bool(stale_days) and po.d_original is not None and po.d_original < stale_before
         key = (
             level,
@@ -353,6 +365,13 @@ def candidates(
         flags = (order_hit, is_main, qty_hit, after, same, rule_hit, thread_hit)
         scored.append((key, po, level, flags))
     scored.sort(key=lambda t: t[0])
+    # key[:5] = level, quantity, main supplier, stale, old-date gap: what the email can tell
+    tie = (
+        index.cfg.sister_lines
+        and len(scored) > 1
+        and scored[0][1].supplier == scored[1][1].supplier
+        and scored[0][0][:5] == scored[1][0][:5]
+    )
     per_level: dict[int, int] = {}
     for entry in scored:
         per_level[entry[2]] = per_level.get(entry[2], 0) + 1
@@ -360,13 +379,17 @@ def candidates(
     for rank, (_, po, level, flags) in enumerate(scored, 1):
         order_hit, is_main, qty_hit, after, same, rule_hit, thread_hit = flags
         name = _level_name(level, per_level[level], rule=rule_hit, thread=thread_hit)
+        confidence = _confidence(name, after)
+        sister = tie and rank == 1
+        if sister and confidence == "high":
+            confidence = "medium"
         out.append(
             Candidate(
                 rank=rank,
                 po=po,
                 level=level,
                 match_level=name,
-                match_confidence=_confidence(name, after),
+                match_confidence=confidence,
                 n_at_level=per_level[level],
                 llm_order_hit=order_hit,
                 main_supplier=is_main,
@@ -375,9 +398,24 @@ def candidates(
                 same_supplier=same,
                 rule_link_hit=rule_hit,
                 thread_link_hit=thread_hit,
+                sister_tie=sister,
             )
         )
     return out
+
+
+def _old_date_gap(
+    old_date: date | None, po: PoLine, promises: Mapping[LineKey, date] | None
+) -> int:
+    """Days between the email's old date and the line's original date or, when closer, the
+    last promise an earlier email gave for the line; 0 without an old date."""
+    if old_date is None:
+        return 0
+    known = [po.d_original] if po.d_original else []
+    promised = promises.get((po.a, po.s, po.n, po.r)) if promises else None
+    if promised is not None:
+        known.append(promised)
+    return min((abs((old_date - d).days) for d in known), default=0)
 
 
 def qty_scope(

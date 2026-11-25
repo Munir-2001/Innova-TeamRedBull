@@ -43,6 +43,7 @@ from steps.s02_delay_event.clean import CleanLine, clean_line
 from steps.s02_delay_event.llm_v3 import V3Reading, cut
 from steps.s03_po_line.link import (
     Candidate,
+    LineKey,
     OrderKey,
     PackageIndex,
     PoLine,
@@ -216,6 +217,9 @@ class _Builder:
         self.history = SenderHistory(sender_cfg, sorted(accounts))
         self.codes = SupplierCodeMap()
         self.threads = _ThreadMemory()
+        # PO line -> (send time, new date) of earlier usable line events, in send order
+        self.promises: dict[LineKey, list[tuple[datetime, date]]] = {}
+        self._promise_cache: tuple[datetime | None, dict[LineKey, date]] = (None, {})
         self.result = DelayEventsResult([], [], [], [], Counter())
 
     def _sender(self, email: EmailInput, sent: date) -> _Sender:
@@ -298,8 +302,24 @@ class _Builder:
         self.result.lines += lines
         self.result.order_events += orders
         self._learn(email, sent, who, links, lines)
+        for row in lines:
+            if row["usable"]:
+                key = (row["a"], row["s"], row["n"], row["r"])
+                self.promises.setdefault(key, []).append((email.sent_at, row["new_date"]))
         self.threads.add(email, rule_keys | inherited)
         return lines, orders
+
+    def _promises_before(self, sent_at: datetime) -> dict[LineKey, date]:
+        """The last promise per PO line from emails sent strictly before `sent_at` (computed
+        once per send time: every line of an email asks)."""
+        if self._promise_cache[0] != sent_at:
+            out = {}
+            for key, seen in self.promises.items():
+                before = [new for at, new in seen if at < sent_at]
+                if before:
+                    out[key] = before[-1]
+            self._promise_cache = (sent_at, out)
+        return self._promise_cache[1]
 
     def _fallback(self, reading: V3Reading) -> tuple[str | None, ...] | None:
         """The email-level fallback dates of `clean_line` (None when the setting is off): the
@@ -344,6 +364,7 @@ class _Builder:
             sender_accounts=who.accounts,
             rule_keys=rule_keys,
             thread_keys=thread_keys,
+            promises=self._promises_before(email.sent_at),
         )
         pick: Candidate | None = found[0] if found else None
         scope, used = qty_scope(index, cleaned.quantity, cleaned.qty_status, pick, sent=sent)
@@ -378,6 +399,7 @@ class _Builder:
             pick and pick.match_confidence in USABLE_CONFIDENCE and cleaned.date_confirmed
         )
         counts["usable"] += usable
+        counts["sister_tie_medium"] += bool(pick and pick.sister_tie)
         quantity, po_qty = cleaned.quantity, po.qty if po else None
         return {
             **self._email_fields(email, who, reading),
