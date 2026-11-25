@@ -278,7 +278,15 @@ def test_pdf_dates_confirm_only_from_own_pdfs(
 )
 def test_excluded_types_never_events(event_type: str, count_key: str) -> None:
     reading = _reading(_line(order_number="500", item_code=ITEM_X), event_type=event_type)
-    result = _build([_email("e1", 10, reading)], MAPPED)
+    # a supplier's dated solicitation is kept by default (test_linking_fixes.py): off here
+    linking = LinkingConfig(keep_supplier_dated_solicitation=False)
+    result = build_delay_events(
+        [_email("e1", 10, reading)],
+        PackageIndex(PO_LINES, CATALOGUE, linking),
+        linking,
+        MAPPED,
+        own_domains=OWN,
+    )
     assert result.events == []
     assert result.counts[count_key] == 1
     # the line is still linked and kept for the store and the replay

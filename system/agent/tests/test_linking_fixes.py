@@ -14,6 +14,7 @@ from steps.s03_po_line.link import PackageIndex, PoLine, candidates
 from steps.shared.nightly.config import LinkingConfig, SenderConfig
 from tests.test_delay_events_builder import (
     CATALOGUE,
+    DATE_TEXT,
     ITEM_X,
     ITEM_Y,
     MAPPED,
@@ -208,3 +209,45 @@ def test_stale_line_still_loses_to_a_better_level() -> None:
         sender_accounts=frozenset({S1}),
     )
     assert [(c.po.n, c.match_level) for c in found][0] == ("100", "llm_order")
+
+
+# ---- 3. a supplier's dated "solicitation" is a promise ----------------------------------------
+@dataclass(frozen=True)
+class SolicitationCase:
+    name: str
+    sender: str
+    body: str
+    keep: bool
+    expected: tuple[str, ...]  # event types
+
+
+SOLICITATION_CASES = (
+    SolicitationCase(
+        "supplier_explicit_date", "supplier-0001.example", DATE_TEXT, True, ("new_delivery_date",)
+    ),
+    SolicitationCase("setting_off", "supplier-0001.example", DATE_TEXT, False, ()),
+    # the date is not written in the email: not confirmed, no line event at all
+    SolicitationCase("date_not_written", "supplier-0001.example", "quando consegnate?", True, ()),
+    # Innova's own mail asking for a date stays a solicitation (internal sender)
+    SolicitationCase("own_domain", "innova.example", DATE_TEXT, True, ()),
+)
+
+
+@pytest.mark.parametrize("case", SOLICITATION_CASES, ids=lambda c: c.name)
+def test_supplier_dated_solicitation(case: SolicitationCase) -> None:
+    reading = _reading(_line(order_number="500", item_code=ITEM_X), event_type="solicitation")
+    email = _email("e1", 10, reading, sender=case.sender, body=case.body)
+    result = _build([email], LinkingConfig(keep_supplier_dated_solicitation=case.keep))
+    assert tuple(e["event_type"] for e in result.events) == case.expected
+    assert result.counts["solicitation_kept"] == len(case.expected)
+
+
+def test_forwarder_solicitation_is_not_kept() -> None:
+    # a forwarder writes about other suppliers' orders: its question stays a question
+    fwd = SenderConfig(forwarder_overrides=("supplier-0009.example",))
+    reading = _reading(_line(order_number="500", item_code=ITEM_X), event_type="solicitation")
+    email = _email("e1", 10, reading, sender="supplier-0009.example")
+    result = _build([email], sender_cfg=fwd)
+    assert result.events == []
+    assert result.counts["excluded_solicitation"] + result.counts["solicitation_kept"] <= 1
+    assert result.counts["solicitation_kept"] == 0

@@ -251,7 +251,13 @@ def write_readings(path: Path) -> Path:
     return path
 
 
-CONFIG = "extract:\n  own_domains: [innova.example]\n"
+# the known numbers below follow silver's rule that a solicitation is never an event; the app's
+# default keeps a supplier's dated one (25 Nov), measured apart in test_supplier_solicitation_kept
+CONFIG = (
+    "extract:\n  own_domains: [innova.example]\n"
+    "  linking:\n    keep_supplier_dated_solicitation: false\n"
+)
+DEFAULT_CONFIG = "extract:\n  own_domains: [innova.example]\n"
 
 
 @pytest.fixture
@@ -355,6 +361,17 @@ def test_report_numbers(inputs: dict[str, Path], tmp_path: Path) -> None:
     assert s["planner_groups"] == {"late": 3, "confirmed": 2, "open_question": 0}
     report = (out / REPORT_FILE).read_text("utf-8")
     assert "# Link replay" in report and "not the full announced arrival" in report
+
+
+def test_supplier_solicitation_kept(inputs: dict[str, Path], tmp_path: Path) -> None:
+    # default linking: E_SOLICIT (a supplier, dates written in the email) is a promise
+    inputs["config"].write_text(DEFAULT_CONFIG, encoding="utf-8")
+    out = tmp_path / "out"
+    assert _replay(inputs, out) == 0
+    s = _summary(out)
+    assert s["totals"]["our_events"] == 6 and s["totals"]["reference_events"] == 5
+    assert s["excluded"] == {"solicitation": 0, "unknown_type": 1}
+    assert s["builder_counts"]["solicitation_kept"] == 1
 
 
 def test_stored_line_numbers_reach_the_builder(tmp_path: Path) -> None:
