@@ -10,7 +10,7 @@ import pytest
 from steps.s02_delay_event.clean import clean_line
 from steps.s02_delay_event.llm_v3 import V3Line
 from steps.s03_po_line.delay_events import DelayEventsResult, EmailInput, build_delay_events
-from steps.s03_po_line.link import PackageIndex, PoLine
+from steps.s03_po_line.link import PackageIndex, PoLine, candidates
 from steps.shared.nightly.config import LinkingConfig, SenderConfig
 from tests.test_delay_events_builder import (
     CATALOGUE,
@@ -129,3 +129,82 @@ def test_builder_fallback_needs_a_confirmed_date() -> None:
     assert result.events == []
     assert [r["date_status"] for r in result.lines] == ["none"]
     assert _keys(result.lines) == [(1, "500", "1", "line", "llm_order")]
+
+
+# ---- 2. stale residual lines rank last -------------------------------------------------------
+S1 = "90000001"
+EMAIL_DAY = date(2025, 5, 10)
+
+
+def _po(n: str, original: date, *, ordered: date = date(2024, 1, 10)) -> PoLine:
+    return PoLine("2025", "", n, "1", S1, ITEM_X, 10.0, ordered, original, None)
+
+
+@dataclass(frozen=True)
+class StaleCase:
+    name: str
+    lines: tuple[PoLine, ...]
+    stale_days: int
+    expected_first: str  # order number ranked first
+
+
+STALE_CASES = (
+    # a residual 500+ days old wins without the rule (earliest original date first)
+    StaleCase(
+        "residual_last", (_po("100", date(2023, 12, 1)), _po("200", date(2025, 6, 1))), 180, "200"
+    ),
+    StaleCase("off", (_po("100", date(2023, 12, 1)), _po("200", date(2025, 6, 1))), 0, "100"),
+    # 129 days old is not stale (limit 180): the earliest still wins
+    StaleCase(
+        "just_inside",
+        (_po("100", EMAIL_DAY.replace(month=1, day=1)), _po("200", date(2025, 6, 1))),
+        180,
+        "100",
+    ),
+    StaleCase(
+        "all_stale_keep_order",
+        (_po("100", date(2023, 1, 1)), _po("200", date(2023, 6, 1))),
+        180,
+        "100",
+    ),
+    StaleCase(
+        "threshold_setting", (_po("100", date(2025, 3, 1)), _po("200", date(2025, 6, 1))), 30, "200"
+    ),
+)
+
+
+@pytest.mark.parametrize("case", STALE_CASES, ids=lambda c: c.name)
+def test_stale_lines_rank_last(case: StaleCase) -> None:
+    cfg = LinkingConfig(stale_line_days=case.stale_days)
+    index = PackageIndex(case.lines, {ITEM_X: (S1, "")}, cfg)
+    found = candidates(
+        index,
+        item=ITEM_X,
+        order_n=None,
+        order_years=None,
+        quantity=None,
+        old_date=None,
+        sent=EMAIL_DAY,
+        sender_accounts=frozenset({S1}),
+    )
+    assert [c.po.n for c in found][0] == case.expected_first
+    assert [c.rank for c in found] == list(range(1, len(found) + 1))
+    # the rule ranks inside a level, never across levels
+    assert len({c.match_level for c in found}) == 1
+
+
+def test_stale_line_still_loses_to_a_better_level() -> None:
+    # an order-number hit on a stale line still ranks first
+    lines = (_po("100", date(2023, 12, 1)), _po("200", date(2025, 6, 1)))
+    index = PackageIndex(lines, {ITEM_X: (S1, "")}, LinkingConfig())
+    found = candidates(
+        index,
+        item=ITEM_X,
+        order_n=100,
+        order_years="2025",
+        quantity=None,
+        old_date=None,
+        sent=EMAIL_DAY,
+        sender_accounts=frozenset({S1}),
+    )
+    assert [(c.po.n, c.match_level) for c in found][0] == ("100", "llm_order")
