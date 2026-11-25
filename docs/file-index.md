@@ -8,7 +8,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 |---|---|
 | [Step 01 · Email in](#step-01--email-in) | 13 |
 | [Step 02 · Delay event](#step-02--delay-event) | 24 |
-| [Step 03 · PO line](#step-03--po-line) | 21 |
+| [Step 03 · PO line](#step-03--po-line) | 22 |
 | [Step 04 · New date](#step-04--new-date) | 6 |
 | [Step 05 · Stock and other supply](#step-05--stock-and-other-supply) | 8 |
 | [Step 06 · Production orders](#step-06--production-orders) | 20 |
@@ -18,7 +18,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 10 · Planner decides](#step-10--planner-decides) | 58 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 102 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 96 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 97 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
 | [Docs and results](#docs-and-results) | 90 |
 
@@ -85,6 +85,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`steps/s03_po_line/link.py`](../steps/s03_po_line/link.py) | Finds the PO lines an extracted email line may be about | — | `nightly/link_replay.py`, `nightly/simulate.py`, `steps/s02_delay_event/extract.py` (+5) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s03_po_line/migrations/confirmations/0001_confirmations.sql`](../steps/s03_po_line/migrations/confirmations/0001_confirmations.sql) | Step 3 file: page, walkthrough or pipeline code | — | — |
 | [`steps/s03_po_line/package_events.py`](../steps/s03_po_line/package_events.py) | Writes the app's own delay_events into the night's package | [`test_nightly_events.py`](../system/agent/tests/test_nightly_events.py) | `nightly/runner.py`, `nightly/simulate.py`, `steps/s03_po_line/store_inputs.py` · reached from: CLI `innova-agent` (make targets) |
+| [`steps/s03_po_line/reading_fixes.py`](../steps/s03_po_line/reading_fixes.py) | Step 3 file: page, walkthrough or pipeline code | — | `steps/s03_po_line/delay_events.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s03_po_line/rules.py`](../steps/s03_po_line/rules.py) | Step 3 file: page, walkthrough or pipeline code | — | `steps/s03_po_line/delay_events.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s03_po_line/sender_map.py`](../steps/s03_po_line/sender_map.py) | Step 3 file: page, walkthrough or pipeline code | — | `steps/s03_po_line/delay_events.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s03_po_line/store_inputs.py`](../steps/s03_po_line/store_inputs.py) | Store-backed EventInputs: mail + readings stores as of a Rome date | [`test_store_inputs.py`](../system/agent/tests/test_store_inputs.py) | `nightly/cli.py`, `nightly/simulate.py` · reached from: CLI `innova-agent` (make targets) |
@@ -493,6 +494,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/tests/test_linking_config.py`](../system/agent/tests/test_linking_config.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_linking_fixes.py`](../system/agent/tests/test_linking_fixes.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_planner_groups.py`](../system/agent/tests/test_planner_groups.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_reading_fixes.py`](../system/agent/tests/test_reading_fixes.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_rule_links.py`](../system/agent/tests/test_rule_links.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_sender_key.py`](../system/agent/tests/test_sender_key.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_sender_map.py`](../system/agent/tests/test_sender_map.py) | pytest test or helper (generated test fixtures only) | — | — |
