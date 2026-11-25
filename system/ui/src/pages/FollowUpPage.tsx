@@ -427,6 +427,15 @@ function CaseDetail({ base, me, lang, asOf, mode, route, notify, onDecided, clos
             <Est lang={lang} />
           </span>
         </div>
+        {(detail.impact.summary.already_short_demands ?? 0) > 0 && (
+          <p className="links-count" data-testid="already-short">
+            {fill(L.alreadyShort, {
+              n: detail.impact.summary.already_short_demands ?? 0,
+              qty: fmtNum(detail.impact.summary.already_short_qty ?? 0, lang, 2),
+            })}
+            <Est lang={lang} />
+          </p>
+        )}
         {links.items.length === 0 ? (
           <div className="board-empty">
             <Icon name="check" />
@@ -469,6 +478,12 @@ function CaseDetail({ base, me, lang, asOf, mode, route, notify, onDecided, clos
           </span>
           <div>
             <strong>{en ? "Why this makes sense" : "Perché ha senso"}</strong>
+            {proposal.action === "accept" && detail.impact.summary.accept_until && (
+              <p data-testid="accept-until">
+                {fill(L.acceptUntil, { date: fmtDay(detail.impact.summary.accept_until, lang) })}
+                <Est lang={lang} />
+              </p>
+            )}
             {proposal.partial_qty !== null && proposal.partial_by !== null && (
               <p>
                 {fill(L.partial, { qty: fmtNum(proposal.partial_qty, lang, 2), date: fmtDay(proposal.partial_by, lang) })}
