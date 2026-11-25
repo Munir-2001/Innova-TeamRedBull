@@ -25,9 +25,11 @@ Per email, in `(sent_at, email_id)` order:
 Which rows become `delay_events`: usable line events (high / medium link and a confirmed date),
 plus medium order-level events no line event of the same email already puts on that PO line.
 Event types in `exclude_event_types` (solicitation) and types outside Part A are dropped and
-counted. Contract mapping (decisions 16 Nov, S1): `selection_reason` is null; `sender_role` comes
-from the sender (own domain → internal, forwarder → forwarder, else supplier), and the LLM's role
-stays on the line row as `llm_sender_role`. A date confirmed only in the email's own PDF
+counted; a "solicitation" from a supplier with an explicit date is a promise and is kept as
+`new_delivery_date` (`keep_supplier_dated_solicitation`, 25 Nov). Contract mapping (decisions
+16 Nov, S1): `selection_reason` is null; `sender_role` comes from the sender (own domain →
+internal, forwarder → forwarder, else supplier), and the LLM's role stays on the line row as
+`llm_sender_role`. A date confirmed only in the email's own PDF
 (`explicit_pdf`) is written as `explicit`, which Part A lists; the line rows keep the detail.
 """
 
@@ -495,6 +497,11 @@ class _Builder:
         counts, out = self.result.counts, []
         for row in rows:
             kind = row["event_type"]
+            if kind == "solicitation" and self._supplier_promise(row):
+                # a supplier writing a date is promising it, whatever the reading calls it
+                row = {**row, "event_type": "new_delivery_date"}
+                kind = "new_delivery_date"
+                counts["solicitation_kept"] += 1
             if kind in self.cfg.exclude_event_types:
                 counts[f"excluded_{kind}"] += 1
             elif kind not in cs.EVENT_TYPES:
@@ -509,6 +516,15 @@ class _Builder:
         counts["events"] = len(out)
         counts.update(f"event_level:{row['match_level']}" for row in out)
         return out
+
+    def _supplier_promise(self, row: Row) -> bool:
+        """`keep_supplier_dated_solicitation`: sent by a supplier (not own domain, not a
+        forwarder) with the new date written in the email or its own PDF."""
+        return (
+            self.cfg.keep_supplier_dated_solicitation
+            and row["sender_role"] == "supplier"
+            and row["date_status"] in ("explicit", "explicit_pdf")
+        )
 
     def _learn(
         self, email: EmailInput, sent: date, who: _Sender, links: list[RuleLink], lines: list[Row]
