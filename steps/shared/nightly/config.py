@@ -139,6 +139,31 @@ class LinkingConfig(_Strict):
         default=("solicitation",),
         description="v3 event types never turned into delay events (a question is not a promise)",
     )
+    date_fallback: bool = Field(
+        default=True,
+        description="a line without a new date takes the first date of its split's later date, "
+        "its earlier date, the reading's proposed_date, the one new date the email's other "
+        "lines agree on, that the email or its PDF confirms (decisions 25 Nov)",
+    )
+    stale_line_days: int = Field(
+        default=180,
+        ge=0,
+        description="item-level candidates: an open PO line whose original date is more than N "
+        "days before the email (a forgotten residual) ranks after the other lines of its level; "
+        "0 = off",
+    )
+    keep_supplier_dated_solicitation: bool = Field(
+        default=True,
+        description="a line the reading calls a solicitation, sent by a supplier (not own "
+        "domain, not a forwarder) with a date written in the email or its PDF, is a promise: "
+        "kept as new_delivery_date instead of excluded",
+    )
+    sister_tie_medium: bool = Field(
+        default=True,
+        description="when the best two candidates are lines of one item at one supplier that "
+        "the quantity and the old date (vs the original date or the last promise before the "
+        "email) cannot tell apart, a high pick becomes medium",
+    )
 
     @field_validator("exclude_event_types")
     @classmethod
