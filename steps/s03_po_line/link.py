@@ -19,7 +19,9 @@ package holds (`docs/reference/nightly.md`, gaps):
   5. `item_main_supplier_*`: the PO supplier is the item's main or second supplier;
   6. `item_any_supplier_*`;
   a PO entered after the email ranks last (+`AFTER_EMAIL_PENALTY`) unless the order number
-  matches. The sender's supplier ranks; it never filters.
+  matches. The sender's supplier ranks; it never filters. Within a level, a line whose
+  original date is more than `stale_line_days` before the email (a forgotten residual) ranks
+  after the others (25 Nov; silver has no such rule).
 - order-level events (step 3) are built by the delay-event builder (S6), not here.
 
 Strict replay: silver learns the supplier-code map from all readings (hindsight); here a
@@ -317,6 +319,8 @@ def candidates(
     years = set((order_years or "").split(","))
     main = index.catalogue.get(item, ("", ""))
     window_end = sent + timedelta(days=index.cfg.candidate_window_days)
+    stale_days = index.cfg.stale_line_days
+    stale_before = sent - timedelta(days=stale_days)
     scored = []
     for po in index.by_item.get(item, ()):
         if po.d_order is None or po.d_order > window_end:
@@ -334,7 +338,18 @@ def candidates(
         level = _level(order_hit, rule_hit, thread_hit, same, qty_hit, is_main)
         level += AFTER_EMAIL_PENALTY if after and not order_hit else 0
         gap = abs((old_date - po.d_original).days) if old_date and po.d_original else 0
-        key = (level, not qty_hit, not is_main, gap, po.d_original or date.max, po.a, po.n, po.r)
+        stale = bool(stale_days) and po.d_original is not None and po.d_original < stale_before
+        key = (
+            level,
+            not qty_hit,
+            not is_main,
+            stale,
+            gap,
+            po.d_original or date.max,
+            po.a,
+            po.n,
+            po.r,
+        )
         flags = (order_hit, is_main, qty_hit, after, same, rule_hit, thread_hit)
         scored.append((key, po, level, flags))
     scored.sort(key=lambda t: t[0])
