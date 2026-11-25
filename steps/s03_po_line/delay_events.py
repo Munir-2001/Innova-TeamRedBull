@@ -281,10 +281,14 @@ class _Builder:
         if email.reading is not None:
             counts["emails_read"] += 1
             text = (email.subject or "") + "\n" + cut(email.body)
+            fallback = self._fallback(email.reading)
             for line_no, model_line in zip(
                 _line_numbers(email, email.reading), email.reading.lines, strict=True
             ):
-                cleaned, _ = clean_line(line_no, model_line, sent, text, email.pdf_text)
+                cleaned, _ = clean_line(
+                    line_no, model_line, sent, text, email.pdf_text, fallback=fallback
+                )
+                counts["date_fallback"] += cleaned.new_date_model is None and bool(cleaned.new_date)
                 row = self._line(email, who, cleaned, rule_keys, thread_keys)
                 lines.append(row)
                 if row["match_confidence"] is None and cleaned.date_confirmed:
@@ -294,6 +298,14 @@ class _Builder:
         self._learn(email, sent, who, links, lines)
         self.threads.add(email, rule_keys | inherited)
         return lines, orders
+
+    def _fallback(self, reading: V3Reading) -> tuple[str | None, ...] | None:
+        """The email-level fallback dates of `clean_line` (None when the setting is off): the
+        reading's proposed date, then the one new date its dated lines agree on."""
+        if not self.cfg.date_fallback:
+            return None
+        dated = {line.new_date for line in reading.lines if line.new_date}
+        return (reading.proposed_date, next(iter(dated)) if len(dated) == 1 else None)
 
     def _inherit(
         self, thread_keys: frozenset[OrderKey], accounts: frozenset[str]

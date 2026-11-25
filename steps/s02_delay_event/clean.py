@@ -11,11 +11,14 @@ and `llm_v3.clean_date`.
   of `steps/shared/dates.py`, the same recogniser the PDF cleaning of step 01 uses. The store
   keeps `explicit_pdf`; Part A's `delay_events` has no such value and carries `explicit`
   (`contract_date_status`).
+- Date fallback (the builder's `LinkingConfig.date_fallback`): a line without a new date takes
+  the first CONFIRMED of its split dates, the reading's proposed date, the other lines' one date.
 - `qty_status`: whether the quantity appears in the text; `split_status`: partial split check.
 - `parse_order`: (candidate years, number) from the order string.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -155,11 +158,38 @@ def split_status(
     return "partial_fields", qty_now, date_now
 
 
+def fallback_date(
+    values: Sequence[str | None], ed: date, text: str, pdf_text: str = ""
+) -> tuple[date | None, str]:
+    """The first of `values` that is a date in the cleaning window and that the email or its PDF
+    confirms (`date_status` in CONFIRMED); (None, "none") when there is none. An unconfirmed
+    candidate is skipped, never used."""
+    for value in values:
+        candidate, _ = clean_date(value, ed)
+        if candidate is None:
+            continue
+        confirmed, status = date_status(candidate, text, ed, pdf_text)
+        if status in CONFIRMED:
+            return confirmed, status
+    return None, "none"
+
+
 def clean_line(
-    line_no: int, line: V3Line, ed: date, text: str, pdf_text: str = ""
+    line_no: int,
+    line: V3Line,
+    ed: date,
+    text: str,
+    pdf_text: str = "",
+    *,
+    fallback: Sequence[str | None] | None = None,
 ) -> tuple[CleanLine, int]:
     """Clean one model line against the email text and its own PDFs' text. Returns (line,
-    dates nulled)."""
+    dates nulled).
+
+    `fallback` (None = off): when the model gave no new date, the line takes the first
+    confirmed date of its split's later date, its earlier date, then these values (the
+    reading's proposed date, the date the other lines agree on). `new_date_model` stays
+    None, so a fallback date can be told apart."""
     nulled = 0
     dates: dict[str, date | None] = {}
     for key in ("old_date", "new_date", "date_now", "date_later"):
@@ -168,6 +198,10 @@ def clean_line(
         )
         nulled += flag
     new_c, status = date_status(dates["new_date"], text, ed, pdf_text)
+    if new_c is None and fallback is not None:
+        new_c, status = fallback_date(
+            (line.date_later, line.date_now, *fallback), ed, text, pdf_text
+        )
     qty = line.quantity
     in_text = qty is not None and num_in_text(text + "\n" + pdf_text, qty)
     qty_status = "none" if qty is None else ("in_text" if in_text else "not_in_text")
