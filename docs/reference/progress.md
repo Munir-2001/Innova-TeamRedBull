@@ -456,3 +456,9 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 - #14: `docs/evidence/numbers-register-2026-11-25.md` (masked copy of the data machine's new register): rows for the 300-email evaluation, Haiku vs silver on the 100 most impactful emails, T2, the live replay gates (#49), value (placeholder, #22), customer date sensitivity; placeholder rows for Haiku vs Qwen 300, LightGBM, the planner test.
 - #15: `docs/evidence/planner-test-script.md` (tasks, timing, decisions vs proposal, results template). Value report marks placeholder costs (`source` key in the costs YAML, tests in `test_evidence_sims.py`). Draft email to Innova (costs, test slot) left on the data machine for Munir, not sent.
 - Tests: full agent pytest exit 0 (coverage 97.8%), `test_evidence_sims.py` 41 passed, ruff / format / mypy clean, `make step-docs-check` green, real-data guard ok. Not run: web / UI Vitest and e2e (no web or UI file changed; e2e needs the Docker stack, left untouched).
+
+## Linking fixes from the dev set (25 Nov 2026, branch `feat/linking-fixes`, from `overnight/2026-11-25`)
+- Delay-event builder: confirmed date fallback, stale residual lines ranked last, a supplier's dated solicitation kept, sister lines ranked by the last earlier promise with a tie capped at medium (all on, each a `LinkingConfig` setting); deterministic reading fixes `text_items` and `quoted_reader` in `steps/s03_po_line/reading_fixes.py` (off by default).
+- Dev set (41 checked emails, answer key v2): correct events 19 → 22 (silver v3 readings), 20 → 24 (best no-LLM readings). Live events 1,136 → 1,263; the quoted reader would add 732 more (why it stays off).
+- Tests: `test_linking_fixes.py`, `test_reading_fixes.py` (table-driven, invented codes); link-replay fixture pins the solicitation rule off for its parity numbers.
+- To do: a person checks the 20-event sample and the sister-line pairs; then decide on `quoted_reader` and on confirming quoted dates.
