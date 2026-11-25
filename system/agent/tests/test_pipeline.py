@@ -46,7 +46,8 @@ from steps.shared.engine.schema import (
 from tests.tools_helpers import assert_no_truth, load_cases, make_package
 
 MODES: tuple[ArrivalMode, ...] = ("announced", "with_slip")
-APP_T2 = get_settings().margin_t2  # what ContractData runs with (MARGIN_T2, default median)
+APP = get_settings()  # the planner-case rules ContractData runs with (25 Nov 2026)
+APP_T2 = APP.margin_t2  # what ContractData runs with (MARGIN_T2, default median)
 ANNOUNCED_ONLY = PipelineOptions(include_predicted=False)
 BEFORE_HONEST_SET = date(2025, 3, 10)  # the honest set starts in April
 
@@ -95,7 +96,14 @@ def test_announced_items_equal_the_reference_run(
     package_dir: Path, data: ContractData, mode: ArrivalMode
 ) -> None:
     ref: RunResult = run_reference(
-        package_dir, EngineConfig(arrival=MODE_TO_ARRIVAL[mode], margin_t2=APP_T2)
+        package_dir,
+        EngineConfig(
+            arrival=MODE_TO_ARRIVAL[mode],
+            margin_t2=APP_T2,
+            past_due_demand=APP.past_due_demand,
+            overdue_supply=APP.overdue_supply,
+            need_date_basis=APP.need_date_basis,
+        ),
     )
     ref_events = {int(e["event_id"]): e for e in ref.impact_events.to_pylist()}
     truth_free = [c for c, _ in IMPACT_LINK_COLUMNS if not c.startswith("t_")]

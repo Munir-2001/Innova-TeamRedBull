@@ -144,6 +144,28 @@ class Settings(BaseSettings):
         "(stock_projection, our estimate) as one arrival, with and without the delay; 'off' "
         "(default) = stock never read, unknown = worst case (parity).",
     )
+    past_due_demand: Literal["include", "separate", "exclude"] = Field(
+        default="separate",
+        description="Demands needed before as_of: 'separate' (default) leaves them out of the "
+        "allocation and the hit and shows them as already short; 'exclude' drops them; 'include' "
+        "= the reference (parity).",
+    )
+    overdue_supply: Literal["as_planned", "at_as_of"] = Field(
+        default="at_as_of",
+        description="Open PO lines past their date: 'at_as_of' (default) arrive on as_of at the "
+        "earliest; 'as_planned' = on their past date, as the reference (parity).",
+    )
+    need_date_basis: Literal["completion_minus_1", "production_start"] = Field(
+        default="completion_minus_1",
+        description="Component need date: planned completion - 1 (default, parity), or "
+        "'production_start' = the planned start at creation (needs "
+        "production_orders.d_plan_start_original, not exported yet).",
+    )
+    ship_days_by_supplier: str = Field(
+        default="",
+        description="Ship days per supplier account, 'account:days,account:days' (ship date -> "
+        "arrival); empty (default) = 3 days for every supplier (parity). .env only.",
+    )
     stock_max_age_days: int = Field(
         default=3,
         ge=0,

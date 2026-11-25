@@ -46,6 +46,16 @@ STOCK_OTHER_WAREHOUSE = 0.5
 
 
 # ---------------------------------------------------------------- package and copies
+
+# what ContractData builds from the settings (MARGIN_T2, and the planner-case rules of 25 Nov 2026)
+APP_CFG = EngineConfig(
+    margin_t2=get_settings().margin_t2,
+    past_due_demand=get_settings().past_due_demand,
+    overdue_supply=get_settings().overdue_supply,
+    need_date_basis=get_settings().need_date_basis,
+)
+
+
 def _root(data: Path) -> Path:
     return data / cs.CONTRACT_DIR
 
@@ -217,12 +227,12 @@ def test_package_facts(data: ContractData, package_dir: Path) -> None:
     present = tuple(t.name for t in cs.TABLES if (_root(package_dir) / t.file).is_file())
     assert data.tables == present and "stock_projection" in data.tables
     # the app default: the reference constants, with the T2 margin from MARGIN_T2 (#7)
-    assert data.config == EngineConfig(margin_t2=get_settings().margin_t2)
+    assert data.config == APP_CFG
     cfg = EngineConfig(arrival="risk", horizon_days=90)
     with ContractData(package_dir, cfg) as adapter:
         assert adapter.config is cfg
     with open_data(package_dir) as adapter:
-        assert adapter.config == EngineConfig(margin_t2=get_settings().margin_t2)
+        assert adapter.config == APP_CFG
 
 
 # ---------------------------------------------------------------- 2. engine parity

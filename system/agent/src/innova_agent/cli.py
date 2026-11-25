@@ -189,6 +189,7 @@ def _is_inside(path: Path, folder: Path) -> bool:
 
 
 def _impact_run(args: argparse.Namespace) -> int:
+    from steps.s04_new_date.arrival import parse_ship_days
     from steps.shared.contract.reader import ContractError
     from steps.shared.engine.invariants import InvariantError
     from steps.shared.engine.run import REPORT_FILE, run_reference
@@ -209,6 +210,10 @@ def _impact_run(args: argparse.Namespace) -> int:
                 stock_mode=args.stock or get_settings().stock_mode,
                 stock_max_age_days=get_settings().stock_max_age_days,
                 stock_overdue=not args.no_stock_overdue,
+                past_due_demand=args.past_due_demand or get_settings().past_due_demand,
+                overdue_supply=args.overdue_supply or get_settings().overdue_supply,
+                need_date_basis=args.need_date_basis or get_settings().need_date_basis,
+                ship_days_by_supplier=parse_ship_days(get_settings().ship_days_by_supplier),
             ),
             out_dir,
             aggregates_only=args.aggregates_only,
@@ -224,6 +229,9 @@ def _impact_run(args: argparse.Namespace) -> int:
         return 1
     except _table_errors() as exc:
         print(f"impact run failed: {type(exc).__name__} (details withheld)", file=sys.stderr)
+        return 1
+    except ValueError as exc:  # a setting the package cannot serve (fixed text, no data)
+        print(f"impact run failed: {exc}", file=sys.stderr)
         return 1
     for name, value in (*result.checks, *result.backtest):
         print(f"{name}: {value}")
@@ -406,6 +414,26 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-stock-overdue",
         action="store_true",
         help="with --stock on: do not give the stock to overdue open demand first (measurement)",
+    )
+    ir.add_argument(
+        "--past-due-demand",
+        choices=["include", "separate", "exclude"],
+        default=None,
+        help="demands needed before as_of (default: PAST_DUE_DEMAND, separate); 'include' = "
+        "the reference (parity runs)",
+    )
+    ir.add_argument(
+        "--overdue-supply",
+        choices=["as_planned", "at_as_of"],
+        default=None,
+        help="open PO lines past their date (default: OVERDUE_SUPPLY, at_as_of); 'as_planned' = "
+        "the reference (parity runs)",
+    )
+    ir.add_argument(
+        "--need-date-basis",
+        choices=["completion_minus_1", "production_start"],
+        default=None,
+        help="component need date (default: NEED_DATE_BASIS, completion_minus_1 = parity)",
     )
     ir.add_argument(
         "--aggregates-only",

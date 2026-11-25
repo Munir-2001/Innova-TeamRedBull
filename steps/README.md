@@ -26,7 +26,7 @@ flowchart LR
   subgraph DECIDE["DECIDE"]
     direction TB
     B8["<b>8 Supplier score</b><br/>in: po_lines, supplier_item_leadtimes, risk_scores<br/>scripts: features.py, predicted.py, score.py<br/>SQL on: risk_scores<br/>out: risk_scores, Predicted pseudo events in the day…, The…"]
-    B9["<b>9 Proposal</b><br/>in: impact_links, The supplier score box 8, The proposal, the…<br/>scripts: draft.py, proposal.py, urgency.py, value.py<br/>SQL on: —<br/>out: impact_events, Urgency High / Medium / Low and…, A draft…"]
+    B9["<b>9 Proposal</b><br/>in: impact_links, The supplier score box 8, The proposal, the…<br/>scripts: accept_until.py, draft.py, proposal.py, urgency.py, value.py<br/>SQL on: —<br/>out: impact_events, Urgency High / Medium / Low and…, A draft…"]
     B10["<b>10 Planner decides</b><br/>in: The ranked day list box 9, The planner's question, The…<br/>scripts: shared / app code<br/>SQL on: —<br/>out: API GET /ui/events, GET…, API POST…"]
   end
   B1 --> B2
@@ -62,9 +62,9 @@ flowchart LR
 | [1 Email in](s01_email_in/README.md) | Reads the day's new emails from the purchasing mailbox and exports the ERP and Cyberplan data to the contract package, nightly. | [`runner.py` → `run_nightly`](../system/agent/src/innova_agent/nightly/runner.py#L387-L414) | partial |
 | [2 Delay event](s02_delay_event/README.md) | The LLM reads each email (fake provider on the laptop); plain code cleans the new date, quantity, reason and split into delay events. | [`extract.py` → `run_extract`](../steps/s02_delay_event/extract.py#L539-L598) | partial |
 | [3 PO line](s03_po_line/README.md) | Links each delay line to its open PO line with a confidence; low confidence is marked for a planner check. | [`triage.py` → `triage_email`](../system/agent/src/innova_agent/pipeline/triage.py#L43-L58) | done |
-| [4 New date](s04_new_date/README.md) | Turns the new date into arrival dates (ship date + 3 days, two parts on a split) and the delay against the first promise. | [`arrival.py` → `delayed_arrivals`](../steps/s04_new_date/arrival.py#L106-L122) | done |
+| [4 New date](s04_new_date/README.md) | Turns the new date into arrival dates (ship date + 3 days, two parts on a split) and the delay against the first promise. | [`arrival.py` → `delayed_arrivals`](../steps/s04_new_date/arrival.py#L136-L152) | done |
 | [5 Stock and other supply](s05_stock_and_other_supply/README.md) | Gives the item's supply to its demands in need-date order, with and without the delay; only the extra shortage counts. | [`allocate.py` → `allocate`](../steps/s05_stock_and_other_supply/allocate.py#L17-L38) | partial |
-| [6 Production orders](s06_production_orders/README.md) | Finds the production orders that need the item (pegging, as-built, BOM) and how late each one now completes, up the BOM levels. | [`build_links.py` → `build_links`](../steps/pipeline/build_links.py#L34-L51) | done |
+| [6 Production orders](s06_production_orders/README.md) | Finds the production orders that need the item (pegging, as-built, BOM) and how late each one now completes, up the BOM levels. | [`build_links.py` → `build_links`](../steps/pipeline/build_links.py#L39-L57) | done |
 | [7 Customer orders](s07_customer_orders/README.md) | Computes the margin of each customer line served: due date minus new completion minus T2. | [`margin.py` → `apply_t2`](../steps/s07_customer_orders/margin.py#L108-L115) | done |
 | [8 Supplier score](s08_supplier_score/README.md) | Scores the supplier (late share, mean delay, p80 re-slip); in parallel the risk model lists likely-late lines. | [`supplier_history.py` → `run`](../system/agent/src/innova_agent/tools/supplier_history.py#L13-L31) | done |
 | [9 Proposal](s09_proposal/README.md) | Proposes the action, urgency, priority and a draft reply; ranks the day's list. | [`propose_action.py` → `run`](../system/agent/src/innova_agent/tools/propose_action.py#L33-L50) | partial |

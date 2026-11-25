@@ -22,6 +22,18 @@ slack exactly (parity mode)."""
 T2Source = Literal["median", "p80", "none"]
 Workdays = Literal["off", "on"]
 """Ship days as calendar days (`off`, the reference, parity) or Italian working days (`on`)."""
+PastDueDemand = Literal["include", "separate", "exclude"]
+"""Level-1 / BOM demands needed before as_of (`EngineConfig.past_due_demand`): `include` (the
+reference, parity) allocates and judges them like the others; `separate` leaves them out of the
+allocation and the hit and reports them per event as "already short (not caused by this delay)";
+`exclude` leaves them out entirely (no impact_links row, no count)."""
+OverdueSupply = Literal["as_planned", "at_as_of"]
+"""Open PO lines whose date is before as_of: `as_planned` (the reference, parity) counts them as
+arrived on that past date; `at_as_of` makes every supply arrival on as_of at the earliest."""
+NeedDateBasis = Literal["completion_minus_1", "production_start"]
+"""Production need date: planned completion - 1 day (the reference, parity), or the order's
+planned start at creation (`production_orders.d_plan_start_original`, optional column; not in the
+export yet, so the option is unavailable on the real package)."""
 StockMode = Literal["off", "on"]
 """`off` (the reference, parity): stock is never read, unknown = 0. `on`: the stock on hand at the
 end of the as_of day (`stock_projection`, our estimate) is one more arrival, in both runs."""
@@ -67,6 +79,15 @@ class EngineConfig:
     stock_mode: StockMode = "off"
     stock_max_age_days: int = 3
     stock_overdue: bool = True
+    # post-parity (planner cases, 25 Nov 2026): each at its parity value here; the app sets them
+    # from PAST_DUE_DEMAND (default separate), OVERDUE_SUPPLY (default at_as_of) and
+    # NEED_DATE_BASIS (default completion_minus_1). See the Literal types above.
+    past_due_demand: PastDueDemand = "include"
+    overdue_supply: OverdueSupply = "as_planned"
+    need_date_basis: NeedDateBasis = "completion_minus_1"
+    # post-parity: ship days per supplier account (normalised upper(trim)); the app sets it from
+    # SHIP_DAYS_BY_SUPPLIER. A supplier not in it takes `ship_days`. Empty (default) = parity.
+    ship_days_by_supplier: tuple[tuple[str, int], ...] = ()
 
 
 def _cols(spec: str, kind: pa.DataType) -> list[tuple[str, pa.DataType]]:
@@ -150,6 +171,10 @@ IMPACT_LINK_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     ("slack_working_days", I64),
     # post-parity: the linked customer line's value as exported (EUR, no currency conversion)
     ("customer_line_value", F64),
+    # post-parity (PAST_DUE_DEMAND=separate): true on a level-1 / BOM demand needed before as_of,
+    # left out of the allocation and the hit ("already short, not caused by this delay"); false
+    # on the others; null with `include` / `exclude`
+    ("already_short", BOOL),
 )
 
 IMPACT_EVENT_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
@@ -170,6 +195,13 @@ IMPACT_EVENT_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     # post-parity: value of the delay (`s09_proposal.value`), as exported, null when unknown
     ("value_customers_late", F64),
     ("value_po_delayed", F64),
+    # post-parity (PAST_DUE_DEMAND=separate; null otherwise): the demands already short at as_of
+    # and their quantity, never summed with the hit
+    ("already_short_demands", I64),
+    ("already_short_qty", F64),
+    # post-parity: the latest arrival of the delayed quantity that hits no need on or after as_of
+    # (the cover-safe date, our estimate); null = no demand, or no arrival in the horizon hits one
+    ("accept_until", DATE),
     # post-parity (stock, #1; `s05.stock`), all null with STOCK_MODE=off: the stock the engine
     # gave to the demands (after the clamp at 0 and the overdue demand; null = unknown), the
     # balance as read (may be negative), the overdue open demand served first, the day of the
