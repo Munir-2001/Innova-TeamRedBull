@@ -18,7 +18,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 10 · Planner decides](#step-10--planner-decides) | 58 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 102 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 97 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 98 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
 | [Docs and results](#docs-and-results) | 90 |
 
@@ -498,6 +498,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/tests/test_rule_links.py`](../system/agent/tests/test_rule_links.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_sender_key.py`](../system/agent/tests/test_sender_key.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_sender_map.py`](../system/agent/tests/test_sender_map.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_shared_message_ids.py`](../system/agent/tests/test_shared_message_ids.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_engine.py`](../system/agent/tests/test_stock_engine.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_invariants.py`](../system/agent/tests/test_stock_invariants.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_overdue.py`](../system/agent/tests/test_stock_overdue.py) | pytest test or helper (generated test fixtures only) | — | — |
