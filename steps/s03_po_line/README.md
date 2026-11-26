@@ -67,7 +67,7 @@ The diagram box: **PO line**: link to the open purchase line.
 | [`reading_fixes.py`](../../steps/s03_po_line/reading_fixes.py) | Step 3 file: page, walkthrough or pipeline code | [`tokens`](../../steps/s03_po_line/reading_fixes.py#L72-L74), [`OpenItems`](../../steps/s03_po_line/reading_fixes.py#L85-L101), [`text_items`](../../steps/s03_po_line/reading_fixes.py#L104-L126), [`near_values`](../../steps/s03_po_line/reading_fixes.py#L138-L154), [`multi_items`](../../steps/s03_po_line/reading_fixes.py#L157-L221), [`line_numbers`](../../steps/s03_po_line/reading_fixes.py#L229-L233) |
 | [`rules.py`](../../steps/s03_po_line/rules.py) | Step 3 file: page, walkthrough or pipeline code | [`RuleLink`](../../steps/s03_po_line/rules.py#L84-L90), [`rule_links`](../../steps/s03_po_line/rules.py#L183-L247) |
 | [`sender_map.py`](../../steps/s03_po_line/sender_map.py) | Step 3 file: page, walkthrough or pipeline code | [`SenderHistory`](../../steps/s03_po_line/sender_map.py#L26-L130) |
-| [`store_inputs.py`](../../steps/s03_po_line/store_inputs.py) | Store-backed EventInputs: mail + readings stores as of a Rome date | [`reading_of`](../../steps/s03_po_line/store_inputs.py#L86-L106), [`StoreEventInputs`](../../steps/s03_po_line/store_inputs.py#L109-L170), [`LazyStoreEventInputs`](../../steps/s03_po_line/store_inputs.py#L173-L216) |
+| [`store_inputs.py`](../../steps/s03_po_line/store_inputs.py) | Store-backed EventInputs: mail + readings stores as of a Rome date | [`reading_of`](../../steps/s03_po_line/store_inputs.py#L88-L108), [`StoreEventInputs`](../../steps/s03_po_line/store_inputs.py#L111-L180), [`LazyStoreEventInputs`](../../steps/s03_po_line/store_inputs.py#L183-L226) |
 <!-- scripts:end -->
 
 ## SQL used

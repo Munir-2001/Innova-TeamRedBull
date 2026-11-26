@@ -49,10 +49,18 @@ class MailMessage:
     sender_key: str = ""  # domain or anonymised code (sender.py), never the address
     in_reply_to: str = ""  # parent message id, for thread links
     attachments: tuple[PdfText, ...] = ()  # the PDF attachments, cleaned text layer
+    # '' for the first message of a Message-ID in a run; another message that reuses it (a
+    # supplier system's shared id) gets a tag here, so `key` tells the two apart
+    variant: str = ""
 
     @property
     def sent_date(self) -> date | None:
         return self.sent_at.date() if self.sent_at else None
+
+    @property
+    def key(self) -> str:
+        """The message's key within a run: its Message-ID, tagged for a shared one."""
+        return f"{self.message_id}#{self.variant}" if self.variant else self.message_id
 
 
 def _text_of(msg: EmailMessage) -> str:
