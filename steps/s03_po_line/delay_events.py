@@ -28,7 +28,7 @@ Event types in `exclude_event_types` (solicitation) and types outside Part A are
 counted; a "solicitation" from a supplier with an explicit date is a promise and is kept as
 `new_delivery_date` (`keep_supplier_dated_solicitation`, 25 Nov). Before step 4, the
 deterministic reading fixes of `reading_fixes.py` apply when their settings are on
-(`quoted_reader`, `text_items`). Contract mapping (decisions
+(`quoted_reader`, `text_items`, `multi_items`). Contract mapping (decisions
 16 Nov, S1): `selection_reason` is null; `sender_role` comes from the sender (own domain →
 internal, forwarder → forwarder, else supplier), and the LLM's role stays on the line row as
 `llm_sender_role`. A date confirmed only in the email's own PDF
@@ -56,6 +56,7 @@ from steps.s03_po_line.link import (
 from steps.s03_po_line.reading_fixes import (
     OpenItems,
     line_numbers,
+    multi_items,
     quoted_reading,
     text_items,
 )
@@ -228,7 +229,7 @@ class _Builder:
         # PO line -> (send time, new date) of earlier usable line events, in send order
         self.promises: dict[LineKey, list[tuple[datetime, date]]] = {}
         self._promise_cache: tuple[datetime | None, dict[LineKey, date]] = (None, {})
-        self._open_items: OpenItems | None = None  # built on first use (text_items)
+        self._open_items: OpenItems | None = None  # built on first use (text_items, multi_items)
         self.result = DelayEventsResult([], [], [], [], Counter())
 
     def _sender(self, email: EmailInput, sent: date) -> _Sender:
@@ -322,7 +323,8 @@ class _Builder:
     def _fixed_reading(self, email: EmailInput, who: _Sender, sent: date) -> EmailInput:
         """The email with the deterministic reading fixes applied (`reading_fixes.py`): a rule
         reading of the quoted block for an own reply whose parent is missing (`quoted_reader`),
-        the items the text names for a reading without one (`text_items`)."""
+        the items the text names for a reading without one (`text_items`), one line per item the
+        full email names (`multi_items`)."""
         counts = self.result.counts
         if (
             email.reading is None
@@ -333,19 +335,47 @@ class _Builder:
         ):
             counts["quoted_reader"] += 1
             email = replace(email, reading=quoted, line_nos=None)
-        if email.reading is None or not self.cfg.text_items or not who.accounts:
+        if email.reading is None or not who.accounts:
             return email
-        if self._open_items is None:
+        if self._open_items is None and (self.cfg.text_items or self.cfg.multi_items):
             self._open_items = OpenItems(self.index)
-        text = (email.subject or "") + "\n" + cut(email.body) + "\n" + email.pdf_text
-        fixed = text_items(email.reading, text, self.index, self._open_items, who.accounts, sent)
-        if fixed is None:
-            return email
-        counts["text_items"] += 1
-        numbers = line_numbers(_line_numbers(email, email.reading), len(fixed))
-        return replace(
-            email, reading=email.reading.model_copy(update={"lines": fixed}), line_nos=numbers
-        )
+        if self.cfg.text_items and self._open_items is not None:
+            text = (email.subject or "") + "\n" + cut(email.body) + "\n" + email.pdf_text
+            fixed = text_items(
+                email.reading, text, self.index, self._open_items, who.accounts, sent
+            )
+            if fixed is not None:
+                counts["text_items"] += 1
+                numbers = line_numbers(_line_numbers(email, email.reading), len(fixed))
+                email = replace(
+                    email,
+                    reading=email.reading.model_copy(update={"lines": fixed}),
+                    line_nos=numbers,
+                )
+        if self.cfg.multi_items and self._open_items is not None and email.reading is not None:
+            # the full body: a forwarded / quoted copy often carries the item list
+            text = (email.subject or "") + "\n" + (email.body or "") + "\n" + email.pdf_text
+            out = multi_items(
+                email.reading,
+                text,
+                _line_numbers(email, email.reading),
+                self.index,
+                self._open_items,
+                who.accounts,
+                sent,
+                max_items=self.cfg.multi_items_max_items,
+                require_value=self.cfg.multi_items_require_value,
+            )
+            if out is not None:
+                lines, numbers = out
+                counts["multi_items"] += 1
+                counts["multi_items_added"] += len(lines) - len(email.reading.lines)
+                email = replace(
+                    email,
+                    reading=email.reading.model_copy(update={"lines": lines}),
+                    line_nos=numbers,
+                )
+        return email
 
     def _promises_before(self, sent_at: datetime) -> dict[LineKey, date]:
         """The last promise per PO line from emails sent strictly before `sent_at` (computed

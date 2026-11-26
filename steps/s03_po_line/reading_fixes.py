@@ -1,8 +1,8 @@
 # Step 3 · PO line: deterministic fixes of a reading before it is linked (no LLM).
 # Input -> output: email text + reading + package index + sender accounts -> a reading with
 #   the items the text names, or a rule reading of a reply's quoted supplier block.
-# Called by: s03_po_line/delay_events.py (`text_items`, `quoted_reader` settings).
-"""Two no-LLM reading fixes measured on the dev set (devset50 step 2, 25 Nov). Both read only
+# Called by: s03_po_line/delay_events.py (`text_items`, `quoted_reader`, `multi_items` settings).
+"""Three no-LLM reading fixes measured on the dev set (devset50 step 2, 25 Nov). Both read only
 the email itself and the package as known at the email date.
 
 - `text_items`: when no line of a supplier's reading names a catalogue item, the reading takes
@@ -15,6 +15,15 @@ the email itself and the package as known at the email date.
   names, its first order reference (`YY/N`, else an order word + number) and the promised date:
   the first date after a date-change cue, else the latest date, within
   [email − 7 d, email + 200 d]. `date_kind` is ship / arrival from the words used.
+
+- `multi_items` (planner cases v3, 26 Nov): one reading line per item. The email (subject,
+  FULL body with its forwarded / quoted copies, own PDFs) names catalogue items open at the
+  sender's supplier at the email date, at most `max_items` of them. Lines whose item is a
+  catalogue item stay; lines without one are replaced; every named item not on a line gets a
+  copy of the template line (the first line without a catalogue item, else the first line)
+  with the date / quantity written right after its code on the same text line. A date counts
+  only when after the email date. With `require_value`, an item is added only when such a
+  date or quantity is there.
 
 The dates of a quoted reading are confirmed as any other: against the reply's NEW part, so a
 date written only in the quoted block gives no event (confirming it on the quoted block is a
@@ -115,6 +124,101 @@ def text_items(
         (base[k] if k < len(base) else base[0]).model_copy(update={"item_code": item})
         for k, item in enumerate(named[:MAX_TEXT_ITEMS])
     ]
+
+
+# a quantity right after a code: "<code> qty 120", "<code> 120 pz", "<code>  n. 50"
+_QTY = re.compile(
+    r"^\W{0,6}(?:q\.?t[àay]?\.?|qty|quantit\w*|pz\.?|nr\.?|n\.)?\s*[:=]?\s*(\d{1,3}(?:[.\s]\d{3})+|\d{1,6})"
+    r"(?:,\d+)?\s*(?:pz|pcs?|pezzi|nr|units?|st|ea)?\b",
+    re.I,
+)
+_NEAR = 120  # characters after a code where its own date / quantity is looked for
+
+
+def near_values(text: str, code: str, sent: date) -> tuple[date | None, float | None]:
+    """The first date (within [sent − 7 d, sent + 200 d]) and a quantity written right after
+    `code` on its own text line (at most `_NEAR` characters), at the first occurrence that has
+    either."""
+    pattern = re.compile(r"(?<![A-Z0-9])" + re.escape(code) + r"(?![A-Z0-9])")
+    for m in pattern.finditer(text.upper()):
+        seg = text[m.end() : m.end() + _NEAR].split("\n", 1)[0]
+        dated = _dates(seg, sent)
+        when = dated[0][1] if dated else None
+        qty = None
+        mq = _QTY.match(seg)
+        # a date right after the code ("<code>: 20/06/2025") is not a quantity
+        if mq and not NUMERIC.match(seg, mq.start(1)) and not DAY_MONTH.match(seg, mq.start(1)):
+            qty = float(re.sub(r"[.\s]", "", mq[1]))
+        if when or qty:
+            return when, qty
+    return None, None
+
+
+def multi_items(
+    reading: V3Reading,
+    text: str,
+    numbers: Sequence[int],
+    index: PackageIndex,
+    open_items: OpenItems,
+    accounts: frozenset[str],
+    sent: date,
+    *,
+    max_items: int,
+    require_value: bool,
+) -> tuple[list[V3Line], tuple[int, ...]] | None:
+    """The reading's lines with one line per named item and their line numbers (see the
+    module doc), or None when the fix does not apply. `text` is the full email text and
+    `numbers` the reading's line numbers; replaced lines give their numbers first, then new
+    numbers follow the largest one, so an event key never moves to another line."""
+    if not accounts:
+        return None
+    named = sorted(tokens(text) & index.catalogue.keys() & open_items.items(accounts, sent))
+    if not named or len(named) > max_items:
+        return None
+    lines = reading.lines
+    fixed = [index.fix_item(_item(line))[0] for line in lines]
+    have = {f for f in fixed if f in index.catalogue}
+    missing = [item for item in named if item not in have]
+    if not missing:
+        return None
+    if lines:
+        first_free = next((k for k, f in enumerate(fixed) if f not in index.catalogue), 0)
+        template = lines[first_free]
+    else:  # a reading without lines: the email-level proposed date
+        template = V3Line(new_date=reading.proposed_date)
+    keep = [k for k, f in enumerate(fixed) if f in index.catalogue]
+    new = [lines[k] for k in keep]
+    new_numbers = [numbers[k] for k in keep]
+    free = [numbers[k] for k in range(len(lines)) if k not in keep]
+    top = max(numbers, default=0)
+    added = 0
+    for item in missing:
+        when, qty = near_values(text, item, sent)
+        if when is not None and when <= sent:
+            when = None  # a date on or before the email is not the new promise
+        if require_value and when is None and qty is None:
+            continue
+        update: dict[str, object] = {"item_code": item}
+        if when is not None:
+            update.update(
+                new_date=when.isoformat(),
+                qty_now=None,
+                date_now=None,
+                qty_later=None,
+                date_later=None,
+            )
+        if qty is not None:
+            update["quantity"] = qty
+        new.append(template.model_copy(update=update))
+        if free:
+            new_numbers.append(free.pop(0))
+        else:
+            top += 1
+            new_numbers.append(top)
+        added += 1
+    if not added:
+        return None
+    return new, tuple(new_numbers)
 
 
 def _item(line: V3Line) -> str | None:
