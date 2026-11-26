@@ -10,7 +10,9 @@ Per email sent on or before `as_of` (its Rome date, `messages.sent_date`), in se
 - `sent_at` zoned Europe/Rome, so `sent_at.date()` is the Rome date (an email at 23:30 UTC on
   day D counts for D+1, as the store's `sent_date`);
 - `in_reply_to` = the `email_id` of the parent's first stored copy, '' when the parent is not
-  in the store (or later than `as_of`);
+  in the store (or later than `as_of`); when several stored messages share the parent's
+  Message-ID, the latest one sent before the reply, preferring the reply's subject
+  (`mail_store.parent_of`);
 - `pdf_text` = the text of the email's OWN PDFs, never a forwarded one;
 - `reading` = the latest successful reading of the key (`readings_latest`); the readings
   store's `message_id` column holds our `email_id`. Its lines are given in stored `line_no`
@@ -35,7 +37,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from steps.s01_email_in.mail_store import MailStore
+from steps.s01_email_in.mail_store import MailStore, StoredEmail, parent_of
 from steps.s02_delay_event.llm_v3 import V3Reading
 from steps.s02_delay_event.readings_store import ReadingKey, ReadingsStore
 from steps.s03_po_line.delay_events import EmailInput
@@ -123,6 +125,10 @@ class StoreEventInputs:
         counts: Counter[str] = Counter()
         stored = self._mail.dated_until(as_of)
         parents = self._mail.first_by_message_id(as_of)
+        shared: dict[str, list[StoredEmail]] = {}
+        for email in stored:
+            if email.message_id:
+                shared.setdefault(email.message_id, []).append(email)
         pdfs = self._mail.own_pdf_texts(as_of)
         runs = {r["message_id"]: r for r in self._readings.latest(self._key)}
         out: list[EmailInput] = []
@@ -143,6 +149,10 @@ class StoreEventInputs:
                     line_nos = tuple(int(line["line_no"]) for line in lines)
                     counts["emails_read"] += 1
             parent = parents.get(email.in_reply_to, "") if email.in_reply_to else ""
+            copies = shared.get(email.in_reply_to, []) if parent else []
+            if len(copies) > 1:  # a shared Message-ID: the copy this reply answers
+                counts["replies_to_shared_id"] += 1
+                parent = parent_of(copies, email.sent_at, email.subject) or parent
             counts["replies_resolved"] += bool(parent)
             counts["replies_unresolved"] += bool(email.in_reply_to) and not parent
             counts["with_own_pdf_text"] += bool(pdfs.get(email.email_id))

@@ -18,11 +18,19 @@
 
 Ids: new mail gets `email_id = "m-" + sha256(Message-ID)[:32]`, stable across runs and without
 '@'. A thread id holding an address-like part ('@' or '<') is stored the same way ("t-" + hash);
-a thread is only a group, so the hash keeps it. First copy wins: a message whose `email_id`, or
-(for new mail) whose Message-ID, is already stored is ignored, never updated.
+a thread is only a group, so the hash keeps it. First copy wins: a message whose `email_id` is
+already stored, or (for new mail) a copy of a stored message (same Message-ID, send time and
+sender), is ignored, never updated.
+
+Shared Message-IDs (26 Nov): supplier systems reuse one Message-ID for different messages (83
+ids on 1,792 live messages). New mail whose Message-ID is stored but whose send time or sender
+differs is another message: it gets `variant_email_id` (a hash of Message-ID + send time +
+sender + body hash) and is stored. The first copy keeps `email_id_for(Message-ID)`, so no id
+already in a store changes. A reply to a shared id resolves with `parent_of`.
 """
 
 import hashlib
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -58,6 +66,36 @@ def _hashed(prefix: str, value: str) -> str:
 def email_id_for(message_id: str) -> str:
     """The `email_id` of new mail: a stable hash of its Message-ID, no '@' in it."""
     return _hashed("m-", normal_message_id(message_id))
+
+
+def variant_email_id(msg: MailMessage) -> str:
+    """The `email_id` of a message whose Message-ID is already held by another message: a hash
+    of the Message-ID, the send time (UTC), the sender and the body, stable across runs."""
+    sent = utc_naive(msg.sent_at).isoformat() if msg.sent_at else ""
+    body = hashlib.sha256((msg.body or "").encode("utf-8")).hexdigest()
+    parts = (normal_message_id(msg.message_id), sent, msg.sender_key or "", body)
+    return _hashed("m-", "\x00".join(parts))
+
+
+# reply / forward prefixes of a subject ("RE: ", "R: ", "Fwd: ", "AW: ", "I: ", "RE[2]: ", ...)
+_SUBJECT_PREFIX = re.compile(
+    r"^\s*(?:(?:re|r|aw|sv|i|fw|fwd|tr|wg|rif|risposta|inoltro)\s*(?:\[\d+\])?\s*:\s*)+", re.I
+)
+
+
+def normal_subject(subject: str | None) -> str:
+    """A subject without its reply / forward prefixes, spaces collapsed, upper case."""
+    return re.sub(r"\s+", " ", _SUBJECT_PREFIX.sub("", subject or "")).strip().upper()
+
+
+def parent_of(copies: Sequence["StoredEmail"], sent_at: datetime, subject: str | None) -> str:
+    """For a reply sent at `sent_at` whose parent's Message-ID is shared by several stored
+    messages (`copies`): the latest copy sent before the reply, preferring one with the reply's
+    normalised subject; '' when none is before it (the caller keeps the first copy)."""
+    before = [c for c in copies if c.sent_at < sent_at]
+    same = [c for c in before if normal_subject(c.subject) == normal_subject(subject)]
+    pick = max(same or before, key=lambda c: c.sent_at, default=None)
+    return pick.email_id if pick else ""
 
 
 def thread_key(thread_id: str) -> str:
@@ -129,14 +167,17 @@ class MailStore:
     ) -> str | None:
         """Store one message and its text; return its `email_id`, or None when a copy is
         already stored. `email_id`, `source` and `source_id` together keep another system's
-        id (import); without them the id is `email_id_for(Message-ID)`."""
+        id (import); without them the id is `email_id_for(Message-ID)`, or `variant_email_id`
+        when another message already holds that Message-ID."""
         mid = normal_message_id(msg.message_id)
         if email_id is None:
             if source is not None or source_id is not None:
                 raise ValueError("source and source_id come with an explicit email_id")
+            if self.stored_id(msg) is not None:
+                return None
             email_id = email_id_for(mid)
             if self._exists("SELECT 1 FROM messages WHERE message_id = ? LIMIT 1", [mid]):
-                return None
+                email_id = variant_email_id(msg)  # a shared Message-ID: another message
         else:
             if not (email_id.strip() and source and source_id):
                 raise ValueError("an explicit email_id needs its source and source_id")
@@ -191,6 +232,18 @@ class MailStore:
         return email_id
 
     # ---- reads -----------------------------------------------------------------------------------
+    def stored_id(self, msg: MailMessage) -> str | None:
+        """The `email_id` of the stored copy of `msg` (same Message-ID, send time and sender;
+        the first one in store order), or None."""
+        sent = utc_naive(msg.sent_at) if msg.sent_at else None
+        row = self._con.execute(
+            "SELECT email_id FROM messages WHERE message_id = ? "
+            "AND sent_at IS NOT DISTINCT FROM ? AND coalesce(sender_key, '') = ? "
+            "ORDER BY seq LIMIT 1",
+            [normal_message_id(msg.message_id), sent, msg.sender_key or ""],
+        ).fetchone()
+        return str(row[0]) if row else None
+
     def dated_until(self, as_of: date) -> list[StoredEmail]:
         """Every message sent on or before `as_of` (Rome date), in send order."""
         rows = self._con.execute(
@@ -219,6 +272,15 @@ class MailStore:
         """Messages without a usable send date: they cannot be placed in send order."""
         row = self._con.execute("SELECT count(*) FROM messages WHERE sent_date IS NULL").fetchone()
         return int(row[0]) if row else 0
+
+    def ids_by_message_id_and_time(self) -> dict[tuple[str, datetime | None], str]:
+        """(Message-ID, send time as stored) -> the `email_id` of its first stored copy, over
+        all stored mail: a shared Message-ID maps each of its messages apart."""
+        rows = self._con.execute(
+            "SELECT message_id, sent_at, arg_min(email_id, seq) FROM messages "
+            "WHERE message_id <> '' GROUP BY message_id, sent_at"
+        ).fetchall()
+        return {(r[0], r[1]): r[2] for r in rows}
 
     def first_by_message_id(self, as_of: date) -> dict[str, str]:
         """Message-ID -> the `email_id` of its first stored copy, over the mail of `as_of`."""
