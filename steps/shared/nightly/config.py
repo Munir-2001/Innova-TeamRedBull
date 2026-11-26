@@ -170,6 +170,23 @@ class LinkingConfig(_Strict):
         "is read by rule on its quoted supplier block (reading_fixes.py); off: +2 correct "
         "events on the dev set but +732 live events of unchecked precision (25 Nov)",
     )
+    multi_items: bool = Field(
+        default=False,
+        description="one reading line per catalogue item the full email (forwarded / quoted "
+        "copies and own PDFs included) names that is open at the sender's supplier, with the "
+        "date / quantity written next to its code (reading_fixes.py); off until a person checks "
+        "a sample: planner cases 3 -> 5 of 19, live +73 events (26 Nov)",
+    )
+    multi_items_max_items: int = Field(
+        default=4,
+        ge=1,
+        description="multi_items applies only when the email names at most this many such items",
+    )
+    multi_items_require_value: bool = Field(
+        default=True,
+        description="multi_items adds an item only when a date after the email date or a "
+        "quantity is written next to its code",
+    )
     sister_lines: bool = Field(
         default=True,
         description="lines of one item at one supplier: the email's old date is also compared "

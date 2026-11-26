@@ -13,6 +13,8 @@ from steps.s03_po_line.link import PackageIndex
 from steps.s03_po_line.reading_fixes import (
     OpenItems,
     line_numbers,
+    multi_items,
+    near_values,
     quoted_block,
     quoted_reading,
     text_items,
@@ -20,9 +22,11 @@ from steps.s03_po_line.reading_fixes import (
 from steps.shared.nightly.config import LinkingConfig
 from tests.test_delay_events_builder import (
     CATALOGUE,
+    ITEM_W,
     ITEM_X,
     ITEM_Y,
     MAPPED,
+    NEW_DATE,
     OWN,
     PO_LINES,
     S1,
@@ -203,3 +207,141 @@ def test_builder_text_items(on: bool, items: list[str | None]) -> None:
     if on:
         assert [r["line_no"] for r in result.lines] == [3, 4]  # the stored number first
         assert len(result.events) == 2
+
+
+# ---- multi_items --------------------------------------------------------------------------------
+FORWARD = (
+    "Vedi sotto.\n\n"
+    "---------- Forwarded message ---------\n"
+    "> Ritardi sul vs ordine 500:\n"
+    f"> {ITEM_X} nuova data 20/06/2025\n"
+    f"> {ITEM_Y} qty 120 pz\n"
+)
+
+
+@dataclass(frozen=True)
+class MultiCase:
+    name: str
+    lines: tuple[dict[str, object], ...]
+    text: str
+    expected: tuple[tuple[str | None, str | None, float | None, int], ...] | None
+    # per line: (item, new date, quantity, line number); None = not applied
+    max_items: int = 4
+    require_value: bool = True
+
+
+MULTI_CASES = (
+    # the forwarded copy names two items, each with its own value: one line per item, the
+    # non-catalogue line replaced (its number reused first)
+    MultiCase(
+        "forwarded_two_items",
+        ({"item_code": None},),
+        FORWARD,
+        ((ITEM_X, "2025-06-20", None, 1), (ITEM_Y, NEW_DATE, 120.0, 2)),
+    ),
+    MultiCase(
+        "date_next_to_code",
+        ({"item_code": None, "new_date": None},),
+        f"{ITEM_X} consegna 12/06/2025\nmerce in arrivo",
+        ((ITEM_X, "2025-06-12", None, 1),),
+    ),
+    # a date before the email date is not a new promise: no value, so not added
+    MultiCase(
+        "date_before_email_ignored",
+        ({"item_code": None},),
+        f"{ITEM_X} ordinato il 05/05/2025",
+        None,
+    ),
+    # ... but kept as an item (with the template's date) when no value is required
+    MultiCase(
+        "date_before_email_no_value_required",
+        ({"item_code": None},),
+        f"{ITEM_X} ordinato il 05/05/2025",
+        ((ITEM_X, NEW_DATE, None, 1),),
+        require_value=False,
+    ),
+    # the value must sit on the code's own text line
+    MultiCase("value_on_next_line_ignored", ({"item_code": None},), f"{ITEM_X}\n20/06/2025", None),
+    MultiCase(
+        "more_than_max_items",
+        ({"item_code": None},),
+        f"{ITEM_X} 10 pz\n{ITEM_Y} 10 pz\n{ITEM_W} 10 pz",
+        None,
+        max_items=2,
+    ),
+    MultiCase(
+        "item_in_reading_kept",
+        ({"item_code": ITEM_X, "new_date": "2025-06-30"},),
+        f"{ITEM_X} 25/06/2025\n{ITEM_Y} 26/06/2025",
+        ((ITEM_X, "2025-06-30", None, 1), (ITEM_Y, "2025-06-26", None, 2)),
+    ),
+    MultiCase(
+        "non_catalogue_line_replaced",
+        ({"item_code": ITEM_X}, {"item_code": "ZZZ9999999"}),
+        f"{ITEM_X} e {ITEM_Y} 26/06/2025",
+        ((ITEM_X, NEW_DATE, None, 1), (ITEM_Y, "2025-06-26", None, 2)),
+    ),
+    MultiCase("all_items_on_lines", ({"item_code": ITEM_X},), f"{ITEM_X} 26/06/2025", None),
+    MultiCase("no_item_in_text", ({"item_code": None},), "consegna 20/06/2025", None),
+)
+
+
+@pytest.mark.parametrize("case", MULTI_CASES, ids=lambda c: c.name)
+def test_multi_items(case: MultiCase) -> None:
+    reading = _reading(*(_line(order_number="500", **fields) for fields in case.lines))
+    numbers = tuple(range(1, len(case.lines) + 1))
+    out = multi_items(
+        reading,
+        case.text,
+        numbers,
+        INDEX,
+        OPEN,
+        frozenset({S1}),
+        SENT,
+        max_items=case.max_items,
+        require_value=case.require_value,
+    )
+    if case.expected is None:
+        assert out is None
+        return
+    assert out is not None
+    lines, nos = out
+    got = tuple(
+        (ln.item_code, ln.new_date, ln.quantity, no) for ln, no in zip(lines, nos, strict=True)
+    )
+    assert got == case.expected
+    assert {ln.order_number for ln in lines} == {"500"}  # the template's other fields
+
+
+def test_multi_items_needs_a_sender_account() -> None:
+    reading = _reading(_line(item_code=None))
+    args = (reading, FORWARD, (1,), INDEX, OPEN, frozenset(), SENT)
+    assert multi_items(*args, max_items=4, require_value=True) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (f"{ITEM_X} qty 1.200 pz", (None, 1200.0)),
+        (f"{ITEM_X}: 20/06/2025", (date(2025, 6, 20), None)),
+        (f"{ITEM_X} 20/06", (date(2025, 6, 20), None)),
+        (f"{ITEM_X}9 20/06/2025", (None, None)),  # another code that starts with it
+        (f"{ITEM_X} 20/06/2026", (None, None)),  # out of the date window
+    ],
+)
+def test_near_values(text: str, expected: tuple[date | None, float | None]) -> None:
+    assert near_values(text, ITEM_X, SENT) == expected
+
+
+@pytest.mark.parametrize(("on", "items"), [(True, [ITEM_X, ITEM_Y]), (False, [None])])
+def test_builder_multi_items(on: bool, items: list[str | None]) -> None:
+    linking = LinkingConfig(multi_items=on)
+    index = PackageIndex(PO_LINES, CATALOGUE, linking)
+    reading = _reading(_line(item_code=None, order_number="500"))
+    email = replace(_email("e1", 10, reading, body=FORWARD), line_nos=(3,))
+    result = build_delay_events([email], index, linking, MAPPED, own_domains=OWN)
+    assert [r["item"] for r in result.lines] == items
+    assert result.counts["multi_items"] == int(on)
+    if on:
+        assert [r["line_no"] for r in result.lines] == [3, 4]  # the stored number first
+        assert result.counts["multi_items_added"] == 1
