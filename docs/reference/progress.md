@@ -462,3 +462,9 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 - Dev set (41 checked emails, answer key v2): correct events 19 → 22 (silver v3 readings), 20 → 24 (best no-LLM readings). Live events 1,136 → 1,263; the quoted reader would add 732 more (why it stays off).
 - Tests: `test_linking_fixes.py`, `test_reading_fixes.py` (table-driven, invented codes); link-replay fixture pins the solicitation rule off for its parity numbers.
 - To do: a person checks the 20-event sample and the sister-line pairs; then decide on `quoted_reader` and on confirming quoted dates.
+
+## Multi-item reading fix and shared Message-IDs (26 Nov 2026, branch `feat/linking-fixes`)
+- `multi_items` in `steps/s03_po_line/reading_fixes.py` (off by default; `multi_items_max_items` 4, `multi_items_require_value` on): one reading line per item a forwarded / quoted / multi-item email names. Planner cases (branch, no LLM): link 5 → 11, event 3 → 7 of 19; live events +70 (8 items: +109). Prototype verdict 3 → 5 of 19; the verdict stage was not rerun on the branch (see the 26 Nov decision).
+- Mail store and extract keep messages that reuse another's Message-ID (distinct id, first copy's id unchanged, true duplicates still deduped); a reply to a shared id resolves to the copy it answers. No schema change.
+- Tests: `test_reading_fixes.py` (multi_items cases), `test_shared_message_ids.py`, a shared-id night in `test_nightly_stores.py` (table-driven, invented codes).
+- To do: a person checks a sample of `multi_items` events before it is turned on; a live mbox import to confirm the 1,709 messages are kept.
