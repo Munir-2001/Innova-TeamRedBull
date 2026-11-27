@@ -12,6 +12,7 @@ from steps.s02_delay_event.llm_v3 import V3Line
 from steps.s03_po_line.delay_events import DelayEventsResult, EmailInput, build_delay_events
 from steps.s03_po_line.link import PackageIndex, PoLine, candidates
 from steps.s03_po_line.reading_fixes import misfiled_new_date
+from steps.s03_po_line.sender_map import quoted_sender_keys
 from steps.shared.nightly.config import LinkingConfig, SenderConfig
 from tests.test_delay_events_builder import (
     CATALOGUE,
@@ -21,6 +22,8 @@ from tests.test_delay_events_builder import (
     MAPPED,
     OWN,
     PO_LINES,
+    S2,
+    SHARED,
     _email,
     _keys,
     _line,
@@ -681,3 +684,94 @@ def test_builder_load_lines(case: LoadCase) -> None:
         for e in result.events:
             assert e["qty_used"] <= e["po_qty"]
             assert (e["qty_now"] or 0.0) + (e["qty_later"] or 0.0) <= e["po_qty"]
+
+
+# ---- 7. the quoted message's sender for mail without a supplier account (27 Nov) --------------
+PATTERN = SenderConfig(key="pattern", pattern=r"VENDOR_(\d{3,5})", account_suffix_len=4)
+
+
+@pytest.mark.parametrize(
+    ("body", "cfg", "expected"),
+    [
+        (
+            "ok\n\nFrom: Sales <sales@supplier-0001.example>\nconsegna",
+            SenderConfig(),
+            ("supplier-0001.example",),
+        ),
+        # Innova's own quoted block names no supplier
+        ("ok\n\nFrom: Buyer <buyer@innova.example>\nquando?", SenderConfig(), ()),
+        # most recent first, each key once
+        (
+            "ok\n\nDa: a@supplier-0002.example\nx\n\nDa: b@supplier-0001.example\ny"
+            "\n\nDa: c@supplier-0002.example\nz",
+            SenderConfig(),
+            ("supplier-0002.example", "supplier-0001.example"),
+        ),
+        ("ok\n\nFrom: VENDOR_042 <x@mail.example>\nconsegna", PATTERN, ("0042",)),
+        # a header with a name only gives no key; no quoted message, no key
+        ("ok\n\nFrom: Sales Team\nconsegna", SenderConfig(), ()),
+        ("only a new part", SenderConfig(), ()),
+    ],
+)
+def test_quoted_sender_keys(body: str, cfg: SenderConfig, expected: tuple[str, ...]) -> None:
+    assert quoted_sender_keys(body, OWN, cfg) == expected
+
+
+QUOTED_FROM = DATE_TEXT + "\n\nFrom: Sales <sales@{sender}>\nSent: 9 May 2025\nritardo"
+
+
+@dataclass(frozen=True)
+class QuotedSenderCase:
+    name: str
+    sender: str  # the email's own sender
+    quoted: str  # the quoted message's sender domain
+    expected: tuple[str | None, str | None]  # (supplier of the pick, confidence)
+    on: bool = True
+    sender_cfg: SenderConfig = MAPPED
+
+
+QUOTED_SENDER_CASES = (
+    # Innova's reply quoting supplier 1: the shared item's line at S1, capped at medium
+    QuotedSenderCase("own_reply", "innova.example", "supplier-0001.example", (S1, "medium")),
+    # off: both main suppliers tie, low
+    QuotedSenderCase(
+        "setting_off", "innova.example", "supplier-0001.example", (S1, "low"), on=False
+    ),
+    # the quoted sender is unknown to the map: nothing changes
+    QuotedSenderCase("unknown_quoted", "innova.example", "supplier-0007.example", (S1, "low")),
+    # a mapped sender keeps its own accounts (supplier 2) whatever it quotes
+    QuotedSenderCase(
+        "mapped_sender_wins",
+        "supplier-0002.example",
+        "supplier-0001.example",
+        (S2, "high"),
+        sender_cfg=SenderConfig(
+            supplier_overrides={"supplier-0001.example": (S1,), "supplier-0002.example": (S2,)}
+        ),
+    ),
+    # a forwarder quoting supplier 1: ranked at S1, still a forwarder (role)
+    QuotedSenderCase(
+        "forwarder",
+        "supplier-0009.example",
+        "supplier-0001.example",
+        (S1, "medium"),
+        sender_cfg=SenderConfig(
+            supplier_overrides={"supplier-0001.example": (S1,)},
+            forwarder_overrides=("supplier-0009.example",),
+        ),
+    ),
+)
+
+
+@pytest.mark.parametrize("case", QUOTED_SENDER_CASES, ids=lambda c: c.name)
+def test_builder_quoted_sender(case: QuotedSenderCase) -> None:
+    reading = _reading(_line(item_code=SHARED))
+    email = _email(
+        "e1", 10, reading, sender=case.sender, body=QUOTED_FROM.format(sender=case.quoted)
+    )
+    result = _build([email], LinkingConfig(quoted_sender=case.on), sender_cfg=case.sender_cfg)
+    [line] = result.lines
+    assert (line["po_supplier"], line["match_confidence"]) == case.expected
+    assert result.counts["quoted_sender"] == (case.expected[1] == "medium")
+    if case.name == "forwarder":
+        assert line["sender_role"] == "forwarder"

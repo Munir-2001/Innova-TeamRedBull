@@ -224,8 +224,8 @@ def cut(body: str | None) -> str:
 
 
 QuotedSide = Literal["supplier", "own", "unknown"]
-_FROM_LINE = re.compile(r"^\W*(?:from|da|von|de)\s*:", re.I)
-_ADDRESS_DOMAIN = re.compile(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)")
+FROM_LINE = re.compile(r"^\W*(?:from|da|von|de)\s*:", re.I)
+ADDRESS_DOMAIN = re.compile(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)")
 HEADER_LOOKAHEAD = 5  # lines after a "--- original message ---" header where its From line is
 
 
@@ -267,9 +267,9 @@ def quoted_blocks(
 def _side(header: Sequence[str], own: frozenset[str]) -> QuotedSide:
     """The writer's side of a quoted block from its header lines (see `quoted_blocks`)."""
     for k, line in enumerate(header):
-        if k and not _FROM_LINE.match(line.strip()):
+        if k and not FROM_LINE.match(line.strip()):
             continue
-        found = _ADDRESS_DOMAIN.search(line)
+        found = ADDRESS_DOMAIN.search(line)
         if found:
             domain = found.group(1).lower()
             mine = any(domain == d or domain.endswith("." + d) for d in own)

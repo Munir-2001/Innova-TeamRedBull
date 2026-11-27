@@ -490,3 +490,9 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 - `linking.load_lines` (off) in `delay_events._load_lines`: a line event whose quantity equals the item's open total on its order links every such line; splits spread with a per-line cap.
 - Dev set 31 → 31 of 41; planner cases 10 → 10 of 19 (case 13.0 linked on both lines, engine still accept); live +27 events when on.
 - Tests: `test_linking_fixes.py` (load, setting off, quantity not the load, received line, split spread, single-line caps; invented codes).
+
+## Quoted sender (27 Nov 2026, branch `feat/linking-fixes`)
+- `linking.quoted_sender` (off): `sender_map.quoted_sender_keys` + `delay_events._quoted_sender`: mail without a supplier account ranks candidates with the quoted message's sender's accounts (picks capped at medium).
+- Diagnosis of case 11 and D10 in decisions.md: own-mail reading (case 11) and a spread sender with an undated reading (D10); the supplier-group rule would not change either.
+- Dev set 31 → 31 of 41; planner cases 10 → 10 of 19 (case 11 now at the right supplier, wrong line); live +3 events when on.
+- Tests: `test_linking_fixes.py` (keys: domain, pattern, own block skipped, order and repeats, no address; builder: own reply, off, unknown quoted sender, mapped sender wins, forwarder keeps its role; invented codes, example domains).

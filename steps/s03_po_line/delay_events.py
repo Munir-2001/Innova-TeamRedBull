@@ -65,7 +65,7 @@ from steps.s03_po_line.reading_fixes import (
     text_items,
 )
 from steps.s03_po_line.rules import RuleLink, rule_links
-from steps.s03_po_line.sender_map import SenderHistory
+from steps.s03_po_line.sender_map import SenderHistory, quoted_sender_keys
 from steps.shared.contract import schema as cs
 from steps.shared.nightly.config import LinkingConfig, SenderConfig
 
@@ -152,6 +152,8 @@ class _Sender:
     accounts: frozenset[str]  # empty: own domain, forwarder or unknown
     forwarder: bool
     own: bool
+    # the accounts come from a quoted message's sender (`quoted_sender`), not from the sender
+    quoted: bool = False
 
 
 def _order_lines(index: PackageIndex, key: OrderKey) -> list[PoLine]:
@@ -302,6 +304,8 @@ class _Builder:
         lines: list[Row] = []
         orders: list[Row] = []
         email = self._fixed_reading(email, who, sent)
+        # the accounts that rank this email's candidates (the sender's, else `quoted_sender`)
+        link_who = self._quoted_sender(email, who, sent) if self.cfg.quoted_sender else who
         if email.reading is not None:
             counts["emails_read"] += 1
             text = (email.subject or "") + "\n" + cut(email.body)
@@ -334,13 +338,13 @@ class _Builder:
                         fallback=fallback,
                         quoted=quoted,
                     )
-                    if self._after_promise(email, who, alt, rule_keys, thread_keys):
+                    if self._after_promise(email, link_who, alt, rule_keys, thread_keys):
                         cleaned = alt
                         counts["misfiled_dates"] += 1
                 counts["date_fallback"] += cleaned.new_date_model is None and bool(cleaned.new_date)
                 if cleaned.date_status in _QUOTED:
                     counts[f"date_{cleaned.date_status}"] += 1
-                row = self._line(email, who, cleaned, rule_keys, thread_keys)
+                row = self._line(email, link_who, cleaned, rule_keys, thread_keys)
                 lines += self._load_lines(row, sent) if self.cfg.load_lines else [row]
                 if row["match_confidence"] is None and cleaned.date_confirmed:
                     orders += self._order_level(row, cleaned, who, rule_keys or inherited)
@@ -410,6 +414,24 @@ class _Builder:
                     line_nos=numbers,
                 )
         return email
+
+    def _quoted_sender(self, email: EmailInput, who: _Sender, sent: date) -> _Sender:
+        """`quoted_sender`: for an email whose sender gives no supplier account (Innova's own
+        mail, a forwarder, a sender spread over many suppliers), the accounts of the first
+        quoted / forwarded message's sender that the sender map knows at the email date (not
+        a forwarder itself). They rank the PO candidates only, and a high pick that rests on
+        them (a `supplier_item_*` level) becomes medium: the role, the do-not-chase flag and
+        what the maps learn from this email stay the sender's."""
+        if who.accounts:
+            return who
+        for key in quoted_sender_keys(email.body, self.own_domains, self.sender_cfg):
+            if key == email.sender_key or self.history.is_forwarder(key, sent):
+                continue
+            accounts = self.history.accounts_for(key, sent)
+            if accounts:
+                self.result.counts["quoted_sender"] += 1
+                return replace(who, accounts=accounts, quoted=True)
+        return who
 
     def _pick(
         self,
@@ -526,6 +548,14 @@ class _Builder:
             new_date=cleaned.new_date,
         )
         pick: Candidate | None = found[0] if found else None
+        if (
+            pick is not None
+            and who.quoted
+            and pick.match_level.startswith("supplier_item")
+            and pick.match_confidence == "high"
+        ):
+            # the supplier that made this level comes from a quoted message: at most medium
+            pick = replace(pick, match_confidence="medium")
         scope, used = qty_scope(index, cleaned.quantity, cleaned.qty_status, pick, sent=sent)
         po = pick.po if pick else None
         level = pick.match_level if pick else index.no_match_reason(item, sent=sent)
