@@ -14,13 +14,13 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 06 · Production orders](#step-06--production-orders) | 20 |
 | [Step 07 · Customer orders](#step-07--customer-orders) | 6 |
 | [Step 08 · Supplier score](#step-08--supplier-score) | 15 |
-| [Step 09 · Proposal](#step-09--proposal) | 26 |
+| [Step 09 · Proposal](#step-09--proposal) | 27 |
 | [Step 10 · Planner decides](#step-10--planner-decides) | 58 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 102 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 95 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 97 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
-| [Docs and results](#docs-and-results) | 90 |
+| [Docs and results](#docs-and-results) | 91 |
 
 ## Step 01 · Email in
 
@@ -181,6 +181,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 |---|---|---|---|
 | [`steps/s09_proposal/README.md`](../steps/s09_proposal/README.md) | Step 9 file: page, walkthrough or pipeline code | — | — |
 | [`steps/s09_proposal/__init__.py`](../steps/s09_proposal/__init__.py) | Step 9 file: page, walkthrough or pipeline code | — | `steps/s09_proposal/accept_until.py`, `steps/s09_proposal/draft.py`, `steps/s09_proposal/proposal.py` (+2) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`steps/s09_proposal/accept_until.py`](../steps/s09_proposal/accept_until.py) | Step 9 file: page, walkthrough or pipeline code | — | `steps/pipeline/impact_event.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s09_proposal/draft.py`](../steps/s09_proposal/draft.py) | The supplier draft templates per action, in Italian or English | — | `tools/draft_supplier_email.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s09_proposal/proposal.py`](../steps/s09_proposal/proposal.py) | The action per event (accept, ask_partial, chase...) and the priority | — | `api/localize.py`, `steps/pipeline/impact_event.py`, `steps/shared/engine/invariants.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s09_proposal/urgency.py`](../steps/s09_proposal/urgency.py) | Urgency High / Medium / Low from the impact and the supplier score (30 Oct note) | — | `api/events_schemas.py`, `tools/models.py`, `tools/propose_action.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
@@ -486,12 +487,14 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/tests/test_confirmations_lines_check.py`](../system/agent/tests/test_confirmations_lines_check.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_confirmations_long_answer.py`](../system/agent/tests/test_confirmations_long_answer.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_confirmations_values_check.py`](../system/agent/tests/test_confirmations_values_check.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_contract_live.py`](../system/agent/tests/test_contract_live.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_delay_events_builder.py`](../system/agent/tests/test_delay_events_builder.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_delay_value.py`](../system/agent/tests/test_delay_value.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_last_day_with_items.py`](../system/agent/tests/test_last_day_with_items.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_link_levels.py`](../system/agent/tests/test_link_levels.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_linking_config.py`](../system/agent/tests/test_linking_config.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_planner_groups.py`](../system/agent/tests/test_planner_groups.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_planner_rules.py`](../system/agent/tests/test_planner_rules.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_rule_links.py`](../system/agent/tests/test_rule_links.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_sender_key.py`](../system/agent/tests/test_sender_key.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_sender_map.py`](../system/agent/tests/test_sender_map.py) | pytest test or helper (generated test fixtures only) | — | — |
@@ -593,6 +596,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`docs/reference/evidence-sims.md`](../docs/reference/evidence-sims.md) | Living doc | — | — |
 | [`docs/reference/handoff-2026-10-30.md`](../docs/reference/handoff-2026-10-30.md) | Living doc | — | — |
 | [`docs/reference/label-score.md`](../docs/reference/label-score.md) | Living doc | — | — |
+| [`docs/reference/live-readiness.md`](../docs/reference/live-readiness.md) | Living doc | — | — |
 | [`docs/reference/nightly.md`](../docs/reference/nightly.md) | Living doc | — | — |
 | [`docs/reference/parity-kit.md`](../docs/reference/parity-kit.md) | Living doc | — | — |
 | [`docs/reference/pdf-attachments-report.md`](../docs/reference/pdf-attachments-report.md) | Living doc | — | — |
