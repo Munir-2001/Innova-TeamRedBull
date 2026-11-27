@@ -217,9 +217,7 @@ def _counts(data: Path) -> dict[str, int]:
     return counts
 
 
-def test_contract_check_prints_the_warnings(
-    copy: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_contract_check_prints_the_warnings(copy: Path, capsys: pytest.CaptureFixture[str]) -> None:
     from innova_agent.cli import main
 
     last = _last_day(copy, "stock_projection", "max(day)")

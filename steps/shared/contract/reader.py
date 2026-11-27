@@ -134,8 +134,9 @@ def _check_table(
         if kind == cs.DATE and types.get(column) in cs.DUCKDB_TYPES[cs.DATE]:
             q = _q(column)
             outside = _scalar(
-                rel.filter(f"{q} < DATE '{cs.DATE_MIN}' OR {q} > DATE '{cs.DATE_MAX}'")
-                .aggregate("count(*)")
+                rel.filter(f"{q} < DATE '{cs.DATE_MIN}' OR {q} > DATE '{cs.DATE_MAX}'").aggregate(
+                    "count(*)"
+                )
             )
             if outside:
                 problems.append(
@@ -153,11 +154,11 @@ def _check_table(
     parsers += [(c, f"TRY_CAST({_q(c)} AS DOUBLE)", "a number") for c in spec.text_numbers]
     for column, parsed, what in parsers:
         if types.get(column) == "VARCHAR":
-            bad = _scalar(
+            unparsed = _scalar(
                 rel.filter(f"{_q(column)} IS NOT NULL AND {parsed} IS NULL").aggregate("count(*)")
             )
-            if bad:
-                problems.append(f"{spec.name}.{column}: {bad} values do not parse as {what}")
+            if unparsed:
+                problems.append(f"{spec.name}.{column}: {unparsed} values do not parse as {what}")
     for column in spec.nonnegative:
         # a wrong type is reported above; comparing it with 0 would fail on the cast
         if column in types and types[column] in cs.DUCKDB_TYPES[kinds[column]]:

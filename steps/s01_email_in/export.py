@@ -240,8 +240,13 @@ def run_export(
         run_date=as_of,
         data_through=through,
     )
-    dates = {"data_through": through, "export_date": export_date}
     if events_from_store:
-        return ExportResult(counts=counts, warnings=(), **dates)
+        return ExportResult(counts, (), data_through=through, export_date=export_date)
     package = check_package(data_dir)
-    return ExportResult(counts=counts, warnings=package.warnings, stale=package.stale, **dates)
+    return ExportResult(
+        counts=counts,
+        warnings=package.warnings,
+        data_through=through,
+        export_date=export_date,
+        stale=package.stale,
+    )
