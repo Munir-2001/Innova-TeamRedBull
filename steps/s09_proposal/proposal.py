@@ -78,7 +78,7 @@ def _proposal(
 
 # Step 5 · Stock and other supply:
 def stock_columns(stock: StockReading | None) -> Row:
-    """The five stock columns of an event row; all null without a reading (STOCK_MODE=off)."""
+    """The stock columns of an event row; all null without a reading (STOCK_MODE=off)."""
     out: Row = dict.fromkeys(STOCK_EVENT_COLUMNS)
     if stock is not None:
         out.update(
@@ -87,6 +87,8 @@ def stock_columns(stock: StockReading | None) -> Row:
             stock_overdue_qty=stock.overdue if stock.known else None,
             stock_day=stock.day,
             stock_note=stock.note,
+            stock_overlap_qty=stock.overlap if stock.known else None,
+            stock_basis=stock.basis,
         )
     return out
 

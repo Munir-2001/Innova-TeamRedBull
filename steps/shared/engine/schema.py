@@ -35,8 +35,20 @@ NeedDateBasis = Literal["completion_minus_1", "production_start"]
 planned start at creation (`production_orders.d_plan_start_original`, optional column; not in the
 export yet, so the option is unavailable on the real package)."""
 StockMode = Literal["off", "on"]
-"""`off` (the reference, parity): stock is never read, unknown = 0. `on`: the stock on hand at the
-end of the as_of day (`stock_projection`, our estimate) is one more arrival, in both runs."""
+"""`on` (the default since 27 Nov 2026): the stock on hand at the end of the as_of day
+(`stock_projection`, our estimate) is one more arrival, in both runs. `off` (the reference, parity
+runs only): stock is never read, unknown = 0."""
+StockOverlap = Literal["unknown", "net"]
+"""A PO line of the stock item partly received at as_of (its received part may be in the stock):
+`unknown` = the stock is unknown (the rule before 27 Nov 2026); `net` = the stock stays known, the
+delayed line's quantity is taken out of it and the other partly received lines are dropped from
+the other supply (pessimistic: the package has no receipt quantity known at as_of)."""
+StockItem = Literal["event", "po_line"]
+"""Which item's stock is read: `po_line` = the delayed PO line's item (what arrives), `event` = the
+event's item, unknown when it differs from the PO line's (the rule before 27 Nov 2026)."""
+StockBackfill = Literal["off", "on"]
+"""Read the `stock_projection` rows marked `source = 'backfilled'` (before the reconstructed
+table's anchor, our estimate (backfilled)): `on`, or skip them: `off`."""
 MARGIN_T2_MODES: tuple[MarginT2, ...] = ("median", "p80", "off")
 T2_SOURCES: tuple[T2Source, ...] = ("median", "p80", "none")
 
@@ -71,14 +83,20 @@ class EngineConfig:
     # post-parity: `on` adds the ship days as Italian working days (`steps.shared.workdays`);
     # `off` (the default) = calendar days, as the reference. The app sets it from WORKDAYS.
     workdays: Workdays = "off"
-    # post-parity (stock, #1): `on` reads `stock_projection` (s05 `stock.py`); `off` (the default
-    # here AND in the app: the fixtures carry the table) never opens it. The app sets it from
-    # STOCK_MODE. A balance is unknown when as_of is more than `stock_max_age_days` after the
-    # table's last day. `stock_overdue`: open component demand overdue at as_of takes the stock
-    # first (False only to measure that rule apart).
-    stock_mode: StockMode = "off"
+    # post-parity (stock, #1): `on` (the default here AND in the app since 27 Nov 2026) reads
+    # `stock_projection` (s05 `stock.py`); `off` never opens it: parity runs against silver's
+    # reference pass it explicitly. The app sets it from STOCK_MODE. A balance is unknown when
+    # as_of is more than `stock_max_age_days` after the table's last day. `stock_overdue`: open
+    # component demand overdue at as_of takes the stock first (False only to measure that rule
+    # apart).
+    stock_mode: StockMode = "on"
     stock_max_age_days: int = 3
     stock_overdue: bool = True
+    # post-parity (stock always, 27 Nov 2026), the app sets them from STOCK_OVERLAP, STOCK_ITEM
+    # and STOCK_BACKFILL; the defaults keep the stock known whenever it honestly can be.
+    stock_overlap: StockOverlap = "net"
+    stock_item: StockItem = "po_line"
+    stock_backfill: StockBackfill = "on"
     # post-parity (planner cases, 25 Nov 2026): each at its parity value here; the app sets them
     # from PAST_DUE_DEMAND (default separate), OVERDUE_SUPPLY (default at_as_of) and
     # NEED_DATE_BASIS (default completion_minus_1). See the Literal types above.
@@ -203,14 +221,28 @@ IMPACT_EVENT_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     # (the cover-safe date, our estimate); null = no demand, or no arrival in the horizon hits one
     ("accept_until", DATE),
     # post-parity (stock, #1; `s05.stock`), all null with STOCK_MODE=off: the stock the engine
-    # gave to the demands (after the clamp at 0 and the overdue demand; null = unknown), the
-    # balance as read (may be negative), the overdue open demand served first, the day of the
-    # balance, and `ok` / `negative` / `unknown_<why>`
+    # gave to the demands (after the clamp at 0, the overdue demand and the overlap; null =
+    # unknown), the balance as read (may be negative), the overdue open demand served first, the
+    # day of the balance, and `ok` / `negative` / `unknown_<why>`
     *_cols("stock_qty stock_on_hand stock_overdue_qty", F64),
     ("stock_day", DATE),
     ("stock_note", STR),
+    # post-parity (stock always, 27 Nov 2026): the delayed line's quantity taken out of the stock
+    # because the line is partly received at as_of (STOCK_OVERLAP=net; 0 when not), and how the
+    # reading was made: comma-separated flags `backfilled`, `po_line_item`,
+    # `delayed_line_netted`, `other_lines_dropped` (null = read directly)
+    ("stock_overlap_qty", F64),
+    ("stock_basis", STR),
 )
-STOCK_EVENT_COLUMNS = ("stock_qty", "stock_on_hand", "stock_overdue_qty", "stock_day", "stock_note")
+STOCK_EVENT_COLUMNS = (
+    "stock_qty",
+    "stock_on_hand",
+    "stock_overdue_qty",
+    "stock_day",
+    "stock_note",
+    "stock_overlap_qty",
+    "stock_basis",
+)
 
 
 def arrow_schema(columns: tuple[tuple[str, pa.DataType], ...]) -> pa.Schema:

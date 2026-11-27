@@ -25,7 +25,7 @@ from steps.shared.data.contract_data import ContractData
 from steps.shared.engine.schema import EngineConfig
 from tests.tools_helpers import event_of_case, load_cases, make_package
 
-OFF = EngineConfig(margin_t2=get_settings().margin_t2)
+OFF = EngineConfig(margin_t2=get_settings().margin_t2, stock_mode="off")
 ON = replace(OFF, stock_mode="on")
 DAY = date(2025, 6, 9)
 L = Localized

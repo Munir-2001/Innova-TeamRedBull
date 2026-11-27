@@ -29,7 +29,12 @@ from steps.pipeline.build_links import build_links
 from steps.pipeline.impact_event import impact_event
 from steps.s03_po_line.events import build_events
 from steps.s04_new_date.arrival import Arrival, History, Reslip, reslip
-from steps.s05_stock_and_other_supply.stock import StockReading, stock_readings, stock_span
+from steps.s05_stock_and_other_supply.stock import (
+    StockReading,
+    kept_supply,
+    stock_readings,
+    stock_span,
+)
 from steps.s05_stock_and_other_supply.supply import other_supply
 from steps.s07_customer_orders.margin import NO_TERMS, MarginTerms, load_margin_terms
 from steps.shared.contract.reader import ContractPackage, open_contract
@@ -92,7 +97,7 @@ def run_reference(
     try:
         events = build_events(con)
         links = build_links(con, events, cfg)
-        other = other_supply(con, events)
+        other = other_supply(con, events, flag_partly_received=cfg.stock_mode == "on")
         checks = tuple(link_checks(con, events, links))
         history = _reslip_history(con) if cfg.arrival == "risk" else None
         margin = load_margin_terms(con, package.tables) if cfg.margin_t2 != "off" else NO_TERMS
@@ -166,14 +171,15 @@ def _impact_all(
         slip: Reslip | None = None
         if history is not None:
             slip = reslip(history, event["po_supplier"], event["as_of"])
+        reading = stock.get(event_id) if stock is not None else None
         out_links, out_event = impact_event(
             event,
             links_by.get(event_id, []),
-            _arrivals(other_by.get(event_id, [])),
+            _arrivals(kept_supply(other_by.get(event_id, []), reading)),
             cfg,
             slip,
             margin,
-            stock.get(event_id) if stock is not None else None,
+            reading,
         )
         link_rows.extend(out_links)
         event_rows.append(out_event)
@@ -191,8 +197,12 @@ def _stock_facts(
     if stock is None:
         return ()
     counts: dict[str, int] = defaultdict(int)
+    basis: dict[str, int] = defaultdict(int)
     for reading in stock.values():
         counts[reading.note] += 1
+        for flag in (reading.basis or "").split(","):
+            if flag:
+                basis[flag] += 1
     return (
         ("stock table: first snapshot", span[0]),
         ("stock table: last day", span[1]),
@@ -203,6 +213,7 @@ def _stock_facts(
             sum(r.known and r.overdue > 0 and (r.on_hand or 0) > 0 for r in stock.values()),
         ),
         *((f"stock_note = {note}", n) for note, n in sorted(counts.items())),
+        *((f"stock_basis has {flag}", n) for flag, n in sorted(basis.items())),
     )
 
 
@@ -346,7 +357,8 @@ def _stock_line(cfg: EngineConfig) -> str:
     overdue = "served first" if cfg.stock_overdue else "ignored"
     return (
         f"on (reconstructed stock, our estimate; max age {cfg.stock_max_age_days} days; "
-        f"overdue open demand {overdue})"
+        f"overdue open demand {overdue}; overlap {cfg.stock_overlap}; item {cfg.stock_item}; "
+        f"backfilled rows {'read' if cfg.stock_backfill == 'on' else 'skipped'})"
     )
 
 

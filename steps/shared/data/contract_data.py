@@ -38,7 +38,7 @@ from innova_agent.config import get_settings
 from steps.pipeline.build_links import build_links
 from steps.s03_po_line.events import build_events
 from steps.s04_new_date.arrival import Arrival, History, parse_ship_days
-from steps.s05_stock_and_other_supply.stock import StockReading, stock_readings
+from steps.s05_stock_and_other_supply.stock import StockReading, kept_supply, stock_readings
 from steps.s05_stock_and_other_supply.supply import other_supply
 from steps.s07_customer_orders.margin import MarginTerms, load_margin_terms
 from steps.shared.contract import schema as cs
@@ -94,7 +94,8 @@ class ContractData:
         self, data_dir: Path, cfg: EngineConfig | None = None, *, fast: bool = True
     ) -> None:
         # the app's engine settings: the T2 margin from MARGIN_T2 (default median, #7), the
-        # ship days from WORKDAYS (default off), the stock from STOCK_MODE (default off), and the
+        # ship days from WORKDAYS (default off), the stock from STOCK_MODE (default on, with
+        # STOCK_OVERLAP, STOCK_ITEM, STOCK_BACKFILL), and the
         # planner-case rules (25 Nov 2026): PAST_DUE_DEMAND (default separate), OVERDUE_SUPPLY
         # (default at_as_of), NEED_DATE_BASIS (default completion_minus_1)
         settings = get_settings()
@@ -103,6 +104,9 @@ class ContractData:
             workdays=settings.workdays,
             stock_mode=settings.stock_mode,
             stock_max_age_days=settings.stock_max_age_days,
+            stock_overlap=settings.stock_overlap,
+            stock_item=settings.stock_item,
+            stock_backfill=settings.stock_backfill,
             past_due_demand=settings.past_due_demand,
             overdue_supply=settings.overdue_supply,
             need_date_basis=settings.need_date_basis,
@@ -201,15 +205,17 @@ class ContractData:
         `events` and rebuild their temp tables on the package connection: the results are kept
         as rows, so a later call never changes an earlier answer."""
         links = build_links(self._con, events, self._cfg)
-        other = other_supply(self._con, events)
+        other = other_supply(self._con, events, flag_partly_received=self._cfg.stock_mode == "on")
         built = _Engine(events=events.to_pylist())
         built.by_id = {int(e["event_id"]): e for e in built.events}
         for row in links.to_pylist():
             built.links[int(row["event_id"])].append(row)
-        for row in other.to_pylist():
-            if row["arr"] is not None:  # reference: `if pd.notna(r.arr)`
-                built.other[int(row["event_id"])].append((row["arr"], float(row["qty"])))
         built.stock = self._stock_readings(events)
+        for row in other.to_pylist():
+            event_id = int(row["event_id"])
+            # STOCK_OVERLAP=net with the stock known: a partly received line leaves the supply
+            if row["arr"] is not None and kept_supply([row], built.stock.get(event_id)):
+                built.other[event_id].append((row["arr"], float(row["qty"])))
         return built
 
     def _stock_readings(self, events: pa.Table) -> dict[int, StockReading]:

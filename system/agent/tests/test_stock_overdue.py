@@ -62,9 +62,11 @@ def _con(orders: tuple[Order, ...], on_hand: float | None = 40.0) -> duckdb.Duck
         )
     con.execute(
         "CREATE TABLE po_lines (a VARCHAR, s VARCHAR, n VARCHAR, r VARCHAR, item VARCHAR,"
-        " warehouse VARCHAR, d_order DATE, d_first_receipt DATE, d_received DATE)"
+        " warehouse VARCHAR, d_order DATE, d_first_receipt DATE, d_received DATE, qty DOUBLE)"
     )
-    con.execute("INSERT INTO po_lines VALUES (?,?,?,?,?,'1',?,NULL,NULL)", [*DELAYED, ITEM, EDGE])
+    con.execute(
+        "INSERT INTO po_lines VALUES (?,?,?,?,?,'1',?,NULL,NULL,100)", [*DELAYED, ITEM, EDGE]
+    )
     con.execute(
         "CREATE TABLE stock_projection (snapshot_on DATE, item VARCHAR, warehouse VARCHAR,"
         " day DATE, on_hand DOUBLE, safety_stock DOUBLE)"

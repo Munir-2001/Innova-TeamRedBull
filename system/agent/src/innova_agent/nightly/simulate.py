@@ -153,6 +153,9 @@ def config_record(cfg: SimConfig) -> dict[str, Any]:
         "stock_mode": settings.stock_mode,
         "stock_max_age_days": settings.stock_max_age_days,
         "stock_overdue": EngineConfig().stock_overdue,
+        "stock_overlap": settings.stock_overlap,
+        "stock_item": settings.stock_item,
+        "stock_backfill": settings.stock_backfill,
     }
     if cfg.source == "store" and cfg.extract is not None:
         record["linking"] = cfg.extract.linking.model_dump(mode="json")
