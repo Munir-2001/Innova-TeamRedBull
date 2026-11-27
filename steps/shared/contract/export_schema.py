@@ -54,6 +54,8 @@ def _table(spec: cs.TableSpec) -> list[str]:
         allowed = ", ".join(sorted(spec.enums[name])) if name in spec.enums else ""
         lines.append(f"| {name} | {ARROW_NAMES[kind]} | {rule} | {allowed} |")
     lines.append("")
+    if spec.nonempty:
+        lines += ["Never empty: a real export always has rows here.", ""]
     for group in spec.required_any:
         lines += [f"Each row needs at least one of ({', '.join(group)}) not null.", ""]
     return lines

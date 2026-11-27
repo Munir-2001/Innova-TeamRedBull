@@ -171,7 +171,10 @@ def _check_table(
         unknown = sorted(str(v) for v in values - allowed)
         if unknown:
             problems.append(f"{spec.name}.{column}: unknown values {unknown[:5]}")
-    return _scalar(rel.aggregate("count(*)"))
+    rows = _scalar(rel.aggregate("count(*)"))
+    if spec.nonempty and rows == 0:
+        problems.append(f"{spec.name}: no rows (a broken view or filter?)")
+    return rows
 
 
 def check_package(data_dir: Path) -> ContractPackage:

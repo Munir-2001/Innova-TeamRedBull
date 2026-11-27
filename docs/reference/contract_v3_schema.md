@@ -173,6 +173,8 @@ File `contract/po_lines.parquet`. Key: (a, s, n, r).
 | partial_delivery | BOOLEAN |  |  |
 | short_quantity | BOOLEAN |  |  |
 
+Never empty: a real export always has rows here.
+
 ## production_orders
 
 File `contract/production_orders.parquet`. Key: (a, s, n, r).
@@ -203,6 +205,8 @@ File `contract/production_orders.parquet`. Key: (a, s, n, r).
 | late_vs_original | BOOLEAN |  |  |
 | date_changed | BOOLEAN |  |  |
 
+Never empty: a real export always has rows here.
+
 ## production_components
 
 File `contract/production_components.parquet`. Key: (a, s, n, r).
@@ -221,6 +225,8 @@ File `contract/production_components.parquet`. Key: (a, s, n, r).
 | d_issued | DATE |  |  |
 | qty_issued | DOUBLE |  |  |
 | days_issue_vs_needed | BIGINT |  |  |
+
+Never empty: a real export always has rows here.
 
 ## customer_lines
 
@@ -260,6 +266,8 @@ File `contract/customer_lines.parquet`. Key: (a, s, n, r).
 | date_changed | BOOLEAN |  |  |
 | date_pushed_out | BOOLEAN |  |  |
 | partial_delivery | BOOLEAN |  |  |
+
+Never empty: a real export always has rows here.
 
 Each row needs at least one of (d_original, d_requested) not null.
 
@@ -340,6 +348,8 @@ File `contract/item_master.parquet`. Key: (ar_codart).
 | ar_unmis | VARCHAR |  |  |
 | ar_famprod | VARCHAR | optional column |  |
 
+Never empty: a real export always has rows here.
+
 ## bom_header
 
 File `contract/bom_header.parquet`. Key: (db_coddb).
@@ -349,6 +359,8 @@ File `contract/bom_header.parquet`. Key: (db_coddb).
 | db_coddb | VARCHAR | key |  |
 | db_fantasma | VARCHAR |  | N, S |
 | db_verscorr | VARCHAR |  |  |
+
+Never empty: a real export always has rows here.
 
 ## bom_line
 
@@ -365,6 +377,8 @@ File `contract/bom_line.parquet`. Key: (md_coddb, md_codfigli, md_dtinval, md_ri
 | md_dtinval | VARCHAR | key, date text |  |
 | md_dtfival | VARCHAR | date text |  |
 | md_ritardo | VARCHAR |  |  |
+
+Never empty: a real export always has rows here.
 
 ## stock_projection
 

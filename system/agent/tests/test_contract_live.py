@@ -226,3 +226,19 @@ def test_contract_check_prints_the_warnings(
     _manifest(copy, export_date=(last + timedelta(days=10)).isoformat())
     assert main(["contract-check", "--data-dir", str(copy)]) == 0
     assert "warning: stock_projection: ends 10 days before export_date" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("spec", [t for t in cs.TABLES if t.nonempty], ids=lambda t: t.name)
+def test_an_empty_master_or_order_table_is_a_problem(copy: Path, spec: cs.TableSpec) -> None:
+    """An empty production_components ran without a word and found a third of the demand."""
+    _rewrite(copy, spec.name, lambda t: t.slice(0, 0))
+    _manifest(copy, row_counts={**_counts(copy), spec.name: 0})
+    assert f"{spec.name}: no rows (a broken view or filter?)" in _problems(copy)
+
+
+@pytest.mark.parametrize("name", ["delay_events", "prod_to_customer", "mrp_moves"])
+def test_tables_that_may_be_empty(copy: Path, name: str) -> None:
+    """No delay email yet, no as-built link, no MRP change: a valid (if quiet) night."""
+    _rewrite(copy, name, lambda t: t.slice(0, 0))
+    _manifest(copy, row_counts={**_counts(copy), name: 0})
+    check_package(copy)
