@@ -107,6 +107,14 @@ export const EventsResponse = z.object({
 });
 export type EventsResponse = z.infer<typeof EventsResponse>;
 
+/** Is the day's engine run ready? `computing`: it runs in the agent's background, ask again (#51). */
+export const DayStatus = z.object({
+  as_of: isoDate,
+  mode: ArrivalMode,
+  state: z.enum(["ready", "computing", "failed"]),
+});
+export type DayStatus = z.infer<typeof DayStatus>;
+
 export const EventsMeta = z.object({
   demo_available: z.boolean().default(false),
   export_date: isoDate,

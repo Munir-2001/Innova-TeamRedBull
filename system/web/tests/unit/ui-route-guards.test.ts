@@ -48,7 +48,8 @@ describe("every /api/ui route handler is a uiRoute", () => {
 
   it.each(files.map((f) => [path.relative(API_DIR, f), f]))("%s: a data route names its screen", (name, file) => {
     const source = readFileSync(file, "utf8");
-    if (["me/route.ts", "sim/route.ts", "sim/clock/route.ts", "sign-out/route.ts"].includes(name)) return;
+    // day-status gives a state, no data, and every screen with a day's run asks it (sales' customers too)
+    if (["me/route.ts", "sim/route.ts", "sim/clock/route.ts", "sign-out/route.ts", "day-status/route.ts"].includes(name)) return;
     for (const line of source.split("\n").filter((l) => l.startsWith("export const"))) expect(line, name).toContain("screen:");
   });
 });

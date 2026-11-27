@@ -91,7 +91,9 @@ innova-agent evidence value --data-dir D --out O <replay and what-if options> --
 Costs YAML keys (all required, numbers ≥ 0): `minutes_per_alert_review`,
 `minutes_saved_per_chase_automated`, `planner_hourly_eur`, `late_customer_line_cost_eur`,
 `working_days_per_year`. `system/agent/config/costs.example.yaml` holds placeholders; Innova
-supplies the real costs (#15). Per save rate:
+supplies the real costs (#15). Optional `source` (text): missing or `placeholder` puts
+"PLACEHOLDER costs, not Innova figures" on the report's `costs` line; a real file names its source
+(e.g. `source: Innova, <date>`). Per save rate:
 - hours reviewing = review units per working day × working days per year × minutes per review / 60
 - hours saved = chases per working day (review units whose proposal is not `accept`) × working
   days per year × minutes saved per chase / 60

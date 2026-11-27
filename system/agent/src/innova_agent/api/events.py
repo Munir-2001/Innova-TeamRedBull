@@ -7,7 +7,14 @@ appends one row to the audit log through the `log_decision` tool. Nothing is eve
 
 Caches: one `ContractData` per data version (`readmodel.store.signature`), and an LRU of
 `DailyRun` per (as_of, options), dropped with the data version. One lock guards both and the
-runs themselves (the package's DuckDB connection is not shared between threads).
+runs themselves (the package's DuckDB connection is not shared between threads). A cached
+package and a cached run are read without the lock, so a day being computed does not hold up
+the calls that need neither.
+
+`GET /ui/day-status` never waits: `ready` when the day's run is cached, else it starts the run in
+a background thread and answers `computing` (`failed` once when that run raised; the day's own
+call then gives the error). The web polls it and shows "Computing this day…" instead of running
+into its 10 s limit (#51).
 """
 
 import logging
@@ -16,7 +23,7 @@ from collections import OrderedDict
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy import select
@@ -25,6 +32,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from innova_agent.api import access
 from innova_agent.api.deps import SessionDep, require_internal_token
 from innova_agent.api.events_schemas import (
+    DayStatus,
     DecisionEntry,
     DecisionRequest,
     DecisionResponse,
@@ -81,6 +89,10 @@ _lock = threading.RLock()
 _data: dict[DataKey, ContractData] = {}
 _runs: OrderedDict[tuple[date, PipelineOptions], DailyRun] = OrderedDict()
 _item_days: dict[PipelineOptions, date | None] = {}
+# the day runs started by /ui/day-status, and those that raised (each reported once)
+_status_lock = threading.Lock()
+_computing: set[tuple[date, PipelineOptions]] = set()
+_failed: set[tuple[date, PipelineOptions]] = set()
 
 
 def lock() -> threading.RLock:
@@ -96,6 +108,8 @@ def clear_caches() -> None:
         _data.clear()
         _runs.clear()
         _item_days.clear()
+    with _status_lock:
+        _failed.clear()
 
 
 def get_data(settings: Annotated[Settings, Depends(get_settings)]) -> ContractData:
@@ -103,6 +117,9 @@ def get_data(settings: Annotated[Settings, Depends(get_settings)]) -> ContractDa
     invalid (the message names no value)."""
     data_dir = Path(settings.data_dir).resolve()
     key = (str(data_dir), signature(data_dir))
+    cached = _data.get(key)  # no lock: a day run holds it for seconds
+    if cached is not None:
+        return cached
     with _lock:
         data = _data.get(key)
         if data is None:
@@ -189,6 +206,8 @@ def item_of(run: DailyRun, key: str) -> DayItem:
 
 def item_day(data: ContractData, options: PipelineOptions) -> date | None:
     """The cached `last_day_with_items` up to the package's last complete day."""
+    if options in _item_days:  # no lock: a day run holds it for seconds
+        return _item_days[options]
     with _lock:
         if options not in _item_days:
             _item_days[options] = last_day_with_items(data, data.last_complete_day, options)
@@ -212,6 +231,54 @@ def warm_up(settings: Settings) -> None:
     if day is not None:
         day_run(data, day, options, settings)
     log.info("warm-up done")
+
+
+DayState = Literal["ready", "computing", "failed"]
+
+
+def day_state(settings: Settings, as_of: date, options: PipelineOptions) -> DayState:
+    """`ready` when the run of (as_of, options) is cached; else start it in the background (once)
+    and answer `computing`. Never takes the package lock."""
+    key = (as_of, options)
+    if key in _runs:
+        return "ready"
+    with _status_lock:
+        if key in _failed:
+            _failed.discard(key)
+            return "failed"
+        if key not in _computing:
+            _computing.add(key)
+            threading.Thread(
+                target=_compute_day, args=(settings, as_of, options), name="day-run", daemon=True
+            ).start()
+    return "computing"
+
+
+def _compute_day(settings: Settings, as_of: date, options: PipelineOptions) -> None:
+    key = (as_of, options)
+    try:
+        data = get_data(settings)
+        if as_of > data.export_date:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "after the export date")
+        day_run(data, as_of, options, settings)
+    except Exception as exc:  # reported as `failed`; the day's own call raises it again
+        log.info("day run in the background failed (%s)", type(exc).__name__)
+        with _status_lock:
+            _failed.add(key)
+    finally:
+        with _status_lock:
+            _computing.discard(key)
+
+
+@router.get("/ui/day-status", response_model=DayStatus)
+def day_status(
+    as_of: Annotated[date, Depends(as_of_param)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    mode: ArrivalMode = "announced",
+) -> DayStatus:
+    """Is the day's run ready? Never waits for it (see the module doc)."""
+    options = replace(PipelineOptions.from_settings(settings), mode=mode)
+    return DayStatus(as_of=as_of, mode=mode, state=day_state(settings, as_of, options))
 
 
 @router.get("/ui/events-meta", response_model=EventsMeta)

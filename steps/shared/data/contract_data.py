@@ -16,6 +16,12 @@ the per-line reads go to normalised, sorted copies of `po_lines` and `stock_proj
 lines, stock per item and day, the week's risk list, the engine tables of a set of pseudo-events).
 `fast=False` is the former path (parquet views, `upper(trim())` on every row, no memo): the
 output-equality tests compare the two.
+
+`reload_delay_events()` reads a rewritten `delay_events` again (`simulate --source store` rebuilds
+it every simulated day) without opening the whole package again. The engine tables of the new
+events are then built only for events whose row is new: an event's links, other supply and stock
+reading depend on its own row and the other tables, never on another event (every engine step
+joins and groups by `event_id`), so the rows of an unchanged event are kept from the build before.
 """
 
 from bisect import bisect_left
@@ -36,7 +42,7 @@ from steps.s05_stock_and_other_supply.stock import StockReading, stock_readings
 from steps.s05_stock_and_other_supply.supply import other_supply
 from steps.s07_customer_orders.margin import MarginTerms, load_margin_terms
 from steps.shared.contract import schema as cs
-from steps.shared.contract.reader import ContractPackage, open_contract
+from steps.shared.contract.reader import ContractPackage, load_table, open_contract
 from steps.shared.data.base import HONEST_SET, AsOfError, PoLineKey, Row, norm, norm_key
 from steps.shared.data.lookup import BASELINE, INDEXED, Lookup, build_indexes
 from steps.shared.engine.schema import EVENT_COLUMNS, EngineConfig, arrow_schema
@@ -66,6 +72,8 @@ MEMO_SIZE = 64
 """Entries kept per memo of pseudo-event engine tables and risk lists (LRU)."""
 
 EngineTables = tuple[list[Row], dict[int, list[Row]], dict[int, list[Arrival]]]
+EventTables = tuple[list[Row], list[Arrival], StockReading | None]
+"""One event's links, other supply and stock reading (the memo per package event)."""
 
 
 @dataclass
@@ -97,6 +105,8 @@ class ContractData:
         self._fast = fast
         self._package, self._con = open_contract(Path(data_dir), materialize=fast)
         self._engine: _Engine | None = None
+        # the engine tables per package event row, kept over `reload_delay_events`
+        self._by_event: dict[tuple[Any, ...], EventTables] = {}
         self._history: tuple[History, ...] | None = None
         self._lookup: Lookup | None = None if fast else BASELINE
         self._received: dict[str | None, tuple[list[date], list[tuple[date, date]]]] = {}
@@ -210,8 +220,50 @@ class ContractData:
 
     def _built(self) -> _Engine:
         if self._engine is None:
-            self._engine = self._run_engine(build_events(self._con))
+            events = build_events(self._con)
+            run = self._run_engine_by_event if self._fast else self._run_engine
+            self._engine = run(events)
         return self._engine
+
+    def _run_engine_by_event(self, events: pa.Table) -> _Engine:
+        """`_run_engine(events)`, run only on the events whose row has no tables yet (all of them
+        on the first build); the others come from the build before (see the module doc)."""
+        rows = events.to_pylist()
+        keys = [tuple(row.values()) for row in rows]
+        new = [i for i, key in enumerate(keys) if key not in self._by_event]
+        if new:
+            fresh = self._run_engine(events.take(new))
+            for i in new:
+                event_id = int(rows[i]["event_id"])
+                self._by_event[keys[i]] = (
+                    fresh.links.get(event_id, []),
+                    fresh.other.get(event_id, []),
+                    fresh.stock.get(event_id),
+                )
+        self._by_event = {key: self._by_event[key] for key in keys}  # drop rows that are gone
+        built = _Engine(events=rows)
+        built.by_id = {int(e["event_id"]): e for e in rows}
+        for row, key in zip(rows, keys, strict=True):
+            event_id = int(row["event_id"])
+            links, other, stock = self._by_event[key]
+            if links:
+                built.links[event_id] = links
+            if other:
+                built.other[event_id] = other
+            if stock is not None:
+                built.stock[event_id] = stock
+        return built
+
+    def reload_delay_events(self) -> None:
+        """`delay_events` of the package was rewritten: read it again, and drop what was built on
+        it (the engine tables, kept per event row, and the re-slip history). The caller checked
+        the package (`package_events.write_delay_events` does)."""
+        name = cs.DELAY_EVENTS.name
+        if self._fast:
+            self._con.execute(f"DROP TABLE {name}")
+        load_table(self._con, self._package, name, materialize=self._fast)
+        self._engine = None
+        self._history = None
 
     # Step 6 · Production orders:
     def engine_tables_for(self, events: list[Row]) -> EngineTables:

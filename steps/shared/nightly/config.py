@@ -224,6 +224,18 @@ class SenderConfig(_Strict):
         return self
 
 
+class ThreadContextConfig(_Strict):
+    """The second reading with the thread's context (issue #57). Off by default; Haiku only,
+    built by the nightly runner through the cloud guard (agent `intake`)."""
+
+    enabled: bool = Field(
+        default=False,
+        description="read again, with the thread's stored readings and first message, the emails "
+        "whose first reading lacks an order number / item or does not link",
+    )
+    model: str | None = Field(default=None, description="the Haiku model; default HAIKU_MODEL")
+
+
 class ExtractConfig(_Strict):
     mailbox: MailboxConfig
     store: Path | None = Field(default=None, description="default: <output_root>/extraction/…")
@@ -269,6 +281,17 @@ class ExtractConfig(_Strict):
         description="legacy = the extraction store (extract.duckdb); v2 = the mail store and "
         "the readings store under stores.root, keyed by provider, model and prompt version",
     )
+    thread_context: ThreadContextConfig = Field(default_factory=ThreadContextConfig)
+
+    @model_validator(mode="after")
+    def _thread_context_needs_v2(self) -> "ExtractConfig":
+        # the second reading is stored under its own key (v3ctx): only the readings store has keys
+        if self.thread_context.enabled and self.readings != "v2":
+            raise ValueError("extract.thread_context needs extract.readings v2")
+        # it calls the cloud: a first night under a new key must not send the whole mailbox
+        if self.thread_context.enabled and self.limit is None and self.since is None:
+            raise ValueError("extract.thread_context must be bounded: set extract.limit or since")
+        return self
 
     @model_validator(mode="after")
     def _cloud_night(self) -> "ExtractConfig":

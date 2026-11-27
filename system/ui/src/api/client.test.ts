@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { DAY, makeCard, makeDecided, makeEvents, makeSupplierRow } from "../test/fixtures";
-import { ApiError, api, errorOf, getRisk, listCases, listSuppliers } from "./client";
+import { ApiError, DAY_POLL_MS, DAY_WAIT_MS, api, computingDay, errorOf, getRisk, listCases, listSuppliers } from "./client";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -55,8 +55,12 @@ describe("the client", () => {
     await api.draft("2025-06-16", "announced-22", "announced", "it");
     const urls = fetchMock.mock.calls.map((c) => c[0]);
     expect(urls).toEqual([
+      // a call on the day's engine run asks first whether the day is computed (#51)
+      "/api/ui/day-status?as_of=2025-06-16&mode=announced",
       "/api/ui/events?as_of=2025-06-16&mode=announced",
+      "/api/ui/day-status?as_of=2025-06-16&mode=with_slip",
       "/api/ui/events/announced-22?as_of=2025-06-16&mode=with_slip",
+      "/api/ui/day-status?as_of=2025-06-16&mode=announced",
       "/api/ui/events/announced-22/links?as_of=2025-06-16&mode=announced",
       "/api/ui/events/announced-22/decisions?as_of=2025-06-16",
       "/api/ui/events/announced-22/draft?as_of=2025-06-16&mode=announced&lang=it",
@@ -100,9 +104,10 @@ describe("the client", () => {
       }),
     );
     const events = api.events("2025-06-16", "announced");
+    await vi.waitFor(() => expect(order).toHaveLength(2)); // the day's status, then the events
     const out = api.signOut();
     await Promise.resolve();
-    expect(order).toEqual(["start /api/ui/events?as_of=2025-06-16&mode=announced"]);
+    expect(order).toEqual(["start /api/ui/day-status?as_of=2025-06-16&mode=announced", "start /api/ui/events?as_of=2025-06-16&mode=announced"]);
     answer(jsonResponse(200, { items: [] }));
     await events;
     await out;
@@ -126,16 +131,19 @@ describe("Iadi's client on the engine's routes", () => {
   function route(answers: Record<string, unknown>) {
     const mock = vi.fn(async (url: string) => {
       const path = url.split("?")[0].replace("/api/ui", "");
-      return jsonResponse(200, answers[path]);
+      return jsonResponse(200, path === "/day-status" ? { state: "ready" } : answers[path]);
     });
     vi.stubGlobal("fetch", mock);
     return mock;
   }
+  const data = (mock: ReturnType<typeof route>) => mock.mock.calls.map((c) => c[0]).filter((url) => !url.includes("/day-status"));
 
   it("listCases reads the day's items and latest decisions, with the day, and maps them", async () => {
     const fetchMock = route({ "/events": makeEvents([makeCard(1), makeCard(2)]), "/day-decisions": makeDecided(["announced-2", "reject"]) });
     const cases = await listCases({ asOf: DAY, mode: "with_slip" });
-    expect(fetchMock.mock.calls.map((c) => c[0]).sort()).toEqual([
+    // the two calls of one day share one status check
+    expect(fetchMock.mock.calls.filter((c) => c[0].includes("/day-status"))).toHaveLength(1);
+    expect(data(fetchMock).sort()).toEqual([
       `/api/ui/day-decisions?as_of=${DAY}&mode=with_slip`,
       `/api/ui/events?as_of=${DAY}&mode=with_slip`,
     ]);
@@ -149,6 +157,71 @@ describe("Iadi's client on the engine's routes", () => {
     const fetchMock = route({ "/events": makeEvents([makeCard(1)]), "/suppliers": { as_of: DAY, total: 1, items: [makeSupplierRow(1)] } });
     expect((await getRisk({ asOf: DAY, mode: "announced" })).orders).toHaveLength(1);
     expect((await listSuppliers({ asOf: DAY, mode: "announced" }))[0].id).toBe("SUP-1");
-    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual([`/api/ui/events?as_of=${DAY}&mode=announced`, `/api/ui/suppliers?as_of=${DAY}`]);
+    expect(data(fetchMock)).toEqual([`/api/ui/events?as_of=${DAY}&mode=announced`, `/api/ui/suppliers?as_of=${DAY}`]);
+  });
+});
+
+describe("a day still computing (#51): polled, never a 10 s timeout", () => {
+  function statuses(states: string[], data: unknown = makeEvents([makeCard(1)])) {
+    const queue = [...states];
+    const mock = vi.fn(async (url: string) => {
+      if (url.includes("/day-status")) return jsonResponse(200, { as_of: DAY, mode: "announced", state: queue.shift() ?? "ready" });
+      return jsonResponse(200, data);
+    });
+    vi.stubGlobal("fetch", mock);
+    return mock;
+  }
+
+  it("asks again every DAY_POLL_MS while computing, says which day, then loads it", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = statuses(["computing", "computing", "ready"]);
+      const seen: (string | undefined)[] = [];
+      const stop = computingDay.subscribe(() => seen.push(computingDay.get()?.asOf));
+      const events = api.events(DAY, "announced");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(computingDay.get()).toEqual({ asOf: DAY, mode: "announced" });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(DAY_POLL_MS);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(DAY_POLL_MS);
+      expect((await events).items).toHaveLength(1);
+      expect(fetchMock.mock.calls.map((c) => c[0].split("?")[0])).toEqual(["/api/ui/day-status", "/api/ui/day-status", "/api/ui/day-status", "/api/ui/events"]);
+      expect(computingDay.get()).toBeNull();
+      expect(seen.at(-1)).toBeUndefined();
+      stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("failed, or a failing status call: the data call goes and gives the real answer", async () => {
+    statuses(["failed"]);
+    expect((await api.events(DAY, "announced")).items).toHaveLength(1);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => (url.includes("/day-status") ? jsonResponse(404, { error: "not_found" }) : jsonResponse(422, { error: "after_data" }))),
+    );
+    await expect(api.events(DAY, "announced")).rejects.toMatchObject({ code: "after_data" });
+  });
+
+  it("gives up after DAY_WAIT_MS with `timeout`", async () => {
+    vi.useFakeTimers();
+    try {
+      statuses(Array(1000).fill("computing"));
+      const pending = expect(api.customers(DAY, "announced")).rejects.toMatchObject({ code: "timeout" });
+      await vi.advanceTimersByTimeAsync(DAY_WAIT_MS + DAY_POLL_MS);
+      await pending;
+      expect(computingDay.get()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("calls that need no run do not ask", async () => {
+    const fetchMock = statuses([]);
+    await api.decisions(DAY, "announced-22");
+    await api.suppliers(DAY);
+    expect(fetchMock.mock.calls.some((c) => c[0].includes("/day-status"))).toBe(false);
   });
 });
