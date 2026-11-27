@@ -547,3 +547,137 @@ def test_builder_misfiled_dates(case: MisfiledBuildCase) -> None:
     if case.expected:
         [event] = [e for e in result.events if e["email_id"] == "e2"]
         assert event["event_type"] == "new_delivery_date"  # kept as the supplier's promise
+
+
+# ---- 6. every line of a delayed load (27 Nov) --------------------------------------------------
+def _load_line(r: str, original: date, qty: float = 10.0, received: date | None = None) -> PoLine:
+    return PoLine("2025", "", "500", r, S1, ITEM_X, qty, date(2025, 4, 1), original, received)
+
+
+LOAD = (_load_line("1", date(2025, 6, 1)), _load_line("2", date(2025, 6, 3)))
+SPLIT_TEXT = "15 pezzi il 12/06/2025, il resto il 20/06/2025"
+
+
+@dataclass(frozen=True)
+class LoadCase:
+    name: str
+    po_lines: tuple[PoLine, ...]
+    line: dict[str, object]
+    # per event, in PO line order: (r, new_date, qty_used, split_status, qty_now, qty_later)
+    expected: tuple[tuple[str, str, float, str, float | None, float | None], ...]
+    on: bool = True
+
+
+LOAD_CASES = (
+    LoadCase(
+        "quantity_is_the_load",
+        LOAD,
+        {"quantity": 20.0},
+        (
+            ("1", "2025-06-20", 10.0, "none", None, None),
+            ("2", "2025-06-20", 10.0, "none", None, None),
+        ),
+    ),
+    LoadCase(
+        "setting_off",
+        LOAD,
+        {"quantity": 20.0},
+        (("1", "2025-06-20", 10.0, "none", None, None),),
+        on=False,
+    ),
+    LoadCase(
+        "quantity_is_not_the_load",
+        LOAD,
+        {"quantity": 15.0},
+        (("1", "2025-06-20", 10.0, "none", None, None),),
+    ),
+    # line 2 was received before the email: not open, so 20 is not the load
+    LoadCase(
+        "received_line_not_in_the_load",
+        (LOAD[0], _load_line("2", date(2025, 6, 3), received=date(2025, 5, 2))),
+        {"quantity": 20.0},
+        (("1", "2025-06-20", 10.0, "none", None, None),),
+    ),
+    # 15 now over two lines of 10: line 1 (earlier original) all now, line 2 splits 5 / 5
+    LoadCase(
+        "split_spread_over_the_load",
+        LOAD,
+        {
+            "quantity": 20.0,
+            "new_date": "2025-06-12",
+            "qty_now": 15.0,
+            "date_now": "2025-06-12",
+            "qty_later": 5.0,
+            "date_later": "2025-06-20",
+        },
+        (
+            ("1", "2025-06-12", 10.0, "none", None, None),
+            ("2", "2025-06-12", 10.0, "split", 5.0, 5.0),
+        ),
+    ),
+    # one line of 10: 15 now cannot all be on it, it all comes now
+    LoadCase(
+        "single_line_split_capped",
+        (LOAD[0],),
+        {
+            "quantity": 10.0,
+            "new_date": "2025-06-12",
+            "qty_now": 15.0,
+            "date_now": "2025-06-12",
+            "qty_later": 5.0,
+            "date_later": "2025-06-20",
+        },
+        (("1", "2025-06-12", 10.0, "none", None, None),),
+    ),
+    # 4 now and 8 later on a line of 10: the later part is capped at 6
+    LoadCase(
+        "single_line_later_capped",
+        (LOAD[0],),
+        {
+            "quantity": 10.0,
+            "new_date": "2025-06-12",
+            "qty_now": 4.0,
+            "date_now": "2025-06-12",
+            "qty_later": 8.0,
+            "date_later": "2025-06-20",
+        },
+        (("1", "2025-06-12", 10.0, "split", 4.0, 6.0),),
+    ),
+    LoadCase(
+        "single_line_split_kept_when_off",
+        (LOAD[0],),
+        {
+            "quantity": 10.0,
+            "new_date": "2025-06-12",
+            "qty_now": 4.0,
+            "date_now": "2025-06-12",
+            "qty_later": 8.0,
+            "date_later": "2025-06-20",
+        },
+        (("1", "2025-06-12", 10.0, "split", 4.0, 8.0),),
+        on=False,
+    ),
+)
+
+
+@pytest.mark.parametrize("case", LOAD_CASES, ids=lambda c: c.name)
+def test_builder_load_lines(case: LoadCase) -> None:
+    reading = _reading(_line(order_number="500", item_code=ITEM_X, **case.line))
+    email = _email("e1", 10, reading, body=DATE_TEXT + "\n" + SPLIT_TEXT)
+    result = _build([email], LinkingConfig(load_lines=case.on), po_lines=case.po_lines)
+    got = tuple(
+        (
+            e["r"],
+            e["new_date"].isoformat(),
+            e["qty_used"],
+            e["split_status"],
+            e["qty_now"],
+            e["qty_later"],
+        )
+        for e in sorted(result.events, key=lambda e: e["r"])
+    )
+    assert got == case.expected
+    if case.on:  # off: the reading's split stays as read (the last case)
+        for e in result.events:
+            assert e["qty_used"] <= e["po_qty"]
+            assert (e["qty_now"] or 0.0) + (e["qty_later"] or 0.0) <= e["po_qty"]

@@ -75,6 +75,8 @@ Mode = Literal["strict", "silver"]
 EVENT_COLUMNS = tuple(name for name, _ in cs.DELAY_EVENTS.columns)
 USABLE_CONFIDENCE = frozenset({"high", "medium"})
 _QUOTED = frozenset(QUOTED_STATUS.values())
+# Float equality on quantities (as link.py), not a business tolerance.
+_QTY_EPS = 0.01
 # Silver's step 3 priorities: the LLM's order number at the sender's supplier beats a rule link.
 ORDER_LEVEL_LLM, ORDER_LEVEL_RULE = "order_level_llm", "order_level_rule"
 _REASON_FALLBACK = "other"
@@ -339,7 +341,7 @@ class _Builder:
                 if cleaned.date_status in _QUOTED:
                     counts[f"date_{cleaned.date_status}"] += 1
                 row = self._line(email, who, cleaned, rule_keys, thread_keys)
-                lines.append(row)
+                lines += self._load_lines(row, sent) if self.cfg.load_lines else [row]
                 if row["match_confidence"] is None and cleaned.date_confirmed:
                     orders += self._order_level(row, cleaned, who, rule_keys or inherited)
         self.result.lines += lines
@@ -581,6 +583,70 @@ class _Builder:
             "qty_used": used,
             "usable": usable,
         }
+
+    def _load_lines(self, row: Row, sent: date) -> list[Row]:
+        """`load_lines`: the line event, plus the other lines of its load. When the email's
+        quantity for the item is more than the linked PO line holds and equals the total of the
+        item's lines on that order still open at the email date (ordered by then, not received
+        before), the email delays all of them: each gets a row, its own quantity used. A split
+        (qty_now by date_now, the rest later) is spread over the lines in original-date order,
+        no line taking more than its quantity; a line left with all of it now or all of it later
+        is a plain line at that date. The same cap applies to a single line's split."""
+        if not row["usable"] or row["a"] is None or row["qty_used"] is None:
+            return [row]
+        key = (row["a"], row["s"], row["n"])
+        pick = next((p for p in _order_lines(self.index, key) if p.r == row["r"]), None)
+        if pick is None:
+            return [row]
+        load = [pick]
+        quantity, tolerance = row["quantity"], 1 + self.cfg.qty_over_tolerance
+        if quantity is not None and pick.qty and quantity > pick.qty * tolerance:
+            sisters = [
+                p
+                for p in _order_lines(self.index, key)
+                if p != pick
+                and p.item == pick.item
+                and p.supplier == pick.supplier
+                and p.d_order is not None
+                and p.d_order <= sent
+                and (p.d_received is None or p.d_received >= sent)
+            ]
+            total = pick.qty + sum(p.qty or 0.0 for p in sisters)
+            if sisters and abs(total - quantity) < _QTY_EPS:
+                load = sorted(load + sisters, key=lambda p: (p.d_original or date.max, p.r))
+                self.result.counts["load_lines"] += 1
+                self.result.counts["load_lines_added"] += len(sisters)
+        split = row["split_status"] == "split" and row["qty_now"] is not None
+        now_left = float(row["qty_now"]) if split else 0.0
+        out = []
+        for po in load:
+            out_row = dict(row) if po == pick else {**row, **_po_fields(po)}
+            if len(load) > 1:
+                out_row.update(qty_used=po.qty, qty_scope="po_item_total", qty_above_po=False)
+            if split:
+                used = float(out_row["qty_used"])
+                now = min(now_left, used)
+                now_left -= now
+                if 0 < now < used:
+                    later = row["qty_later"]
+                    rest = used - now if later is None or len(load) > 1 else min(later, used - now)
+                    out_row.update(qty_now=now, qty_later=rest)
+                else:
+                    when = out_row["date_now"] if now > 0 else out_row["date_later"]
+                    out_row.update(
+                        new_date=when or out_row["new_date"],
+                        split_status="none",
+                        qty_now=None,
+                        date_now=None,
+                        qty_later=None,
+                        date_later=None,
+                    )
+                moved = (out_row["qty_now"], out_row["qty_later"])
+                self.result.counts["split_capped"] += moved != (row["qty_now"], row["qty_later"])
+            out_row["slip_days_vs_original"] = _days(out_row["new_date"], po.d_original)
+            out_row["actual_minus_new_date"] = _days(po.d_received, out_row["new_date"])
+            out.append(out_row)
+        return out
 
     def _email_fields(self, email: EmailInput, who: _Sender, reading: V3Reading) -> Row:
         reason = reading.reason_category

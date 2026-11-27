@@ -219,6 +219,16 @@ class LinkingConfig(_Strict):
         "the old one (reading_fixes.py)",
     )
 
+    load_lines: bool = Field(
+        default=False,
+        description="a line event whose quantity is more than its PO line holds and equals the "
+        "item's open total on that order delays every such line (one event each, its own "
+        "quantity); a partial split is spread over the lines and never gives a line more than "
+        "its quantity (delay_events.py). Off: dev set 31 -> 31 of 41, planner cases 10 -> 10 "
+        "of 19 (case 13.0 gets both lines, the engine still says accept), live +27 events of "
+        "unchecked precision (27 Nov)",
+    )
+
     @field_validator("exclude_event_types")
     @classmethod
     def _known_event_types(cls, value: tuple[str, ...]) -> tuple[str, ...]:
