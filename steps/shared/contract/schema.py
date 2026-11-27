@@ -62,6 +62,8 @@ class TableSpec:
     # DOUBLE)` (a decimal comma does not parse).
     text_dates: tuple[str, ...] = ()
     text_numbers: tuple[str, ...] = ()
+    # groups of columns of which each row needs at least one not null (the engine coalesces them)
+    required_any: tuple[tuple[str, ...], ...] = ()
 
     @property
     def schema(self) -> pa.Schema:
@@ -309,6 +311,9 @@ CUSTOMER_LINES = TableSpec(
     required=("customer", "item", "qty", "d_order"),
     enums={"closed_flag": YES_NO},
     nonnegative=("qty",),
+    # customer due = coalesce(d_original, d_requested): a line with neither has no due date and
+    # left the engine's BOM demand and slack without a word
+    required_any=(("d_original", "d_requested"),),
 )
 
 PROD_TO_CUSTOMER = TableSpec(

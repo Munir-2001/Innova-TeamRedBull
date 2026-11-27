@@ -261,6 +261,8 @@ File `contract/customer_lines.parquet`. Key: (a, s, n, r).
 | date_pushed_out | BOOLEAN |  |  |
 | partial_delivery | BOOLEAN |  |  |
 
+Each row needs at least one of (d_original, d_requested) not null.
+
 ## prod_to_customer
 
 File `contract/prod_to_customer.parquet`. Key: (a, s, n, r, ic_a, ic_n, ic_r).

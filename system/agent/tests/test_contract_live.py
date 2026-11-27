@@ -144,3 +144,25 @@ def test_text_values_that_parse_pass(
 ) -> None:
     _rewrite(copy, table, _first(column, value))
     check_package(copy)
+
+
+@pytest.mark.parametrize(
+    ("d_original", "d_requested", "problem"),
+    [
+        (None, None, True),  # no due date: the line used to leave the BOM demand silently
+        (None, date(2025, 6, 1), False),  # requested only: the due date falls back to it
+        (date(2025, 6, 1), None, False),
+    ],
+)
+def test_customer_line_needs_a_due_date(
+    copy: Path, d_original: date | None, d_requested: date | None, problem: bool
+) -> None:
+    def change(t: pa.Table) -> pa.Table:
+        return _first("d_requested", d_requested)(_first("d_original", d_original)(t))
+
+    _rewrite(copy, "customer_lines", change)
+    message = "customer_lines: 1 rows with none of (d_original, d_requested)"
+    if problem:
+        assert message in _problems(copy)
+    else:
+        check_package(copy)
