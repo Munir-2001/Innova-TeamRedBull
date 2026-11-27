@@ -201,6 +201,17 @@ class StockAndSupplyOutput(ToolOutput):
         description="STOCK_MODE=on: ok / negative (counted as 0) / unknown_<why>; null = the "
         "engine does not read stock (STOCK_MODE=off)",
     )
+    stock_overlap_qty: float | None = Field(
+        default=None,
+        description="STOCK_MODE=on: the partly received delayed line's quantity taken out of the "
+        "stock (STOCK_OVERLAP=net)",
+    )
+    stock_basis: str | None = Field(
+        default=None,
+        description="STOCK_MODE=on: how the reading was made, comma-separated: backfilled (our "
+        "estimate (backfilled), before the reconstructed anchor), po_line_item, "
+        "delayed_line_netted, other_lines_dropped; null = read directly",
+    )
     supply: tuple[SupplyLine, ...]
 
 
@@ -325,6 +336,17 @@ class ImpactSummary(Strict):
     stock_note: str | None = Field(
         default=None,
         description="ok / negative (counted as 0) / unknown_<why>; null = STOCK_MODE=off",
+    )
+    stock_overlap_qty: float | None = Field(
+        default=None,
+        description="the partly received delayed line's quantity taken out of the stock "
+        "(STOCK_OVERLAP=net); null = unknown or STOCK_MODE=off",
+    )
+    stock_basis: str | None = Field(
+        default=None,
+        description="how the reading was made, comma-separated: backfilled (our estimate "
+        "(backfilled), before the reconstructed anchor), po_line_item, delayed_line_netted, "
+        "other_lines_dropped; null = read directly",
     )
 
 

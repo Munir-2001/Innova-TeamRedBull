@@ -20,10 +20,11 @@ The rules recompute what `build_impact_v0.py` derives from its own columns:
   0.0 (no demand at all) or round(1 / 999, 3) (the reference's 999-day urgency)
 - nothing after as_of: no demand ordered after it, no production completed or customer line
   shipped on or before it (unless the link is `already_shipped`)
-- stock (post-parity, #1; `STOCK_CHECKS`): the stock given to the demands is never negative and
-  recomputes from its parts (`greatest(greatest(stock_on_hand, 0) - stock_overdue_qty, 0)`); the
-  balance is of a day on or before as_of; known <=> `stock_note` is `ok` / `negative`, and
-  `negative` <=> the balance is below zero; with STOCK_MODE=off all five columns are null
+- stock (post-parity, #1; `STOCK_CHECKS`): the stock given to the demands and the overlap taken
+  out are never negative and the stock recomputes from its parts (`greatest(greatest(
+  stock_on_hand, 0) - stock_overdue_qty - stock_overlap_qty, 0)`); the balance is of a day on or
+  before as_of; known <=> `stock_note` is `ok` / `negative`, and `negative` <=> the balance is
+  below zero; with STOCK_MODE=off all the stock columns are null
   (`STOCK_OFF`, checked when the run says its mode)
 """
 
@@ -197,6 +198,10 @@ _STOCK_KNOWN = "stock_note IN ('ok', 'negative')"
 STOCK_CHECKS: tuple[Check, ...] = (
     Check("stock_qty_negative", "SELECT count(*) FROM impact_events WHERE stock_qty < 0"),
     Check(
+        "stock_overlap_qty_negative",
+        "SELECT count(*) FROM impact_events WHERE stock_overlap_qty < 0",
+    ),
+    Check(
         "stock_overdue_qty_negative",
         "SELECT count(*) FROM impact_events WHERE stock_overdue_qty < 0",
     ),
@@ -205,7 +210,8 @@ STOCK_CHECKS: tuple[Check, ...] = (
         "stock_qty_recompute",
         """SELECT count(*) FROM impact_events
            WHERE stock_on_hand IS NOT NULL AND stock_qty IS DISTINCT FROM
-                 greatest(greatest(stock_on_hand, 0) - coalesce(stock_overdue_qty, 0), 0)""",
+                 greatest(greatest(stock_on_hand, 0) - coalesce(stock_overdue_qty, 0)
+                          - coalesce(stock_overlap_qty, 0), 0)""",
     ),
     Check(
         "stock_note_unknown",
@@ -218,7 +224,8 @@ STOCK_CHECKS: tuple[Check, ...] = (
             WHERE (stock_qty IS NOT NULL) IS DISTINCT FROM coalesce({_STOCK_KNOWN}, false)
                OR (stock_on_hand IS NOT NULL) IS DISTINCT FROM (stock_qty IS NOT NULL)
                OR (stock_qty IS NULL
-                   AND (stock_day IS NOT NULL OR stock_overdue_qty IS NOT NULL))""",  # noqa: S608
+                   AND (stock_day IS NOT NULL OR stock_overdue_qty IS NOT NULL
+                        OR stock_overlap_qty IS NOT NULL OR stock_basis IS NOT NULL))""",  # noqa: S608
     ),
     Check(
         "stock_note_negative",

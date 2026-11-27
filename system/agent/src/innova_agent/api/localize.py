@@ -141,6 +141,25 @@ _T_STOCK_NEGATIVE = re.compile(
     r"stock on hand: negative, counted as 0 \(our estimate, balance of (\d{4}-\d{2}-\d{2})\)"
 )
 _T_STOCK_UNKNOWN = re.compile(r"stock unknown: worst case \((unknown_\w+)\)")
+_T_STOCK_BASIS = re.compile(r"stock basis: ([a-z_]+(?:,[a-z_]+)*)")
+
+STOCK_BASIS: dict[str, Localized] = {
+    "backfilled": Localized(
+        it="nostra stima (retrodatata): saldo riportato indietro con i movimenti",
+        en="our estimate (backfilled): the balance rolled back through the movements",
+    ),
+    "po_line_item": Localized(
+        it="giacenza dell'articolo della riga d'ordine", en="stock of the PO line's item"
+    ),
+    "delayed_line_netted": Localized(
+        it="tolta la quantità della riga ritardata, ricevuta in parte",
+        en="the partly received delayed line's quantity taken out",
+    ),
+    "other_lines_dropped": Localized(
+        it="escluse le altre righe ricevute in parte",
+        en="other partly received lines left out of the supply",
+    ),
+}
 
 STOCK_UNKNOWN_REASON: dict[str, Localized] = {
     "unknown_no_table": Localized(it="nessuna tabella giacenze", en="no stock table"),
@@ -223,6 +242,12 @@ def trace_text(line: str) -> Localized:
         return Localized(
             it=f"giacenza negativa: contata come 0 (nostra stima, saldo del {day})",
             en=f"stock on hand negative: counted as 0 (our estimate, balance of {day})",
+        )
+    if m := _T_STOCK_BASIS.fullmatch(line):
+        parts = [STOCK_BASIS.get(flag, _same(flag)) for flag in m[1].split(",")]
+        return Localized(
+            it="base della giacenza: " + "; ".join(p.it for p in parts),
+            en="stock basis: " + "; ".join(p.en for p in parts),
         )
     if m := _T_STOCK_UNKNOWN.fullmatch(line):
         why = STOCK_UNKNOWN_REASON.get(m[1], _same(m[1]))
