@@ -27,6 +27,9 @@ x-agent-env: &agent-env
   STOCK_OVERLAP: ${STOCK_OVERLAP:-net}
   STOCK_ITEM: ${STOCK_ITEM:-po_line}
   STOCK_BACKFILL: ${STOCK_BACKFILL:-on}
+  STOCK_MAX_AGE_BASIS: ${STOCK_MAX_AGE_BASIS:-working}
+  STOCK_OVERDUE_MAX_DAYS: ${STOCK_OVERDUE_MAX_DAYS:-180}
+  OVERDUE_SUPPLY_MAX_DAYS: ${OVERDUE_SUPPLY_MAX_DAYS:-60}
   SHOW_EMAIL_TEXT: ${SHOW_EMAIL_TEXT:-false}
 
 # The API connects as innova_app (SELECT/INSERT only on audit_log); migrate as owner.
