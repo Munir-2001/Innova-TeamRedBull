@@ -78,25 +78,38 @@ def _no_anthropic_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
 
+def _http_modules() -> list[Any]:
+    """httpx, plus httpx2 when installed: the anthropic SDK (2.x) sends through httpx2, so a
+    guard on httpx alone lets the SDK's requests leave the machine."""
+    modules: list[Any] = [httpx]
+    try:
+        import httpx2
+    except ImportError:
+        return modules
+    return [*modules, httpx2]
+
+
 @pytest.fixture(autouse=True)
 def _no_anthropic_network(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Any httpx request to api.anthropic.com fails before it leaves; other requests pass."""
-    real_send, real_asend = httpx.Client.send, httpx.AsyncClient.send
+    """Any httpx / httpx2 request to api.anthropic.com fails before it leaves; other requests
+    pass."""
+    for module in _http_modules():
+        real_send, real_asend = module.Client.send, module.AsyncClient.send
 
-    def send(self: httpx.Client, request: httpx.Request, *args: Any, **kwargs: Any) -> Any:
-        if request.url.host == ANTHROPIC_HOST:
-            raise RealAnthropicCallError("real Anthropic call in tests")
-        return real_send(self, request, *args, **kwargs)
+        def send(self: Any, request: Any, *args: Any, _real: Any = real_send, **kwargs: Any) -> Any:
+            if request.url.host == ANTHROPIC_HOST:
+                raise RealAnthropicCallError("real Anthropic call in tests")
+            return _real(self, request, *args, **kwargs)
 
-    async def asend(
-        self: httpx.AsyncClient, request: httpx.Request, *args: Any, **kwargs: Any
-    ) -> Any:
-        if request.url.host == ANTHROPIC_HOST:
-            raise RealAnthropicCallError("real Anthropic call in tests")
-        return await real_asend(self, request, *args, **kwargs)
+        async def asend(
+            self: Any, request: Any, *args: Any, _real: Any = real_asend, **kwargs: Any
+        ) -> Any:
+            if request.url.host == ANTHROPIC_HOST:
+                raise RealAnthropicCallError("real Anthropic call in tests")
+            return await _real(self, request, *args, **kwargs)
 
-    monkeypatch.setattr(httpx.Client, "send", send)
-    monkeypatch.setattr(httpx.AsyncClient, "send", asend)
+        monkeypatch.setattr(module.Client, "send", send)
+        monkeypatch.setattr(module.AsyncClient, "send", asend)
 
 
 @pytest.fixture
