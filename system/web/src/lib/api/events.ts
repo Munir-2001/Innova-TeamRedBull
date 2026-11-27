@@ -530,3 +530,68 @@ export const ConfirmationsResponse = z.object({
   items: z.array(ConfirmationRow),
 });
 export type ConfirmationsResponse = z.infer<typeof ConfirmationsResponse>;
+
+// ---------------------------------------------------------------- confirmation reply (27 Nov 2026)
+export const REPLY_ASKS = ["which_order", "check_lines", "correct_quantity", "correct_price", "partial_by_date", "keep_original_date", "accept"] as const;
+
+/** The suggested reply of one confirmation (`GET /ui/confirmations/{id}/reply`): the deterministic plan and its draft. */
+export const ConfirmationReply = z.object({
+  id: z.string(),
+  as_of: isoDate,
+  sent_date: isoDate,
+  section: z.enum(["mismatched", "matched", "to_check"]),
+  po_number: z.string().nullable(),
+  language: z.enum(DRAFT_LANGUAGES),
+  supplier_language: z.string().nullable(),
+  plan: z.object({
+    id: z.string(),
+    po_number: z.string().nullable(),
+    replyable: z.boolean(),
+    not_replyable: z.string().nullable(),
+    asks: z.array(
+      z.object({
+        ask: z.enum(REPLY_ASKS),
+        kind: z.string(),
+        po_line_no: z.array(z.number().int()),
+        po_value: z.string(),
+        confirmed_value: z.string(),
+        partial_qty: z.number().nullable(),
+        partial_by: isoDate.nullable(),
+        latest_by: isoDate.nullable(),
+      }),
+    ),
+    urgency: Urgency,
+    why: z.array(z.object({ rule: z.string(), it: z.string(), en: z.string() })),
+    impacts: z.array(
+      z.object({
+        line_no: z.number().int(),
+        action: z.string(),
+        urgency: Urgency,
+        prod_orders_hit: z.number().int(),
+        customer_lines_hit: z.number().int(),
+        worst_slack: z.number().nullable(),
+        partial_qty: z.number().nullable(),
+        partial_by: isoDate.nullable(),
+        latest_by: isoDate.nullable(),
+      }),
+    ),
+  }),
+  draft: z
+    .object({
+      language: z.enum(DRAFT_LANGUAGES),
+      drafted: z.boolean(),
+      refused_reason: z.string().nullable(),
+      subject: z.string(),
+      body: z.string(),
+      source: z.enum(["llm", "template", "none"]),
+      fallback_reason: z.string().nullable(),
+      draft_only: z.literal(true),
+    })
+    .nullable(),
+});
+export type ConfirmationReply = z.infer<typeof ConfirmationReply>;
+
+/** What the planner did with a confirmation reply (one audit row each; the tool sends nothing). */
+export const REPLY_USES = ["reply_copied", "reply_opened", "reply_sent"] as const;
+export const ReplyUseResponse = z.object({ entry_id: z.number().int(), kind: z.enum(REPLY_USES) });
+export type ReplyUseResponse = z.infer<typeof ReplyUseResponse>;
