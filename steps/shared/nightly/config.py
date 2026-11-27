@@ -210,6 +210,15 @@ class LinkingConfig(_Strict):
         "cases 9 -> 10 of 19, live event count unchanged (27 Nov)",
     )
 
+    misfiled_dates: bool = Field(
+        default=True,
+        description="a supplier's line the reading calls a solicitation, with an old date "
+        "after the email date and no new / split date, takes that date as its new date when "
+        "the email confirms it and it is after the linked PO line's current promise (the last "
+        "earlier promise, else its original date): the model filed the supplier's new date as "
+        "the old one (reading_fixes.py)",
+    )
+
     @field_validator("exclude_event_types")
     @classmethod
     def _known_event_types(cls, value: tuple[str, ...]) -> tuple[str, ...]:
