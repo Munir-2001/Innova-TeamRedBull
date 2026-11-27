@@ -9,7 +9,9 @@ import { userHeader } from "@/lib/api/user-header";
 import { AssignedUser, Assignments } from "@/lib/api/schemas";
 import {
   AssistantAnswer,
+  ConfirmationReply,
   ConfirmationsResponse,
+  ReplyUseResponse,
   CustomerImpactResponse,
   DayDecisionsResponse,
   DecisionResponse,
@@ -137,6 +139,11 @@ export const api = {
   suppliers: (asOf: string) => get("/ui/suppliers", SuppliersResponse, { as_of: asOf, limit: 1000 }),
   // order confirmations checked against the PO by the nightly, as known at as_of (#53)
   confirmations: (asOf: string) => get("/ui/confirmations", ConfirmationsResponse, { as_of: asOf, limit: 2000 }),
+  // the suggested reply of one confirmation: the plan and the Email agent's draft (an audit row per call)
+  confirmationReply: (asOf: string, id: string, lang: Locale | undefined) =>
+    get(`/ui/confirmations/${enc(id)}/reply`, ConfirmationReply, { as_of: asOf, lang }),
+  confirmationReplyUse: (asOf: string, id: string, body: { kind: "reply_copied" | "reply_opened" | "reply_sent"; language: Locale; actor: string }) =>
+    post(`/ui/confirmations/${enc(id)}/reply-use`, ReplyUseResponse, body, { as_of: asOf }),
   eventAssistant: (asOf: string, key: string, mode: ArrivalMode, body: { question: string; what_if?: WhatIfInput; lang?: Locale; actor?: string }) =>
     post(`/ui/events/${enc(key)}/assistant`, AssistantAnswer, body, { as_of: asOf, mode }),
 };

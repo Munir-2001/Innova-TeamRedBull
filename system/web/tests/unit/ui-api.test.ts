@@ -37,6 +37,8 @@ const mocks = vi.hoisted(() => {
       dayDecisions: vi.fn(),
       suppliers: vi.fn(),
       confirmations: vi.fn(),
+      confirmationReply: vi.fn(),
+      confirmationReplyUse: vi.fn(),
     },
   };
 });
@@ -63,16 +65,19 @@ import {
   getEventMrp,
   getEvents,
   getAdminUsers,
+  getConfirmationReply,
   getConfirmations,
   getCustomers,
   getDayDecisions,
   getSuppliers,
   getMe,
   getSim,
+  isConfirmationId,
   isJson,
   maxAsOf,
   postAdminAssignment,
   postAdminRole,
+  postConfirmationReplyUse,
   postEventAssistant,
   postEventDecision,
   postEventDraftUse,
@@ -662,6 +667,62 @@ describe("Confirmations list (#53)", () => {
     mocks.getApiUser.mockResolvedValue(SALES);
     expect(await codeOf(await confirmations(get(`/api/ui/confirmations?as_of=${DAY}`), noParams))).toEqual([403, "forbidden"]);
     expect(mocks.api.confirmations).not.toHaveBeenCalled();
+  });
+});
+
+describe("confirmation reply (27 Nov 2026)", () => {
+  const reply = uiRoute<{ id: string }>({ name: "confirmation-reply", capability: "act_on_events", screen: "confirmations" }, getConfirmationReply);
+  const use = uiRoute<{ id: string }>({ name: "confirmation-reply-use", method: "POST", capability: "act_on_events", screen: "confirmations" }, postConfirmationReplyUse);
+  const ID = "m-0123abcd:0";
+  const idParams = (id = ID) => ({ params: Promise.resolve({ id }) });
+
+  it.each([
+    ["m-0123abcd:0", true],
+    ["12345:-1", true],
+    ["t-ab_c.d:12", true],
+    ["m-1", false],
+    ["m-1:x", false],
+    ["../x:0", false],
+    ["a b:0", false],
+    [`${"a".repeat(81)}:0`, false],
+  ])("id %s -> %s", (id, ok) => {
+    expect(isConfirmationId(id)).toBe(ok);
+  });
+
+  it("asks the agent with the day and the language, else none (the supplier's)", async () => {
+    mocks.api.confirmationReply.mockResolvedValue({});
+    expect((await reply(get(`/api/ui/confirmations/${ID}/reply?as_of=${DAY}&lang=en`), idParams())).status).toBe(200);
+    expect(mocks.api.confirmationReply).toHaveBeenLastCalledWith(DAY, ID, "en");
+    expect((await reply(get(`/api/ui/confirmations/${ID}/reply?as_of=${DAY}`), idParams())).status).toBe(200);
+    expect(mocks.api.confirmationReply).toHaveBeenLastCalledWith(DAY, ID, undefined);
+  });
+
+  it("refuses a bad id, a bad language, no day, a role without act_on_events", async () => {
+    expect(await codeOf(await reply(get(`/api/ui/confirmations/x/reply?as_of=${DAY}`), idParams("x")))).toEqual([400, "bad_key"]);
+    expect(await codeOf(await reply(get(`/api/ui/confirmations/${ID}/reply?as_of=${DAY}&lang=de`), idParams()))).toEqual([400, "bad_param"]);
+    expect(await codeOf(await reply(get(`/api/ui/confirmations/${ID}/reply`), idParams()))).toEqual([400, "bad_as_of"]);
+    mocks.getApiUser.mockResolvedValue(READER);
+    expect(await codeOf(await reply(get(`/api/ui/confirmations/${ID}/reply?as_of=${DAY}`), idParams()))).toEqual([403, "forbidden"]);
+    mocks.getApiUser.mockResolvedValue(SALES);
+    expect(await codeOf(await use(post(`/api/ui/confirmations/${ID}/reply-use?as_of=${DAY}`, { kind: "reply_sent", language: "it" }), idParams()))).toEqual([403, "forbidden"]);
+    expect(mocks.api.confirmationReply).not.toHaveBeenCalled();
+    expect(mocks.api.confirmationReplyUse).not.toHaveBeenCalled();
+  });
+
+  it("logs the use with the signed-in user, never a client actor or the text", async () => {
+    mocks.api.confirmationReplyUse.mockResolvedValue({ entry_id: 4, kind: "reply_sent" });
+    const ok = await use(post(`/api/ui/confirmations/${ID}/reply-use?as_of=${DAY}`, { kind: "reply_sent", language: "it" }), idParams());
+    expect(ok.status).toBe(200);
+    expect(mocks.api.confirmationReplyUse).toHaveBeenCalledWith(DAY, ID, { kind: "reply_sent", language: "it", actor: PLANNER.email });
+    for (const body of [
+      { kind: "reply_sent", language: "it", actor: "x" },
+      { kind: "reply_sent", language: "it", body: "the text" },
+      { kind: "reply_mailed", language: "it" },
+      { kind: "reply_sent", language: "de" },
+    ]) {
+      expect(await codeOf(await use(post(`/api/ui/confirmations/${ID}/reply-use?as_of=${DAY}`, body), idParams()))).toEqual([400, "bad_body"]);
+    }
+    expect(mocks.api.confirmationReplyUse).toHaveBeenCalledTimes(1);
   });
 });
 

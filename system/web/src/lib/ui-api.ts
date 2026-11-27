@@ -11,7 +11,7 @@ import { z } from "zod";
 
 import { signOut } from "@/auth";
 import { AgentError, api } from "@/lib/api/client";
-import { MODES, PLANNER_ACTIONS, WhatIfInput, type ArrivalMode } from "@/lib/api/events";
+import { MODES, PLANNER_ACTIONS, REPLY_USES, WhatIfInput, type ArrivalMode } from "@/lib/api/events";
 import { isRealDate, todayInRome } from "@/lib/asof";
 import { DRAFT_USES } from "@/lib/drafts";
 import { REASON_MAX, decisionError, isEventKey } from "@/lib/events";
@@ -231,6 +231,12 @@ export const DraftUseBody = z.strictObject({
 });
 export type DraftUseBody = z.infer<typeof DraftUseBody>;
 
+export const ReplyUseBody = z.strictObject({
+  kind: z.enum(REPLY_USES),
+  language: z.enum(LOCALES),
+});
+export type ReplyUseBody = z.infer<typeof ReplyUseBody>;
+
 export const ASSISTANT_QUESTION_MAX = 500;
 
 export const AssistantBody = z.strictObject({
@@ -383,6 +389,37 @@ export async function getSuppliers({ url }: Ctx<Record<string, never>>) {
 /** The Confirmations list: each confirmation checked against its PO by the nightly (scoped by the agent). */
 export async function getConfirmations({ url }: Ctx<Record<string, never>>) {
   return api.confirmations(await asOfOf(url));
+}
+
+/** A listed confirmation's id: the mail store's email id, `:`, the document number. */
+export function isConfirmationId(id: string): boolean {
+  return /^[A-Za-z0-9_.-]{1,80}:-?\d{1,4}$/.test(id);
+}
+
+type IdParams = { id: string };
+
+function confirmationIdOf(params: IdParams): string {
+  if (!isConfirmationId(params.id)) throw new UiError("bad_key");
+  return params.id;
+}
+
+/**
+ * The suggested reply of one confirmation: the reply plan and its draft. Not a free read: the
+ * agent runs the Email agent and appends an audit row, so the SPA asks only on the planner's
+ * click. Without `lang` the agent writes in the supplier's language.
+ */
+export async function getConfirmationReply({ url, params }: Ctx<IdParams>) {
+  const id = confirmationIdOf(params);
+  const raw = url.searchParams.get("lang");
+  if (raw !== null && !isLocale(raw)) throw new UiError("bad_param");
+  return api.confirmationReply(await asOfOf(url), id, raw ?? undefined);
+}
+
+/** One audit row per copy / open / "mark as sent" of the reply: the kind and the language, never the text. */
+export async function postConfirmationReplyUse({ user, request, url, params }: Ctx<IdParams>) {
+  const id = confirmationIdOf(params);
+  const body = await bodyOf(request, ReplyUseBody);
+  return api.confirmationReplyUse(await asOfOf(url), id, { kind: body.kind, language: body.language, actor: user.email });
 }
 
 /** Customer deliveries at risk: the day's engine links grouped by customer line (B6). */
