@@ -18,7 +18,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 10 · Planner decides](#step-10--planner-decides) | 58 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 102 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 98 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 99 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
 | [Docs and results](#docs-and-results) | 90 |
 
@@ -494,6 +494,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/tests/test_linking_config.py`](../system/agent/tests/test_linking_config.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_linking_fixes.py`](../system/agent/tests/test_linking_fixes.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_planner_groups.py`](../system/agent/tests/test_planner_groups.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_quoted_dates.py`](../system/agent/tests/test_quoted_dates.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_reading_fixes.py`](../system/agent/tests/test_reading_fixes.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_rule_links.py`](../system/agent/tests/test_rule_links.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_sender_key.py`](../system/agent/tests/test_sender_key.py) | pytest test or helper (generated test fixtures only) | — | — |
