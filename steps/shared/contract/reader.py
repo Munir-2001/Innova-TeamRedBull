@@ -128,8 +128,10 @@ def _check_table(
         )
         if dupes:
             problems.append(f"{spec.name}: {dupes} duplicated keys ({', '.join(spec.key)})")
+    kinds = dict(spec.columns)
     for column in spec.nonnegative:
-        if column in types:
+        # a wrong type is reported above; comparing it with 0 would fail on the cast
+        if column in types and types[column] in cs.DUCKDB_TYPES[kinds[column]]:
             negative = _scalar(rel.filter(f"{_q(column)} < 0").aggregate("count(*)"))
             if negative:
                 problems.append(f"{spec.name}.{column}: {negative} negative values")
