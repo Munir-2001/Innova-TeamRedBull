@@ -46,6 +46,10 @@ the other supply (pessimistic: the package has no receipt quantity known at as_o
 StockItem = Literal["event", "po_line"]
 """Which item's stock is read: `po_line` = the delayed PO line's item (what arrives), `event` = the
 event's item, unknown when it differs from the PO line's (the rule before 27 Nov 2026)."""
+StockAgeBasis = Literal["working", "calendar"]
+"""How `stock_max_age_days` counts: Italian working days (`steps.shared.workdays`, the default
+since 27 Nov 2026: a weekend or a holiday bridge does not make the stock stale) or calendar days
+(the rule before)."""
 StockBackfill = Literal["off", "on"]
 """Read the `stock_projection` rows marked `source = 'backfilled'` (before the reconstructed
 table's anchor, our estimate (backfilled)): `on`, or skip them: `off`."""
@@ -91,7 +95,11 @@ class EngineConfig:
     # apart).
     stock_mode: StockMode = "on"
     stock_max_age_days: int = 3
+    stock_max_age_basis: StockAgeBasis = "working"
     stock_overdue: bool = True
+    # overdue component demand older than this many days (need date before as_of - N) no longer
+    # takes the stock first (dead lines; None = no limit, the rule before 27 Nov 2026)
+    stock_overdue_max_days: int | None = 180
     # post-parity (stock always, 27 Nov 2026), the app sets them from STOCK_OVERLAP, STOCK_ITEM
     # and STOCK_BACKFILL; the defaults keep the stock known whenever it honestly can be.
     stock_overlap: StockOverlap = "net"
@@ -102,6 +110,10 @@ class EngineConfig:
     # NEED_DATE_BASIS (default completion_minus_1). See the Literal types above.
     past_due_demand: PastDueDemand = "include"
     overdue_supply: OverdueSupply = "as_planned"
+    # post-parity (27 Nov 2026): other open PO lines more than this many days past d_original at
+    # as_of are not counted as supply (likely dead lines); None = all counted (parity). The app
+    # sets it from OVERDUE_SUPPLY_MAX_DAYS (default 60).
+    overdue_supply_max_days: int | None = None
     need_date_basis: NeedDateBasis = "completion_minus_1"
     # post-parity: ship days per supplier account (normalised upper(trim)); the app sets it from
     # SHIP_DAYS_BY_SUPPLIER. A supplier not in it takes `ship_days`. Empty (default) = parity.

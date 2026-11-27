@@ -19,7 +19,8 @@ The reading is unknown (the engine then keeps the worst case, stock = 0) when:
 
 - `unknown_no_table`: the package has no `stock_projection`, or it is empty
 - `unknown_before_anchor`: `as_of` is before the table's first readable `snapshot_on`
-- `unknown_stale`: `as_of` is more than `stock_max_age_days` after the table's last `day`
+- `unknown_stale`: `as_of` is more than `stock_max_age_days` after the table's last `day`,
+  in Italian working days (`stock_max_age_basis = working`, default) or calendar days
 - `unknown_item_mismatch`: the event has no PO line, or (`stock_item = event` only) the event
   item is not the PO line's item
 - `unknown_other_warehouse`: the PO line's delivery warehouse is not in the table
@@ -38,18 +39,25 @@ the stock (`StockReading.overlap`); another partly received open line of the sto
 the other supply (`drop_partly_received`). Neither can count what is not there. `basis` lists
 what was done: `backfilled`, `po_line_item`, `delayed_line_netted`, `other_lines_dropped`.
 
+Receipt known at as_of (the last receipt on or before as_of, the line still short and open; in
+today mode, as_of = the export day, every partial line is in this state because `d_received` is
+the latest receipt so far): the received quantity is known, so the other supply already counts
+only the open remainder (`supply.other_supply`), and for the delayed line exactly the part the
+event counts beyond that remainder (`qty_used - (qty - qty_received)`, at least 0) is taken out.
+
 Overdue demand (`overdue_demand`): component lines of the item that are open on as_of and were
 needed before the engine's window (`need < as_of - lookback_days`) are not in the event's demand
 list, yet they will draw on the same stock. They take it first: usable stock =
-`max(max(on_hand, 0) - overdue - overlap, 0)`. It is a netting of the stock only, with no age limit
-(pessimistic), and `cfg.stock_overdue = False` switches it off to measure it apart.
+`max(max(on_hand, 0) - overdue - overlap, 0)`. It is a netting of the stock only, for lines needed
+at most `stock_overdue_max_days` before as_of (default 180: older open lines are mostly never
+issued), and `cfg.stock_overdue = False` switches it off to measure it apart.
 
 Stock is applied to the delayed item only: stock of sub-assemblies and finished goods (levels
 2+, BOM demand) is not modelled, and demand is not split by warehouse.
 """
 
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import duckdb
@@ -60,6 +68,7 @@ from steps.s06_production_orders.demand import OPEN_COMPONENT_LINES, _po_head, n
 from steps.shared.contract import schema as cs
 from steps.shared.engine.schema import EngineConfig
 from steps.shared.engine.sql import Columns, _same, _shape
+from steps.shared.workdays import add_working_days
 
 STOCK_SUPPLY_COLUMNS: Columns = (
     ("event_id", pa.int64()),
@@ -152,6 +161,18 @@ def stock_supply(
     net = cfg.stock_overlap == "net"
     mismatch = "l.po_item IS NULL" + ("" if by_po_line else " OR l.item IS DISTINCT FROM l.po_item")
     overlap_unknown = "false" if net else "l.overlap OR o.event_id IS NOT NULL"
+    fresh_until = _fresh_until(con, skip, cfg)
+    stale = f"l.as_of > DATE '{fresh_until}'" if fresh_until is not None else "false"
+    po_cols = {r[0] for r in con.execute("DESCRIBE po_lines").fetchall()}
+    qty_used = "e.qty_used" if "qty_used" in events.column_names else "CAST(NULL AS DOUBLE)"
+    received = "p.qty_received" if "qty_received" in po_cols else "CAST(NULL AS DOUBLE)"
+    closed = "p.closed_flag" if "closed_flag" in po_cols else "CAST(NULL AS VARCHAR)"
+    # the delayed line with its receipt known at as_of (last receipt on or before it, e.g. every
+    # partial line in today mode) and still open: its received part is in the stock exactly
+    known_partial = (
+        f"p.d_received <= e.as_of AND coalesce({received}, 0) > 0 AND {received} < p.qty"
+        f" AND coalesce(upper(trim({closed})), '') <> 'S'"
+    )
     sql = f"""
         WITH readable AS (
             SELECT s.snapshot_on, upper(trim(s.item)) AS item,
@@ -163,8 +184,16 @@ def stock_supply(
             SELECT e.event_id, e.as_of, upper(trim(e.item)) AS item,
                    any_value(upper(trim(p.item))) AS po_item,
                    any_value(upper(trim(p.warehouse))) AS warehouse,
-                   any_value(p.qty) AS line_qty,
-                   coalesce(bool_or({_PARTLY_RECEIVED}), false) AS overlap
+                   coalesce(bool_or({_PARTLY_RECEIVED}), false) AS overlap,
+                   -- receipt not known at as_of: at most the line's (or the event's) quantity
+                   -- is in the stock twice; known: exactly what the event counts beyond the
+                   -- open remainder
+                   coalesce(any_value(CASE
+                       WHEN {_PARTLY_RECEIVED} THEN least(p.qty, coalesce({qty_used}, p.qty))
+                       WHEN {known_partial}
+                         THEN greatest(coalesce({qty_used}, p.qty) - (p.qty - {received}), 0)
+                       END), 0) AS overlap_qty,
+                   coalesce(bool_or({known_partial}), false) AS known_partial
             FROM events e LEFT JOIN po_lines p ON {_same("p", "e", _PO_KEY)}
             GROUP BY e.event_id, e.as_of, e.item),
         line AS (
@@ -192,13 +221,13 @@ def stock_supply(
             GROUP BY 1, 2
             QUALIFY row_number() OVER (PARTITION BY l.event_id ORDER BY s.day DESC) = 1),
         noted AS (
-            SELECT l.event_id, b.on_hand, b.day, b.backfilled, l.overlap, l.line_qty,
+            SELECT l.event_id, b.on_hand, b.day, b.backfilled, l.overlap, l.overlap_qty,
+                   l.known_partial,
                    l.stock_item IS DISTINCT FROM l.item AS po_line_item,
                    o.event_id IS NOT NULL AS other_overlap,
                    CASE WHEN span.first_snapshot IS NULL THEN '{NO_TABLE}'
                         WHEN l.as_of < span.first_snapshot THEN 'unknown_before_anchor'
-                        WHEN l.as_of > span.last_day + {int(cfg.stock_max_age_days)}
-                          THEN 'unknown_stale'
+                        WHEN {stale} THEN 'unknown_stale'
                         WHEN {mismatch} THEN 'unknown_item_mismatch'
                         WHEN l.warehouse IS NULL
                           OR l.warehouse NOT IN (SELECT warehouse FROM places)
@@ -213,16 +242,31 @@ def stock_supply(
         SELECT event_id,
                CASE WHEN is_known THEN on_hand END AS on_hand,
                CASE WHEN is_known THEN day END AS day, note,
-               CASE WHEN is_known AND overlap THEN coalesce(line_qty, 0)
-                    WHEN is_known THEN 0 END AS overlap,
+               CASE WHEN is_known THEN {"overlap_qty" if net else "0"} END AS overlap,
                is_known AND other_overlap AS drop_partly_received,
                CASE WHEN is_known THEN nullif(concat_ws(',',
                    CASE WHEN backfilled THEN '{BACKFILLED}' END,
                    CASE WHEN po_line_item THEN 'po_line_item' END,
-                   CASE WHEN overlap THEN 'delayed_line_netted' END,
+                   CASE WHEN {"overlap OR overlap_qty > 0" if net else "false"}
+                        THEN 'delayed_line_netted' END,
                    CASE WHEN other_overlap THEN 'other_lines_dropped' END), '') END AS basis
         FROM known ORDER BY event_id"""  # noqa: S608
     return _shape(con.sql(sql).to_arrow_table(), STOCK_SUPPLY_COLUMNS)
+
+
+def _fresh_until(con: duckdb.DuckDBPyConnection, skip: str, cfg: EngineConfig) -> date | None:
+    """The last as_of whose stock is not stale: `stock_max_age_days` after the table's last day,
+    counted in Italian working days (`stock_max_age_basis = working`, the default: Friday's
+    balance holds until Wednesday, a holiday bridge adds its days) or calendar days. None when
+    the readable table is empty."""
+    rows = con.execute(f"SELECT max(s.day) FROM stock_projection s {skip}").fetchall()  # noqa: S608
+    last: date | None = rows[0][0] if rows else None
+    if last is None:
+        return None
+    n = int(cfg.stock_max_age_days)
+    if cfg.stock_max_age_basis == "calendar":
+        return last + timedelta(days=n)
+    return add_working_days(last, n + 1) - timedelta(days=1)
 
 
 # Step 5 · Stock and other supply:
@@ -276,13 +320,20 @@ OVERDUE_COLUMNS: Columns = (("event_id", pa.int64()), ("qty", pa.float64()))
 def overdue_demand(con: duckdb.DuckDBPyConnection, events: pa.Table, cfg: EngineConfig) -> pa.Table:
     """Per event, the open component demand of its item needed before the engine's window:
     the same open lines as level-1 demand (`OPEN_COMPONENT_LINES`), need date (planned
-    completion - 1) before `as_of - lookback_days`. Events without any are left out."""
+    completion - 1) before `as_of - lookback_days`, and not before `as_of -
+    stock_overdue_max_days` (older lines are mostly never issued: dead demand). Events without
+    any are left out."""
     con.register("events", events)
     _po_head(con)
+    limit = cfg.stock_overdue_max_days
+    too_old = (
+        f"AND {need_date_sql('h', cfg)} >= e.as_of - {int(limit)}" if limit is not None else ""
+    )
     sql = f"""
         SELECT e.event_id, sum(c.qty_required) AS qty
         {OPEN_COMPONENT_LINES}
           AND {need_date_sql("h", cfg)} < e.as_of - {int(cfg.lookback_days)}
+          {too_old}
         GROUP BY 1 HAVING sum(c.qty_required) > 0
         ORDER BY 1"""  # noqa: S608
     return _shape(con.sql(sql).to_arrow_table(), OVERDUE_COLUMNS)

@@ -40,6 +40,36 @@ def test_defaults_are_on() -> None:
         "po_line",
         "on",
     )
+    # 27 Nov 2026 follow-up: working-day age, overdue demand and overdue supply age limits
+    assert (cfg.stock_max_age_basis, cfg.stock_overdue_max_days) == ("working", 180)
+    assert cfg.overdue_supply_max_days is None  # engine default: every open line (parity)
+    assert (settings.stock_max_age_basis, settings.stock_overdue_max_days) == ("working", 180)
+    assert settings.overdue_supply_max_days == 60
+
+
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [
+        ({}, ("working", 180, 60)),
+        ({"STOCK_MAX_AGE_BASIS": "calendar"}, ("calendar", 180, 60)),
+        ({"STOCK_OVERDUE_MAX_DAYS": "0"}, ("working", None, 60)),  # 0 = no limit
+        ({"OVERDUE_SUPPLY_MAX_DAYS": "0"}, ("working", 180, None)),
+    ],
+)
+def test_the_app_engine_takes_the_age_limits(
+    package: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    env: dict[str, str],
+    expected: tuple[str, int | None, int | None],
+) -> None:
+    _use(monkeypatch, **env)
+    with ContractData(package) as data:
+        cfg = data.config
+        assert (
+            cfg.stock_max_age_basis,
+            cfg.stock_overdue_max_days,
+            cfg.overdue_supply_max_days,
+        ) == expected
 
 
 @pytest.mark.parametrize(

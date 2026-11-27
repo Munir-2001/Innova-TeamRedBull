@@ -163,3 +163,22 @@ def test_other_supply_keeps_the_original_date_and_one_row_per_line() -> None:
         {"event_id": 1, "arr": ARR, "qty": 30.0},
         {"event_id": 1, "arr": ARR, "qty": 60.0},
     ]
+
+
+@pytest.mark.parametrize(
+    ("days_past", "limit", "kept"),
+    [(60, 60, True), (61, 60, False), (400, None, True), (0, 60, True), (-10, 60, True)],
+)
+def test_lines_long_past_their_date_are_not_supply(
+    days_past: int, limit: int | None, kept: bool
+) -> None:
+    """OVERDUE_SUPPLY_MAX_DAYS (27 Nov 2026): an open line more than N days past its original date
+    at as_of is likely dead and is not counted; None = every open line (parity)."""
+    con, events = _con()
+    con.execute(
+        f"INSERT INTO po_lines ({PO_COLUMNS}) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        (*OTHER, ITEM, 20.0, None, AS_OF - timedelta(days=500),
+         AS_OF - timedelta(days=days_past), None, "N"),
+    )  # fmt: skip
+    rows = other_supply(con, events, max_overdue_days=limit).to_pylist()
+    assert [r["qty"] for r in rows] == ([20.0] if kept else [])

@@ -182,6 +182,23 @@ class Settings(BaseSettings):
         description="STOCK_MODE=on: read the stock_projection rows marked backfilled (before the "
         "reconstructed anchor; our estimate (backfilled)); 'off' skips them.",
     )
+    stock_max_age_basis: Literal["working", "calendar"] = Field(
+        default="working",
+        description="STOCK_MODE=on: STOCK_MAX_AGE_DAYS counts Italian working days (default) or "
+        "calendar days.",
+    )
+    stock_overdue_max_days: int = Field(
+        default=180,
+        ge=0,
+        description="STOCK_MODE=on: open component demand overdue by more than this many days "
+        "no longer takes the stock first (likely dead lines); 0 = no limit.",
+    )
+    overdue_supply_max_days: int = Field(
+        default=60,
+        ge=0,
+        description="Other open PO lines more than this many days past their original date are "
+        "not counted as supply (likely dead lines); 0 = all counted (parity).",
+    )
     stock_max_age_days: int = Field(
         default=3,
         ge=0,

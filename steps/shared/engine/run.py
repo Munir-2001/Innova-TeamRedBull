@@ -97,7 +97,12 @@ def run_reference(
     try:
         events = build_events(con)
         links = build_links(con, events, cfg)
-        other = other_supply(con, events, flag_partly_received=cfg.stock_mode == "on")
+        other = other_supply(
+            con,
+            events,
+            flag_partly_received=cfg.stock_mode == "on",
+            max_overdue_days=cfg.overdue_supply_max_days,
+        )
         checks = tuple(link_checks(con, events, links))
         history = _reslip_history(con) if cfg.arrival == "risk" else None
         margin = load_margin_terms(con, package.tables) if cfg.margin_t2 != "off" else NO_TERMS
@@ -356,7 +361,8 @@ def _stock_line(cfg: EngineConfig) -> str:
         return "off (never read: stock unknown = worst case, parity)"
     overdue = "served first" if cfg.stock_overdue else "ignored"
     return (
-        f"on (reconstructed stock, our estimate; max age {cfg.stock_max_age_days} days; "
+        f"on (reconstructed stock, our estimate; max age {cfg.stock_max_age_days} "
+        f"{cfg.stock_max_age_basis} days; overdue demand limit {cfg.stock_overdue_max_days} days; "
         f"overdue open demand {overdue}; overlap {cfg.stock_overlap}; item {cfg.stock_item}; "
         f"backfilled rows {'read' if cfg.stock_backfill == 'on' else 'skipped'})"
     )
@@ -384,7 +390,12 @@ def render_report(result: RunResult, package: ContractPackage, cfg: EngineConfig
         f"- past-due demand: {cfg.past_due_demand}"
         + (" (parity)" if cfg.past_due_demand == "include" else ""),
         f"- overdue supply: {cfg.overdue_supply}"
-        + (" (parity)" if cfg.overdue_supply == "as_planned" else ""),
+        + (" (parity)" if cfg.overdue_supply == "as_planned" else "")
+        + (
+            f"; open lines more than {cfg.overdue_supply_max_days} days past their date not counted"
+            if cfg.overdue_supply_max_days is not None
+            else ""
+        ),
         f"- need date basis: {cfg.need_date_basis}"
         + (" (parity)" if cfg.need_date_basis == "completion_minus_1" else ""),
         f"- ship days: {cfg.ship_days} default, {len(cfg.ship_days_by_supplier)} suppliers with "

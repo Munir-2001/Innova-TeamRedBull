@@ -45,6 +45,8 @@ class Line:
     d_first_receipt: date | None = None
     d_received: date | None = None
     qty: float = LINE_QTY
+    qty_received: float | None = None
+    closed_flag: str | None = None
 
 
 @dataclass(frozen=True)
@@ -58,18 +60,30 @@ class Case:
     tables: tuple[str, ...] = field(default=TABLES)
     extra: tuple[float | None, bool, str | None] | None = None  # overlap, drop, basis
     sources: tuple[str | None, ...] | None = None  # `source` per stock row; None = no column
+    qty_used: float | None = None  # the event's delayed quantity
 
 
 def _con(case: Case) -> tuple[duckdb.DuckDBPyConnection, pa.Table]:
     con = duckdb.connect()
     con.execute(
         "CREATE TABLE po_lines (a VARCHAR, s VARCHAR, n VARCHAR, r VARCHAR, item VARCHAR,"
-        " warehouse VARCHAR, d_order DATE, d_first_receipt DATE, d_received DATE, qty DOUBLE)"
+        " warehouse VARCHAR, d_order DATE, d_first_receipt DATE, d_received DATE, qty DOUBLE,"
+        " qty_received DOUBLE, closed_flag VARCHAR)"
     )
     con.executemany(
-        "INSERT INTO po_lines VALUES (?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO po_lines VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
         [
-            (*ln.key, ln.item, ln.warehouse, ln.d_order, ln.d_first_receipt, ln.d_received, ln.qty)
+            (
+                *ln.key,
+                ln.item,
+                ln.warehouse,
+                ln.d_order,
+                ln.d_first_receipt,
+                ln.d_received,
+                ln.qty,
+                ln.qty_received,
+                ln.closed_flag,
+            )  # fmt: skip
             for ln in case.lines
         ],
     )
@@ -98,6 +112,7 @@ def _con(case: Case) -> tuple[duckdb.DuckDBPyConnection, pa.Table]:
             "s": [s],
             "n": [n],
             "r": [r],
+            "qty_used": pa.array([case.qty_used], pa.float64()),
         }
     )
     return con, events
@@ -148,8 +163,40 @@ CASES = {
     "as_of on the last day + max age": Case(
         (_row(AS_OF - 3 * DAY, 40.0),), (40.0, AS_OF - 3 * DAY, "ok")
     ),
-    "as_of past the last day + max age": Case(
-        (_row(AS_OF - 4 * DAY, 40.0),), (*Unknown, "unknown_stale")
+    "as_of past the last day + max age (calendar days)": Case(
+        (_row(AS_OF - 4 * DAY, 40.0),),
+        (*Unknown, "unknown_stale"),
+        cfg=replace(BEFORE_27_NOV, stock_max_age_basis="calendar"),
+    ),
+    # working days (default): AS_OF is a Tuesday; Friday's balance holds until Wednesday
+    "working days: Friday's balance on the Monday after": Case(
+        (_row(D(2025, 6, 6), 40.0),), (40.0, D(2025, 6, 6), "ok"), as_of=D(2025, 6, 9), cfg=ON
+    ),
+    "working days: Friday's balance on the Wednesday after (3 working days)": Case(
+        (_row(D(2025, 6, 6), 40.0),), (40.0, D(2025, 6, 6), "ok"), as_of=D(2025, 6, 11), cfg=ON
+    ),
+    "working days: Friday's balance is stale on the Thursday after": Case(
+        (_row(D(2025, 6, 6), 40.0),), (*Unknown, "unknown_stale"), as_of=D(2025, 6, 12), cfg=ON
+    ),
+    "working days: Christmas and St Stephen do not count (23 Dec -> 30 Dec ok)": Case(
+        (_row(D(2025, 12, 23), 40.0),),
+        (40.0, D(2025, 12, 23), "ok"),
+        as_of=D(2025, 12, 30),
+        lines=(Line(d_order=D(2025, 11, 1)),),
+        cfg=ON,
+    ),
+    "working days: after the holiday bridge the balance does get stale (23 Dec -> 31 Dec)": Case(
+        (_row(D(2025, 12, 23), 40.0),),
+        (*Unknown, "unknown_stale"),
+        as_of=D(2025, 12, 31),
+        lines=(Line(d_order=D(2025, 11, 1)),),
+        cfg=ON,
+    ),
+    "calendar days: the same Monday-after-Friday gap of 3 days is fine, 4 is stale": Case(
+        (_row(D(2025, 6, 6), 40.0),),
+        (*Unknown, "unknown_stale"),
+        as_of=D(2025, 6, 10),
+        cfg=replace(ON, stock_max_age_basis="calendar"),
     ),
     "the max age is a setting": Case(
         (_row(AS_OF - 4 * DAY, 40.0),),
@@ -289,6 +336,48 @@ CASES = {
         (*Unknown, "unknown_item_mismatch"),
         lines=(Line(key=OTHER),),
         cfg=ON,
+    ),
+    "net: receipt unknown, the event's quantity below the line's: only that is taken out": Case(
+        (_row(BEFORE, 40.0),),
+        (40.0, BEFORE, "ok"),
+        lines=(Line(**PARTLY),),
+        qty_used=12.0,
+        cfg=ON,
+        extra=(12.0, False, "delayed_line_netted"),
+    ),
+    "today mode: receipt known, the event counts the full line: the received part comes out": Case(
+        (_row(BEFORE, 40.0),),
+        (40.0, BEFORE, "ok"),
+        lines=(Line(d_first_receipt=BEFORE - DAY, d_received=BEFORE, qty_received=10.0),),
+        qty_used=LINE_QTY,
+        cfg=ON,
+        extra=(10.0, False, "delayed_line_netted"),
+    ),
+    "today mode: receipt known, the event counts only the open remainder: nothing out": Case(
+        (_row(BEFORE, 40.0),),
+        (40.0, BEFORE, "ok"),
+        lines=(Line(d_first_receipt=BEFORE - DAY, d_received=BEFORE, qty_received=10.0),),
+        qty_used=20.0,
+        cfg=ON,
+        extra=(0.0, False, None),
+    ),
+    "today mode: a closed short line is no overlap": Case(
+        (_row(BEFORE, 40.0),),
+        (40.0, BEFORE, "ok"),
+        lines=(
+            Line(d_first_receipt=BEFORE, d_received=BEFORE, qty_received=10.0, closed_flag="S"),
+        ),
+        qty_used=LINE_QTY,
+        cfg=ON,
+        extra=(0.0, False, None),
+    ),
+    "today mode: the old rule (unknown) ignores a known receipt": Case(
+        (_row(BEFORE, 40.0),),
+        (40.0, BEFORE, "ok"),
+        lines=(Line(d_first_receipt=BEFORE - DAY, d_received=BEFORE, qty_received=10.0),),
+        qty_used=LINE_QTY,
+        cfg=replace(ON, stock_overlap="unknown"),
+        extra=(0.0, False, None),
     ),
     "backfill on: a backfilled row is read and named": Case(
         (_row(BEFORE, 40.0),),

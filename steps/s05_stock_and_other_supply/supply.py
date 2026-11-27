@@ -26,7 +26,11 @@ read before the line is fully received (also `stock.py`'s overlap rule)."""
 
 # Step 5 · Stock and other supply:
 def other_supply(
-    con: duckdb.DuckDBPyConnection, events: pa.Table, *, flag_partly_received: bool = False
+    con: duckdb.DuckDBPyConnection,
+    events: pa.Table,
+    *,
+    flag_partly_received: bool = False,
+    max_overdue_days: int | None = None,
 ) -> pa.Table:
     """Open PO lines for the event item at as_of, other than the delayed line, at their original
     date, for their open qty (post-parity fix, docs/reference/post-parity/open-qty.md).
@@ -40,10 +44,19 @@ def other_supply(
 
     `flag_partly_received` adds the column `partly_received`: the line's first receipt is on or
     before as_of and its last one is not (`PARTLY_RECEIVED`), so its received part may be
-    in the stock; the runners drop those rows when the stock reading says so (STOCK_OVERLAP=net)."""
+    in the stock; the runners drop those rows when the stock reading says so (STOCK_OVERLAP=net).
+
+    `max_overdue_days` (OVERDUE_SUPPLY_MAX_DAYS, 27 Nov 2026): a line more than that many days past
+    its original date at as_of is not supply (on the live data such lines are mostly never
+    received: likely dead); None = every open line counts (parity)."""
     con.register("events", events)
     flag = (
         f", coalesce({PARTLY_RECEIVED}, false) AS partly_received" if flag_partly_received else ""
+    )
+    age = (
+        f" AND p.d_original >= e.as_of - {int(max_overdue_days)}"
+        if max_overdue_days is not None
+        else ""
     )
     sql = f"""
         SELECT e.event_id, p.d_original AS arr, p.qty - {_KNOWN_RECEIPT} AS qty{flag}
@@ -52,7 +65,7 @@ def other_supply(
           AND (p.d_received IS NULL OR p.d_received > e.as_of
                OR (coalesce(upper(trim(p.closed_flag)), '') <> 'S'
                    AND coalesce(p.qty_received, 0) < p.qty))
-          AND NOT ({_same("p", "e", ("a", "s", "n", "r"))})
+          AND NOT ({_same("p", "e", ("a", "s", "n", "r"))}){age}
         ORDER BY ALL"""  # noqa: S608
     columns = OTHER_SUPPLY_COLUMNS + ((("partly_received", pa.bool_()),) if flag else ())
     return _shape(con.sql(sql).to_arrow_table(), columns)

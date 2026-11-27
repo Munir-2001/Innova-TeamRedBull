@@ -104,6 +104,9 @@ class ContractData:
             workdays=settings.workdays,
             stock_mode=settings.stock_mode,
             stock_max_age_days=settings.stock_max_age_days,
+            stock_max_age_basis=settings.stock_max_age_basis,
+            stock_overdue_max_days=settings.stock_overdue_max_days or None,
+            overdue_supply_max_days=settings.overdue_supply_max_days or None,
             stock_overlap=settings.stock_overlap,
             stock_item=settings.stock_item,
             stock_backfill=settings.stock_backfill,
@@ -205,7 +208,12 @@ class ContractData:
         `events` and rebuild their temp tables on the package connection: the results are kept
         as rows, so a later call never changes an earlier answer."""
         links = build_links(self._con, events, self._cfg)
-        other = other_supply(self._con, events, flag_partly_received=self._cfg.stock_mode == "on")
+        other = other_supply(
+            self._con,
+            events,
+            flag_partly_received=self._cfg.stock_mode == "on",
+            max_overdue_days=self._cfg.overdue_supply_max_days,
+        )
         built = _Engine(events=events.to_pylist())
         built.by_id = {int(e["event_id"]): e for e in built.events}
         for row in links.to_pylist():
