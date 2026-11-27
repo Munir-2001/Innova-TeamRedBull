@@ -187,6 +187,14 @@ class LinkingConfig(_Strict):
         description="multi_items adds an item only when a date after the email date or a "
         "quantity is written next to its code",
     )
+    quoted_dates: bool = Field(
+        default=True,
+        description="a new date the email's new part and own PDFs do not confirm is confirmed by "
+        "an explicit date in its quoted / forwarded blocks: explicit_quoted (block written by "
+        "the supplier side), confirmed_quoted (writer unknown); never by a block Innova wrote "
+        "(clean.py). On: dev set correct events 25 -> 29 of 41, planner cases 7 -> 9 of 19, "
+        "live events +3 % (27 Nov)",
+    )
     sister_lines: bool = Field(
         default=True,
         description="lines of one item at one supplier: the email's old date is also compared "

@@ -223,6 +223,60 @@ def cut(body: str | None) -> str:
     return "\n".join(keep).strip()
 
 
+QuotedSide = Literal["supplier", "own", "unknown"]
+_FROM_LINE = re.compile(r"^\W*(?:from|da|von|de)\s*:", re.I)
+_ADDRESS_DOMAIN = re.compile(r"[\w.+-]+@([\w-]+(?:\.[\w-]+)+)")
+HEADER_LOOKAHEAD = 5  # lines after a "--- original message ---" header where its From line is
+
+
+def quoted_blocks(
+    body: str | None, own_domains: frozenset[str]
+) -> tuple[tuple[str, QuotedSide], ...]:
+    """What `cut` drops, as (text, side) blocks: each quoted-history header starts a block that
+    runs to the next one, and the '>' lines before the first header are one more block. The side
+    is who wrote the block, from the sender address on its header's From line (the header line
+    itself, or a From/Da line just below it): `own` when the domain is one of `own_domains` (or
+    a subdomain), `supplier` for any other domain, `unknown` without an address ('>' lines, a
+    header that names a person only). The side keeps the domain's verdict only, never the address."""
+    own = frozenset(d.lower() for d in own_domains)
+    lines = (body or "").splitlines()
+    starts: list[int] = []
+    for i, line in enumerate(lines):
+        if not QUOTE_HEADER.match(line.strip()):
+            continue
+        # a header right below another ("--- original message ---" then "From: ...") is the
+        # same block
+        if starts and all(not x.strip() for x in lines[starts[-1] + 1 : i]):
+            continue
+        starts.append(i)
+    blocks: list[tuple[str, QuotedSide]] = []
+    first = starts[0] if starts else len(lines)
+    marked = [
+        line.strip().lstrip(">").strip() for line in lines[:first] if line.strip().startswith(">")
+    ]
+    if marked:
+        blocks.append(("\n".join(marked), "unknown"))
+    for k, start in enumerate(starts):
+        end = starts[k + 1] if k + 1 < len(starts) else len(lines)
+        text = "\n".join(lines[start:end]).strip()
+        if text:
+            blocks.append((text, _side(lines[start : min(end, start + 1 + HEADER_LOOKAHEAD)], own)))
+    return tuple(blocks)
+
+
+def _side(header: Sequence[str], own: frozenset[str]) -> QuotedSide:
+    """The writer's side of a quoted block from its header lines (see `quoted_blocks`)."""
+    for k, line in enumerate(header):
+        if k and not _FROM_LINE.match(line.strip()):
+            continue
+        found = _ADDRESS_DOMAIN.search(line)
+        if found:
+            domain = found.group(1).lower()
+            mine = any(domain == d or domain.endswith("." + d) for d in own)
+            return "own" if mine else "supplier"
+    return "unknown"
+
+
 def user_prompt(
     email_date: date,
     subject: str,

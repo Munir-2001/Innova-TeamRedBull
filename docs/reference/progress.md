@@ -468,3 +468,9 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 - Mail store and extract keep messages that reuse another's Message-ID (distinct id, first copy's id unchanged, true duplicates still deduped); a reply to a shared id resolves to the copy it answers. No schema change.
 - Tests: `test_reading_fixes.py` (multi_items cases), `test_shared_message_ids.py`, a shared-id night in `test_nightly_stores.py` (table-driven, invented codes).
 - To do: a person checks a sample of `multi_items` events before it is turned on; a live mbox import to confirm the 1,709 messages are kept.
+
+## Dates confirmed in the quoted / forwarded part (27 Nov 2026, branch `feat/linking-fixes`)
+- `linking.quoted_dates` (on): a date found only in the email's quoted / forwarded blocks confirms a line when the new part and own PDFs do not (`explicit_quoted`, or `confirmed_quoted` when the block's writer is unknown; never an Innova block). `llm_v3.quoted_blocks`, `clean.date_status`, builder and extract step. Part A writes both as `explicit`.
+- Dev set correct events 25 → 29 of 41; planner cases end to end 7 → 9 of 19 (parity), 10 (new defaults); live events +2.9 % (silver v3 readings).
+- Tests: `test_quoted_dates.py` (blocks and sides, precedence, builder setting, contract value; table-driven, invented codes), `test_reading_fixes.py` updated (the quoted reader's date now confirms).
+- To do: a person checks a sample of `confirmed_quoted` events; a Part B column if the UI should show the mark.

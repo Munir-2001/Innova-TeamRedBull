@@ -33,6 +33,8 @@ deterministic reading fixes of `reading_fixes.py` apply when their settings are 
 internal, forwarder → forwarder, else supplier), and the LLM's role stays on the line row as
 `llm_sender_role`. A date confirmed only in the email's own PDF
 (`explicit_pdf`) is written as `explicit`, which Part A lists; the line rows keep the detail.
+With `quoted_dates` on, a date written only in the email's quoted / forwarded blocks confirms the
+line too (`explicit_quoted` / `confirmed_quoted`, `clean.py`), also written as `explicit`.
 """
 
 from collections import Counter
@@ -41,8 +43,8 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
-from steps.s02_delay_event.clean import CleanLine, clean_line
-from steps.s02_delay_event.llm_v3 import V3Reading, cut
+from steps.s02_delay_event.clean import QUOTED_STATUS, CleanLine, clean_line, contract_date_status
+from steps.s02_delay_event.llm_v3 import V3Reading, cut, quoted_blocks
 from steps.s03_po_line.link import (
     Candidate,
     LineKey,
@@ -70,6 +72,7 @@ Mode = Literal["strict", "silver"]
 
 EVENT_COLUMNS = tuple(name for name, _ in cs.DELAY_EVENTS.columns)
 USABLE_CONFIDENCE = frozenset({"high", "medium"})
+_QUOTED = frozenset(QUOTED_STATUS.values())
 # Silver's step 3 priorities: the LLM's order number at the sender's supplier beats a rule link.
 ORDER_LEVEL_LLM, ORDER_LEVEL_RULE = "order_level_llm", "order_level_rule"
 _REASON_FALLBACK = "other"
@@ -298,14 +301,23 @@ class _Builder:
         if email.reading is not None:
             counts["emails_read"] += 1
             text = (email.subject or "") + "\n" + cut(email.body)
+            quoted = quoted_blocks(email.body, self.own_domains) if self.cfg.quoted_dates else ()
             fallback = self._fallback(email.reading)
             for line_no, model_line in zip(
                 _line_numbers(email, email.reading), email.reading.lines, strict=True
             ):
                 cleaned, _ = clean_line(
-                    line_no, model_line, sent, text, email.pdf_text, fallback=fallback
+                    line_no,
+                    model_line,
+                    sent,
+                    text,
+                    email.pdf_text,
+                    fallback=fallback,
+                    quoted=quoted,
                 )
                 counts["date_fallback"] += cleaned.new_date_model is None and bool(cleaned.new_date)
+                if cleaned.date_status in _QUOTED:
+                    counts[f"date_{cleaned.date_status}"] += 1
                 row = self._line(email, who, cleaned, rule_keys, thread_keys)
                 lines.append(row)
                 if row["match_confidence"] is None and cleaned.date_confirmed:
@@ -598,10 +610,9 @@ class _Builder:
                 counts["excluded_unknown_type"] += 1
             else:
                 event = {column: row[column] for column in EVENT_COLUMNS}
-                if event["date_status"] == "explicit_pdf":
-                    # Part A lists no `explicit_pdf`: a date in the email's own PDF is written
-                    # in the email; `lines` keep the detail
-                    event["date_status"] = "explicit"
+                # Part A lists no `explicit_pdf` / quoted status: such a date is written in the
+                # email (`contract_date_status`); `lines` keep the detail
+                event["date_status"] = contract_date_status(event["date_status"])
                 out.append(event)
         counts["events"] = len(out)
         counts.update(f"event_level:{row['match_level']}" for row in out)
