@@ -15,9 +15,9 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 07 · Customer orders](#step-07--customer-orders) | 6 |
 | [Step 08 · Supplier score](#step-08--supplier-score) | 15 |
 | [Step 09 · Proposal](#step-09--proposal) | 30 |
-| [Step 10 · Planner decides](#step-10--planner-decides) | 58 |
+| [Step 10 · Planner decides](#step-10--planner-decides) | 60 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
-| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 102 |
+| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 104 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 94 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
 | [Docs and results](#docs-and-results) | 88 |
@@ -250,6 +250,8 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/src/app/api/ui/admin/users/[id]/role/route.ts`](../system/web/src/app/api/ui/admin/users/%5Bid%5D/role/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/admin/users/[id]/route.ts`](../system/web/src/app/api/ui/admin/users/%5Bid%5D/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/admin/users/route.ts`](../system/web/src/app/api/ui/admin/users/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/confirmations/[id]/reply-use/route.ts`](../system/web/src/app/api/ui/confirmations/%5Bid%5D/reply-use/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/confirmations/[id]/reply/route.ts`](../system/web/src/app/api/ui/confirmations/%5Bid%5D/reply/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/confirmations/route.ts`](../system/web/src/app/api/ui/confirmations/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/customers/route.ts`](../system/web/src/app/api/ui/customers/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/day-decisions/route.ts`](../system/web/src/app/api/ui/day-decisions/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
@@ -364,6 +366,8 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/ui/src/lib/text.ts`](../system/ui/src/lib/text.ts) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/main.tsx`](../system/ui/src/main.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/pages/CaseExtras.tsx`](../system/ui/src/pages/CaseExtras.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/pages/ConfirmationReply.test.tsx`](../system/ui/src/pages/ConfirmationReply.test.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/pages/ConfirmationReply.tsx`](../system/ui/src/pages/ConfirmationReply.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/pages/ConfirmationsPage.test.tsx`](../system/ui/src/pages/ConfirmationsPage.test.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/pages/ConfirmationsPage.tsx`](../system/ui/src/pages/ConfirmationsPage.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/pages/Customers.test.tsx`](../system/ui/src/pages/Customers.test.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |

@@ -13,6 +13,7 @@ import type {
   AdminUsers,
   AssignedUser,
   AssistantAnswer,
+  ConfirmationReply,
   ConfirmationsResponse,
   CustomerImpact,
   DayDecisions,
@@ -29,6 +30,8 @@ import type {
   Mode,
   MrpResponse,
   PlannerAction,
+  ReplyUse,
+  ReplyUseResponse,
   SimInfo,
   SupplierDraft,
   SuppliersResponse,
@@ -166,6 +169,12 @@ export const api = {
   suppliers: (asOf: string) => call<SuppliersResponse>("GET", "/suppliers", { as_of: asOf }),
   /** Order confirmations checked against the PO by the nightly, as known on the day. */
   confirmations: (asOf: string) => call<ConfirmationsResponse>("GET", "/confirmations", { as_of: asOf }),
+  /** Runs the email agent and writes an audit row on every call: only on the planner's click. No lang = the supplier's language. */
+  confirmationReply: (asOf: string, id: string, lang?: Lang) =>
+    call<ConfirmationReply>("GET", `/confirmations/${enc(id)}/reply`, { as_of: asOf, lang }),
+  /** The kind and the language only; the reply text never leaves the browser. */
+  confirmationReplyUse: (asOf: string, id: string, body: { kind: ReplyUse; language: Lang }) =>
+    call<ReplyUseResponse>("POST", `/confirmations/${enc(id)}/reply-use`, { as_of: asOf }, body),
   sim: () => call<SimInfo>("GET", "/sim", {}),
   /** Admin and mrp_controller: one audit row by the signed-in user. */
   moveClock: (day: string) => call<{ day?: string }>("POST", "/sim/clock", {}, { day }),

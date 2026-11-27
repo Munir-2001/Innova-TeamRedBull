@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { api } from "../api/client";
 import type { ConfirmationRow, ConfirmationSection, Lang } from "../api/engine";
@@ -7,6 +7,7 @@ import { fill, fmtDay, fmtNum } from "../format";
 import { ui, type UiKey } from "../labels";
 import { Icon } from "../ui/Icon";
 import { ErrorState, Loading } from "../ui/States";
+import { ReplyPanel } from "./ConfirmationReply";
 import type { PageProps } from "./props";
 
 const SECTIONS: { id: ConfirmationSection; tone: string; icon: string }[] = [
@@ -25,6 +26,14 @@ export function reasonText(row: Pick<ConfirmationRow, "reason" | "verdict">, lan
   if (!row.reason && row.verdict === "not_checked") return ui[lang].confReason_not_checked;
   if (row.reason?.startsWith("reading_")) return ui[lang].confReason_reading;
   return label(lang, `confReason_${row.reason ?? ""}`, "confReason_other");
+}
+
+/** `to_check` reasons the supplier can settle by naming the order (the server's reply plan agrees). */
+const ASK_WHICH_ORDER = new Set(["po_ref_unclear", "po_ambiguous", "po_other_supplier"]);
+
+/** A row with something to ask the supplier: mismatched, or an order the supplier can name. */
+export function hasReply(row: Pick<ConfirmationRow, "section" | "reason">): boolean {
+  return row.section === "mismatched" || (row.section === "to_check" && ASK_WHICH_ORDER.has(row.reason ?? ""));
 }
 
 function fieldText(field: string, lang: Lang): string {
@@ -60,10 +69,13 @@ function Differences({ row, lang }: { row: ConfirmationRow; lang: Lang }) {
  * nightly check (`/api/ui/confirmations`), in three tabs: Mismatched, To check, Matched. The
  * verdicts are the server's; this page only sorts them into tabs and names the fields.
  */
-export function ConfirmationsPage({ me, lang, asOf, route }: PageProps) {
+export function ConfirmationsPage({ me, lang, asOf, route, notify }: PageProps) {
   const t = ui[lang];
   const list = useLoad(`confirmations|${asOf}`, () => api.confirmations(asOf));
   const [chosen, setChosen] = useState<ConfirmationSection | null>(null);
+  // the row whose suggested reply is open (one at a time: each opening runs the email agent)
+  const [opened, setOpened] = useState<string | null>(null);
+  const canAct = me.capabilities.includes("act_on_events");
   const lastDay = me.last_complete_day ?? me.max_as_of;
 
   return (
@@ -131,28 +143,48 @@ export function ConfirmationsPage({ me, lang, asOf, route }: PageProps) {
                             <th scope="col">{t.confColReceived}</th>
                             <th scope="col">{t.confColDifferences}</th>
                             <th scope="col">{t.confColStatus}</th>
+                            {canAct && <th scope="col">{t.confColReply}</th>}
                           </tr>
                         </thead>
                         <tbody>
                           {rows.map((row) => (
-                            <tr key={row.id} data-row={row.id} data-section={row.section}>
-                              <th scope="row">
-                                <strong>{row.po_number ?? "—"}</strong>
-                              </th>
-                              <td>{row.supplier ?? "—"}</td>
-                              <td>{fmtDay(row.sent_date, lang)}</td>
-                              <td>
-                                <Differences row={row} lang={lang} />
-                                {row.section !== "to_check" && (row.n_unknown ?? 0) > 0 && <small>{fill(t.confNotCompared, { n: fmtNum(row.n_unknown ?? 0, lang) })}</small>}
-                              </td>
-                              <td>
-                                <span className={`outcome ${row.section === "matched" ? "safe" : "late"}`}>
-                                  <Icon name={row.section === "matched" ? "check" : row.section === "mismatched" ? "clock" : "search"} size={13} />
-                                  {t[`conf_${row.section}`]}
-                                </span>
-                                {row.fields.length > 0 && <small>{row.fields.map((f) => fieldText(f, lang)).join(" · ")}</small>}
-                              </td>
-                            </tr>
+                            <Fragment key={row.id}>
+                              <tr data-row={row.id} data-section={row.section}>
+                                <th scope="row">
+                                  <strong>{row.po_number ?? "—"}</strong>
+                                </th>
+                                <td>{row.supplier ?? "—"}</td>
+                                <td>{fmtDay(row.sent_date, lang)}</td>
+                                <td>
+                                  <Differences row={row} lang={lang} />
+                                  {row.section !== "to_check" && (row.n_unknown ?? 0) > 0 && <small>{fill(t.confNotCompared, { n: fmtNum(row.n_unknown ?? 0, lang) })}</small>}
+                                </td>
+                                <td>
+                                  <span className={`outcome ${row.section === "matched" ? "safe" : "late"}`}>
+                                    <Icon name={row.section === "matched" ? "check" : row.section === "mismatched" ? "clock" : "search"} size={13} />
+                                    {t[`conf_${row.section}`]}
+                                  </span>
+                                  {row.fields.length > 0 && <small>{row.fields.map((f) => fieldText(f, lang)).join(" · ")}</small>}
+                                </td>
+                                {canAct && (
+                                  <td>
+                                    {hasReply(row) && (
+                                      <button className="state-action" aria-expanded={opened === row.id} onClick={() => setOpened(opened === row.id ? null : row.id)}>
+                                        <Icon name="pen" size={14} />
+                                        {opened === row.id ? t.replyHide : t.replyShow}
+                                      </button>
+                                    )}
+                                  </td>
+                                )}
+                              </tr>
+                              {opened === row.id && (
+                                <tr className="reply-row" data-reply-for={row.id}>
+                                  <td colSpan={6}>
+                                    <ReplyPanel id={row.id} asOf={asOf} lang={lang} notify={notify} canAct={canAct} />
+                                  </td>
+                                </tr>
+                              )}
+                            </Fragment>
                           ))}
                         </tbody>
                       </table>
