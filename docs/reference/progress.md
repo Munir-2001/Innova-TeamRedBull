@@ -468,3 +468,43 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 - Tests: `test_planner_rules.py` (table-driven cases per rule, a day-by-day scan for accept_until, whole fixture runs: parity values equal the default run, invariants hold under every new setting, production_start on a package with the column and refused without it); UI tests for both lines.
 - Planner cases: 11/19 (parity) → 13/19 joint, 14/19 native with the new defaults; always-accept 12/19. 816 events: 128 proposals change, customer lines late 8,786 → 4,998.
 - Left: the planner-reject items are still missed (4/7 flagged); a stable planned start from silver; per-supplier ship days values; stock on in the app (15/19 in the sensitivity run).
+
+## Linking fixes from the dev set (25 Nov 2026, branch `feat/linking-fixes`, from `overnight/2026-11-25`)
+- Delay-event builder: confirmed date fallback, stale residual lines ranked last, a supplier's dated solicitation kept, sister lines ranked by the last earlier promise with a tie capped at medium (all on, each a `LinkingConfig` setting); deterministic reading fixes `text_items` and `quoted_reader` in `steps/s03_po_line/reading_fixes.py` (off by default).
+- Dev set (41 checked emails, answer key v2): correct events 19 → 22 (silver v3 readings), 20 → 24 (best no-LLM readings). Live events 1,136 → 1,263; the quoted reader would add 732 more (why it stays off).
+- Tests: `test_linking_fixes.py`, `test_reading_fixes.py` (table-driven, invented codes); link-replay fixture pins the solicitation rule off for its parity numbers.
+- To do: a person checks the 20-event sample and the sister-line pairs; then decide on `quoted_reader` and on confirming quoted dates.
+
+## Multi-item reading fix and shared Message-IDs (26 Nov 2026, branch `feat/linking-fixes`)
+- `multi_items` in `steps/s03_po_line/reading_fixes.py` (off by default; `multi_items_max_items` 4, `multi_items_require_value` on): one reading line per item a forwarded / quoted / multi-item email names. Planner cases (branch, no LLM): link 5 → 11, event 3 → 7 of 19; live events +70 (8 items: +109). Prototype verdict 3 → 5 of 19; the verdict stage was not rerun on the branch (see the 26 Nov decision).
+- Mail store and extract keep messages that reuse another's Message-ID (distinct id, first copy's id unchanged, true duplicates still deduped); a reply to a shared id resolves to the copy it answers. No schema change.
+- Tests: `test_reading_fixes.py` (multi_items cases), `test_shared_message_ids.py`, a shared-id night in `test_nightly_stores.py` (table-driven, invented codes).
+- To do: a person checks a sample of `multi_items` events before it is turned on; a live mbox import to confirm the 1,709 messages are kept.
+
+## Dates confirmed in the quoted / forwarded part (27 Nov 2026, branch `feat/linking-fixes`)
+- `linking.quoted_dates` (on): a date found only in the email's quoted / forwarded blocks confirms a line when the new part and own PDFs do not (`explicit_quoted`, or `confirmed_quoted` when the block's writer is unknown; never an Innova block). `llm_v3.quoted_blocks`, `clean.date_status`, builder and extract step. Part A writes both as `explicit`.
+- Dev set correct events 25 → 29 of 41; planner cases end to end 7 → 9 of 19 (parity), 10 (new defaults); live events +2.9 % (silver v3 readings).
+- Tests: `test_quoted_dates.py` (blocks and sides, precedence, builder setting, contract value; table-driven, invented codes), `test_reading_fixes.py` updated (the quoted reader's date now confirms).
+- To do: a person checks a sample of `confirmed_quoted` events; a Part B column if the UI should show the mark.
+
+## Sister lines: the line the announcement pushes out (27 Nov 2026, branch `feat/linking-fixes`)
+- `linking.sister_pushed` (on) in `steps/s03_po_line/link.py`: after the quantity match, a sister line whose current promise (last earlier promise, else original date) is before the new date ranks first; stale lines and pull-ins excluded; ties stay medium.
+- Dev set correct events 29 → 30 of 41 (v4item readings), 25 → 25 (best no-LLM); planner cases 9 → 10 of 19 (new engine defaults, stock on); live event count unchanged, 20–21 events on another PO line.
+- Tests: `test_linking_fixes.py` (sister cases for the pushed rule, the setting, quantity first, stale, pull-in, no new date; a builder case with an earlier promise; invented codes).
+- To do: planner case 8.2 (two pushed sisters, the overdue one wins); a person checks a sample of the re-pointed live events.
+
+## Misfiled dates (27 Nov 2026, branch `feat/linking-fixes`)
+- `linking.misfiled_dates` (on): `reading_fixes.misfiled_new_date` + the builder's guard (`delay_events._after_promise`): a supplier's "solicitation" line with only a future old date takes it as the new date when confirmed and after the linked line's current promise.
+- Dev set correct events 30 → 31 of 41 (v4item readings); planner cases 10 → 10 of 19 (new engine defaults, stock on); live events +7 (9 added, 2 moved).
+- Tests: `test_linking_fixes.py` (unit table for the move; builder table: moved, setting off, not written, equal / before the original, before an earlier promise, own domain; invented codes).
+
+## Load lines (27 Nov 2026, branch `feat/linking-fixes`)
+- `linking.load_lines` (off) in `delay_events._load_lines`: a line event whose quantity equals the item's open total on its order links every such line; splits spread with a per-line cap.
+- Dev set 31 → 31 of 41; planner cases 10 → 10 of 19 (case 13.0 linked on both lines, engine still accept); live +27 events when on.
+- Tests: `test_linking_fixes.py` (load, setting off, quantity not the load, received line, split spread, single-line caps; invented codes).
+
+## Quoted sender (27 Nov 2026, branch `feat/linking-fixes`)
+- `linking.quoted_sender` (off): `sender_map.quoted_sender_keys` + `delay_events._quoted_sender`: mail without a supplier account ranks candidates with the quoted message's sender's accounts (picks capped at medium).
+- Diagnosis of case 11 and D10 in decisions.md: own-mail reading (case 11) and a spread sender with an undated reading (D10); the supplier-group rule would not change either.
+- Dev set 31 → 31 of 41; planner cases 10 → 10 of 19 (case 11 now at the right supplier, wrong line); live +3 events when on.
+- Tests: `test_linking_fixes.py` (keys: domain, pattern, own block skipped, order and repeats, no address; builder: own reply, off, unknown quoted sender, mapped sender wins, forwarder keeps its role; invented codes, example domains).

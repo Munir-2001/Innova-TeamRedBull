@@ -582,6 +582,13 @@ no `explicit_pdf`, so the app writes it as `explicit` in `delay_events` (the dat
 email the supplier sent). The builder's line rows and the extraction store keep `explicit_pdf`, so
 the PDF share can still be measured. Part A's values are unchanged.
 
+27 Nov 2026 (`linking.quoted_dates`, on): when the new part and the own PDFs do not hold the date,
+an explicit date in the email's quoted / forwarded blocks confirms it: `explicit_quoted` (block
+whose header address is not an Innova domain) or `confirmed_quoted` (writer unknown: no address
+in the header); a block from an Innova address never confirms. Both are written as `explicit` in
+`delay_events`, as `explicit_pdf`; the line rows and the extraction store keep the detail. Showing
+`confirmed_quoted` in the UI needs a Part B column (open).
+
 ## B9. email_bodies (app side, 3 Nov 2026, #12)
 The contract carries no email text (privacy rule). For the on-prem or demo run only, silver **may** export the text of the emails behind the delay events. File `contract/email_bodies.parquet`, optional, key `(email_id)`, read-only.
 

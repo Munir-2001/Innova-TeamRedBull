@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -452,6 +453,35 @@ def test_extract_v2_fills_the_mail_and_readings_stores_and_reads_nothing_twice(
     assert (again["mail_added"], again["mail_known"]) == (1, 3)
     with ReadingsStore.read_only(cfg.stores.readings) as readings:
         assert readings.counts()["reading_runs"] == 3
+
+
+def test_extract_v2_keeps_messages_that_share_a_message_id(
+    source: Path, po: OpenLine, tmp_path: Path
+) -> None:
+    # the supplier system reuses one Message-ID for two messages; a true duplicate copy too
+    mails = _mails(po)
+    shared = replace(mails[1], message_id=mails[0].message_id)
+    cfg = _night_config(tmp_path, source, po, readings="v2", stores={"root": "stores"})
+    write_mbox(tmp_path / "in.mbox", [mails[0], shared, *mails[2:], mails[0]])
+    assert cfg.stores.mail is not None and cfg.stores.readings is not None
+
+    first = run_nightly(cfg, ("export", "extract"), AS_OF, extractor=_provider(po))
+
+    assert first.ok, first.error
+    counts = first.steps["extract"]
+    assert (counts["read_ok"], counts["mail_added"]) == (2, 3)  # as with distinct ids
+    msg = parse_message(mail_bytes(shared))
+    with MailStore.read_only(cfg.stores.mail) as mail:
+        later_id = mail.stored_id(msg)
+        assert later_id is not None and later_id != email_id_for(mails[0].message_id)
+    key = ReadingKey("fake", "qwen2.5:14b", "v3")
+    with ReadingsStore.read_only(cfg.stores.readings) as readings:
+        ids = {r["message_id"] for r in readings.latest(key)}
+    assert ids == {email_id_for(mails[0].message_id), later_id}
+
+    second = run_nightly(cfg, ("export", "extract"), AS_OF, extractor=_provider(po))
+    again = second.steps["extract"]
+    assert (again["already_done"], again.get("read_ok", 0), again.get("mail_added", 0)) == (2, 0, 0)
 
 
 def test_extract_v2_keys_the_readings_of_imported_mail_by_its_export_id(

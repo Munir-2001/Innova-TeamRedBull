@@ -139,6 +139,105 @@ class LinkingConfig(_Strict):
         default=("solicitation",),
         description="v3 event types never turned into delay events (a question is not a promise)",
     )
+    date_fallback: bool = Field(
+        default=True,
+        description="a line without a new date takes the first date of its split's later date, "
+        "its earlier date, the reading's proposed_date, the one new date the email's other "
+        "lines agree on, that the email or its PDF confirms (decisions 25 Nov)",
+    )
+    stale_line_days: int = Field(
+        default=180,
+        ge=0,
+        description="item-level candidates: an open PO line whose original date is more than N "
+        "days before the email (a forgotten residual) ranks after the other lines of its level; "
+        "0 = off",
+    )
+    keep_supplier_dated_solicitation: bool = Field(
+        default=True,
+        description="a line the reading calls a solicitation, sent by a supplier (not own "
+        "domain, not a forwarder) with a date written in the email or its PDF, is a promise: "
+        "kept as new_delivery_date instead of excluded",
+    )
+    text_items: bool = Field(
+        default=False,
+        description="a supplier's reading whose lines name no catalogue item takes the catalogue "
+        "items the email names that are open at the sender's supplier (reading_fixes.py); off: "
+        "no gain in correct events on the dev set (25 Nov)",
+    )
+    quoted_reader: bool = Field(
+        default=False,
+        description="an own-domain reply without a reading whose parent is not in the mailbox "
+        "is read by rule on its quoted supplier block (reading_fixes.py); off: +2 correct "
+        "events on the dev set but +732 live events of unchecked precision (25 Nov)",
+    )
+    multi_items: bool = Field(
+        default=False,
+        description="one reading line per catalogue item the full email (forwarded / quoted "
+        "copies and own PDFs included) names that is open at the sender's supplier, with the "
+        "date / quantity written next to its code (reading_fixes.py); off until a person checks "
+        "a sample: planner cases 3 -> 5 of 19, live +73 events (26 Nov)",
+    )
+    multi_items_max_items: int = Field(
+        default=4,
+        ge=1,
+        description="multi_items applies only when the email names at most this many such items",
+    )
+    multi_items_require_value: bool = Field(
+        default=True,
+        description="multi_items adds an item only when a date after the email date or a "
+        "quantity is written next to its code",
+    )
+    quoted_dates: bool = Field(
+        default=True,
+        description="a new date the email's new part and own PDFs do not confirm is confirmed by "
+        "an explicit date in its quoted / forwarded blocks: explicit_quoted (block written by "
+        "the supplier side), confirmed_quoted (writer unknown); never by a block Innova wrote "
+        "(clean.py). On: dev set correct events 25 -> 29 of 41, planner cases 7 -> 9 of 19, "
+        "live events +3 % (27 Nov)",
+    )
+    sister_lines: bool = Field(
+        default=True,
+        description="lines of one item at one supplier: the email's old date is also compared "
+        "with the last promise an earlier email gave for each line, and when the best two "
+        "still tie on what the email can tell, a high pick becomes medium",
+    )
+    sister_pushed: bool = Field(
+        default=True,
+        description="lines of one item at one supplier: a line whose current promise (the last "
+        "promise an earlier email gave, else its original date) is before the email's new date "
+        "ranks first after the quantity match (the line the announcement pushes out). On: dev "
+        "set correct events 29 -> 30 of 41 (v4item readings), 25 -> 25 (best_nollm), planner "
+        "cases 9 -> 10 of 19, live event count unchanged (27 Nov)",
+    )
+
+    misfiled_dates: bool = Field(
+        default=True,
+        description="a supplier's line the reading calls a solicitation, with an old date "
+        "after the email date and no new / split date, takes that date as its new date when "
+        "the email confirms it and it is after the linked PO line's current promise (the last "
+        "earlier promise, else its original date): the model filed the supplier's new date as "
+        "the old one (reading_fixes.py)",
+    )
+
+    load_lines: bool = Field(
+        default=False,
+        description="a line event whose quantity is more than its PO line holds and equals the "
+        "item's open total on that order delays every such line (one event each, its own "
+        "quantity); a partial split is spread over the lines and never gives a line more than "
+        "its quantity (delay_events.py). Off: dev set 31 -> 31 of 41, planner cases 10 -> 10 "
+        "of 19 (case 13.0 gets both lines, the engine still says accept), live +27 events of "
+        "unchecked precision (27 Nov)",
+    )
+
+    quoted_sender: bool = Field(
+        default=False,
+        description="an email whose sender gives no supplier account (own domain, forwarder, "
+        "no dominant account) ranks its PO candidates with the accounts of the first quoted / "
+        "forwarded message's sender the sender map knows at the email date, picks at most "
+        "medium; role, do-not-chase and learning stay the sender's (sender_map.py). Off: dev "
+        "set 31 -> 31 of 41, planner cases 10 -> 10 of 19 (case 11 now at the right supplier, "
+        "wrong line), live +3 events (27 Nov)",
+    )
 
     @field_validator("exclude_event_types")
     @classmethod

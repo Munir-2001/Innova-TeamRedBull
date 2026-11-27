@@ -12,10 +12,13 @@ cleaning of `build_delay_events.py` and the PO-line candidates from the contract
 With `extract.read_pdfs` (prompt v3pdf, off by default until the pilot is scored) the prompt
 also carries the PDFs of step 01: the email's own, most relevant first, then those of a forwarded
 email (context), and those of the earlier thread messages (context). Dates are confirmed against
-the body (`explicit`) or the email's own PDFs (`explicit_pdf`), never against context. The mailbox
-is then read twice: once without PDFs, then the PDFs of the selected emails and their context. One
-email = one transaction. A failure is stored with a reason code and retried on the next run up
-to `max_attempts`. Bodies, subjects and senders never go to logs or error codes: counts only.
+the body (`explicit`) or the email's own PDFs (`explicit_pdf`), never against context; with
+`linking.quoted_dates`, also against the email's own quoted / forwarded blocks when the new
+part does not hold the date (`explicit_quoted` / `confirmed_quoted`, never a block Innova
+wrote). The mailbox is then read twice: once without PDFs, then the PDFs of the selected
+emails and their context. One email = one transaction. A failure is stored with a reason code
+and retried on the next run up to `max_attempts`. Bodies, subjects and senders never go to logs
+or error codes: counts only.
 
 With `extract.provider: haiku` the runner hands in the cloud provider (same prompt, schema and
 cleaning). A model stop on one email (`model_stop:refusal`, `max_tokens`, `stop:<code>`) is that
@@ -24,8 +27,9 @@ email's failure, stored at once; an API error stays a provider error. `ctx_full`
 
 With `extract.readings: v2` the step writes our own stores under `stores.root` instead of the
 extraction store: every parsed message dated on or before `as_of` (or undated) goes into the mail
-store (first copy wins; with `read_pdfs` after the PDF pass, so a read email keeps its own PDF
-text; later mail waits for its night), and each reading into the readings store under the key
+store (first copy wins; a message reusing another's Message-ID is stored apart; with
+`read_pdfs` after the PDF pass, so a read email keeps its own PDF text; later mail waits for
+its night), and each reading into the readings store under the key
 (provider, model, v3 | v3pdf) with `message_id` = the mail store's `email_id`. "Already read" is
 per key. The link columns and candidates are not stored there: the `events` step links.
 """
@@ -45,7 +49,14 @@ from typing import Any, Protocol
 from pydantic import ValidationError
 
 from steps.s01_email_in.attachments import PdfText, own_pdf_text, relevance
-from steps.s01_email_in.mail_store import MailStore, email_id_for, normal_message_id, thread_key
+from steps.s01_email_in.mail_store import (
+    MailStore,
+    email_id_for,
+    normal_message_id,
+    thread_key,
+    utc_naive,
+    variant_email_id,
+)
 from steps.s01_email_in.mailbox import MailMessage, iter_messages
 from steps.s02_delay_event.clean import CleanLine, clean_date, clean_line
 from steps.s02_delay_event.llm_v3 import (
@@ -59,6 +70,7 @@ from steps.s02_delay_event.llm_v3 import (
     Context,
     V3Reading,
     cut,
+    quoted_blocks,
     system_prompt,
     user_prompt,
 )
@@ -203,32 +215,68 @@ class _ReadingsSink:
 
 
 def _email_ids(mail: MailStore, messages: list[MailMessage]) -> dict[str, str]:
-    """Message-id -> `email_id`: the stored first copy's (imported mail keeps the export's id),
-    else the id `MailStore.add` gives new mail."""
-    stored = mail.email_ids()
-    return {
-        m.message_id: stored.get(normal_message_id(m.message_id)) or email_id_for(m.message_id)
-        for m in messages
-    }
+    """Message key -> `email_id`: the stored copy's with that Message-ID and send time
+    (imported mail keeps the export's id), else the id `MailStore.add` gives new mail
+    (`_add_mail` sets the id it gave)."""
+    stored = mail.ids_by_message_id_and_time()
+    held = {mid for mid, _ in stored}
+    ids: dict[str, str] = {}
+    for m in messages:
+        mid = normal_message_id(m.message_id)
+        known = stored.get((mid, utc_naive(m.sent_at) if m.sent_at else None))
+        if known is not None:
+            ids[m.key] = known
+        elif m.variant or mid in held:
+            ids[m.key] = variant_email_id(m)
+        else:
+            ids[m.key] = email_id_for(m.message_id)
+    return ids
 
 
 def _add_mail(
-    mail: MailStore, messages: list[MailMessage], as_of: date, run_id: str, counts: Counter[str]
+    mail: MailStore,
+    messages: list[MailMessage],
+    as_of: date,
+    run_id: str,
+    counts: Counter[str],
+    ids: dict[str, str] | None = None,
 ) -> None:
+    """Store the mail of `as_of`; `ids` (the readings sink's map) takes the id each message
+    got, so a read of a shared Message-ID is keyed on the row actually stored."""
     for msg in messages:
         if msg.sent_date is not None and msg.sent_date > as_of:
             counts["mail_deferred_after_as_of"] += 1  # stored on its night, with its PDFs
-        elif mail.add(msg, run_id) is None:
+            continue
+        email_id = mail.add(msg, run_id)
+        if email_id is None:
             counts["mail_known"] += 1
+            email_id = mail.stored_id(msg)
         else:
             counts["mail_added"] += 1
+        if ids is not None and email_id is not None:
+            ids[msg.key] = email_id
+
+
+def _identity(msg: MailMessage) -> tuple[str, datetime | None, str]:
+    return msg.message_id, msg.sent_at, msg.sender_key
 
 
 def _unique(messages: Iterable[MailMessage]) -> list[MailMessage]:
-    seen: dict[str, MailMessage] = {}
+    """One entry per message: a repeated copy (same Message-ID, send time and sender) is
+    dropped; another message reusing a Message-ID seen before gets a `variant`, so its key
+    differs (supplier systems reuse ids, 26 Nov)."""
+    seen: set[tuple[str, datetime | None, str]] = set()
+    used: set[str] = set()
+    out: list[MailMessage] = []
     for msg in messages:
-        seen.setdefault(msg.message_id, msg)
-    return list(seen.values())
+        if _identity(msg) in seen:
+            continue
+        seen.add(_identity(msg))
+        if msg.message_id in used:
+            msg = replace(msg, variant=variant_email_id(msg)[2:18])
+        used.add(msg.message_id)
+        out.append(msg)
+    return out
 
 
 def _threads(messages: list[MailMessage]) -> dict[str, list[MailMessage]]:
@@ -288,18 +336,20 @@ def _with_pdfs(
     if not todo:
         return messages
     threads = _threads(messages)
-    need = {m.message_id for m in todo}
+    need = {_identity(m) for m in todo}
     for m in todo:
         if m.sent_at is not None:
-            need |= {c.message_id for c in _earlier(m.sent_at, threads.get(m.thread_id, []))}
+            need |= {_identity(c) for c in _earlier(m.sent_at, threads.get(m.thread_id, []))}
+    # the mailbox selects by Message-ID only: a shared id reads the PDFs of all its messages
+    wanted = {mid for mid, _, _ in need}
     pdfs = {
-        m.message_id: m.attachments
+        _identity(m): m.attachments
         for m in iter_messages(
-            cfg.mailbox, read_pdfs=need.__contains__, max_pages=cfg.pdf_max_pages
+            cfg.mailbox, read_pdfs=wanted.__contains__, max_pages=cfg.pdf_max_pages
         )
-        if m.message_id in need
+        if _identity(m) in need
     }
-    return [replace(m, attachments=pdfs.get(m.message_id, ())) for m in messages]
+    return [replace(m, attachments=pdfs.get(_identity(m), ())) for m in messages]
 
 
 def _parse(raw: str) -> V3Reading:
@@ -469,16 +519,19 @@ def _ask(
     # never against context (thread, forwarded PDFs): an old date cannot pass as a new promise
     text = (msg.subject or "") + "\n" + cut(msg.body)
     pdf_text = own_pdf_text(msg.attachments)
+    # `quoted_dates`: a date only in the quoted / forwarded part confirms when the new part and
+    # the PDFs do not (clean.py); a block Innova wrote never does
+    quoted = quoted_blocks(msg.body, job.own) if job.cfg.linking.quoted_dates else ()
     dropped = 0
     if drop_context_dates:
         reading, dropped = drop_unsupported_dates(reading, sent, text, pdf_text)
     proposed, nulled = clean_date(reading.proposed_date, sent)
     nulled += dropped
-    base = {"run_id": run["run_id"], "message_id": msg.message_id, "sent_date": sent}
+    base = {"run_id": run["run_id"], "message_id": msg.key, "sent_date": sent}
     lines: list[Row] = []
     cands: list[Row] = []
     for line_no, model_line in enumerate(reading.lines, 1):
-        cleaned, flags = clean_line(line_no, model_line, sent, text, pdf_text)
+        cleaned, flags = clean_line(line_no, model_line, sent, text, pdf_text, quoted=quoted)
         nulled += flags
         line, found = _line_rows(base, reading, cleaned, job.index, sent)
         lines.append(line)
@@ -520,9 +573,9 @@ def _select(
     todo = []
     for msg in messages:
         sent = msg.sent_date
-        if msg.message_id in done:
+        if msg.key in done:
             skipped["already_done"] += 1
-        elif attempts.get(msg.message_id, 0) >= cfg.max_attempts:
+        elif attempts.get(msg.key, 0) >= cfg.max_attempts:
             skipped["max_attempts"] += 1
         elif msg.sender_domain in own:
             skipped["own_domain"] += 1
@@ -588,7 +641,7 @@ def run_extract(
                     context_provider, context_refused, ctx_system, ctx_sink, sink, has_package
                 )
                 job = replace(job, ctx=ctx)
-            _extract(job, sink, messages, as_of, counts, mail=mail, night=night)
+            _extract(job, sink, messages, as_of, counts, mail=mail, night=night, ids=ids)
             counts.update({f"mail_store_{k}": v for k, v in mail.counts().items()})
     else:
         with ExtractionStore(store_path) as store:
@@ -607,6 +660,7 @@ def _extract(
     *,
     mail: MailStore | None = None,
     night: str = "",
+    ids: dict[str, str] | None = None,
 ) -> None:
     """Select, read and store tonight's emails (`job.threads` is filled here)."""
     cfg, provider = job.cfg, job.provider
@@ -616,12 +670,12 @@ def _extract(
         started = time.monotonic()
         messages = _with_pdfs(cfg, messages, todo)  # pass 2: PDFs of todo + their context
         log.info("mailbox pass 2 (PDFs): %.1f s", time.monotonic() - started)
-        by_id = {m.message_id: m for m in messages}
-        todo = [by_id[m.message_id] for m in todo]
+        by_id = {m.key: m for m in messages}
+        todo = [by_id[m.key] for m in todo]
         counts.update(f"pdf_{p.status}" for m in todo for p in m.attachments)
         counts.update(f"pdf_{p.origin}" for m in todo for p in m.attachments)
     if mail is not None:
-        _add_mail(mail, messages, as_of, night, counts)
+        _add_mail(mail, messages, as_of, night, counts, ids)
     if todo:
         _require_up(provider)
     job = replace(job, threads=_threads(messages))
@@ -629,7 +683,7 @@ def _extract(
     down: list[_Failure] = []  # provider failures in a row, not stored yet
     allowance = True  # one group of timeouts may be stored; it comes back after an answer
     for msg in todo:
-        failure = _read_and_store(job, store, msg, attempts.get(msg.message_id, 0) + 1, counts)
+        failure = _read_and_store(job, store, msg, attempts.get(msg.key, 0) + 1, counts)
         if failure is None:
             _store_failures(store, down, counts)
             down = []
@@ -749,7 +803,7 @@ def _read_and_store(
     whether the provider is down (nothing stored) or this email failed (stored as today)."""
     run: dict[str, Any] = {
         "run_id": job.cfg.run_id,
-        "message_id": msg.message_id,
+        "message_id": msg.key,
         "attempt": attempt,
         "model": job.provider.model,
         "prompt_version": job.prompt_version,
@@ -793,7 +847,7 @@ def _fail(store: _Store, run: Row, reason: str, started: float, counts: Counter[
 
 def _first_message(thread: list[MailMessage], msg: MailMessage) -> MailMessage | None:
     """The thread's first message, when it is earlier than `msg`."""
-    dated = [m for m in thread if m.sent_at is not None and m.message_id != msg.message_id]
+    dated = [m for m in thread if m.sent_at is not None and m.key != msg.key]
     first = min(dated, key=lambda m: m.sent_at or datetime.max, default=None)
     if first is None or msg.sent_at is None or first.sent_at is None:
         return None
@@ -808,7 +862,7 @@ def _earlier_readings(ctx: _CtxPass, thread: list[MailMessage], msg: MailMessage
         return []
     earlier = [m for m in thread if m.sent_at is not None and m.sent_at < sent]
     earlier.sort(key=lambda m: m.sent_at or sent, reverse=True)
-    found = (ctx.first.earlier(m.message_id) for m in earlier)
+    found = (ctx.first.earlier(m.key) for m in earlier)
     return [r for r in found if r is not None]
 
 
@@ -844,8 +898,8 @@ def _second_pass(
     prompted = ctx_user_prompt(sent, msg.subject, msg.body, head, earlier, _attached(own_pdfs))
     run: dict[str, Any] = {
         "run_id": job.cfg.run_id,
-        "message_id": msg.message_id,
-        "attempt": ctx.sink.attempts().get(msg.message_id, 0) + 1,
+        "message_id": msg.key,
+        "attempt": ctx.sink.attempts().get(msg.key, 0) + 1,
         "model": ctx.provider.model,
         "prompt_version": ctx_prompt_version(job.cfg.read_pdfs),
         "sent_date": sent,

@@ -16,11 +16,46 @@ bisects: the answers are pure, deterministic and independent of the order of `ad
 stay fast with tens of thousands of emails.
 """
 
+import re
 from bisect import bisect_left, insort
 from collections.abc import Iterable, Mapping
 from datetime import date
 
+from steps.s02_delay_event.llm_v3 import ADDRESS_DOMAIN, FROM_LINE, HEADER_LOOKAHEAD, quoted_blocks
 from steps.shared.nightly.config import SenderConfig
+
+
+def quoted_sender_keys(
+    body: str | None, own_domains: frozenset[str], cfg: SenderConfig
+) -> tuple[str, ...]:
+    """The sender keys on the From lines of an email's quoted / forwarded messages, most
+    recent first, without Innova's own blocks or repeats (`quoted_sender`). The key is made as
+    the mailbox makes it for a From header: the pattern's code when `key: pattern` (zero-padded
+    to `account_suffix_len`), else the address's domain. Only the key is returned."""
+    own = frozenset(d.lower() for d in own_domains)
+    keys: list[str] = []
+    for text, side in quoted_blocks(body, own):
+        if side == "own":
+            continue
+        header = text.splitlines()[: 1 + HEADER_LOOKAHEAD]
+        for k, line in enumerate(header):
+            if k and not FROM_LINE.match(line.strip()):
+                continue
+            key = _key(line, cfg)
+            if key and key not in own and key not in keys:
+                keys.append(key)
+                break
+    return tuple(keys)
+
+
+def _key(line: str, cfg: SenderConfig) -> str:
+    if cfg.key == "pattern" and cfg.pattern is not None:
+        found = re.search(cfg.pattern, line)
+        if found and found.group(1):
+            code = found.group(1)
+            return code.zfill(cfg.account_suffix_len) if cfg.account_suffix_len else code
+    found = ADDRESS_DOMAIN.search(line)
+    return found.group(1).lower() if found else ""
 
 
 class SenderHistory:

@@ -321,7 +321,9 @@ def test_candidates_rank_order_number_then_main_supplier_then_any() -> None:
     )
     names = [(c.po.n, c.po.r, c.match_level, c.match_confidence) for c in found]
     assert names == [
-        ("123", "1", "llm_order", "high"),
+        # two lines of the item on the quoted order that nothing in the email tells apart:
+        # the pick is capped at medium (sister_lines, 25 Nov)
+        ("123", "1", "llm_order", "medium"),
         ("123", "2", "llm_order", "high"),
         ("200", "1", "item_main_supplier_unique", "medium"),
         ("300", "1", "item_any_supplier_unique", "medium"),
