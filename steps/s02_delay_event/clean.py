@@ -11,11 +11,19 @@ and `llm_v3.clean_date`.
   of `steps/shared/dates.py`, the same recogniser the PDF cleaning of step 01 uses. The store
   keeps `explicit_pdf`; Part A's `delay_events` has no such value and carries `explicit`
   (`contract_date_status`).
+- Quoted dates (`quoted_dates` setting, 27 Nov): when the new part and the own PDFs do not confirm
+  the date, an explicit date in the email's quoted / forwarded blocks (`llm_v3.quoted_blocks`)
+  does: `explicit_quoted` in a block the supplier side wrote, `confirmed_quoted` in a block whose
+  writer is unknown; a block Innova wrote never confirms. The new part always wins. Part A
+  carries both as `explicit`; the line rows and the extraction store keep the detail.
+- Date fallback (the builder's `LinkingConfig.date_fallback`): a line without a new date takes
+  the first CONFIRMED of its split dates, the reading's proposed date, the other lines' one date.
 - `qty_status`: whether the quantity appears in the text; `split_status`: partial split check.
 - `parse_order`: (candidate years, number) from the order string.
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -23,10 +31,18 @@ from steps.s02_delay_event.llm_v3 import V3Line
 from steps.shared.dates import explicit_dates, relative_dates
 
 NULLS = frozenset({"", "null", "none", "n/a", "na", "-", "nan"})
-CONFIRMED = frozenset({"explicit", "explicit_pdf", "relative_ok", "relative_recomputed"})
-# Part A's `delay_events.date_status` has no PDF value: a date written in the email's own PDF is
-# `explicit` there, and the detail stays in the extraction store (decisions 17 Nov)
-CONTRACT_DATE_STATUS = {"explicit_pdf": "explicit"}
+# a date only in a quoted block, by the block's writer (an Innova block never confirms)
+QUOTED_STATUS = {"supplier": "explicit_quoted", "unknown": "confirmed_quoted"}
+CONFIRMED = frozenset(
+    {"explicit", "explicit_pdf", "relative_ok", "relative_recomputed", *QUOTED_STATUS.values()}
+)
+# Part A's `delay_events.date_status` has no PDF or quoted value: such a date is `explicit` there,
+# and the detail stays in the extraction store and the line rows (decisions 17 Nov, 27 Nov)
+CONTRACT_DATE_STATUS = {
+    "explicit_pdf": "explicit",
+    **dict.fromkeys(QUOTED_STATUS.values(), "explicit"),
+}
+Quoted = Sequence[tuple[str, str]]  # (text, side) blocks of `llm_v3.quoted_blocks`
 
 
 def contract_date_status(status: str | None) -> str | None:
@@ -81,12 +97,13 @@ def parse_order(value: str | None, ed: date) -> tuple[list[int], int] | None:
 
 
 def date_status(
-    new_d: date | None, text: str, ed: date, pdf_text: str = ""
+    new_d: date | None, text: str, ed: date, pdf_text: str = "", quoted: Quoted = ()
 ) -> tuple[date | None, str]:
     """Confirm the model's new date against the email (`text`) and its own PDFs (`pdf_text`):
     `explicit` = written in the email, `explicit_pdf` = only in a PDF (a confirmation lists
     every line's dates, the old ones too, so the pilot measures this status apart). A near
-    relative date is recomputed."""
+    relative date is recomputed. Only when none of these holds, an explicit date in a quoted
+    block (`quoted`, empty = off) confirms it (`QUOTED_STATUS`): the new part always wins."""
     if not new_d:
         return new_d, "none"
     exp, exp_pdf = explicit_dates(text, ed), explicit_dates(pdf_text, ed)
@@ -101,8 +118,19 @@ def date_status(
         near = min(rel, key=lambda x: abs((x - new_d).days))
         if abs((near - new_d).days) <= 7 and not exp and not exp_pdf:
             return near, "relative_recomputed"
-        return new_d, "not_confirmed"
-    return new_d, "not_in_text"
+    in_quote = _quoted_status(new_d, quoted, ed)
+    if in_quote:
+        return new_d, in_quote
+    return new_d, "not_confirmed" if rel else "not_in_text"
+
+
+def _quoted_status(new_d: date, quoted: Quoted, ed: date) -> str | None:
+    """The status of a date written in a quoted block: a supplier-side block first, then one of
+    unknown writer; None when only Innova's blocks (or none) have it."""
+    for side, status in QUOTED_STATUS.items():
+        if any(s == side and new_d in explicit_dates(text, ed) for text, s in quoted):
+            return status
+    return None
 
 
 @dataclass(frozen=True)
@@ -155,11 +183,40 @@ def split_status(
     return "partial_fields", qty_now, date_now
 
 
+def fallback_date(
+    values: Sequence[str | None], ed: date, text: str, pdf_text: str = "", quoted: Quoted = ()
+) -> tuple[date | None, str]:
+    """The first of `values` that is a date in the cleaning window and that the email or its PDF
+    confirms (`date_status` in CONFIRMED); (None, "none") when there is none. An unconfirmed
+    candidate is skipped, never used."""
+    for value in values:
+        candidate, _ = clean_date(value, ed)
+        if candidate is None:
+            continue
+        confirmed, status = date_status(candidate, text, ed, pdf_text, quoted)
+        if status in CONFIRMED:
+            return confirmed, status
+    return None, "none"
+
+
 def clean_line(
-    line_no: int, line: V3Line, ed: date, text: str, pdf_text: str = ""
+    line_no: int,
+    line: V3Line,
+    ed: date,
+    text: str,
+    pdf_text: str = "",
+    *,
+    fallback: Sequence[str | None] | None = None,
+    quoted: Quoted = (),
 ) -> tuple[CleanLine, int]:
     """Clean one model line against the email text and its own PDFs' text. Returns (line,
-    dates nulled)."""
+    dates nulled).
+
+    `fallback` (None = off): when the model gave no new date, the line takes the first
+    confirmed date of its split's later date, its earlier date, then these values (the
+    reading's proposed date, the date the other lines agree on). `new_date_model` stays
+    None, so a fallback date can be told apart. `quoted` (empty = off): the email's quoted
+    blocks, which confirm a date the new part and the PDFs do not (`date_status`)."""
     nulled = 0
     dates: dict[str, date | None] = {}
     for key in ("old_date", "new_date", "date_now", "date_later"):
@@ -167,7 +224,11 @@ def clean_line(
             getattr(line, key), ed, back_days=365 if key == "old_date" else 30
         )
         nulled += flag
-    new_c, status = date_status(dates["new_date"], text, ed, pdf_text)
+    new_c, status = date_status(dates["new_date"], text, ed, pdf_text, quoted)
+    if new_c is None and fallback is not None:
+        new_c, status = fallback_date(
+            (line.date_later, line.date_now, *fallback), ed, text, pdf_text, quoted
+        )
     qty = line.quantity
     in_text = qty is not None and num_in_text(text + "\n" + pdf_text, qty)
     qty_status = "none" if qty is None else ("in_text" if in_text else "not_in_text")
