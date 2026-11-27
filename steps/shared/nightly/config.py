@@ -229,6 +229,16 @@ class LinkingConfig(_Strict):
         "unchecked precision (27 Nov)",
     )
 
+    quoted_sender: bool = Field(
+        default=False,
+        description="an email whose sender gives no supplier account (own domain, forwarder, "
+        "no dominant account) ranks its PO candidates with the accounts of the first quoted / "
+        "forwarded message's sender the sender map knows at the email date, picks at most "
+        "medium; role, do-not-chase and learning stay the sender's (sender_map.py). Off: dev "
+        "set 31 -> 31 of 41, planner cases 10 -> 10 of 19 (case 11 now at the right supplier, "
+        "wrong line), live +3 events (27 Nov)",
+    )
+
     @field_validator("exclude_event_types")
     @classmethod
     def _known_event_types(cls, value: tuple[str, ...]) -> tuple[str, ...]:
