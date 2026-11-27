@@ -59,6 +59,34 @@ describe("the shell", () => {
   });
 
   it.each([
+    [{ age_workdays: 0, stale_feeds: [], stale: false }, null],
+    [{ age_workdays: 3, stale_feeds: [], stale: true }, /^The data may be out of date: the last export is of 31\/12\/2025, 3 working days ago\.$/],
+    [{ age_workdays: 0, stale_feeds: ["mrp_pegging", "stock_projection"], stale: true }, /0 working days ago\. Late feeds: mrp_pegging, stock_projection\.$/],
+  ])("live data says when it was updated, and warns when it is stale: %j", async (fresh, warning) => {
+    const live = { updated_at: "2025-12-31T05:10:00+00:00", ...fresh };
+    mocked.me.mockResolvedValue(makeMe({ synthetic: false, mode: "live", live }));
+    render(<App />);
+    expect(await screen.findByRole("note")).toHaveTextContent(/^Live data, updated 31\/12\/2025 at 06:10\.$/);
+    if (warning) expect(screen.getByRole("alert")).toHaveTextContent(warning);
+    else expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("live data in Italian", async () => {
+    const live = { updated_at: "2025-12-31T05:10:00+00:00", age_workdays: 2, stale_feeds: [], stale: true };
+    mocked.me.mockResolvedValue(makeMe({ synthetic: false, mode: "live", live, locale: "it" }));
+    render(<App />);
+    expect(await screen.findByRole("note")).toHaveTextContent("Dati live, aggiornati il 31/12/2025 alle 06:10.");
+    expect(screen.getByRole("alert")).toHaveTextContent("l’ultimo export è del 31/12/2025, 2 giorni lavorativi fa.");
+  });
+
+  it("test data stays test data with live mode on", async () => {
+    mocked.me.mockResolvedValue(makeMe({ synthetic: true, mode: "live", live: { updated_at: "2025-12-31T05:10:00+00:00", age_workdays: 9, stale_feeds: [], stale: true } }));
+    render(<App />);
+    expect(await screen.findByRole("note")).toHaveTextContent(/^Generated test data/);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
     [["today", "orders", "event", "suppliers", "customers"], ["Supplier follow-up", "Orders at risk", "Supplier analysis", "Customer deliveries"]],
     [["today", "orders", "event"], ["Supplier follow-up", "Orders at risk"]],
     [["today", "orders", "event", "suppliers", "customers", "settings"], ["Supplier follow-up", "Orders at risk", "Supplier analysis", "Customer deliveries", "Settings"]],

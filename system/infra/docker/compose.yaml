@@ -31,6 +31,9 @@ x-agent-env: &agent-env
   STOCK_OVERDUE_MAX_DAYS: ${STOCK_OVERDUE_MAX_DAYS:-180}
   OVERDUE_SUPPLY_MAX_DAYS: ${OVERDUE_SUPPLY_MAX_DAYS:-60}
   SHOW_EMAIL_TEXT: ${SHOW_EMAIL_TEXT:-false}
+  # replay (demos) | live: the banner says "Live data, updated ..." and warns when stale
+  APP_MODE: ${APP_MODE:-replay}
+  LIVE_STALE_WORKDAYS: ${LIVE_STALE_WORKDAYS:-1}
 
 # The API connects as innova_app (SELECT/INSERT only on audit_log); migrate as owner.
 x-app-db: &app-db

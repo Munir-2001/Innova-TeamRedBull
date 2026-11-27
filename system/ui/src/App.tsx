@@ -5,7 +5,7 @@ import type { Lang, Me, Screen } from "./api/engine";
 import { ZOOMS, loadTheme, loadZoom, saveTheme, saveZoom, type Theme } from "./api/prefs";
 import { saveLocale, session } from "./api/session";
 import { useLoad } from "./api/useLoad";
-import { fill, fmtDay } from "./format";
+import { fill, fmtDay, fmtDayTime } from "./format";
 import { ui as iadi } from "./i18n";
 import { ui } from "./labels";
 import { ConfirmationsPage } from "./pages/ConfirmationsPage";
@@ -54,9 +54,32 @@ function initials(name: string): string {
     .join("");
 }
 
-/** What the data is, always on screen: the replay on the export, a simulation, or test data. */
+/** What the data is, always on screen: the replay on the export, the live data (with a warning
+ * when it is out of date), a simulation, or test data. */
 function DataBanner({ me, lang }: { me: Me; lang: Lang }) {
   const t = ui[lang];
+  const live = !me.sim && !me.synthetic && me.mode === "live" ? me.live : null;
+  if (live) {
+    const at = fmtDayTime(live.updated_at, lang);
+    const warning = [
+      fill(t.staleBanner, { date: fmtDay(me.export_date, lang), days: live.age_workdays }),
+      live.stale_feeds.length ? fill(t.staleFeeds, { feeds: live.stale_feeds.join(", ") }) : "",
+    ].filter(Boolean);
+    return (
+      <>
+        <p className="data-banner live" role="note">
+          <Icon name="clock" size={14} />
+          {fill(t.liveBanner, { date: at.day, time: at.time })}
+        </p>
+        {live.stale && (
+          <p className="data-banner stale" role="alert">
+            <Icon name="alert" size={14} />
+            {warning.join(" ")}
+          </p>
+        )}
+      </>
+    );
+  }
   const text = me.sim
     ? fill(t.simBanner, { id: me.sim.id, date: fmtDay(me.sim.day, lang) })
     : fill(me.synthetic ? t.testBanner : t.replayBanner, { date: fmtDay(me.export_date, lang) });
