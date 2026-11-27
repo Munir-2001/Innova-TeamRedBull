@@ -1,5 +1,6 @@
 """Test setup. DB tests use TEST_DATABASE_URL (a separate `innova_test` database)."""
 
+import logging
 import os
 from collections.abc import Iterator
 from pathlib import Path
@@ -48,6 +49,20 @@ def _isolated_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     _clear_caches()
     yield
     _clear_caches()
+
+
+@pytest.fixture(autouse=True)
+def _restore_root_logging() -> Iterator[None]:
+    """A test that runs `cli.main` calls `configure_logging`, which binds a root handler to the
+    sys.stdout of that moment (pytest's capture of that test). Left in place, a later test's
+    log record goes to the closed stream and logging prints its "Logging error" traceback,
+    with the calling test's source lines (fixture values), to stderr. Each test gets the root
+    logger back as it found it."""
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    yield
+    root.handlers[:] = handlers
+    root.setLevel(level)
 
 
 ANTHROPIC_HOST = "api.anthropic.com"
