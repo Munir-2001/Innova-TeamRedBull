@@ -104,16 +104,38 @@ def pseudo_event(score: Row, line: Row, as_of: date, rank: int) -> Row:
         line["d_original"] + timedelta(days=slip_days(score.get("expected_slip_days"))),
         as_of + timedelta(days=1),
     )
-    days = (new_date - line["d_original"]).days
-    email_id = f"risk:{score['as_of'].isoformat()}"
+    return line_event(
+        line,
+        as_of,
+        new_date,
+        event_id=PREDICTED_EVENT_ID_BASE + rank,
+        email_id=f"risk:{score['as_of'].isoformat()}",
+        line_no=rank,
+        event_type=PREDICTED_EVENT_TYPE,
+    )
+
+
+def line_event(
+    line: Row,
+    as_of: date,
+    new_date: date,
+    *,
+    event_id: int,
+    email_id: str,
+    line_no: int,
+    event_type: str,
+) -> Row:
+    """The open PO line `line` arriving on `new_date` (an arrival date) as known on `as_of`, as
+    one row in `reference.schema.EVENT_COLUMNS` shape. Shared by the predicted lines and the
+    confirmation reply (a confirmed date later than the line's original date)."""
     return {
-        "event_id": PREDICTED_EVENT_ID_BASE + rank,
+        "event_id": event_id,
         # a rank of the week's list, like event_id: decisions on it are read per day anyway
-        "event_key": event_key(email_id, rank, "line"),
+        "event_key": event_key(email_id, line_no, "line"),
         "email_id": email_id,
-        "line_no": rank,
+        "line_no": line_no,
         "as_of": as_of,
-        "event_type": PREDICTED_EVENT_TYPE,
+        "event_type": event_type,
         "event_scope": "line",
         "match_confidence": "high",  # the key is exact: no email to link
         **{c: line[c] for c in ("a", "s", "n", "r", "item")},
@@ -123,7 +145,7 @@ def pseudo_event(score: Row, line: Row, as_of: date, rank: int) -> Row:
         "d_original": line["d_original"],
         "new_date": new_date,
         "date_kind": "arrival",
-        "slip_days_vs_original": days,
+        "slip_days_vs_original": (new_date - line["d_original"]).days,
         "t_po_received": None,
         "qty_now": None,
         "date_now": None,
