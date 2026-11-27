@@ -64,6 +64,9 @@ class TableSpec:
     text_numbers: tuple[str, ...] = ()
     # groups of columns of which each row needs at least one not null (the engine coalesces them)
     required_any: tuple[tuple[str, ...], ...] = ()
+    # the ERP master and order tables are never empty in a real export: an empty one means the
+    # view or its filter broke, and the engine would run on it and find no demand at all
+    nonempty: bool = False
 
     @property
     def schema(self) -> pa.Schema:
@@ -232,6 +235,7 @@ DELAY_EVENTS = TableSpec(
 
 PO_LINES = TableSpec(
     name="po_lines",
+    nonempty=True,
     columns=(
         ("order_code", STR),
         *_cols("a s n r supplier supplier_group item warehouse"),
@@ -253,6 +257,7 @@ PO_LINES = TableSpec(
 
 PRODUCTION_ORDERS = TableSpec(
     name="production_orders",
+    nonempty=True,
     columns=(
         ("order_code", STR),
         *_cols("a s n r account"),
@@ -275,6 +280,7 @@ PRODUCTION_ORDERS = TableSpec(
 
 PRODUCTION_COMPONENTS = TableSpec(
     name="production_components",
+    nonempty=True,
     columns=(
         *_cols("a s n r production_order component"),
         ("qty_required", F64),
@@ -289,6 +295,7 @@ PRODUCTION_COMPONENTS = TableSpec(
 
 CUSTOMER_LINES = TableSpec(
     name="customer_lines",
+    nonempty=True,
     columns=(
         *_cols("order_code a s n r customer item warehouse"),
         *_cols("qty price line_value", F64),
@@ -357,6 +364,7 @@ MRP_MOVES = TableSpec(
 # (`time_terms`) are per family of the produced item. Missing column = no family known (T2 = 0).
 ITEM_MASTER = TableSpec(
     name="item_master",
+    nonempty=True,
     columns=_cols(
         "ar_codart ar_coddb ar_tipo ar_makebuy ar_forn ar_forn2 ar_codappr ar_unmis ar_famprod"
     ),
@@ -366,6 +374,7 @@ ITEM_MASTER = TableSpec(
 
 BOM_HEADER = TableSpec(
     name="bom_header",
+    nonempty=True,
     columns=_cols("db_coddb db_fantasma db_verscorr"),
     key=("db_coddb",),
     enums={"db_fantasma": frozenset({"S", "N"})},
@@ -375,6 +384,7 @@ BOM_HEADER = TableSpec(
 # BOM with the same validity (110 groups, #20) and the reference engine reads every row.
 BOM_LINE = TableSpec(
     name="bom_line",
+    nonempty=True,
     columns=_cols(
         "md_coddb md_riga md_codfigli md_quant md_unmis md_sfrido md_dtinval md_dtfival md_ritardo"
     ),
