@@ -93,3 +93,54 @@ def test_placeholder_dates_are_reported(copy: Path, table: str, column: str, val
 
 def test_dates_inside_the_range_pass(package_dir: Path) -> None:
     check_package(package_dir)
+
+
+def _dmy(column: str) -> Change:
+    """Every value of a text date as dd/mm/yyyy (an Italian locale on the view)."""
+
+    def change(t: pa.Table) -> pa.Table:
+        i = t.schema.get_field_index(column)
+        values = [f"{v[8:10]}/{v[5:7]}/{v[0:4]}" if v else v for v in t.column(column).to_pylist()]
+        return t.set_column(i, column, pa.array(values, pa.string()))
+
+    return change
+
+
+@pytest.mark.parametrize(
+    ("table", "column", "change", "what"),
+    [
+        # a pegging export date that does not parse made every MRP link disappear silently
+        ("mrp_pegging", "EXPDATE", _dmy("EXPDATE"), "a date"),
+        ("mrp_moves", "DUEDATE", _dmy("DUEDATE"), "a date"),
+        # a BOM validity that does not parse dropped all BOM demand silently
+        ("bom_line", "md_dtinval", _dmy("md_dtinval"), "a date"),
+        ("bom_line", "md_dtfival", _first("md_dtfival", "sempre"), "a date"),
+        # a decimal comma changed BOM quantities silently
+        ("bom_line", "md_quant", _first("md_quant", "1,5"), "a number"),
+        ("mrp_pegging", "QTY", _first("QTY", "12,0"), "a number"),
+    ],
+)
+def test_text_dates_and_numbers_must_parse(
+    copy: Path, table: str, column: str, change: Change, what: str
+) -> None:
+    _rewrite(copy, table, change)
+    assert any(
+        p.startswith(f"{table}.{column}: ") and p.endswith(f"values do not parse as {what}")
+        for p in _problems(copy)
+    )
+
+
+@pytest.mark.parametrize(
+    ("table", "column", "value"),
+    [
+        ("mrp_pegging", "EXPDATE", "2025-12-30 00:00:00.000"),  # the real export's format
+        ("mrp_pegging", "STDATE", None),  # null stays allowed where the column is not required
+        ("bom_line", "md_dtfival", "2999-12-31 00:00:00.000"),  # the BOM's open end is valid
+        ("bom_line", "md_quant", "-1.5"),  # negative BOM quantities exist in the real BOM
+    ],
+)
+def test_text_values_that_parse_pass(
+    copy: Path, table: str, column: str, value: str | None
+) -> None:
+    _rewrite(copy, table, _first(column, value))
+    check_package(copy)

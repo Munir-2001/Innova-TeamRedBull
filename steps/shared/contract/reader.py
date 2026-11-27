@@ -141,6 +141,15 @@ def _check_table(
                     f"{spec.name}.{column}: {outside} dates outside {cs.DATE_MIN} .. {cs.DATE_MAX}"
                     " (a placeholder for no date? send null)"
                 )
+    parsers = [(c, f"TRY_CAST(left({_q(c)}, 10) AS DATE)", "a date") for c in spec.text_dates]
+    parsers += [(c, f"TRY_CAST({_q(c)} AS DOUBLE)", "a number") for c in spec.text_numbers]
+    for column, parsed, what in parsers:
+        if types.get(column) == "VARCHAR":
+            bad = _scalar(
+                rel.filter(f"{_q(column)} IS NOT NULL AND {parsed} IS NULL").aggregate("count(*)")
+            )
+            if bad:
+                problems.append(f"{spec.name}.{column}: {bad} values do not parse as {what}")
     for column in spec.nonnegative:
         # a wrong type is reported above; comparing it with 0 would fail on the cast
         if column in types and types[column] in cs.DUCKDB_TYPES[kinds[column]]:

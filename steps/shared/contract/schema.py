@@ -56,6 +56,12 @@ class TableSpec:
     optional: bool = False  # the package may leave this table out
     optional_columns: tuple[str, ...] = ()  # may be missing from the file: read as all null
     nonnegative: tuple[str, ...] = ()  # numeric columns that must be >= 0 when not null
+    # VARCHAR columns the engine parses (Cyberplan and BOM stay text, as exported): a value that
+    # does not parse is read as null and the row silently drops out of the join, so every
+    # non-null value must parse. Dates: `TRY_CAST(left(x, 10) AS DATE)`; numbers: `TRY_CAST(x AS
+    # DOUBLE)` (a decimal comma does not parse).
+    text_dates: tuple[str, ...] = ()
+    text_numbers: tuple[str, ...] = ()
 
     @property
     def schema(self) -> pa.Schema:
@@ -329,6 +335,8 @@ MRP_PEGGING = TableSpec(
     key=("ID",),
     required=("ITEM_CODE", "M_B", "QTY", "DUEDATE", "EXPDATE"),
     enums={"M_B": frozenset({"M", "D", "X"})},
+    text_dates=("STDATE", "DUEDATE", "EXPDATE"),
+    text_numbers=("QTY",),
 )
 
 MRP_MOVES = TableSpec(
@@ -336,6 +344,8 @@ MRP_MOVES = TableSpec(
     columns=_cols("ID CODE CORDER ITEM_CODE QTY STDATE DUEDATE EXPDATE"),
     key=("ID",),
     required=("CODE", "ITEM_CODE", "QTY", "DUEDATE", "EXPDATE"),
+    text_dates=("STDATE", "DUEDATE", "EXPDATE"),
+    text_numbers=("QTY",),
 )
 
 # ar_famprod (product family, artico.ar_famprod; 3 Nov 2026, #7) is optional: the time terms
@@ -364,6 +374,8 @@ BOM_LINE = TableSpec(
         "md_coddb md_riga md_codfigli md_quant md_unmis md_sfrido md_dtinval md_dtfival md_ritardo"
     ),
     key=("md_coddb", "md_codfigli", "md_dtinval", "md_riga"),
+    text_dates=("md_dtinval", "md_dtfival"),
+    text_numbers=("md_quant",),
 )
 
 # App side (contract Part B4): not exported by silver yet; absent = stock-unknown mode.

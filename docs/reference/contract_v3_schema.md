@@ -41,7 +41,7 @@ A JSON object with exactly these fields (other fields are ignored):
 2. Every non-optional table file present.
 3. Every listed column present with the listed type (an `optional column` may be absent: it is read as all null).
 4. Key columns not null, unique together; required columns not null.
-5. Enum columns hold only the allowed values; `>= 0` columns hold no negative value; every DATE lies in 1900-01-01 .. 2100-12-31 (send null, not a placeholder).
+5. Enum columns hold only the allowed values; `>= 0` columns hold no negative value; every DATE lies in 1900-01-01 .. 2100-12-31 (send null, not a placeholder); every non-null `date text` value parses as `TRY_CAST(left(x, 10) AS DATE)` (ISO `YYYY-MM-DD`, a time may follow) and every `number text` value as a DOUBLE (decimal point, no comma).
 6. Row count of each table equals `row_counts[table]`.
 7. Links below: rows whose parent is missing are reported as warnings (not fatal).
 
@@ -302,10 +302,10 @@ File `contract/mrp_pegging.parquet`. Key: (ID).
 | CORDER | VARCHAR |  |  |
 | ITEM_CODE | VARCHAR | required |  |
 | M_B | VARCHAR | required | D, M, X |
-| QTY | VARCHAR | required |  |
-| STDATE | VARCHAR |  |  |
-| DUEDATE | VARCHAR | required |  |
-| EXPDATE | VARCHAR | required |  |
+| QTY | VARCHAR | required, number text |  |
+| STDATE | VARCHAR | date text |  |
+| DUEDATE | VARCHAR | required, date text |  |
+| EXPDATE | VARCHAR | required, date text |  |
 
 ## mrp_moves
 
@@ -317,10 +317,10 @@ File `contract/mrp_moves.parquet`. Key: (ID).
 | CODE | VARCHAR | required |  |
 | CORDER | VARCHAR |  |  |
 | ITEM_CODE | VARCHAR | required |  |
-| QTY | VARCHAR | required |  |
-| STDATE | VARCHAR |  |  |
-| DUEDATE | VARCHAR | required |  |
-| EXPDATE | VARCHAR | required |  |
+| QTY | VARCHAR | required, number text |  |
+| STDATE | VARCHAR | date text |  |
+| DUEDATE | VARCHAR | required, date text |  |
+| EXPDATE | VARCHAR | required, date text |  |
 
 ## item_master
 
@@ -357,11 +357,11 @@ File `contract/bom_line.parquet`. Key: (md_coddb, md_codfigli, md_dtinval, md_ri
 | md_coddb | VARCHAR | key |  |
 | md_riga | VARCHAR | key |  |
 | md_codfigli | VARCHAR | key |  |
-| md_quant | VARCHAR |  |  |
+| md_quant | VARCHAR | number text |  |
 | md_unmis | VARCHAR |  |  |
 | md_sfrido | VARCHAR |  |  |
-| md_dtinval | VARCHAR | key |  |
-| md_dtfival | VARCHAR |  |  |
+| md_dtinval | VARCHAR | key, date text |  |
+| md_dtfival | VARCHAR | date text |  |
 | md_ritardo | VARCHAR |  |  |
 
 ## stock_projection

@@ -48,6 +48,9 @@ def _table(spec: cs.TableSpec) -> list[str]:
             rule = "optional column"
         if name in spec.nonnegative:
             rule = f"{rule}, >= 0" if rule else ">= 0"
+        for parsed, label in ((spec.text_dates, "date text"), (spec.text_numbers, "number text")):
+            if name in parsed:
+                rule = f"{rule}, {label}" if rule else label
         allowed = ", ".join(sorted(spec.enums[name])) if name in spec.enums else ""
         lines.append(f"| {name} | {ARROW_NAMES[kind]} | {rule} | {allowed} |")
     lines.append("")
@@ -101,7 +104,10 @@ def render() -> str:
         "absent: it is read as all null).",
         "4. Key columns not null, unique together; required columns not null.",
         "5. Enum columns hold only the allowed values; `>= 0` columns hold no negative value; "
-        f"every DATE lies in {cs.DATE_MIN} .. {cs.DATE_MAX} (send null, not a placeholder).",
+        f"every DATE lies in {cs.DATE_MIN} .. {cs.DATE_MAX} (send null, not a placeholder); "
+        "every non-null `date text` value parses as `TRY_CAST(left(x, 10) AS DATE)` (ISO "
+        "`YYYY-MM-DD`, a time may follow) and every `number text` value as a DOUBLE (decimal "
+        "point, no comma).",
         "6. Row count of each table equals `row_counts[table]`.",
         "7. Links below: rows whose parent is missing are reported as warnings (not fatal).",
         "",
