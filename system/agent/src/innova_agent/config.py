@@ -33,6 +33,11 @@ class Settings(BaseSettings):
         default=Path("./var/synthetic"),
         description="Read-only analytics store (DuckDB/Parquet). Real data lives outside the repo.",
     )
+    listener_root: str = Field(
+        default="",
+        description="The mail listener's folder (`innova-agent listen --root`): Today adds its "
+        "delay events and the UI marks its new arrivals; empty (default) = off. Read-only here.",
+    )
     ollama_url: str = "http://localhost:11434"
     llm_model: str = "qwen2.5:14b"
     llm_timeout_s: float = 60.0
@@ -164,11 +169,6 @@ class Settings(BaseSettings):
         default="",
         description="The confirmations store (`<stores.root>/confirmations.duckdb` of the nightly) "
         "the Confirmations list reads, read-only and under the machine lock; empty = no list.",
-    )
-    listener_root: str = Field(
-        default="",
-        description="The mail listener's folder (`innova-agent listen --root`): Today adds its "
-        "delay events and the UI marks its new arrivals; empty (default) = off. Read-only here.",
     )
     show_email_text: bool = Field(
         default=False,
