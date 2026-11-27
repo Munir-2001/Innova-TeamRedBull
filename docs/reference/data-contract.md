@@ -480,7 +480,7 @@ Keys and links: delay_events (a, s, n, r) -> po_lines; po_lines.item = productio
 ## B5. Tables the engine needs that silver does not export yet
 | Table | Status | Until then |
 |---|---|---|
-| stock_projection (snapshot_on, item, warehouse, day, on_hand, safety_stock) | **reconstructed for 2025 on silver (20 Nov 2026, #1), see B15**; a current-stock view for live use is not exported yet (#55) | optional table, read only with `STOCK_MODE=on` (default `off`): absent, too old or not usable for the event = **stock unknown**, free stock = 0, the reason in `impact_events.stock_note` |
+| stock_projection (snapshot_on, item, warehouse, day, on_hand, safety_stock) | **reconstructed for 2025 on silver (20 Nov 2026, #1), see B15**; a current-stock view for live use is not exported yet (#55) | optional table, read with `STOCK_MODE=on` (the default since 27 Nov 2026; optional `source` column, B15, for rows backfilled before the anchor): absent, too old or not usable for the event = **stock unknown**, free stock = 0, the reason in `impact_events.stock_note` |
 | risk_scores (as_of, a, s, n, r, scored_by, p_late, expected_slip_days, top_reasons, model_version) | **shape agreed (31 Oct, columns `scored_by` / `model_version` added 2 Nov, #3), see B6**; risk model v2 built on silver (1 Nov, PR-AUC 0.674); fixture scores in the test fixture generator; silver's export in the contract format pending | optional table: absent = email delays only |
 | ship-to-arrival days | reference engine uses ship date + 3 days | constant 3 days, as the reference |
 | T terms per product family (arrival → production end, production end → shipment) | **shape agreed 3 Nov (#7), see B8**: T1 stays the engine rule (need = planned completion − 1 day), T2 per family in `time_terms`; family in `item_master.ar_famprod`; silver's export pending | optional: absent table or family = T2 of 0 (the reference slack) |
@@ -603,7 +603,7 @@ The contract carries no email text (privacy rule). For the on-prem or demo run o
 - Both fields are optional for the reader: older manifests and silver's exports still open. When present they must be ISO dates (`data_through` may be null) and `data_through` is never after `export_date`.
 
 ## B15. Stock on hand: `stock_projection` rows and the engine's stock columns (app side, 20 Nov 2026, #1)
-**Setting.** `STOCK_MODE=off|on`, default `off` in the engine and in the app; `STOCK_MAX_AGE_DAYS`, default 3. With `off` the table is never opened and the outputs equal the reference on every earlier column (parity, G1, CI and every test run with `off`).
+**Setting.** `STOCK_MODE=off|on`, default **`on`** in the engine and in the app since 27 Nov 2026 (`off` for parity runs: the table is never opened and the outputs equal the reference on every earlier column; parity tests pass it explicitly); `STOCK_MAX_AGE_DAYS`, default 3. With `on`: `STOCK_OVERLAP=net|unknown` (default `net`), `STOCK_ITEM=po_line|event` (default `po_line`), `STOCK_BACKFILL=on|off` (default `on`), see "Stock always" below.
 
 **What a row means.** One row = the balance of `item` in `warehouse` at the end of `day`, as known on `snapshot_on`. `day > snapshot_on` is a projection made on `snapshot_on`. The engine reads, for an event, the latest `snapshot_on <= as_of` of the item in the delayed PO line's delivery warehouse, then its latest `day <= as_of`: a row taken or dated after `as_of` is never read. Balances are end-of-day: a movement dated `as_of` is in.
 
@@ -612,7 +612,7 @@ The contract carries no email text (privacy rule). For the on-prem or demo run o
 - a movement counts on `greatest(document date, creation day)`, so a document posted late is not known before it exists; later edits of a line cannot be undone, so the balance is **"ERP stock as last edited", our estimate**, never "what the planner saw";
 - warehouses: the main one and the subcontractor warehouses, derived from the data; negative balances are kept as they are; items with a line in another unit than their own are left out (no row = unknown); `safety_stock` is null.
 
-**Engine output.** Five columns at the end of `impact_events`, all null with `STOCK_MODE=off`:
+**Engine output.** Seven columns at the end of `impact_events`, all null with `STOCK_MODE=off`:
 
 | column | type | meaning |
 |---|---|---|
@@ -621,10 +621,17 @@ The contract carries no email text (privacy rule). For the on-prem or demo run o
 | stock_overdue_qty | DOUBLE | open component demand of the item needed before the engine's window (`need < as_of - 7`), served from the stock first; 0 when none |
 | stock_day | DATE | the day of the balance, never after `as_of` |
 | stock_note | VARCHAR | `ok`, `negative` (counted as 0), or why the stock is unknown: `unknown_no_table`, `unknown_before_anchor`, `unknown_stale` (as_of more than `STOCK_MAX_AGE_DAYS` after the table's last `day`), `unknown_item_mismatch` (the email's item is not the PO line's), `unknown_other_warehouse`, `unknown_overlap` (a PO line of the item is partly received at `as_of`), `unknown_no_row` |
+| stock_overlap_qty | DOUBLE | (27 Nov 2026) the delayed line's ordered quantity taken out of the stock because the line is partly received at `as_of` (`STOCK_OVERLAP=net`); 0 when not; null = unknown |
+| stock_basis | VARCHAR | (27 Nov 2026) how the known reading was made, comma-separated: `backfilled`, `po_line_item`, `delayed_line_netted`, `other_lines_dropped`; null = read directly or unknown |
 
-Known = `stock_qty` is not null. There is no separate `stock_unknown` flag. With stock used and no demand hit, `reason` is "Stock on hand (our estimate) and other supply cover every need before the new date."
+`stock_qty = max(max(stock_on_hand, 0) - stock_overdue_qty - stock_overlap_qty, 0)`. Known = `stock_qty` is not null. There is no separate `stock_unknown` flag. With stock used and no demand hit, `reason` is "Stock on hand (our estimate) and other supply cover every need before the new date."
 
-**Limits.** Stock is applied to the delayed item only (no stock of sub-assemblies or finished goods); demand is not split by warehouse; minimum stock and reservations are not subtracted; several events on one item and day each see the full stock; the 2025 table ends on 31/12/2025, so a later `as_of` past the max age is unknown until a current-stock view is exported.
+**Stock always (app side, 27 Nov 2026).**
+- `STOCK_OVERLAP=net`: a PO line of the stock item partly received at `as_of` (first receipt on or before it, last receipt not) no longer makes the stock unknown. The package has no receipt quantity known at `as_of`, so: the delayed line's ordered quantity is taken out of the stock, and another partly received open line is dropped from the other supply. `unknown` = the earlier rule.
+- `STOCK_ITEM=po_line`: the stock of the delayed PO line's item is read; `event` = the email's item, unknown when it differs. An event without a PO line stays `unknown_item_mismatch`.
+- `stock_projection.source` (optional VARCHAR, `reconstructed` | `backfilled`; absent = reconstructed). `innova-agent stock-backfill --data-dir SRC --raw-dir <folder of movmag/testmag/tabcaum _clean.parquet> --out NEW` writes a new data folder whose table also holds the days before the anchor: `on_hand(D) = on_hand(anchor) - legs known in (D, anchor]` (silver's legs and known day), one row per changed day, `snapshot_on = day`, `source = 'backfilled'`. It refuses to write unless the same legs rolled forward give back the source table row for row. The contract manifest gets `stock.backfill` (counts, first day, forward check) and `notes.stock_backfill`. Replay: as safe as the 2025 table ("ERP stock as last edited"), labelled **our estimate (backfilled)**; `STOCK_BACKFILL=off` skips these rows.
+
+**Limits.** Stock is applied to the delayed item only (no stock of sub-assemblies or finished goods); demand is not split by warehouse; minimum stock and reservations are not subtracted; several events on one item and day each see the full stock; the 2025 table ends on 31/12/2025, so a later `as_of` past the max age is unknown until a current-stock view is exported. With `STOCK_ITEM=po_line` the stock may be of the PO line's item while the demand follows the event item (a few events, a linking question).
 
 ## B16. Planner-case rules in the engine: past-due demand, overdue supply, need-date basis, accept until, ship days per supplier (app side, 25 Nov 2026)
 Five post-parity steps from the 13 planner-decided delay cases (`eval_2026-11-24/planner_cases`, aggregates in `docs/reference/decisions.md`). Each is a setting; at its parity value the outputs equal the reference on every earlier column (parity tests and silver's reruns use those values).

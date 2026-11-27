@@ -19,7 +19,7 @@ flowchart LR
   end
   subgraph MEASURE["MEASURE THE IMPACT (ERP data)"]
     direction TB
-    B5["<b>5 Stock and other supply</b><br/>in: po_lines, The delayed arrivals from step 04;…,…<br/>scripts: allocate.py, shortage.py, stock.py, supply.py<br/>SQL on: events, po_lines, stock_projection<br/>out: other supply per event, Per demand: cover date with and…,…"]
+    B5["<b>5 Stock and other supply</b><br/>in: po_lines, The delayed arrivals from step 04;…,…<br/>scripts: allocate.py, backfill.py, shortage.py, stock.py, supply.py<br/>SQL on: events, po_lines, stock_projection<br/>out: other supply per event, Per demand: cover date with and…,…"]
     B6["<b>6 Production orders</b><br/>in: events, production_orders, production_components<br/>scripts: bom.py, demand.py, production.py<br/>SQL on: bom_line, events, item_master, prod_to_customer<br/>out: supply_demand_links, New completion per production…"]
     B7["<b>7 Customer orders</b><br/>in: mrp_pegging, prod_to_customer, customer_lines<br/>scripts: customer_links.py, margin.py<br/>SQL on: customer_lines, events, item_master, mrp_pegging<br/>out: supply_demand_links, impact_links"]
   end
@@ -67,6 +67,6 @@ flowchart LR
 | [6 Production orders](s06_production_orders/README.md) | Finds the production orders that need the item (pegging, as-built, BOM) and how late each one now completes, up the BOM levels. | [`build_links.py` → `build_links`](../steps/pipeline/build_links.py#L39-L57) | done |
 | [7 Customer orders](s07_customer_orders/README.md) | Computes the margin of each customer line served: due date minus new completion minus T2. | [`margin.py` → `apply_t2`](../steps/s07_customer_orders/margin.py#L108-L115) | done |
 | [8 Supplier score](s08_supplier_score/README.md) | Scores the supplier (late share, mean delay, p80 re-slip); in parallel the risk model lists likely-late lines. | [`supplier_history.py` → `run`](../system/agent/src/innova_agent/tools/supplier_history.py#L13-L31) | done |
-| [9 Proposal](s09_proposal/README.md) | Proposes the action, urgency, priority and a draft reply; ranks the day's list. | [`propose_action.py` → `run`](../system/agent/src/innova_agent/tools/propose_action.py#L33-L50) | partial |
+| [9 Proposal](s09_proposal/README.md) | Proposes the action, urgency, priority and a draft reply; ranks the day's list. | [`propose_action.py` → `run`](../system/agent/src/innova_agent/tools/propose_action.py#L41-L58) | partial |
 | [10 Planner decides](s10_planner_decides/README.md) | Shows Supplier follow-up and the opened case; the planner accepts, edits or rejects, and every decision goes to the audit log. | [`events.py` → `event_decision`](../system/agent/src/innova_agent/api/events.py#L450-L491) | done |
 <!-- boxes:end -->

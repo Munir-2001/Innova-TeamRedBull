@@ -265,10 +265,10 @@ def render(t: Trace) -> str:
       _code(A + "tools/stock_and_supply.py", "run") + ", "
       + _code("steps/s05_stock_and_other_supply/supply.py", "other_supply"))  # fmt: skip
     parts.append(
-        "Stock is not read by the engine here: `STOCK_MODE=off` is the default (stock = 0, the "
-        "stock-unknown mode). With `STOCK_MODE=on` the stock on hand at the end of the email day "
-        "(our estimate, delivery warehouse of the delayed line) is one more arrival, with and "
-        "without the delay (`steps/s05_stock_and_other_supply/stock.py`).\n\n"
+        "With `STOCK_MODE=on` (the default since 27 Nov 2026) the stock on hand at the end of "
+        "the email day (our estimate, delivery warehouse of the delayed line) is one more arrival, "
+        "with and without the delay (`steps/s05_stock_and_other_supply/stock.py`); `off` (stock = "
+        "0, the stock-unknown mode) is kept for parity runs.\n\n"
         + _table(
             ("item", "stock in the package", "other open PO lines (line, original date, open qty)"),
             [

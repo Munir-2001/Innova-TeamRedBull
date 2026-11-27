@@ -64,7 +64,7 @@ From [docs/status/silver-latest.md](docs/status/silver-latest.md) (numbers from 
 | [02 Delay event](steps/s02_delay_event/README.md) | partial | wave 2: 2,397 emails, 0 errors; 1,142 delay events on 920 PO lines | 2026-11-04 |
 | [03 PO line](steps/s03_po_line/README.md) | done | 816 delay events (v1, the parity base) | 2026-11-04 |
 | [04 New date](steps/s04_new_date/README.md) | done | parity: same outputs as silver's reference on all 816 events, both modes | 2026-11-04 |
-| [05 Stock and other supply](steps/s05_stock_and_other_supply/README.md) | partial | stock in the engine behind `STOCK_MODE` (default off); with it (reconstructed stock, our estimate; 2025 events only): events hitting production 130 → 112 of 318 | 2026-11-20 |
+| [05 Stock and other supply](steps/s05_stock_and_other_supply/README.md) | partial | stock in the engine, `STOCK_MODE=on` by default; stock known on 809 of 816 live events (2025 reconstructed, 2024 backfilled; our estimate) | 2026-11-27 |
 | [06 Production orders](steps/s06_production_orders/README.md) | done | flagged production orders late 18.0% vs 17.7% (816 events, stock = 0); 2025 events with reconstructed stock: 13.7% vs 11.2% | 2026-11-20 |
 | [07 Customer orders](steps/s07_customer_orders/README.md) | done | flagged customer lines late 61.9% vs 36.0%, no hindsight (lift 1.7×) | 2026-11-04 |
 | [08 Supplier score](steps/s08_supplier_score/README.md) | done | risk model (in parallel): top-50/week precision 74–77% vs a 36% base rate | 2026-11-04 |
