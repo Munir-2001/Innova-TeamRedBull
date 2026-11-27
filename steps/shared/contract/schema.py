@@ -38,6 +38,13 @@ DUCKDB_TYPES: dict[pa.DataType, frozenset[str]] = {
 
 PO_KEY = ("a", "s", "n", "r")
 
+# Every DATE column must fall in this range. ERP views often fill "no date" with a placeholder
+# (9999-12-31): the engine adds days to the dates it reads, and near the end of the calendar
+# that overflows in the middle of a run (27 Nov 2026, docs/reference/live-readiness.md). The real
+# export's latest date is in 2090 (an end-state column), its earliest in 2023.
+DATE_MIN = "1900-01-01"
+DATE_MAX = "2100-12-31"
+
 
 @dataclass(frozen=True)
 class TableSpec:

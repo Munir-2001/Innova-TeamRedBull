@@ -41,7 +41,7 @@ A JSON object with exactly these fields (other fields are ignored):
 2. Every non-optional table file present.
 3. Every listed column present with the listed type (an `optional column` may be absent: it is read as all null).
 4. Key columns not null, unique together; required columns not null.
-5. Enum columns hold only the allowed values; `>= 0` columns hold no negative value.
+5. Enum columns hold only the allowed values; `>= 0` columns hold no negative value; every DATE lies in 1900-01-01 .. 2100-12-31 (send null, not a placeholder).
 6. Row count of each table equals `row_counts[table]`.
 7. Links below: rows whose parent is missing are reported as warnings (not fatal).
 
