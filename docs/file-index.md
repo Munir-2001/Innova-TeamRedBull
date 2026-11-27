@@ -10,7 +10,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 02 · Delay event](#step-02--delay-event) | 24 |
 | [Step 03 · PO line](#step-03--po-line) | 21 |
 | [Step 04 · New date](#step-04--new-date) | 6 |
-| [Step 05 · Stock and other supply](#step-05--stock-and-other-supply) | 8 |
+| [Step 05 · Stock and other supply](#step-05--stock-and-other-supply) | 10 |
 | [Step 06 · Production orders](#step-06--production-orders) | 20 |
 | [Step 07 · Customer orders](#step-07--customer-orders) | 6 |
 | [Step 08 · Supplier score](#step-08--supplier-score) | 15 |
@@ -18,7 +18,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 10 · Planner decides](#step-10--planner-decides) | 58 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 102 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 96 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 97 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
 | [Docs and results](#docs-and-results) | 90 |
 
@@ -113,10 +113,12 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`steps/s05_stock_and_other_supply/README.md`](../steps/s05_stock_and_other_supply/README.md) | Step 5 file: page, walkthrough or pipeline code | — | — |
 | [`steps/s05_stock_and_other_supply/__init__.py`](../steps/s05_stock_and_other_supply/__init__.py) | Step 5 file: page, walkthrough or pipeline code | — | `steps/s05_stock_and_other_supply/allocate.py`, `steps/s05_stock_and_other_supply/backfill.py`, `steps/s05_stock_and_other_supply/shortage.py` (+2) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s05_stock_and_other_supply/allocate.py`](../steps/s05_stock_and_other_supply/allocate.py) | Gives supply to demands in need-date order; finds the cover date | [`test_reference_allocate.py`](../system/agent/tests/test_reference_allocate.py) | `steps/s05_stock_and_other_supply/shortage.py`, `steps/s09_proposal/accept_until.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
+| [`steps/s05_stock_and_other_supply/backfill.py`](../steps/s05_stock_and_other_supply/backfill.py) | Step 5 file: page, walkthrough or pipeline code | — | `stock_backfill_cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s05_stock_and_other_supply/shortage.py`](../steps/s05_stock_and_other_supply/shortage.py) | Level-1 demands with and without the delay: the extra days short | — | `steps/pipeline/impact_event.py`, `steps/s09_proposal/accept_until.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s05_stock_and_other_supply/stock.py`](../steps/s05_stock_and_other_supply/stock.py) | Step 5 file: page, walkthrough or pipeline code | — | `steps/pipeline/impact_event.py`, `steps/s09_proposal/proposal.py`, `steps/shared/data/base.py` (+4) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s05_stock_and_other_supply/supply.py`](../steps/s05_stock_and_other_supply/supply.py) | Other supply: the item's other open PO lines at as_of, for their open qty | [`test_reference_open_qty.py`](../system/agent/tests/test_reference_open_qty.py) | `steps/s05_stock_and_other_supply/stock.py`, `steps/shared/data/contract_data.py`, `steps/shared/engine/run.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s05_stock_and_other_supply/walkthrough.yaml`](../steps/s05_stock_and_other_supply/walkthrough.yaml) | Step 5 file: page, walkthrough or pipeline code | — | — |
+| [`system/agent/src/innova_agent/stock_backfill_cli.py`](../system/agent/src/innova_agent/stock_backfill_cli.py) | innova-agent stock-backfill: a new data folder whose stock_projection also covers the days before its anchor (our estimate (backfilled)); counts on stdout | — | `cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/tools/stock_and_supply.py`](../system/agent/src/innova_agent/tools/stock_and_supply.py) | Tool: free stock at as_of (unknown for now) and the item's other open PO lines | — | `tools/registry.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 
 ## Step 06 · Production orders
@@ -497,6 +499,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/tests/test_rule_links.py`](../system/agent/tests/test_rule_links.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_sender_key.py`](../system/agent/tests/test_sender_key.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_sender_map.py`](../system/agent/tests/test_sender_map.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_stock_backfill.py`](../system/agent/tests/test_stock_backfill.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_engine.py`](../system/agent/tests/test_stock_engine.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_invariants.py`](../system/agent/tests/test_stock_invariants.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_stock_overdue.py`](../system/agent/tests/test_stock_overdue.py) | pytest test or helper (generated test fixtures only) | — | — |
