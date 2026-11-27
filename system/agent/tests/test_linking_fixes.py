@@ -11,6 +11,7 @@ from steps.s02_delay_event.clean import clean_line
 from steps.s02_delay_event.llm_v3 import V3Line
 from steps.s03_po_line.delay_events import DelayEventsResult, EmailInput, build_delay_events
 from steps.s03_po_line.link import PackageIndex, PoLine, candidates
+from steps.s03_po_line.reading_fixes import misfiled_new_date
 from steps.shared.nightly.config import LinkingConfig, SenderConfig
 from tests.test_delay_events_builder import (
     CATALOGUE,
@@ -465,3 +466,84 @@ def test_builder_prefers_the_line_the_new_date_pushes(pushed: bool, pick: str) -
     result = _build(emails, LinkingConfig(sister_pushed=pushed), po_lines=SISTERS)
     [line] = [r for r in result.lines if r["email_id"] == "e2"]
     assert line["n"] == pick
+
+
+# ---- 5. misfiled dates: a supplier's new date read as the old one (27 Nov) ---------------------
+@dataclass(frozen=True)
+class MisfiledCase:
+    name: str
+    line: dict[str, object]
+    event_type: str
+    expected: str | None  # the moved new date, None = not moved
+
+
+MISFILED_CASES = (
+    MisfiledCase("future_old_date", {"old_date": "2025-06-20"}, "solicitation", "2025-06-20"),
+    MisfiledCase("not_a_solicitation", {"old_date": "2025-06-20"}, "delay_notice", None),
+    MisfiledCase(
+        "has_a_new_date", {"old_date": "2025-06-20", "new_date": "2025-06-25"}, "solicitation", None
+    ),
+    MisfiledCase(
+        "has_a_split", {"old_date": "2025-06-20", "date_later": "2025-06-25"}, "solicitation", None
+    ),
+    MisfiledCase("old_date_on_the_email_day", {"old_date": "2025-05-10"}, "solicitation", None),
+    MisfiledCase("old_date_in_the_past", {"old_date": "2025-04-01"}, "solicitation", None),
+    MisfiledCase("no_old_date", {}, "solicitation", None),
+    MisfiledCase("unparsable", {"old_date": "end of June"}, "solicitation", None),
+)
+
+
+@pytest.mark.parametrize("case", MISFILED_CASES, ids=lambda c: c.name)
+def test_misfiled_new_date(case: MisfiledCase) -> None:
+    line = _line(item_code=ITEM_X, **{"new_date": None, **case.line})
+    moved = misfiled_new_date(line, case.event_type, SENT)
+    got = moved.new_date if moved is not None else None
+    assert got == case.expected
+    if moved is not None:
+        assert moved.old_date is None
+
+
+@dataclass(frozen=True)
+class MisfiledBuildCase:
+    name: str
+    old_date: str
+    body: str
+    expected: tuple[str, ...]  # new dates of the events
+    sender: str = "supplier-0001.example"
+    on: bool = True
+    promise: str | None = None  # an earlier email's promise on the line
+
+
+MISFILED_BUILD_CASES = (
+    # line 500/1's original date is 06-05: 06-20 is after it, the supplier's new date
+    MisfiledBuildCase("moved", "2025-06-20", DATE_TEXT, ("2025-06-20",)),
+    MisfiledBuildCase("setting_off", "2025-06-20", DATE_TEXT, (), on=False),
+    # the date is not in the email: nothing confirms it
+    MisfiledBuildCase("not_written", "2025-06-20", "quando consegnate?", ()),
+    # on the original date: the current date quoted back, not a new one
+    MisfiledBuildCase("same_as_original", "2025-06-05", "consegna il 05/06/2025", ()),
+    MisfiledBuildCase("before_original", "2025-06-01", "consegna il 01/06/2025", ()),
+    # an earlier promise (06-25) is the current one: 06-20 would pull the line in
+    MisfiledBuildCase("before_last_promise", "2025-06-20", DATE_TEXT, (), promise="2025-06-25"),
+    # Innova's own question stays a question
+    MisfiledBuildCase("own_domain", "2025-06-20", DATE_TEXT, (), sender="innova.example"),
+)
+
+
+@pytest.mark.parametrize("case", MISFILED_BUILD_CASES, ids=lambda c: c.name)
+def test_builder_misfiled_dates(case: MisfiledBuildCase) -> None:
+    asked = _reading(
+        _line(order_number="500", item_code=ITEM_X, new_date=None, old_date=case.old_date),
+        event_type="solicitation",
+    )
+    emails = [_email("e2", 10, asked, sender=case.sender, body=case.body)]
+    if case.promise is not None:
+        earlier = _reading(_line(order_number="500", item_code=ITEM_X, new_date=case.promise))
+        emails.append(_email("e1", 5, earlier, body="consegna il 25/06/2025"))
+    result = _build(emails, LinkingConfig(misfiled_dates=case.on))
+    got = tuple(e["new_date"].isoformat() for e in result.events if e["email_id"] == "e2")
+    assert got == case.expected
+    assert result.counts["misfiled_dates"] == len(case.expected)
+    if case.expected:
+        [event] = [e for e in result.events if e["email_id"] == "e2"]
+        assert event["event_type"] == "new_delivery_date"  # kept as the supplier's promise

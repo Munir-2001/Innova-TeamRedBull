@@ -480,3 +480,8 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 - Dev set correct events 29 → 30 of 41 (v4item readings), 25 → 25 (best no-LLM); planner cases 9 → 10 of 19 (new engine defaults, stock on); live event count unchanged, 20–21 events on another PO line.
 - Tests: `test_linking_fixes.py` (sister cases for the pushed rule, the setting, quantity first, stale, pull-in, no new date; a builder case with an earlier promise; invented codes).
 - To do: planner case 8.2 (two pushed sisters, the overdue one wins); a person checks a sample of the re-pointed live events.
+
+## Misfiled dates (27 Nov 2026, branch `feat/linking-fixes`)
+- `linking.misfiled_dates` (on): `reading_fixes.misfiled_new_date` + the builder's guard (`delay_events._after_promise`): a supplier's "solicitation" line with only a future old date takes it as the new date when confirmed and after the linked line's current promise.
+- Dev set correct events 30 → 31 of 41 (v4item readings); planner cases 10 → 10 of 19 (new engine defaults, stock on); live events +7 (9 added, 2 moved).
+- Tests: `test_linking_fixes.py` (unit table for the move; builder table: moved, setting off, not written, equal / before the original, before an earlier promise, own domain; invented codes).

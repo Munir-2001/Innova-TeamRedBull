@@ -1,8 +1,9 @@
 # Step 3 · PO line: deterministic fixes of a reading before it is linked (no LLM).
 # Input -> output: email text + reading + package index + sender accounts -> a reading with
 #   the items the text names, or a rule reading of a reply's quoted supplier block.
-# Called by: s03_po_line/delay_events.py (`text_items`, `quoted_reader`, `multi_items` settings).
-"""Three no-LLM reading fixes measured on the dev set (devset50 step 2, 25 Nov). Both read only
+# Called by: s03_po_line/delay_events.py (`text_items`, `quoted_reader`, `multi_items`,
+#   `misfiled_dates` settings).
+"""No-LLM reading fixes measured on the dev set (devset50 step 2, 25 Nov). All read only
 the email itself and the package as known at the email date.
 
 - `text_items`: when no line of a supplier's reading names a catalogue item, the reading takes
@@ -24,6 +25,11 @@ the email itself and the package as known at the email date.
   with the date / quantity written right after its code on the same text line. A date counts
   only when after the email date. With `require_value`, an item is added only when such a
   date or quantity is there.
+
+- `misfiled_new_date` (27 Nov, `misfiled_dates`): a line of a reading labelled a solicitation
+  with an old date after the email date and no new / split date: the model filed the
+  supplier's new date as the old one (dev D03, D34). The builder moves it only for a supplier
+  sender, when the email confirms the date and it is after the linked line's current promise.
 
 The dates of a quoted reading are confirmed as any other: against the reply's NEW part, so a
 date written only in the quoted block gives no event (confirming it on the quoted block is a
@@ -219,6 +225,25 @@ def multi_items(
     if not added:
         return None
     return new, tuple(new_numbers)
+
+
+def misfiled_new_date(line: V3Line, event_type: str, sent: date) -> V3Line | None:
+    """`misfiled_dates`: the line with its old date moved to the new date, or None. Only for a
+    reading labelled a solicitation (the model's sign that it took the supplier's date for the
+    one Innova asked for), a line without any new or split date, and an old date after the
+    email date: a supplier writing a future date is promising it. The caller checks the sender
+    (a supplier), the date in the email and the linked line's current promise."""
+    if event_type != "solicitation" or not line.old_date:
+        return None
+    if line.new_date or line.date_now or line.date_later:
+        return None
+    try:
+        old = date.fromisoformat(line.old_date.strip()[:10])
+    except ValueError:
+        return None
+    if old <= sent:
+        return None
+    return line.model_copy(update={"new_date": line.old_date, "old_date": None})
 
 
 def _item(line: V3Line) -> str | None:

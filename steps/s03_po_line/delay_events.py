@@ -28,10 +28,11 @@ Event types in `exclude_event_types` (solicitation) and types outside Part A are
 counted; a "solicitation" from a supplier with an explicit date is a promise and is kept as
 `new_delivery_date` (`keep_supplier_dated_solicitation`, 25 Nov). Before step 4, the
 deterministic reading fixes of `reading_fixes.py` apply when their settings are on
-(`quoted_reader`, `text_items`, `multi_items`). Contract mapping (decisions
-16 Nov, S1): `selection_reason` is null; `sender_role` comes from the sender (own domain →
-internal, forwarder → forwarder, else supplier), and the LLM's role stays on the line row as
-`llm_sender_role`. A date confirmed only in the email's own PDF
+(`quoted_reader`, `text_items`, `multi_items`); `misfiled_dates` moves a supplier's future old
+date of a "solicitation" line to its new date when the linked line's current promise is earlier.
+Contract mapping (decisions 16 Nov, S1): `selection_reason` is null; `sender_role` comes from
+the sender (own domain → internal, forwarder → forwarder, else supplier), and the LLM's role
+stays on the line row as `llm_sender_role`. A date confirmed only in the email's own PDF
 (`explicit_pdf`) is written as `explicit`, which Part A lists; the line rows keep the detail.
 With `quoted_dates` on, a date written only in the email's quoted / forwarded blocks confirms the
 line too (`explicit_quoted` / `confirmed_quoted`, `clean.py`), also written as `explicit`.
@@ -58,6 +59,7 @@ from steps.s03_po_line.link import (
 from steps.s03_po_line.reading_fixes import (
     OpenItems,
     line_numbers,
+    misfiled_new_date,
     multi_items,
     quoted_reading,
     text_items,
@@ -315,6 +317,24 @@ class _Builder:
                     fallback=fallback,
                     quoted=quoted,
                 )
+                moved = (
+                    misfiled_new_date(model_line, email.reading.event_type, sent)
+                    if self.cfg.misfiled_dates and who.role == "supplier"
+                    else None
+                )
+                if moved is not None:
+                    alt, _ = clean_line(
+                        line_no,
+                        moved,
+                        sent,
+                        text,
+                        email.pdf_text,
+                        fallback=fallback,
+                        quoted=quoted,
+                    )
+                    if self._after_promise(email, who, alt, rule_keys, thread_keys):
+                        cleaned = alt
+                        counts["misfiled_dates"] += 1
                 counts["date_fallback"] += cleaned.new_date_model is None and bool(cleaned.new_date)
                 if cleaned.date_status in _QUOTED:
                     counts[f"date_{cleaned.date_status}"] += 1
@@ -388,6 +408,62 @@ class _Builder:
                     line_nos=numbers,
                 )
         return email
+
+    def _pick(
+        self,
+        email: EmailInput,
+        who: _Sender,
+        cleaned: CleanLine,
+        rule_keys: frozenset[OrderKey],
+        thread_keys: frozenset[OrderKey],
+    ) -> Candidate | None:
+        """The PO line `cleaned` links to (rank 1), without recording anything."""
+        sent = email.sent_at.date()
+        item, _ = self.index.fix_item(
+            cleaned.item,
+            supplier_code=cleaned.supplier_item_code,
+            accounts=who.accounts,
+            sent=sent,
+            codes=self.codes,
+        )
+        found = candidates(
+            self.index,
+            item=item,
+            order_n=cleaned.order_n,
+            order_years=cleaned.order_years,
+            quantity=cleaned.quantity,
+            old_date=cleaned.old_date,
+            sent=sent,
+            sender_accounts=who.accounts,
+            rule_keys=rule_keys,
+            thread_keys=thread_keys,
+            promises=self._promises_before(email.sent_at),
+            new_date=cleaned.new_date,
+        )
+        return found[0] if found else None
+
+    def _after_promise(
+        self,
+        email: EmailInput,
+        who: _Sender,
+        moved: CleanLine,
+        rule_keys: frozenset[OrderKey],
+        thread_keys: frozenset[OrderKey],
+    ) -> bool:
+        """`misfiled_dates`: the moved date is confirmed by the email and links (high / medium)
+        to a PO line whose current promise (the last earlier promise, else its original date)
+        is before it. A date on or before the promise moves nothing: there the "old date" more
+        likely is the current date quoted back (dev set: the same gain, 9 instead of 21 live
+        events added)."""
+        if not moved.date_confirmed or moved.new_date is None:
+            return False
+        pick = self._pick(email, who, moved, rule_keys, thread_keys)
+        if pick is None or pick.match_confidence not in USABLE_CONFIDENCE:
+            return False
+        po = pick.po
+        current = self._promises_before(email.sent_at).get((po.a, po.s, po.n, po.r))
+        current = current or po.d_original
+        return current is not None and current < moved.new_date
 
     def _promises_before(self, sent_at: datetime) -> dict[LineKey, date]:
         """The last promise per PO line from emails sent strictly before `sent_at` (computed
