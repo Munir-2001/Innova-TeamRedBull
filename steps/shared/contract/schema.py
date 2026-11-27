@@ -489,6 +489,19 @@ TABLES: tuple[TableSpec, ...] = (
 )
 BY_NAME = {t.name: t for t in TABLES}
 
+# Freshness (27 Nov 2026, live): the latest day each feed reaches, as SQL on the table, and how
+# many days before the manifest's `export_date` it may end. Later = a warning, never a failure:
+# the night still publishes, but the log and `make contract-check` say which feed is behind (a
+# Cyberplan export that stopped, a stock snapshot from before a long weekend, no risk list this
+# week). The stock limit matches the engine's default STOCK_MAX_AGE_DAYS (3): past it, every
+# event's stock is `unknown_stale`.
+FRESHNESS: tuple[tuple[str, str, int], ...] = (
+    ("mrp_pegging", "max(TRY_CAST(left(EXPDATE, 10) AS DATE))", 3),
+    ("mrp_moves", "max(TRY_CAST(left(EXPDATE, 10) AS DATE))", 7),  # changes only: quiet days
+    ("stock_projection", "max(day)", 3),
+    ("risk_scores", "max(as_of)", 7),
+)
+
 # Links checked for orphans (child table, columns, parent table, columns). Components join the
 # production order on its header (a, s, n): the component `r` is the component line, not the
 # production-order line (Phase 1 finding on the real export).

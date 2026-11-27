@@ -36,6 +36,7 @@ class ContractPackage:
     tables: tuple[str, ...]  # tables present (optional ones may be missing)
     row_counts: dict[str, int]
     warnings: tuple[str, ...] = ()  # orphan links: reported, not fatal (real data may have some)
+    stale: tuple[str, ...] = ()  # feeds that end too long before export_date (`cs.FRESHNESS`)
 
     @property
     def synthetic(self) -> bool:
@@ -192,11 +193,12 @@ def check_package(data_dir: Path) -> ContractPackage:
             counts[spec.name] = _check_table(con, spec, path, problems)
             _check_count(spec.name, counts[spec.name], expected, problems)
         warnings = _orphans(con, root, counts) if not problems else []
+        stale = _stale(con, counts, manifest) if not problems else []
     if problems:
         raise ContractError(problems)
     return ContractPackage(
         root=root, manifest=manifest, tables=tuple(counts), row_counts=counts,
-        warnings=tuple(warnings),
+        warnings=tuple(warnings), stale=tuple(stale),
     )  # fmt: skip
 
 
@@ -236,6 +238,27 @@ def _orphans(con: duckdb.DuckDBPyConnection, root: Path, counts: dict[str, int])
         orphans = con.sql(sql).fetchall()[0][0]
         if orphans:
             out.append(f"{child} -> {parent}: {orphans} rows link to nothing")
+    return out
+
+
+def _stale(
+    con: duckdb.DuckDBPyConnection, counts: dict[str, int], manifest: dict[str, Any]
+) -> list[str]:
+    """Feeds present in the package whose latest day is more than their limit before
+    `export_date` (`cs.FRESHNESS`), or that are empty. Day counts only, never a date. The tables
+    were registered by `_orphans`."""
+    export_date = date.fromisoformat(str(manifest["export_date"]))
+    out = []
+    for name, latest_sql, max_days in cs.FRESHNESS:
+        if name not in counts:
+            continue
+        latest = con.sql(f"SELECT {latest_sql} FROM {name}").fetchall()[0][0]  # noqa: S608
+        if latest is None:
+            out.append(f"{name}: no rows (no {name} for the engine on any day)")
+            continue
+        behind = (export_date - latest).days
+        if behind > max_days:
+            out.append(f"{name}: ends {behind} days before export_date (limit {max_days})")
     return out
 
 

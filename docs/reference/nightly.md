@@ -78,6 +78,8 @@ Email ids are the contract's numeric ids; a non-numeric id gets 10^12 + its rank
 
 **Writes:** `packages/<run_id>/contract/*.parquet` and `MANIFEST.json`, with `run_date = as_of`, `data_through` (the latest order / receipt / completion / shipment date not after as_of) and `export_date` = `data_through` when that is more than `export.fresh_within_days` (default 7) behind as_of, else as_of (data-contract B14); `synthetic` from the config, and `source: nightly-export`. Then it runs the contract check.
 
+**Stale feeds** (27 Nov 2026, `contract.schema.FRESHNESS`): the check also measures how far `mrp_pegging` (3 days), `mrp_moves` (7), `stock_projection` (3) and `risk_scores` (7) end before `export_date`. A feed past its limit, or empty, is a warning, not a failure: the night publishes, the log counts it as `stale_feeds` and `make contract-check` prints it (day counts only). Past 3 days the engine marks every event's stock `unknown_stale`.
+
 With `delay_events.source: store`, `delay_events` needs no view and is not read even when one is configured. The contract check then runs in the `events` step, once the table is written (§3a).
 
 **Read-only, enforced twice:**
