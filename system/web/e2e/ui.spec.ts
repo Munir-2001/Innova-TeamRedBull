@@ -256,6 +256,10 @@ test.describe("system/ui behind the login", () => {
     await expect(page.locator('tr[data-section="mismatched"]')).toHaveCount(4);
     await expect(page.locator('tr[data-section="mismatched"] li[data-field="quantity"]')).toContainText("→");
     expect(await violations(page)).toEqual([]);
+    // the suggested reply: the plan's why lines and the draft (fake provider: the template)
+    await page.locator('tr[data-section="mismatched"]').first().getByRole("button", { name: /Suggested reply/ }).click();
+    await expect(page.locator(".reply-why li").first()).toBeVisible();
+    await expect(page.getByTestId("reply-draft").getByRole("textbox", { name: "Draft text" })).toHaveValue(/Gentile fornitore|Dear supplier/);
     await tabs.getByRole("tab", { name: /Matched/ }).click();
     await expect(page.locator('tr[data-section="matched"]')).toHaveCount(1);
     await tabs.getByRole("tab", { name: /To check/ }).click();
