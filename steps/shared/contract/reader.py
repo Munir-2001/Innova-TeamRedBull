@@ -129,6 +129,18 @@ def _check_table(
         if dupes:
             problems.append(f"{spec.name}: {dupes} duplicated keys ({', '.join(spec.key)})")
     kinds = dict(spec.columns)
+    for column, kind in spec.columns:
+        if kind == cs.DATE and types.get(column) in cs.DUCKDB_TYPES[cs.DATE]:
+            q = _q(column)
+            outside = _scalar(
+                rel.filter(f"{q} < DATE '{cs.DATE_MIN}' OR {q} > DATE '{cs.DATE_MAX}'")
+                .aggregate("count(*)")
+            )
+            if outside:
+                problems.append(
+                    f"{spec.name}.{column}: {outside} dates outside {cs.DATE_MIN} .. {cs.DATE_MAX}"
+                    " (a placeholder for no date? send null)"
+                )
     for column in spec.nonnegative:
         # a wrong type is reported above; comparing it with 0 would fail on the cast
         if column in types and types[column] in cs.DUCKDB_TYPES[kinds[column]]:

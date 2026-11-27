@@ -7,6 +7,7 @@ column and the count, never a value."""
 import json
 import shutil
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 
 import pyarrow as pa
@@ -71,3 +72,24 @@ def _problems(copy: Path) -> tuple[str, ...]:
 def test_negative_quantities_are_reported(copy: Path, table: str, column: str) -> None:
     _rewrite(copy, table, _first(column, -5.0))
     assert f"{table}.{column}: 1 negative values" in _problems(copy)
+
+
+@pytest.mark.parametrize(
+    ("table", "column", "value"),
+    [
+        # 9999-12-31 crashed the run (date overflow in margin / accept_until / the links SQL)
+        ("delay_events", "new_date", "9999-12-31"),
+        ("po_lines", "d_original", "9999-12-31"),
+        ("production_orders", "d_original", "9999-12-31"),
+        ("customer_lines", "d_requested", "2999-12-31"),
+        ("po_lines", "d_order", "1899-12-30"),  # the other common "no date" (Excel / SQL Server)
+    ],
+)
+def test_placeholder_dates_are_reported(copy: Path, table: str, column: str, value: str) -> None:
+    _rewrite(copy, table, _first(column, date.fromisoformat(value)))
+    expected = f"{table}.{column}: 1 dates outside {cs.DATE_MIN} .. {cs.DATE_MAX}"
+    assert any(p.startswith(expected) for p in _problems(copy))
+
+
+def test_dates_inside_the_range_pass(package_dir: Path) -> None:
+    check_package(package_dir)
