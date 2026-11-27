@@ -226,6 +226,18 @@ class Settings(BaseSettings):
         description="The confirmations store (`<stores.root>/confirmations.duckdb` of the nightly) "
         "the Confirmations list reads, read-only and under the machine lock; empty = no list.",
     )
+    app_mode: Literal["replay", "live"] = Field(
+        default="replay",
+        description="What the UI says the data is: 'replay' (default, demos: a replay on an "
+        "export) or 'live' (the nightly's package: 'Live data, updated ...' and a warning when "
+        "it is stale).",
+    )
+    live_stale_workdays: int = Field(
+        default=1,
+        ge=0,
+        description="APP_MODE=live: the data is stale when its export day is more than this many "
+        "Italian working days before today (a night that failed keeps yesterday's package).",
+    )
     show_email_text: bool = Field(
         default=False,
         description="Show the email text (optional email_bodies table) in the event detail; "

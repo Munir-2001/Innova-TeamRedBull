@@ -5,6 +5,7 @@ decision write (one audit row) and the run cache. Assertions on counts, keys and
 import threading
 import time
 from collections.abc import Iterator
+from dataclasses import replace as dc_replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from innova_agent import db
 from innova_agent.api import events as events_api
 from innova_agent.api.localize import reason_text, trace_text
 from innova_agent.api.main import create_app
+from innova_agent.config import Settings
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
 from innova_agent.models import AuditLog
@@ -25,6 +27,7 @@ from innova_agent.pipeline.run import last_day_with_items, run_daily_triage
 from innova_agent.tools.context import DECISION_ACTION
 from steps.s03_po_line.groups import PLANNER_GROUPS, planner_group
 from steps.shared.data.contract_data import ContractData
+from steps.shared.workdays import add_working_days
 from tests.conftest import TEST_TOKEN
 
 ANCHOR = "2025-06-16"
@@ -124,6 +127,43 @@ def test_meta(client: TestClient) -> None:
     assert meta["risk"] == {"scored_by": "tuned_train_only", "selection": "top_k=50"}
     # the fixtures' last day still has open predicted lines: Today opens on it
     assert meta["last_day_with_items"] == meta["last_complete_day"]
+
+
+def test_meta_is_a_replay_unless_app_mode_is_live(
+    package_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for c in _client(package_dir, monkeypatch):
+        meta = get(c, "/ui/events-meta", as_of=None)
+        assert meta["mode"] == "replay" and meta["live"] is None
+    monkeypatch.setenv("APP_MODE", "live")
+    for c in _client(package_dir, monkeypatch):
+        live = get(c, "/ui/events-meta", as_of=None)["live"]
+        assert set(live) == {"updated_at", "age_workdays", "stale_feeds", "stale"}
+        # the fixtures' export lies in the past: many working days old, so stale
+        assert live["age_workdays"] > 1 and live["stale"] is True
+        assert all(":" not in feed for feed in live["stale_feeds"])
+
+
+@pytest.mark.parametrize(
+    ("age", "feeds", "limit", "stale"),
+    [(0, (), 1, False), (1, (), 1, False), (2, (), 1, True), (0, ("mrp_pegging: x",), 1, True)],
+)
+def test_live_status_rules(
+    package_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    age: int,
+    feeds: tuple[str, ...],
+    limit: int,
+    stale: bool,
+) -> None:
+    with ContractData(package_dir) as data:
+        today = add_working_days(data.export_date, age)
+        monkeypatch.setattr(events_api, "today_in_rome", lambda: today)
+        monkeypatch.setattr(data, "_package", dc_replace(data.package, stale=feeds))
+        settings = Settings(_env_file=None, live_stale_workdays=limit)
+        status = events_api._live_status(data, settings)
+    assert (status.age_workdays, status.stale) == (age, stale)
+    assert status.stale_feeds == tuple(f.split(":")[0] for f in feeds)
 
 
 def test_meta_default_day_is_the_last_day_with_items(
