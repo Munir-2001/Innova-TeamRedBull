@@ -21,7 +21,7 @@ import logging
 import threading
 from collections import OrderedDict
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -44,6 +44,7 @@ from innova_agent.api.events_schemas import (
     EventsResponse,
     GroupFilter,
     LinksResponse,
+    LiveStatus,
     MrpProposal,
     MrpResponse,
     RiskMeta,
@@ -74,9 +75,11 @@ from innova_agent.tools.context import (
 )
 from innova_agent.tools.models import ArrivalMode, ImpactLink, LogDecisionOutput
 from steps.s09_proposal.value import late_links
+from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import ContractError
 from steps.shared.data.contract_data import ContractData, open_data
 from steps.shared.llm.provider import build_provider
+from steps.shared.workdays import today_in_rome, working_days_between
 
 router = APIRouter(tags=["events"], dependencies=[Depends(require_internal_token)])
 log = logging.getLogger(__name__)
@@ -295,6 +298,29 @@ def events_meta(data: DataDep, settings: Annotated[Settings, Depends(get_setting
         tables=data.tables,
         risk=RiskMeta(scored_by=options.risk_scored_by, selection=options.risk_selection_text),
         sim_id=active_sim_id(settings),
+        mode=settings.app_mode,
+        live=_live_status(data, settings) if settings.app_mode == "live" else None,
+    )
+
+
+def _live_status(data: ContractData, settings: Settings) -> LiveStatus:
+    """How fresh the live package is: its age in Italian working days and the contract check's
+    stale feeds (`check_package`). A night that fails keeps yesterday's package, so a failed
+    update shows as age."""
+    package = data.package
+    written = package.manifest.get("generated_at")
+    if written:
+        updated_at = datetime.fromisoformat(str(written))
+    else:
+        mtime = (package.root / cs.MANIFEST).stat().st_mtime
+        updated_at = datetime.fromtimestamp(mtime, tz=UTC)
+    age = max(working_days_between(data.export_date, today_in_rome()), 0)
+    feeds = tuple(sorted({entry.split(":", 1)[0] for entry in package.stale}))
+    return LiveStatus(
+        updated_at=updated_at,
+        age_workdays=age,
+        stale_feeds=feeds,
+        stale=age > settings.live_stale_workdays or bool(feeds),
     )
 
 

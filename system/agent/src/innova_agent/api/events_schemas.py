@@ -246,6 +246,25 @@ class DayStatus(Out):
     )
 
 
+class LiveStatus(Out):
+    """APP_MODE=live: how fresh the package is. Counts and table names only."""
+
+    updated_at: datetime = Field(
+        description="when the package was written (its manifest's generated_at, else the "
+        "manifest file's time)"
+    )
+    age_workdays: int = Field(
+        description="Italian working days from export_date to today (Rome); 0 = today's export"
+    )
+    stale_feeds: tuple[str, ...] = Field(
+        default=(), description="feeds that end too long before export_date (table names only)"
+    )
+    stale: bool = Field(
+        description="age_workdays > LIVE_STALE_WORKDAYS (the last update failed or did not run) "
+        "or a stale feed"
+    )
+
+
 class EventsMeta(Out):
     export_date: date
     data_through: date | None = Field(
@@ -269,6 +288,10 @@ class EventsMeta(Out):
     sim_id: str | None = Field(
         default=None, description="simulation mode on (SIM_ROOT and SIM_ID): the simulation's id"
     )
+    mode: Literal["replay", "live"] = Field(
+        default="replay", description="APP_MODE: a replay on an export, or the live package"
+    )
+    live: LiveStatus | None = Field(default=None, description="APP_MODE=live only")
 
 
 class DecisionEntry(Out):
