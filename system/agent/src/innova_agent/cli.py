@@ -104,6 +104,8 @@ def _contract_check(args: argparse.Namespace) -> int:
     print(
         f"contract OK ({kind}): " + ", ".join(f"{k} {v:,}" for k, v in package.row_counts.items())
     )
+    for warning in (*package.warnings, *package.stale):  # names and counts only
+        print(f"warning: {warning}")
     return 0
 
 

@@ -36,6 +36,7 @@ class ContractPackage:
     tables: tuple[str, ...]  # tables present (optional ones may be missing)
     row_counts: dict[str, int]
     warnings: tuple[str, ...] = ()  # orphan links: reported, not fatal (real data may have some)
+    stale: tuple[str, ...] = ()  # feeds that end too long before export_date (`cs.FRESHNESS`)
 
     @property
     def synthetic(self) -> bool:
@@ -128,8 +129,39 @@ def _check_table(
         )
         if dupes:
             problems.append(f"{spec.name}: {dupes} duplicated keys ({', '.join(spec.key)})")
+    kinds = dict(spec.columns)
+    for column, kind in spec.columns:
+        if kind == cs.DATE and types.get(column) in cs.DUCKDB_TYPES[cs.DATE]:
+            q = _q(column)
+            outside = _scalar(
+                rel.filter(f"{q} < DATE '{cs.DATE_MIN}' OR {q} > DATE '{cs.DATE_MAX}'").aggregate(
+                    "count(*)"
+                )
+            )
+            if outside:
+                problems.append(
+                    f"{spec.name}.{column}: {outside} dates outside {cs.DATE_MIN} .. {cs.DATE_MAX}"
+                    " (a placeholder for no date? send null)"
+                )
+    for group in spec.required_any:
+        if all(c in types for c in group):
+            none = _scalar(
+                rel.filter(" AND ".join(f"{_q(c)} IS NULL" for c in group)).aggregate("count(*)")
+            )
+            if none:
+                problems.append(f"{spec.name}: {none} rows with none of ({', '.join(group)})")
+    parsers = [(c, f"TRY_CAST(left({_q(c)}, 10) AS DATE)", "a date") for c in spec.text_dates]
+    parsers += [(c, f"TRY_CAST({_q(c)} AS DOUBLE)", "a number") for c in spec.text_numbers]
+    for column, parsed, what in parsers:
+        if types.get(column) == "VARCHAR":
+            unparsed = _scalar(
+                rel.filter(f"{_q(column)} IS NOT NULL AND {parsed} IS NULL").aggregate("count(*)")
+            )
+            if unparsed:
+                problems.append(f"{spec.name}.{column}: {unparsed} values do not parse as {what}")
     for column in spec.nonnegative:
-        if column in types:
+        # a wrong type is reported above; comparing it with 0 would fail on the cast
+        if column in types and types[column] in cs.DUCKDB_TYPES[kinds[column]]:
             negative = _scalar(rel.filter(f"{_q(column)} < 0").aggregate("count(*)"))
             if negative:
                 problems.append(f"{spec.name}.{column}: {negative} negative values")
@@ -140,7 +172,10 @@ def _check_table(
         unknown = sorted(str(v) for v in values - allowed)
         if unknown:
             problems.append(f"{spec.name}.{column}: unknown values {unknown[:5]}")
-    return _scalar(rel.aggregate("count(*)"))
+    rows = _scalar(rel.aggregate("count(*)"))
+    if spec.nonempty and rows == 0:
+        problems.append(f"{spec.name}: no rows (a broken view or filter?)")
+    return rows
 
 
 def check_package(data_dir: Path) -> ContractPackage:
@@ -162,11 +197,12 @@ def check_package(data_dir: Path) -> ContractPackage:
             counts[spec.name] = _check_table(con, spec, path, problems)
             _check_count(spec.name, counts[spec.name], expected, problems)
         warnings = _orphans(con, root, counts) if not problems else []
+        stale = _stale(con, counts, manifest) if not problems else []
     if problems:
         raise ContractError(problems)
     return ContractPackage(
         root=root, manifest=manifest, tables=tuple(counts), row_counts=counts,
-        warnings=tuple(warnings),
+        warnings=tuple(warnings), stale=tuple(stale),
     )  # fmt: skip
 
 
@@ -206,6 +242,27 @@ def _orphans(con: duckdb.DuckDBPyConnection, root: Path, counts: dict[str, int])
         orphans = con.sql(sql).fetchall()[0][0]
         if orphans:
             out.append(f"{child} -> {parent}: {orphans} rows link to nothing")
+    return out
+
+
+def _stale(
+    con: duckdb.DuckDBPyConnection, counts: dict[str, int], manifest: dict[str, Any]
+) -> list[str]:
+    """Feeds present in the package whose latest day is more than their limit before
+    `export_date` (`cs.FRESHNESS`), or that are empty. Day counts only, never a date. The tables
+    were registered by `_orphans`."""
+    export_date = date.fromisoformat(str(manifest["export_date"]))
+    out = []
+    for name, latest_sql, max_days in cs.FRESHNESS:
+        if name not in counts:
+            continue
+        latest = con.sql(f"SELECT {latest_sql} FROM {name}").fetchall()[0][0]  # noqa: S608
+        if latest is None:
+            out.append(f"{name}: no rows (no {name} for the engine on any day)")
+            continue
+        behind = (export_date - latest).days
+        if behind > max_days:
+            out.append(f"{name}: ends {behind} days before export_date (limit {max_days})")
     return out
 
 

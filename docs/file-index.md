@@ -18,9 +18,9 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 10 · Planner decides](#step-10--planner-decides) | 61 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 104 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 101 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 102 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
-| [Docs and results](#docs-and-results) | 90 |
+| [Docs and results](#docs-and-results) | 91 |
 
 ## Step 01 · Email in
 
@@ -499,6 +499,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/tests/test_confirmations_lines_check.py`](../system/agent/tests/test_confirmations_lines_check.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_confirmations_long_answer.py`](../system/agent/tests/test_confirmations_long_answer.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_confirmations_values_check.py`](../system/agent/tests/test_confirmations_values_check.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_contract_live.py`](../system/agent/tests/test_contract_live.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_delay_events_builder.py`](../system/agent/tests/test_delay_events_builder.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_delay_value.py`](../system/agent/tests/test_delay_value.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_last_day_with_items.py`](../system/agent/tests/test_last_day_with_items.py) | pytest test or helper (generated test fixtures only) | — | — |
@@ -612,6 +613,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`docs/reference/evidence-sims.md`](../docs/reference/evidence-sims.md) | Living doc | — | — |
 | [`docs/reference/handoff-2026-10-30.md`](../docs/reference/handoff-2026-10-30.md) | Living doc | — | — |
 | [`docs/reference/label-score.md`](../docs/reference/label-score.md) | Living doc | — | — |
+| [`docs/reference/live-readiness.md`](../docs/reference/live-readiness.md) | Living doc | — | — |
 | [`docs/reference/nightly.md`](../docs/reference/nightly.md) | Living doc | — | — |
 | [`docs/reference/parity-kit.md`](../docs/reference/parity-kit.md) | Living doc | — | — |
 | [`docs/reference/pdf-attachments-report.md`](../docs/reference/pdf-attachments-report.md) | Living doc | — | — |
