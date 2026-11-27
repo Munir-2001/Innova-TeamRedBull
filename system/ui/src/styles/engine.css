@@ -873,3 +873,25 @@ a.sd-product .urgency-badge {
   color: var(--muted);
   font-size: 10px;
 }
+
+/* the mail listener's rows that arrived since the planner last looked */
+.new-mark {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--green-dark);
+  background: var(--green-soft);
+}
+th .new-mark {
+  margin-left: 6px;
+}
+.theme-dark .new-mark {
+  color: var(--d-accent);
+  background: var(--d-accent-soft);
+}

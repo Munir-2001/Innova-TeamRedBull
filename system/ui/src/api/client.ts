@@ -11,6 +11,7 @@ import { casesFrom, riskFrom, suppliersFrom } from "./adapt";
 import type { RiskOverview, SupplierCase, SupplierScore } from "./types";
 import type {
   AdminUsers,
+  ArrivalsResponse,
   AssignedUser,
   AssistantAnswer,
   ConfirmationReply,
@@ -175,6 +176,8 @@ export const api = {
   /** The kind and the language only; the reply text never leaves the browser. */
   confirmationReplyUse: (asOf: string, id: string, body: { kind: ReplyUse; language: Lang }) =>
     call<ReplyUseResponse>("POST", `/confirmations/${enc(id)}/reply-use`, { as_of: asOf }, body),
+  /** The mail listener's new delay and confirmation emails, for the "New" marks. */
+  arrivals: (asOf: string) => call<ArrivalsResponse>("GET", "/arrivals", { as_of: asOf }),
   sim: () => call<SimInfo>("GET", "/sim", {}),
   /** Admin and mrp_controller: one audit row by the signed-in user. */
   moveClock: (day: string) => call<{ day?: string }>("POST", "/sim/clock", {}, { day }),

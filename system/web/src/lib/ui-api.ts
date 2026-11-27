@@ -391,6 +391,11 @@ export async function getConfirmations({ url }: Ctx<Record<string, never>>) {
   return api.confirmations(await asOfOf(url));
 }
 
+/** The mail listener's arrivals of the day (email ids and times only), for the "New" marks. */
+export async function getArrivals({ url }: Ctx<Record<string, never>>) {
+  return api.arrivals(await asOfOf(url));
+}
+
 /** A listed confirmation's id: the mail store's email id, `:`, the document number. */
 export function isConfirmationId(id: string): boolean {
   return /^[A-Za-z0-9_.-]{1,80}:-?\d{1,4}$/.test(id);

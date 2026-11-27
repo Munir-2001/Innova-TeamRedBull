@@ -595,3 +595,15 @@ export type ConfirmationReply = z.infer<typeof ConfirmationReply>;
 export const REPLY_USES = ["reply_copied", "reply_opened", "reply_sent"] as const;
 export const ReplyUseResponse = z.object({ entry_id: z.number().int(), kind: z.enum(REPLY_USES) });
 export type ReplyUseResponse = z.infer<typeof ReplyUseResponse>;
+
+/** The mail listener's processed delay / confirmation emails, for the UI's "New" marks. */
+export const Arrival = z.object({
+  email_id: z.string(),
+  kind: z.enum(["delay", "confirmation"]),
+  received_at: z.string(),
+  sent_date: isoDate.nullable(),
+  n_events: z.number().int(),
+  n_documents: z.number().int(),
+});
+export const ArrivalsResponse = z.object({ as_of: isoDate, available: z.boolean(), items: z.array(Arrival) });
+export type ArrivalsResponse = z.infer<typeof ArrivalsResponse>;

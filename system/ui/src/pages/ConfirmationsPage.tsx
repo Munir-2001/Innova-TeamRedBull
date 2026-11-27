@@ -3,9 +3,11 @@ import { Fragment, useState } from "react";
 import { api } from "../api/client";
 import type { ConfirmationRow, ConfirmationSection, Lang } from "../api/engine";
 import { useLoad } from "../api/useLoad";
+import { useNewEmails } from "../api/useNewEmails";
 import { fill, fmtDay, fmtNum } from "../format";
 import { ui, type UiKey } from "../labels";
 import { Icon } from "../ui/Icon";
+import { NewMark } from "../ui/NewMark";
 import { ErrorState, Loading } from "../ui/States";
 import { ReplyPanel } from "./ConfirmationReply";
 import type { PageProps } from "./props";
@@ -72,6 +74,7 @@ function Differences({ row, lang }: { row: ConfirmationRow; lang: Lang }) {
 export function ConfirmationsPage({ me, lang, asOf, route, notify }: PageProps) {
   const t = ui[lang];
   const list = useLoad(`confirmations|${asOf}`, () => api.confirmations(asOf));
+  const isNew = useNewEmails("confirmations", asOf);
   const [chosen, setChosen] = useState<ConfirmationSection | null>(null);
   // the row whose suggested reply is open (one at a time: each opening runs the email agent)
   const [opened, setOpened] = useState<string | null>(null);
@@ -152,6 +155,8 @@ export function ConfirmationsPage({ me, lang, asOf, route, notify }: PageProps) 
                               <tr data-row={row.id} data-section={row.section}>
                                 <th scope="row">
                                   <strong>{row.po_number ?? "—"}</strong>
+                                  {/* the row id is `email_id:document` */}
+                                  {isNew(row.id.split(":")[0] ?? "") && <NewMark lang={lang} />}
                                 </th>
                                 <td>{row.supplier ?? "—"}</td>
                                 <td>{fmtDay(row.sent_date, lang)}</td>
