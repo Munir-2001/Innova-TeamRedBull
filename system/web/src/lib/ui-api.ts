@@ -297,6 +297,8 @@ export async function getMe({ user, request }: Ctx<Record<string, never>>) {
     synthetic: meta.synthetic,
     sim: sim ? { id: sim.sim_id, day: sim.day } : null,
     show_email_text: meta.show_email_text === true,
+    mode: meta.mode ?? "replay",
+    live: meta.live ?? null,
   };
 }
 

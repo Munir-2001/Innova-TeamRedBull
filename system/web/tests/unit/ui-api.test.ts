@@ -397,6 +397,8 @@ describe("/api/ui/me", () => {
       synthetic: true,
       sim: null,
       show_email_text: false,
+      mode: "replay",
+      live: null,
     });
   });
 
@@ -477,6 +479,15 @@ describe("screens by role: enforced on the data routes, not only hidden", () => 
     mocks.getApiUser.mockResolvedValue(ADMIN);
     mocks.api.assignments.mockResolvedValue({ users: [] });
     expect((await admin(get("/api/ui/admin/users"), noParams)).status).toBe(200);
+  });
+
+  it("passes the live mode and the data's freshness through", async () => {
+    const live = { updated_at: "2025-12-31T05:10:00+00:00", age_workdays: 3, stale_feeds: ["mrp_pegging"], stale: true };
+    mocks.api.eventsMeta.mockResolvedValue({ ...META, mode: "live", live });
+    const me = uiRoute({ name: "me" }, getMe);
+    const body = (await (await me(get("/api/ui/me"), noParams)).json()) as Record<string, unknown>;
+    expect(body.mode).toBe("live");
+    expect(body.live).toEqual(live);
   });
 
   it("/api/ui/me lists the screens and whether the clock moves", async () => {

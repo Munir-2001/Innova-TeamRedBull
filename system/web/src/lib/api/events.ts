@@ -131,6 +131,18 @@ export const EventsMeta = z.object({
   show_email_text: z.boolean().default(false),
   /** simulation mode on: the configured simulation's id (17 Nov 2026) */
   sim_id: z.string().nullable().optional(),
+  /** APP_MODE: a replay on an export (default) or the live package (27 Nov 2026) */
+  mode: z.enum(["replay", "live"]).default("replay"),
+  /** live mode only: when the package was written, its age in working days, stale feeds */
+  live: z
+    .object({
+      updated_at: z.string(),
+      age_workdays: z.number().int(),
+      stale_feeds: z.array(z.string()).default([]),
+      stale: z.boolean(),
+    })
+    .nullable()
+    .optional(),
 });
 export type EventsMeta = z.infer<typeof EventsMeta>;
 
