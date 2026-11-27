@@ -1638,3 +1638,8 @@ Each limit alone: overdue demand limit only, accept 696 → 698; overdue supply 
 - **Question:** which live-export defects should stop a night, and which only warn?
 - **Choice:** stop the night on data the engine would misread: dates outside 1900-2100 (placeholders crashed the run), negative quantities, Cyberplan / BOM text that does not parse, customer lines with neither `d_original` nor `d_requested`, and empty core tables. Only warn (`stale_feeds`) when `mrp_pegging` (> 3 days), `mrp_moves` (> 7), `stock_projection` (> 3) or `risk_scores` (> 7) end that long before `export_date`, or are empty.
 - **Why:** a failed night keeps yesterday's package, which is better than a wrong one. A late feed still leaves usable data: the engine falls back to the as-built links, unknown stock or no predicted lines. The real package passes every new check (`docs/reference/live-readiness.md` §3).
+
+## 2026-11-27 — Live data banner (`APP_MODE`)
+- **Question:** the UI said "Replay on the data export of {date}" on the live package too; how does it know, and when does it warn?
+- **Choice:** a setting `APP_MODE=replay|live`, default `replay` (demos unchanged). In live mode `/ui/events-meta` adds `live`: when the package was written (manifest `generated_at`, else the manifest file's time), its age in Italian working days from `export_date` to today (Rome), and the contract check's stale feeds (table names only). Stale = age > `LIVE_STALE_WORKDAYS` (default 1) or any stale feed. The nightly catalog is not read: a failed night keeps yesterday's package, so it shows as age.
+- **Why:** no new store access from the API, and the warning rests on facts the package already carries.
