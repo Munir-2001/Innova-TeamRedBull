@@ -6,7 +6,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 
 | Home | Files |
 |---|---|
-| [Step 01 · Email in](#step-01--email-in) | 13 |
+| [Step 01 · Email in](#step-01--email-in) | 22 |
 | [Step 02 · Delay event](#step-02--delay-event) | 23 |
 | [Step 03 · PO line](#step-03--po-line) | 21 |
 | [Step 04 · New date](#step-04--new-date) | 6 |
@@ -15,12 +15,12 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 07 · Customer orders](#step-07--customer-orders) | 6 |
 | [Step 08 · Supplier score](#step-08--supplier-score) | 15 |
 | [Step 09 · Proposal](#step-09--proposal) | 30 |
-| [Step 10 · Planner decides](#step-10--planner-decides) | 60 |
+| [Step 10 · Planner decides](#step-10--planner-decides) | 61 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
-| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 104 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 94 |
-| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 42 |
-| [Docs and results](#docs-and-results) | 88 |
+| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 107 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 98 |
+| [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 43 |
+| [Docs and results](#docs-and-results) | 89 |
 
 ## Step 01 · Email in
 
@@ -30,13 +30,22 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`steps/s01_email_in/__init__.py`](../steps/s01_email_in/__init__.py) | Step 1 file: page, walkthrough or pipeline code | — | `originals_cli.py`, `steps/s01_email_in/attachments.py`, `steps/s01_email_in/export.py` (+8) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s01_email_in/attachments.py`](../steps/s01_email_in/attachments.py) | Reads the text layer of PDF attachments (page limit, safe cleaning) | [`test_attachments.py`](../system/agent/tests/test_attachments.py) | `steps/confirmations/read.py`, `steps/s01_email_in/mailbox.py`, `steps/s01_email_in/triage.py` (+1) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s01_email_in/export.py`](../steps/s01_email_in/export.py) | Builds the contract package from read-only ERP and Cyberplan views | [`test_nightly_export.py`](../system/agent/tests/test_nightly_export.py) | `nightly/runner.py` · reached from: CLI `innova-agent` (make targets) |
+| [`steps/s01_email_in/listener_store.py`](../steps/s01_email_in/listener_store.py) | Step 1 file: page, walkthrough or pipeline code | — | `api/arrivals.py`, `listener/cli.py`, `listener/overlay.py` (+1) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/mail_store.py`](../steps/s01_email_in/mail_store.py) | Mail store: messages, id map, text and PDF text; insert-only, no addresses | [`test_mail_store.py`](../system/agent/tests/test_mail_store.py) | `listener/service.py`, `nightly/readings_import.py`, `nightly/simulate.py` (+4) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/mailbox.py`](../steps/s01_email_in/mailbox.py) | Reads new emails from an .mbox file or a maildir, read-only | — | `listener/service.py`, `nightly/readings_import.py`, `nightly/runner.py` (+4) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`steps/s01_email_in/migrations/listener/0001_listener.sql`](../steps/s01_email_in/migrations/listener/0001_listener.sql) | Step 1 file: page, walkthrough or pipeline code | — | — |
 | [`steps/s01_email_in/migrations/mail/0001_mail.sql`](../steps/s01_email_in/migrations/mail/0001_mail.sql) | Step 1 file: page, walkthrough or pipeline code | — | — |
 | [`steps/s01_email_in/package.py`](../steps/s01_email_in/package.py) | Writes, copies and updates a contract package (parquet + MANIFEST.json) | — | `confirmations_cli.py`, `fixtures/confirmations.py`, `nightly/runner.py` (+5) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/sender.py`](../steps/s01_email_in/sender.py) | Keys a sender by email domain or anonymised code, never the address | — | `nightly/link_replay.py`, `nightly/readings_import.py`, `steps/s01_email_in/mailbox.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`steps/s01_email_in/sources.py`](../steps/s01_email_in/sources.py) | Step 1 file: page, walkthrough or pipeline code | — | `listener/cli.py`, `listener/service.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/sqlguard.py`](../steps/s01_email_in/sqlguard.py) | Lets only a single SELECT / WITH reach the source database | — | `data_shell.py`, `nightly/runner.py`, `steps/s01_email_in/export.py` · reached from: CLI `innova-agent` (make targets) |
+| [`steps/s01_email_in/triage.py`](../steps/s01_email_in/triage.py) | Step 1 file: page, walkthrough or pipeline code | — | `listener/service.py` · reached from: CLI `innova-agent` (make targets) |
 | [`steps/s01_email_in/walkthrough.yaml`](../steps/s01_email_in/walkthrough.yaml) | Step 1 file: page, walkthrough or pipeline code | — | — |
+| [`system/agent/src/innova_agent/listener/__init__.py`](../system/agent/src/innova_agent/listener/__init__.py) | The mail listener: each new email processed as it arrives (innova-agent listen, the API overlay) | — | `api/events.py`, `listener/cli.py`, `listener/config.py` (+2) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/listener/cli.py`](../system/agent/src/innova_agent/listener/cli.py) | The mail listener: each new email processed as it arrives (innova-agent listen, the API overlay) | — | `cli.py` · reached from: CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/listener/config.py`](../system/agent/src/innova_agent/listener/config.py) | The mail listener: each new email processed as it arrives (innova-agent listen, the API overlay) | — | `listener/cli.py`, `listener/service.py` · reached from: CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/listener/overlay.py`](../system/agent/src/innova_agent/listener/overlay.py) | The mail listener: each new email processed as it arrives (innova-agent listen, the API overlay) | — | `api/arrivals.py`, `api/events.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/listener/service.py`](../system/agent/src/innova_agent/listener/service.py) | The mail listener: each new email processed as it arrives (innova-agent listen, the API overlay) | — | `listener/cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/tests/nightly_helpers.py`](../system/agent/tests/nightly_helpers.py) | Test helper: fake ERP source, fixture mbox, tiny risk model | — | — |
 | [`system/config/nightly.example.yaml`](../system/config/nightly.example.yaml) | Example config of the nightly jobs | — | — |
 
@@ -250,6 +259,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/src/app/api/ui/admin/users/[id]/role/route.ts`](../system/web/src/app/api/ui/admin/users/%5Bid%5D/role/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/admin/users/[id]/route.ts`](../system/web/src/app/api/ui/admin/users/%5Bid%5D/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/admin/users/route.ts`](../system/web/src/app/api/ui/admin/users/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/arrivals/route.ts`](../system/web/src/app/api/ui/arrivals/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/confirmations/[id]/reply-use/route.ts`](../system/web/src/app/api/ui/confirmations/%5Bid%5D/reply-use/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/confirmations/[id]/reply/route.ts`](../system/web/src/app/api/ui/confirmations/%5Bid%5D/reply/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/confirmations/route.ts`](../system/web/src/app/api/ui/confirmations/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
@@ -349,6 +359,8 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/ui/src/api/session.ts`](../system/ui/src/api/session.ts) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/api/types.ts`](../system/ui/src/api/types.ts) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/api/useLoad.ts`](../system/ui/src/api/useLoad.ts) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/api/useNewEmails.test.tsx`](../system/ui/src/api/useNewEmails.test.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/api/useNewEmails.ts`](../system/ui/src/api/useNewEmails.ts) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/components/Assistant.test.tsx`](../system/ui/src/components/Assistant.test.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/components/Assistant.tsx`](../system/ui/src/components/Assistant.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/components/AssistantAnswer.tsx`](../system/ui/src/components/AssistantAnswer.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
@@ -393,6 +405,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/ui/src/test/setup.ts`](../system/ui/src/test/setup.ts) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/ui/Badges.tsx`](../system/ui/src/ui/Badges.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/ui/Icon.tsx`](../system/ui/src/ui/Icon.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/ui/NewMark.tsx`](../system/ui/src/ui/NewMark.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/ui/SimBand.test.tsx`](../system/ui/src/ui/SimBand.test.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/ui/SimBand.tsx`](../system/ui/src/ui/SimBand.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/ui/States.test.tsx`](../system/ui/src/ui/States.test.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
@@ -446,6 +459,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/__init__.py`](../system/agent/src/innova_agent/__init__.py) | Package marker | — | `agents/analysis.py`, `agents/base.py`, `agents/email.py` (+123) · reached from: API app (uvicorn `innova_agent.api.main:app`), Alembic migrations, CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/agent/src/innova_agent/agents/__init__.py`](../system/agent/src/innova_agent/agents/__init__.py) | Package marker: the LLM agents layer | — | `agents/analysis.py`, `agents/base.py`, `agents/email.py` (+5) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/agent/src/innova_agent/api/__init__.py`](../system/agent/src/innova_agent/api/__init__.py) | Package marker | — | `api/access.py`, `api/admin.py`, `api/arrivals.py` (+19) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/api/arrivals.py`](../system/agent/src/innova_agent/api/arrivals.py) | HTTP endpoint of the agent API | — | `api/main.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/api/confirmations.py`](../system/agent/src/innova_agent/api/confirmations.py) | HTTP endpoint of the agent API | [`test_api_confirmations.py`](../system/agent/tests/test_api_confirmations.py) | `api/main.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/api/day_decisions.py`](../system/agent/src/innova_agent/api/day_decisions.py) | HTTP endpoint of the agent API | — | `api/main.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/api/deps.py`](../system/agent/src/innova_agent/api/deps.py) | Shared dependencies: DB session, internal-token check | — | `api/access.py`, `api/admin.py`, `api/arrivals.py` (+13) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
@@ -498,6 +512,8 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/tests/test_last_day_with_items.py`](../system/agent/tests/test_last_day_with_items.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_link_levels.py`](../system/agent/tests/test_link_levels.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_linking_config.py`](../system/agent/tests/test_linking_config.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_listener.py`](../system/agent/tests/test_listener.py) | pytest test or helper (generated test fixtures only) | — | — |
+| [`system/agent/tests/test_listener_triage.py`](../system/agent/tests/test_listener_triage.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_planner_groups.py`](../system/agent/tests/test_planner_groups.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_rule_links.py`](../system/agent/tests/test_rule_links.py) | pytest test or helper (generated test fixtures only) | — | — |
 | [`system/agent/tests/test_sender_key.py`](../system/agent/tests/test_sender_key.py) | pytest test or helper (generated test fixtures only) | — | — |
@@ -525,6 +541,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/tests/unit/api-client-timeout.test.ts`](../system/web/tests/unit/api-client-timeout.test.ts) | Vitest unit test or setup | — | — |
 | [`system/web/tests/unit/server-only-stub.ts`](../system/web/tests/unit/server-only-stub.ts) | Stub for server-only imports in unit tests | — | — |
 | [`system/web/tests/unit/setup.ts`](../system/web/tests/unit/setup.ts) | Vitest setup | — | — |
+| [`system/web/tests/unit/ui-arrivals.test.ts`](../system/web/tests/unit/ui-arrivals.test.ts) | Vitest unit test or setup | — | — |
 
 ## Run and deploy (Makefile, Docker, infra, tooling config)
 
@@ -556,6 +573,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/nightly/runner.py`](../system/agent/src/innova_agent/nightly/runner.py) | Runs export, extract, score and analytics in order; switches current only if all pass | [`test_nightly_runner.py`](../system/agent/tests/test_nightly_runner.py), [`test_nightly_stores.py`](../system/agent/tests/test_nightly_stores.py) | `nightly/cli.py`, `nightly/simulate.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/uv.lock`](../system/agent/uv.lock) | Locked Python dependency versions (uv) | — | — |
 | [`system/infra/docker/README.md`](../system/infra/docker/README.md) | Docker stack and Postgres setup | — | — |
+| [`system/infra/docker/compose.listener.yaml`](../system/infra/docker/compose.listener.yaml) | Docker stack and Postgres setup | — | — |
 | [`system/infra/docker/compose.yaml`](../system/infra/docker/compose.yaml) | Docker stack and Postgres setup | — | — |
 | [`system/infra/postgres/01-test-db.sql`](../system/infra/postgres/01-test-db.sql) | Docker stack and Postgres setup | — | — |
 | [`system/silver/export_results.py`](../system/silver/export_results.py) | Script that runs on the silver Mac (aggregates only) | [`test_export_results.py`](../system/agent/tests/test_export_results.py) | — |
@@ -597,6 +615,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`docs/reference/evidence-sims.md`](../docs/reference/evidence-sims.md) | Living doc | — | — |
 | [`docs/reference/handoff-2026-10-30.md`](../docs/reference/handoff-2026-10-30.md) | Living doc | — | — |
 | [`docs/reference/label-score.md`](../docs/reference/label-score.md) | Living doc | — | — |
+| [`docs/reference/mail-listener.md`](../docs/reference/mail-listener.md) | Living doc | — | — |
 | [`docs/reference/nightly.md`](../docs/reference/nightly.md) | Living doc | — | — |
 | [`docs/reference/parity-kit.md`](../docs/reference/parity-kit.md) | Living doc | — | — |
 | [`docs/reference/pdf-attachments-report.md`](../docs/reference/pdf-attachments-report.md) | Living doc | — | — |
