@@ -485,3 +485,8 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 - `linking.misfiled_dates` (on): `reading_fixes.misfiled_new_date` + the builder's guard (`delay_events._after_promise`): a supplier's "solicitation" line with only a future old date takes it as the new date when confirmed and after the linked line's current promise.
 - Dev set correct events 30 → 31 of 41 (v4item readings); planner cases 10 → 10 of 19 (new engine defaults, stock on); live events +7 (9 added, 2 moved).
 - Tests: `test_linking_fixes.py` (unit table for the move; builder table: moved, setting off, not written, equal / before the original, before an earlier promise, own domain; invented codes).
+
+## Load lines (27 Nov 2026, branch `feat/linking-fixes`)
+- `linking.load_lines` (off) in `delay_events._load_lines`: a line event whose quantity equals the item's open total on its order links every such line; splits spread with a per-line cap.
+- Dev set 31 → 31 of 41; planner cases 10 → 10 of 19 (case 13.0 linked on both lines, engine still accept); live +27 events when on.
+- Tests: `test_linking_fixes.py` (load, setting off, quantity not the load, received line, split spread, single-line caps; invented codes).
