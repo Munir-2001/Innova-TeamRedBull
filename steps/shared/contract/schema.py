@@ -38,6 +38,13 @@ DUCKDB_TYPES: dict[pa.DataType, frozenset[str]] = {
 
 PO_KEY = ("a", "s", "n", "r")
 
+# Every DATE column must fall in this range. ERP views often fill "no date" with a placeholder
+# (9999-12-31): the engine adds days to the dates it reads, and near the end of the calendar
+# that overflows in the middle of a run (27 Nov 2026, docs/reference/live-readiness.md). The real
+# export's latest date is in 2090 (an end-state column), its earliest in 2023.
+DATE_MIN = "1900-01-01"
+DATE_MAX = "2100-12-31"
+
 
 @dataclass(frozen=True)
 class TableSpec:
@@ -49,6 +56,17 @@ class TableSpec:
     optional: bool = False  # the package may leave this table out
     optional_columns: tuple[str, ...] = ()  # may be missing from the file: read as all null
     nonnegative: tuple[str, ...] = ()  # numeric columns that must be >= 0 when not null
+    # VARCHAR columns the engine parses (Cyberplan and BOM stay text, as exported): a value that
+    # does not parse is read as null and the row silently drops out of the join, so every
+    # non-null value must parse. Dates: `TRY_CAST(left(x, 10) AS DATE)`; numbers: `TRY_CAST(x AS
+    # DOUBLE)` (a decimal comma does not parse).
+    text_dates: tuple[str, ...] = ()
+    text_numbers: tuple[str, ...] = ()
+    # groups of columns of which each row needs at least one not null (the engine coalesces them)
+    required_any: tuple[tuple[str, ...], ...] = ()
+    # the ERP master and order tables are never empty in a real export: an empty one means the
+    # view or its filter broke, and the engine would run on it and find no demand at all
+    nonempty: bool = False
 
     @property
     def schema(self) -> pa.Schema:
@@ -185,6 +203,7 @@ DELAY_EVENTS = TableSpec(
         "match_confidence",
         "qty_used",
     ),
+    nonnegative=("qty_used",),
     enums={
         "event_type": EVENT_TYPES,
         "selection_reason": frozenset(
@@ -216,6 +235,7 @@ DELAY_EVENTS = TableSpec(
 
 PO_LINES = TableSpec(
     name="po_lines",
+    nonempty=True,
     columns=(
         ("order_code", STR),
         *_cols("a s n r supplier supplier_group item warehouse"),
@@ -232,10 +252,12 @@ PO_LINES = TableSpec(
     key=PO_KEY,
     required=("supplier", "supplier_group", "item", "qty", "d_order", "d_original"),
     enums={"closed_flag": YES_NO},
+    nonnegative=("qty",),
 )
 
 PRODUCTION_ORDERS = TableSpec(
     name="production_orders",
+    nonempty=True,
     columns=(
         ("order_code", STR),
         *_cols("a s n r account"),
@@ -253,10 +275,12 @@ PRODUCTION_ORDERS = TableSpec(
     key=PO_KEY,
     required=("item", "qty", "d_order", "d_original"),
     enums={"closed_flag": YES_NO},
+    nonnegative=("qty",),
 )
 
 PRODUCTION_COMPONENTS = TableSpec(
     name="production_components",
+    nonempty=True,
     columns=(
         *_cols("a s n r production_order component"),
         ("qty_required", F64),
@@ -266,10 +290,12 @@ PRODUCTION_COMPONENTS = TableSpec(
     ),
     key=PO_KEY,
     required=("production_order", "component", "qty_required", "d_needed"),
+    nonnegative=("qty_required",),
 )
 
 CUSTOMER_LINES = TableSpec(
     name="customer_lines",
+    nonempty=True,
     columns=(
         *_cols("order_code a s n r customer item warehouse"),
         *_cols("qty price line_value", F64),
@@ -291,6 +317,10 @@ CUSTOMER_LINES = TableSpec(
     key=PO_KEY,
     required=("customer", "item", "qty", "d_order"),
     enums={"closed_flag": YES_NO},
+    nonnegative=("qty",),
+    # customer due = coalesce(d_original, d_requested): a line with neither has no due date and
+    # left the engine's BOM demand and slack without a word
+    required_any=(("d_original", "d_requested"),),
 )
 
 PROD_TO_CUSTOMER = TableSpec(
@@ -317,6 +347,8 @@ MRP_PEGGING = TableSpec(
     key=("ID",),
     required=("ITEM_CODE", "M_B", "QTY", "DUEDATE", "EXPDATE"),
     enums={"M_B": frozenset({"M", "D", "X"})},
+    text_dates=("STDATE", "DUEDATE", "EXPDATE"),
+    text_numbers=("QTY",),
 )
 
 MRP_MOVES = TableSpec(
@@ -324,12 +356,15 @@ MRP_MOVES = TableSpec(
     columns=_cols("ID CODE CORDER ITEM_CODE QTY STDATE DUEDATE EXPDATE"),
     key=("ID",),
     required=("CODE", "ITEM_CODE", "QTY", "DUEDATE", "EXPDATE"),
+    text_dates=("STDATE", "DUEDATE", "EXPDATE"),
+    text_numbers=("QTY",),
 )
 
 # ar_famprod (product family, artico.ar_famprod; 3 Nov 2026, #7) is optional: the time terms
 # (`time_terms`) are per family of the produced item. Missing column = no family known (T2 = 0).
 ITEM_MASTER = TableSpec(
     name="item_master",
+    nonempty=True,
     columns=_cols(
         "ar_codart ar_coddb ar_tipo ar_makebuy ar_forn ar_forn2 ar_codappr ar_unmis ar_famprod"
     ),
@@ -339,6 +374,7 @@ ITEM_MASTER = TableSpec(
 
 BOM_HEADER = TableSpec(
     name="bom_header",
+    nonempty=True,
     columns=_cols("db_coddb db_fantasma db_verscorr"),
     key=("db_coddb",),
     enums={"db_fantasma": frozenset({"S", "N"})},
@@ -348,10 +384,13 @@ BOM_HEADER = TableSpec(
 # BOM with the same validity (110 groups, #20) and the reference engine reads every row.
 BOM_LINE = TableSpec(
     name="bom_line",
+    nonempty=True,
     columns=_cols(
         "md_coddb md_riga md_codfigli md_quant md_unmis md_sfrido md_dtinval md_dtfival md_ritardo"
     ),
     key=("md_coddb", "md_codfigli", "md_dtinval", "md_riga"),
+    text_dates=("md_dtinval", "md_dtfival"),
+    text_numbers=("md_quant",),
 )
 
 # App side (contract Part B4): not exported by silver yet; absent = stock-unknown mode.
@@ -464,6 +503,19 @@ TABLES: tuple[TableSpec, ...] = (
     EMAIL_BODIES,
 )
 BY_NAME = {t.name: t for t in TABLES}
+
+# Freshness (27 Nov 2026, live): the latest day each feed reaches, as SQL on the table, and how
+# many days before the manifest's `export_date` it may end. Later = a warning, never a failure:
+# the night still publishes, but the log and `make contract-check` say which feed is behind (a
+# Cyberplan export that stopped, a stock snapshot from before a long weekend, no risk list this
+# week). The stock limit matches the engine's default STOCK_MAX_AGE_DAYS (3): past it, every
+# event's stock is `unknown_stale`.
+FRESHNESS: tuple[tuple[str, str, int], ...] = (
+    ("mrp_pegging", "max(TRY_CAST(left(EXPDATE, 10) AS DATE))", 3),
+    ("mrp_moves", "max(TRY_CAST(left(EXPDATE, 10) AS DATE))", 7),  # changes only: quiet days
+    ("stock_projection", "max(day)", 3),
+    ("risk_scores", "max(as_of)", 7),
+)
 
 # Links checked for orphans (child table, columns, parent table, columns). Components join the
 # production order on its header (a, s, n): the component `r` is the component line, not the

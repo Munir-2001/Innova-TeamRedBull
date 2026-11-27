@@ -41,7 +41,7 @@ A JSON object with exactly these fields (other fields are ignored):
 2. Every non-optional table file present.
 3. Every listed column present with the listed type (an `optional column` may be absent: it is read as all null).
 4. Key columns not null, unique together; required columns not null.
-5. Enum columns hold only the allowed values; `>= 0` columns hold no negative value.
+5. Enum columns hold only the allowed values; `>= 0` columns hold no negative value; every DATE lies in 1900-01-01 .. 2100-12-31 (send null, not a placeholder); every non-null `date text` value parses as `TRY_CAST(left(x, 10) AS DATE)` (ISO `YYYY-MM-DD`, a time may follow) and every `number text` value as a DOUBLE (decimal point, no comma).
 6. Row count of each table equals `row_counts[table]`.
 7. Links below: rows whose parent is missing are reported as warnings (not fatal).
 
@@ -132,7 +132,7 @@ File `contract/delay_events.parquet`. Key: (email_id, line_no, a, s, n, r).
 | actual_minus_new_date | BIGINT |  |  |
 | qty_above_po | BOOLEAN |  |  |
 | qty_scope | VARCHAR |  | line, mismatch, none, not_in_text, number_format_fix, open_total, order_line, po_item_total |
-| qty_used | DOUBLE | required |  |
+| qty_used | DOUBLE | required, >= 0 |  |
 
 ## po_lines
 
@@ -149,7 +149,7 @@ File `contract/po_lines.parquet`. Key: (a, s, n, r).
 | supplier_group | VARCHAR | required |  |
 | item | VARCHAR | required |  |
 | warehouse | VARCHAR |  |  |
-| qty | DOUBLE | required |  |
+| qty | DOUBLE | required, >= 0 |  |
 | price | DOUBLE |  |  |
 | line_value | DOUBLE |  |  |
 | closed_flag | VARCHAR |  | C, S |
@@ -173,6 +173,8 @@ File `contract/po_lines.parquet`. Key: (a, s, n, r).
 | partial_delivery | BOOLEAN |  |  |
 | short_quantity | BOOLEAN |  |  |
 
+Never empty: a real export always has rows here.
+
 ## production_orders
 
 File `contract/production_orders.parquet`. Key: (a, s, n, r).
@@ -188,7 +190,7 @@ File `contract/production_orders.parquet`. Key: (a, s, n, r).
 | subcontracted | BOOLEAN |  |  |
 | item | VARCHAR | required |  |
 | warehouse | VARCHAR |  |  |
-| qty | DOUBLE | required |  |
+| qty | DOUBLE | required, >= 0 |  |
 | closed_flag | VARCHAR |  | C, S |
 | d_order | DATE | required |  |
 | d_plan_start | DATE |  |  |
@@ -203,6 +205,8 @@ File `contract/production_orders.parquet`. Key: (a, s, n, r).
 | late_vs_original | BOOLEAN |  |  |
 | date_changed | BOOLEAN |  |  |
 
+Never empty: a real export always has rows here.
+
 ## production_components
 
 File `contract/production_components.parquet`. Key: (a, s, n, r).
@@ -215,12 +219,14 @@ File `contract/production_components.parquet`. Key: (a, s, n, r).
 | r | VARCHAR | key |  |
 | production_order | VARCHAR | required |  |
 | component | VARCHAR | required |  |
-| qty_required | DOUBLE | required |  |
+| qty_required | DOUBLE | required, >= 0 |  |
 | d_needed | DATE | required |  |
 | d_first_issue | DATE |  |  |
 | d_issued | DATE |  |  |
 | qty_issued | DOUBLE |  |  |
 | days_issue_vs_needed | BIGINT |  |  |
+
+Never empty: a real export always has rows here.
 
 ## customer_lines
 
@@ -236,7 +242,7 @@ File `contract/customer_lines.parquet`. Key: (a, s, n, r).
 | customer | VARCHAR | required |  |
 | item | VARCHAR | required |  |
 | warehouse | VARCHAR |  |  |
-| qty | DOUBLE | required |  |
+| qty | DOUBLE | required, >= 0 |  |
 | price | DOUBLE |  |  |
 | line_value | DOUBLE |  |  |
 | closed_flag | VARCHAR |  | C, S |
@@ -260,6 +266,10 @@ File `contract/customer_lines.parquet`. Key: (a, s, n, r).
 | date_changed | BOOLEAN |  |  |
 | date_pushed_out | BOOLEAN |  |  |
 | partial_delivery | BOOLEAN |  |  |
+
+Never empty: a real export always has rows here.
+
+Each row needs at least one of (d_original, d_requested) not null.
 
 ## prod_to_customer
 
@@ -302,10 +312,10 @@ File `contract/mrp_pegging.parquet`. Key: (ID).
 | CORDER | VARCHAR |  |  |
 | ITEM_CODE | VARCHAR | required |  |
 | M_B | VARCHAR | required | D, M, X |
-| QTY | VARCHAR | required |  |
-| STDATE | VARCHAR |  |  |
-| DUEDATE | VARCHAR | required |  |
-| EXPDATE | VARCHAR | required |  |
+| QTY | VARCHAR | required, number text |  |
+| STDATE | VARCHAR | date text |  |
+| DUEDATE | VARCHAR | required, date text |  |
+| EXPDATE | VARCHAR | required, date text |  |
 
 ## mrp_moves
 
@@ -317,10 +327,10 @@ File `contract/mrp_moves.parquet`. Key: (ID).
 | CODE | VARCHAR | required |  |
 | CORDER | VARCHAR |  |  |
 | ITEM_CODE | VARCHAR | required |  |
-| QTY | VARCHAR | required |  |
-| STDATE | VARCHAR |  |  |
-| DUEDATE | VARCHAR | required |  |
-| EXPDATE | VARCHAR | required |  |
+| QTY | VARCHAR | required, number text |  |
+| STDATE | VARCHAR | date text |  |
+| DUEDATE | VARCHAR | required, date text |  |
+| EXPDATE | VARCHAR | required, date text |  |
 
 ## item_master
 
@@ -338,6 +348,8 @@ File `contract/item_master.parquet`. Key: (ar_codart).
 | ar_unmis | VARCHAR |  |  |
 | ar_famprod | VARCHAR | optional column |  |
 
+Never empty: a real export always has rows here.
+
 ## bom_header
 
 File `contract/bom_header.parquet`. Key: (db_coddb).
@@ -348,6 +360,8 @@ File `contract/bom_header.parquet`. Key: (db_coddb).
 | db_fantasma | VARCHAR |  | N, S |
 | db_verscorr | VARCHAR |  |  |
 
+Never empty: a real export always has rows here.
+
 ## bom_line
 
 File `contract/bom_line.parquet`. Key: (md_coddb, md_codfigli, md_dtinval, md_riga).
@@ -357,12 +371,14 @@ File `contract/bom_line.parquet`. Key: (md_coddb, md_codfigli, md_dtinval, md_ri
 | md_coddb | VARCHAR | key |  |
 | md_riga | VARCHAR | key |  |
 | md_codfigli | VARCHAR | key |  |
-| md_quant | VARCHAR |  |  |
+| md_quant | VARCHAR | number text |  |
 | md_unmis | VARCHAR |  |  |
 | md_sfrido | VARCHAR |  |  |
-| md_dtinval | VARCHAR | key |  |
-| md_dtfival | VARCHAR |  |  |
+| md_dtinval | VARCHAR | key, date text |  |
+| md_dtfival | VARCHAR | date text |  |
 | md_ritardo | VARCHAR |  |  |
+
+Never empty: a real export always has rows here.
 
 ## stock_projection
 

@@ -1633,3 +1633,8 @@ The 2025 events are the same on both packages (317 of 318 identical; one differs
 | stock known / usable stock > 0 | 809 / 518 | 809 / 525 |
 
 Each limit alone: overdue demand limit only, accept 696 → 698; overdue supply limit only, accept 696 → 693 (with both, 693: the dropped supply outweighs the freed stock). Stock notes unchanged (no event is stale on historic as_of). Today mode (as_of = 31/12/2025): 1,242 open PO lines (not closed, not fully received, ordered by then): 21 not yet due, 174 up to 60 days past their date, 1,047 more than 60 days past (no longer counted). Planner cases v3 (`v4i_br`, new defaults, stock on, supply limit 60): 9/19, unchanged.
+
+## 2026-11-27 — Live export: the contract check fails loudly, stale feeds only warn
+- **Question:** which live-export defects should stop a night, and which only warn?
+- **Choice:** stop the night on data the engine would misread: dates outside 1900-2100 (placeholders crashed the run), negative quantities, Cyberplan / BOM text that does not parse, customer lines with neither `d_original` nor `d_requested`, and empty core tables. Only warn (`stale_feeds`) when `mrp_pegging` (> 3 days), `mrp_moves` (> 7), `stock_projection` (> 3) or `risk_scores` (> 7) end that long before `export_date`, or are empty.
+- **Why:** a failed night keeps yesterday's package, which is better than a wrong one. A late feed still leaves usable data: the engine falls back to the as-built links, unknown stock or no predicted lines. The real package passes every new check (`docs/reference/live-readiness.md` §3).

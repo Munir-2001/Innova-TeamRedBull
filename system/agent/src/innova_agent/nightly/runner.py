@@ -563,6 +563,7 @@ def _prepare(
         return {
             **result.counts,
             "orphan_warnings": len(result.warnings),
+            "stale_feeds": len(result.stale),
             "risk_carried": carried,
             **dates,
         }
