@@ -17,6 +17,7 @@ from innova_agent.evidence.value import (
     Costs,
     CostsError,
     Workload,
+    costs_label,
     load_costs,
     parse_costs,
     value_for,
@@ -207,6 +208,32 @@ def test_costs_example_file_loads(tmp_path: Path) -> None:
     broken.write_text("planner_hourly_eur: 40\n", encoding="utf-8")
     with pytest.raises(CostsError, match="missing: minutes_per_alert_review"):
         load_costs(broken)
+    assert load_costs(example).is_placeholder
+
+
+@pytest.mark.parametrize(
+    ("source", "placeholder", "label_part"),
+    [
+        (None, True, "PLACEHOLDER costs, not Innova figures"),  # no source: placeholder by default
+        ("placeholder", True, "PLACEHOLDER costs, not Innova figures"),
+        (" Placeholder ", True, "PLACEHOLDER costs, not Innova figures"),
+        ("Innova, 2026-12-01", False, "costs.yaml: source Innova, 2026-12-01"),
+    ],
+)
+def test_costs_source_marks_placeholders(
+    source: str | None, placeholder: bool, label_part: str
+) -> None:
+    raw = COSTS if source is None else {**COSTS, "source": source}
+    costs = parse_costs(raw)
+    assert costs.is_placeholder is placeholder
+    assert label_part in costs_label(costs, "costs.yaml")
+    assert ("PLACEHOLDER" in costs_label(costs, "costs.yaml")) is placeholder
+
+
+@pytest.mark.parametrize("bad", ["", "  ", 7, True])
+def test_costs_rejects_a_bad_source(bad: object) -> None:
+    with pytest.raises(CostsError, match="source"):
+        parse_costs({**COSTS, "source": bad})
 
 
 # ---- CLI -----------------------------------------------------------------------------------------
@@ -264,6 +291,8 @@ def test_cli_writes_aggregates_only(
     assert csv.splitlines()[0] == ",".join(CSV_HEADER) and len(csv.splitlines()) > 2
     leaked = [c for c in _codes(package_dir) if c in md or c in csv]
     assert leaked == []
+    if command == "value":  # a costs file without a source is reported as placeholder costs
+        assert "PLACEHOLDER costs, not Innova figures" in md
 
 
 def test_cli_value_refuses_a_bad_costs_file(package_dir: Path, tmp_path: Path) -> None:

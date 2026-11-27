@@ -30,6 +30,7 @@ inheritance, needs earlier emails: S6), silver's typed list of intermediary tags
 from the sender map, S4, as `is_forwarder`) and the item codes silver lists next to a link.
 """
 
+import hashlib
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -73,6 +74,11 @@ _RE_WORD_NUMBER = re.compile(
 _WHITESPACE = re.compile(r"\s+")
 
 PRIORITY = {"order_number_date": 1, "po_yy_format": 2, "order_word_number": 3}
+
+Scan = tuple[list[tuple[str, ...]], list[tuple[str, ...]], list[str]]
+"""What the three patterns find in a text: (number + date), (YY/N), (order word + number)."""
+SCAN_MEMO_SIZE = 100_000
+_scans: dict[tuple[bytes, frozenset[int]], Scan] = {}
 
 
 @dataclass(frozen=True)
@@ -149,6 +155,31 @@ def _mine(orders: Iterable[_Order], accounts: frozenset[str]) -> list[_Order]:
     return [o for o in orders if o.suppliers & accounts]
 
 
+def _scan(text: str, chars: int, years: frozenset[int]) -> Scan:
+    """The pattern matches of the text's head, memoised per (text, years): the same email is
+    read again on every later day of a store simulation (each day rebuilds the delay events from
+    all mail sent by then), and the regexes were about half of that. Keyed by the head's sha256,
+    not the text, so the memo stays small; it is cleared when full. Copies are returned."""
+    head = text[:chars]
+    key = (hashlib.sha256(head.encode("utf-8", "surrogatepass")).digest(), years)
+    found = _scans.get(key)
+    if found is None:
+        # whitespace runs become one space after the cut: the patterns' adjacent `\s*` backtrack
+        # cubically on a long run (order word + 1,600 whitespace characters: 17 s); one space
+        # reads the same as any run for every pattern here
+        flat = _WHITESPACE.sub(" ", head)
+        yy_n = _yy_n_pattern(years)
+        found = (
+            _RE_NUMBER_DATE.findall(flat),
+            yy_n.findall(flat) if yy_n else [],
+            _RE_WORD_NUMBER.findall(flat),
+        )
+        if len(_scans) >= SCAN_MEMO_SIZE:
+            _scans.clear()
+        _scans[key] = found
+    return list(found[0]), list(found[1]), list(found[2])
+
+
 def rule_links(
     text: str,
     sent: date,
@@ -164,10 +195,7 @@ def rule_links(
     accounts are ignored, since it writes about other suppliers' orders."""
     if mode not in ("strict", "silver"):
         raise ValueError(f"unknown mode {mode!r}")
-    # whitespace runs become one space after the cut: the patterns' adjacent `\s*` backtrack
-    # cubically on a long run (order word + 1,600 whitespace characters: 17 s); one space
-    # reads the same as any run for every pattern here
-    text = _WHITESPACE.sub(" ", text[: cfg.rule_text_chars])
+    number_dates, yy_numbers, word_numbers = _scan(text, cfg.rule_text_chars, index.years)
     own = None if is_forwarder or not accounts else accounts
     found: dict[tuple[str, str, str], tuple[int, str, str]] = {}
 
@@ -176,7 +204,7 @@ def rule_links(
         if key not in found or found[key][0] > prio:
             found[key] = (prio, method, confidence)
 
-    for number, day, month, year_text in _RE_NUMBER_DATE.findall(text):
+    for number, day, month, year_text in number_dates:
         year = int(year_text)
         year += 2000 if year < 100 else 0
         try:
@@ -189,8 +217,7 @@ def rule_links(
             ):
                 add(order, "order_number_date", "high")
 
-    yy_n = _yy_n_pattern(index.years)
-    for yy, number in yy_n.findall(text) if yy_n else ():
+    for yy, number in yy_numbers:
         orders = [
             o for o in _orders(index, 2000 + int(yy), int(number)) if _in_window(o, sent, cfg, mode)
         ]
@@ -201,7 +228,7 @@ def rule_links(
         elif len(orders) == 1:
             add(orders[0], "po_yy_format", "medium")
 
-    for number in _RE_WORD_NUMBER.findall(text):
+    for number in word_numbers:
         orders = [
             o
             for year in (sent.year, sent.year - 1, sent.year + 1)

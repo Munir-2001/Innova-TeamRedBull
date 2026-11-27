@@ -77,6 +77,10 @@ extract:
   #                       #   read_pdfs; a longer prompt is cut silently
   # readings: legacy      # legacy = extraction/extract.duckdb; v2 = mail + readings stores
   #                       #   under stores.root (needs stores.root)
+  # thread_context:       # #57: read again, with the thread's stored readings and first message,
+  #   enabled: false      #   the emails whose first reading has no order / item or does not link.
+  #   model: <haiku>      #   Haiku only, through the cloud guard (agent intake); needs readings: v2
+  #                       #   and a bound (limit or since). A refused guard skips this pass only.
   # Email line -> PO line linking. Defaults are silver's measured values; omit to keep them.
   linking:
     candidate_window_days: 30

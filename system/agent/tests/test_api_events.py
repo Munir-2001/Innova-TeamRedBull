@@ -2,6 +2,8 @@
 equal the daily run, filters, modes, detail and links, no truth column and no email text, the
 decision write (one audit row) and the run cache. Assertions on counts, keys and dates only."""
 
+import threading
+import time
 from collections.abc import Iterator
 from datetime import date, timedelta
 from pathlib import Path
@@ -466,10 +468,83 @@ def test_warm_up_without_a_package_does_nothing(
 def test_api_start_warms_up_in_the_background(
     package_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import threading
 
     started = threading.Event()
     monkeypatch.setattr(events_api, "warm_up", lambda _settings: started.set())
     for c in _client(package_dir, monkeypatch):
         with c:  # the lifespan runs on enter
             assert started.wait(5)
+
+
+# ---------------------------------------------------------------- day status (#51 runtime)
+def _status(client: TestClient, as_of: str = ANCHOR, **params: Any) -> str:
+    body = get(client, "/ui/day-status", as_of=as_of, **params)
+    assert body["as_of"] == as_of and body["mode"] == params.get("mode", "announced")
+    state: str = body["state"]
+    return state
+
+
+def _until_settled(client: TestClient, as_of: str = ANCHOR, **params: Any) -> str:
+    for _ in range(600):
+        state = _status(client, as_of, **params)
+        if state != "computing":
+            return state
+        time.sleep(0.05)
+    raise AssertionError("the day never left `computing`")
+
+
+def test_day_status_computes_in_the_background_once(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    release = threading.Event()
+    calls: list[date] = []
+
+    def slow(*args: Any, **kwargs: Any) -> DailyRun:
+        calls.append(args[1])
+        assert release.wait(10)
+        return run_daily_triage(*args, **kwargs)
+
+    monkeypatch.setattr(events_api, "run_daily_triage", slow)
+    get(client, "/ui/events-meta", as_of=None)  # the package is open: the status never opens it
+
+    assert _status(client) == "computing"  # answers at once, the run waits in its thread
+    assert _status(client) == "computing"
+    meta = get(client, "/ui/events-meta", as_of=None)  # cached: not held up by the running day
+    assert meta["export_date"]
+    release.set()
+    assert _until_settled(client) == "ready"
+    assert calls == [date.fromisoformat(ANCHOR)]  # one run, however often it was asked
+    get(client, "/ui/events")
+    assert len(calls) == 1  # the page's call reads the run the status computed
+    assert _status(client, mode="with_slip") == "computing"  # another mode, another run
+    assert _until_settled(client, mode="with_slip") == "ready" and len(calls) == 2
+
+
+def test_day_status_reports_a_failed_run_once(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_args: Any, **_kwargs: Any) -> DailyRun:
+        raise RuntimeError("engine down")
+
+    monkeypatch.setattr(events_api, "run_daily_triage", broken)
+    assert _until_settled(client) == "failed"
+    assert _status(client) == "computing"  # asked again: a new try
+    assert _until_settled(client) == "failed"
+
+
+def test_day_status_after_the_export_fails_and_the_day_call_says_why(
+    client: TestClient,
+) -> None:
+    meta = get(client, "/ui/events-meta", as_of=None)
+    after = (date.fromisoformat(meta["export_date"]) + timedelta(days=1)).isoformat()
+    assert _until_settled(client, after) == "failed"
+    response = client.get("/ui/events", headers=HEADERS, params={"as_of": after})
+    assert response.status_code == 422
+
+
+def test_day_status_refuses_a_future_day_and_needs_the_token(client: TestClient) -> None:
+    future = (date.today() + timedelta(days=2)).isoformat()
+    assert (
+        client.get("/ui/day-status", headers=HEADERS, params={"as_of": future}).status_code == 422
+    )
+    assert client.get("/ui/day-status", params={"as_of": ANCHOR}).status_code == 401

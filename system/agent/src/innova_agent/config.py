@@ -160,6 +160,12 @@ class Settings(BaseSettings):
         description="Simulation mode: the simulation folder under SIM_ROOT (its sim_id); "
         "empty = off.",
     )
+    sim_workers: int = Field(
+        default=0,
+        ge=0,
+        description="`innova-agent simulate`: processes that run days in parallel (`--workers` "
+        "wins); 0 (default) = min(4, CPUs - 1), at least 1; 1 = serial. Never changes a result.",
+    )
     confirmations_store: str = Field(
         default="",
         description="The confirmations store (`<stores.root>/confirmations.duckdb` of the nightly) "
