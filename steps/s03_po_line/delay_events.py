@@ -445,6 +445,7 @@ class _Builder:
             rule_keys=rule_keys,
             thread_keys=thread_keys,
             promises=self._promises_before(email.sent_at),
+            new_date=cleaned.new_date,
         )
         pick: Candidate | None = found[0] if found else None
         scope, used = qty_scope(index, cleaned.quantity, cleaned.qty_status, pick, sent=sent)

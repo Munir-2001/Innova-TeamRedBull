@@ -201,6 +201,14 @@ class LinkingConfig(_Strict):
         "with the last promise an earlier email gave for each line, and when the best two "
         "still tie on what the email can tell, a high pick becomes medium",
     )
+    sister_pushed: bool = Field(
+        default=True,
+        description="lines of one item at one supplier: a line whose current promise (the last "
+        "promise an earlier email gave, else its original date) is before the email's new date "
+        "ranks first after the quantity match (the line the announcement pushes out). On: dev "
+        "set correct events 29 -> 30 of 41 (v4item readings), 25 -> 25 (best_nollm), planner "
+        "cases 9 -> 10 of 19, live event count unchanged (27 Nov)",
+    )
 
     @field_validator("exclude_event_types")
     @classmethod

@@ -474,3 +474,9 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 - Dev set correct events 25 → 29 of 41; planner cases end to end 7 → 9 of 19 (parity), 10 (new defaults); live events +2.9 % (silver v3 readings).
 - Tests: `test_quoted_dates.py` (blocks and sides, precedence, builder setting, contract value; table-driven, invented codes), `test_reading_fixes.py` updated (the quoted reader's date now confirms).
 - To do: a person checks a sample of `confirmed_quoted` events; a Part B column if the UI should show the mark.
+
+## Sister lines: the line the announcement pushes out (27 Nov 2026, branch `feat/linking-fixes`)
+- `linking.sister_pushed` (on) in `steps/s03_po_line/link.py`: after the quantity match, a sister line whose current promise (last earlier promise, else original date) is before the new date ranks first; stale lines and pull-ins excluded; ties stay medium.
+- Dev set correct events 29 → 30 of 41 (v4item readings), 25 → 25 (best no-LLM); planner cases 9 → 10 of 19 (new engine defaults, stock on); live event count unchanged, 20–21 events on another PO line.
+- Tests: `test_linking_fixes.py` (sister cases for the pushed rule, the setting, quantity first, stale, pull-in, no new date; a builder case with an earlier promise; invented codes).
+- To do: planner case 8.2 (two pushed sisters, the overdue one wins); a person checks a sample of the re-pointed live events.

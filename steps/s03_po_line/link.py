@@ -27,6 +27,11 @@ package holds (`docs/reference/nightly.md`, gaps):
   (`promises`), then the original date and the order number rank them; when the best two still
   tie on all of these, a high pick is medium (`sister_lines`, 25 Nov). Nothing after the
   email is read.
+- pushed sister first (`sister_pushed`, 27 Nov): after the quantity match, a line whose current
+  promise (the last promise an earlier email gave, else its original date) is before the
+  email's new date ranks first: that is the line the announcement pushes out. Stale residual
+  lines are never preferred this way, and a new date on or before the email's old date (a
+  pull-in) pushes nothing.
 - order-level events (step 3) are built by the delay-event builder (S6), not here.
 
 Strict replay: silver learns the supplier-code map from all readings (hindsight); here a
@@ -318,6 +323,7 @@ def candidates(
     rule_keys: frozenset[OrderKey] = frozenset(),
     thread_keys: frozenset[OrderKey] = frozenset(),
     promises: Mapping[LineKey, date] | None = None,
+    new_date: date | None = None,
 ) -> list[Candidate]:
     """Every candidate PO line, best first (rank 1 = silver's pick).
 
@@ -325,7 +331,7 @@ def candidates(
     `rule_keys`: the `(a, s, n)` orders of this email's rule links. `thread_keys`: orders linked
     by earlier emails of the thread (the caller keeps them to emails before this one).
     `promises`: the last new date an earlier email gave per PO line (the caller keeps them to
-    emails before this one)."""
+    emails before this one). `new_date`: the line's announced new date (`sister_pushed`)."""
     if item is None:
         return []
     years = set((order_years or "").split(","))
@@ -333,6 +339,9 @@ def candidates(
     window_end = sent + timedelta(days=index.cfg.candidate_window_days)
     stale_days = index.cfg.stale_line_days
     stale_before = sent - timedelta(days=stale_days)
+    # a new date before the email's old date pulls a line in: no line is pushed out
+    if new_date is not None and old_date is not None and new_date <= old_date:
+        new_date = None
     scored = []
     for po in index.by_item.get(item, ()):
         if po.d_order is None or po.d_order > window_end:
@@ -351,9 +360,11 @@ def candidates(
         level += AFTER_EMAIL_PENALTY if after and not order_hit else 0
         gap = _old_date_gap(old_date, po, promises if index.cfg.sister_lines else None)
         stale = bool(stale_days) and po.d_original is not None and po.d_original < stale_before
+        pushed = index.cfg.sister_pushed and not stale and _pushed(po, new_date, promises)
         key = (
             level,
             not qty_hit,
+            not pushed,
             not is_main,
             stale,
             gap,
@@ -365,12 +376,13 @@ def candidates(
         flags = (order_hit, is_main, qty_hit, after, same, rule_hit, thread_hit)
         scored.append((key, po, level, flags))
     scored.sort(key=lambda t: t[0])
-    # key[:5] = level, quantity, main supplier, stale, old-date gap: what the email can tell
+    # key[:6] = level, quantity, pushed, main supplier, stale, old-date gap: what the email can
+    # tell
     tie = (
         index.cfg.sister_lines
         and len(scored) > 1
         and scored[0][1].supplier == scored[1][1].supplier
-        and scored[0][0][:5] == scored[1][0][:5]
+        and scored[0][0][:6] == scored[1][0][:6]
     )
     per_level: dict[int, int] = {}
     for entry in scored:
@@ -402,6 +414,15 @@ def candidates(
             )
         )
     return out
+
+
+def _pushed(po: PoLine, new_date: date | None, promises: Mapping[LineKey, date] | None) -> bool:
+    """The announcement moves this line out: its current promise (the last one an earlier email
+    gave, else the original date) is before the new date."""
+    if new_date is None:
+        return False
+    current = (promises or {}).get((po.a, po.s, po.n, po.r)) or po.d_original
+    return current is not None and current < new_date
 
 
 def _old_date_gap(

@@ -272,6 +272,8 @@ class SisterCase:
     order_n: int | None = None
     promises: dict[tuple[str, str, str, str], date] | None = None
     sister_lines: bool = True
+    new_date: date | None = None
+    sister_pushed: bool = True
 
 
 SISTER_CASES = (
@@ -328,12 +330,75 @@ SISTER_CASES = (
     SisterCase(
         "multi_level_stays_medium", SISTERS, ("100/1", "supplier_item_multi", "medium", True)
     ),
+    # sister_pushed: line 100 is already promised 07-15, the new date 07-10 moves only line 200
+    SisterCase(
+        "pushed_line_first",
+        SISTERS,
+        ("200/1", "supplier_item_qty", "high", False),
+        quantity=10.0,
+        new_date=date(2025, 7, 10),
+        promises={("2025", "", "100", "1"): date(2025, 7, 15)},
+    ),
+    SisterCase(
+        "pushed_setting_off",
+        SISTERS,
+        ("100/1", "supplier_item_qty", "medium", True),
+        quantity=10.0,
+        new_date=date(2025, 7, 10),
+        promises={("2025", "", "100", "1"): date(2025, 7, 15)},
+        sister_pushed=False,
+    ),
+    # the original date alone: 06-01 is before the new date 06-20, 07-01 is not
+    SisterCase(
+        "pushed_by_original_date",
+        (_sister("100", date(2025, 7, 1)), _sister("200", date(2025, 6, 1), r="2")),
+        ("200/2", "supplier_item_qty", "high", False),
+        quantity=10.0,
+        new_date=date(2025, 6, 20),
+    ),
+    # the quantity still ranks before the pushed line
+    SisterCase(
+        "quantity_before_pushed",
+        (_sister("100", date(2025, 6, 1)), _sister("200", date(2025, 8, 1), qty=25.0)),
+        ("200/1", "supplier_item_qty", "high", False),
+        quantity=25.0,
+        new_date=date(2025, 7, 10),
+    ),
+    # both pushed: nothing the email knows tells them apart, the tie stays medium
+    SisterCase(
+        "both_pushed_tie_medium",
+        SISTERS,
+        ("100/1", "supplier_item_qty", "medium", True),
+        quantity=10.0,
+        new_date=date(2025, 7, 20),
+    ),
+    # a pull-in (new date before the email's old date) pushes nothing: the old date decides
+    SisterCase(
+        "pull_in_not_pushed",
+        SISTERS,
+        ("200/1", "supplier_item_qty", "high", False),
+        quantity=10.0,
+        old_date=date(2025, 7, 1),
+        new_date=date(2025, 6, 20),
+    ),
+    # no new date: the rule says nothing
+    SisterCase(
+        "no_new_date", SISTERS, ("100/1", "supplier_item_qty", "medium", True), quantity=10.0
+    ),
+    # a stale residual (original date > 180 d before the email) is never preferred as pushed
+    SisterCase(
+        "stale_line_not_pushed",
+        (_sister("100", date(2024, 6, 1)), _sister("200", date(2025, 8, 1))),
+        ("200/1", "supplier_item_qty", "high", False),
+        quantity=10.0,
+        new_date=date(2025, 7, 10),
+    ),
 )
 
 
 @pytest.mark.parametrize("case", SISTER_CASES, ids=lambda c: c.name)
 def test_sister_lines(case: SisterCase) -> None:
-    cfg = LinkingConfig(sister_lines=case.sister_lines)
+    cfg = LinkingConfig(sister_lines=case.sister_lines, sister_pushed=case.sister_pushed)
     index = PackageIndex(case.lines, {ITEM_X: (S1, "")}, cfg)
     found = candidates(
         index,
@@ -345,6 +410,7 @@ def test_sister_lines(case: SisterCase) -> None:
         sent=EMAIL_DAY,
         sender_accounts=frozenset({S1}),
         promises=case.promises,
+        new_date=case.new_date,
     )
     pick = found[0]
     got = (f"{pick.po.n}/{pick.po.r}", pick.match_level, pick.match_confidence, pick.sister_tie)
@@ -382,5 +448,20 @@ def test_builder_uses_earlier_promises_only(earlier_day: int | None, pick: str) 
         # day 10 at 09:00 is the same send time: not before, so not known
         emails.append(_email("e1", earlier_day, promise, body="consegna il 10/07/2025", hour=9))
     result = _build(emails, po_lines=SISTERS)
+    [line] = [r for r in result.lines if r["email_id"] == "e2"]
+    assert line["n"] == pick
+
+
+@pytest.mark.parametrize(("pushed", "pick"), [(True, "200"), (False, "100")])
+def test_builder_prefers_the_line_the_new_date_pushes(pushed: bool, pick: str) -> None:
+    # email 1 (day 5) promises 07-15 on line 100; email 2 (day 10) names only the item, with the
+    # new date 07-10: that date moves line 200 (original 07-01), not line 100
+    promise = _reading(_line(order_number="100", item_code=ITEM_X, new_date="2025-07-15"))
+    moved = _reading(_line(item_code=ITEM_X, quantity=10.0, new_date="2025-07-10"))
+    emails = [
+        _email("e1", 5, promise, body="consegna il 15/07/2025"),
+        _email("e2", 10, moved, body="consegna il 10/07/2025"),
+    ]
+    result = _build(emails, LinkingConfig(sister_pushed=pushed), po_lines=SISTERS)
     [line] = [r for r in result.lines if r["email_id"] == "e2"]
     assert line["n"] == pick
