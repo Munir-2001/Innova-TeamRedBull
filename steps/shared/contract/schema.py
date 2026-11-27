@@ -185,6 +185,7 @@ DELAY_EVENTS = TableSpec(
         "match_confidence",
         "qty_used",
     ),
+    nonnegative=("qty_used",),
     enums={
         "event_type": EVENT_TYPES,
         "selection_reason": frozenset(
@@ -232,6 +233,7 @@ PO_LINES = TableSpec(
     key=PO_KEY,
     required=("supplier", "supplier_group", "item", "qty", "d_order", "d_original"),
     enums={"closed_flag": YES_NO},
+    nonnegative=("qty",),
 )
 
 PRODUCTION_ORDERS = TableSpec(
@@ -253,6 +255,7 @@ PRODUCTION_ORDERS = TableSpec(
     key=PO_KEY,
     required=("item", "qty", "d_order", "d_original"),
     enums={"closed_flag": YES_NO},
+    nonnegative=("qty",),
 )
 
 PRODUCTION_COMPONENTS = TableSpec(
@@ -266,6 +269,7 @@ PRODUCTION_COMPONENTS = TableSpec(
     ),
     key=PO_KEY,
     required=("production_order", "component", "qty_required", "d_needed"),
+    nonnegative=("qty_required",),
 )
 
 CUSTOMER_LINES = TableSpec(
@@ -291,6 +295,7 @@ CUSTOMER_LINES = TableSpec(
     key=PO_KEY,
     required=("customer", "item", "qty", "d_order"),
     enums={"closed_flag": YES_NO},
+    nonnegative=("qty",),
 )
 
 PROD_TO_CUSTOMER = TableSpec(

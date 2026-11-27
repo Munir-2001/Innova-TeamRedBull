@@ -132,7 +132,7 @@ File `contract/delay_events.parquet`. Key: (email_id, line_no, a, s, n, r).
 | actual_minus_new_date | BIGINT |  |  |
 | qty_above_po | BOOLEAN |  |  |
 | qty_scope | VARCHAR |  | line, mismatch, none, not_in_text, number_format_fix, open_total, order_line, po_item_total |
-| qty_used | DOUBLE | required |  |
+| qty_used | DOUBLE | required, >= 0 |  |
 
 ## po_lines
 
@@ -149,7 +149,7 @@ File `contract/po_lines.parquet`. Key: (a, s, n, r).
 | supplier_group | VARCHAR | required |  |
 | item | VARCHAR | required |  |
 | warehouse | VARCHAR |  |  |
-| qty | DOUBLE | required |  |
+| qty | DOUBLE | required, >= 0 |  |
 | price | DOUBLE |  |  |
 | line_value | DOUBLE |  |  |
 | closed_flag | VARCHAR |  | C, S |
@@ -188,7 +188,7 @@ File `contract/production_orders.parquet`. Key: (a, s, n, r).
 | subcontracted | BOOLEAN |  |  |
 | item | VARCHAR | required |  |
 | warehouse | VARCHAR |  |  |
-| qty | DOUBLE | required |  |
+| qty | DOUBLE | required, >= 0 |  |
 | closed_flag | VARCHAR |  | C, S |
 | d_order | DATE | required |  |
 | d_plan_start | DATE |  |  |
@@ -215,7 +215,7 @@ File `contract/production_components.parquet`. Key: (a, s, n, r).
 | r | VARCHAR | key |  |
 | production_order | VARCHAR | required |  |
 | component | VARCHAR | required |  |
-| qty_required | DOUBLE | required |  |
+| qty_required | DOUBLE | required, >= 0 |  |
 | d_needed | DATE | required |  |
 | d_first_issue | DATE |  |  |
 | d_issued | DATE |  |  |
@@ -236,7 +236,7 @@ File `contract/customer_lines.parquet`. Key: (a, s, n, r).
 | customer | VARCHAR | required |  |
 | item | VARCHAR | required |  |
 | warehouse | VARCHAR |  |  |
-| qty | DOUBLE | required |  |
+| qty | DOUBLE | required, >= 0 |  |
 | price | DOUBLE |  |  |
 | line_value | DOUBLE |  |  |
 | closed_flag | VARCHAR |  | C, S |
