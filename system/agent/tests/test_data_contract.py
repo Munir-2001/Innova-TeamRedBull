@@ -53,6 +53,7 @@ APP_CFG = EngineConfig(
     past_due_demand=get_settings().past_due_demand,
     overdue_supply=get_settings().overdue_supply,
     need_date_basis=get_settings().need_date_basis,
+    overdue_supply_max_days=get_settings().overdue_supply_max_days or None,
 )
 
 

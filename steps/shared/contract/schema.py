@@ -362,10 +362,15 @@ STOCK_PROJECTION = TableSpec(
         *_cols("item warehouse"),
         ("day", DATE),
         *_cols("on_hand safety_stock", F64),
+        # app side (27 Nov 2026, B15): 'reconstructed' (silver's table) or 'backfilled' (the
+        # app's `stock-backfill`, before the anchor, our estimate (backfilled)); may be absent
+        ("source", STR),
     ),
     key=("snapshot_on", "item", "warehouse", "day"),
     required=("on_hand",),
     optional=True,
+    optional_columns=("source",),
+    enums={"source": frozenset({"reconstructed", "backfilled"})},
 )
 
 # App side (contract Part B6, agreed with silver on 31 Oct, columns added 2 Nov, #3): the weekly

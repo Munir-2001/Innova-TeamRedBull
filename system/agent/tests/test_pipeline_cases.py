@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from innova_agent import cli
+from innova_agent.config import get_settings
 from innova_agent.evals.case_copies import COPY_KINDS, CopyError, make_copy
 from innova_agent.evals.case_runner import DEFAULT_PACKAGE, expected, find_item
 from innova_agent.evals.cases import NAMED_TARGET, NEW_CASES, build_cases
@@ -28,6 +29,18 @@ CASES: list[dict[str, Any]] = [
     json.loads(line) for line in CASES_PATH.read_text("utf-8").splitlines() if line.strip()
 ]
 BY_NAME = {c["name"]: c for c in CASES}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _stock_unknown() -> Iterator[None]:
+    """The 20 cases are defined on the stock-unknown chain (the generator's stock covers most
+    demands): STOCK_MODE=off here and in the CLI run, explicitly, since on is the app default
+    (27 Nov 2026). Stock on is covered by the test_stock_* files."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("STOCK_MODE", "off")
+        get_settings.cache_clear()
+        yield
+    get_settings.cache_clear()
 
 
 @pytest.fixture(scope="module")

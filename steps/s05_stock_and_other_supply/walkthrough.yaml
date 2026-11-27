@@ -12,7 +12,8 @@ inputs:
 outputs:
 - '`other supply` per event'
 - 'Per demand: cover date with and without the delay, `delay_days`'
-- 'Stock at as_of, or why it is unknown; with `STOCK_MODE=on` one more arrival on as_of, with and without the delay (default off: not read)'
+- 'Stock at as_of, or why it is unknown; with `STOCK_MODE=on` (the default) one more arrival on as_of, with and without the delay'
+- 'A new data folder whose stock also covers the days before the anchor (our estimate (backfilled), `innova-agent stock-backfill`)'
 entries:
 - order: 1
   description: 'Other supply: the item''s other open PO lines at as_of, at their original date, for their
@@ -38,8 +39,9 @@ entries:
   symbol: ContractData.stock
   test: system/agent/tests/test_data_contract.py::test_stock_is_none_when_unknown
 - order: 5
-  description: 'STOCK_MODE=on: the stock reading of each event: the balance of the event item in the delayed
-    line''s delivery warehouse at the end of the email day, or why it is unknown.'
+  description: 'STOCK_MODE=on: the stock reading of each event: the balance of the PO line''s item in the
+    delayed line''s delivery warehouse at the end of the email day (partly received lines netted, backfilled
+    rows read), or why it is unknown.'
   path: steps/s05_stock_and_other_supply/stock.py
   symbol: stock_supply
   test: system/agent/tests/test_stock_reader.py::test_stock_supply
@@ -50,31 +52,43 @@ entries:
   symbol: overdue_demand
   test: system/agent/tests/test_stock_overdue.py::test_overdue_demand
 - order: 7
+  description: 'STOCK_OVERLAP=net: another partly received open line leaves the other supply when the stock
+    is known.'
+  path: steps/s05_stock_and_other_supply/stock.py
+  symbol: kept_supply
+  test: system/agent/tests/test_stock_engine.py::test_another_partly_received_line_leaves_the_supply_only_with_known_stock
+- order: 8
+  description: 'Stock backfill: the opening balance rolled back through the ERP movements, checked by
+    rolling the same movements forward.'
+  path: steps/s05_stock_and_other_supply/backfill.py
+  symbol: backfill
+  test: system/agent/tests/test_stock_backfill.py::test_the_balance_is_rolled_back_by_the_day_each_movement_was_known
+- order: 9
   description: 'Tool stock_and_supply: stock (or unknown) and the other open PO lines, without the delayed
     one.'
   path: system/agent/src/innova_agent/tools/stock_and_supply.py
   symbol: run
   test: system/agent/tests/test_tools_read.py::test_stock_and_supply_exclude_and_until
-- order: 8
+- order: 10
   description: 'Tool impact: runs the engine for one event and returns its links and summary.'
   path: system/agent/src/innova_agent/tools/impact.py
   symbol: run
   test: system/agent/tests/test_tools_impact.py::test_impact_tool_equals_the_reference_run
-- order: 9
+- order: 11
   description: 'One event: other supply plus the delayed arrivals, against the event''s demands, with
     and without the delay.'
   path: steps/pipeline/impact_event.py
   symbol: impact_event
   test: system/agent/tests/test_reference_impact.py::test_two_pos_for_one_item_other_supply_on_time_means_accept
   silver: analysis/silver_pipeline/build_impact_v0.py
-- order: 10
+- order: 12
   description: Level-1 demands sorted by need date get supply in arrival order; delay_days = extra days
     short vs the baseline.
   path: steps/s05_stock_and_other_supply/shortage.py
   symbol: _level1
   test: system/agent/tests/test_reference_impact.py::test_common_part_only_the_extra_shortage_is_blamed
   silver: analysis/silver_pipeline/build_impact_v0.py
-- order: 11
+- order: 13
   description: 'Allocation: the cover date of each demand is the first day cumulative supply reaches cumulative
     demand.'
   path: steps/s05_stock_and_other_supply/allocate.py
