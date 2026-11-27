@@ -376,6 +376,7 @@ File `contract/stock_projection.parquet` (optional: may be absent). Key: (snapsh
 | day | DATE | key |  |
 | on_hand | DOUBLE | required |  |
 | safety_stock | DOUBLE |  |  |
+| source | VARCHAR | optional column | backfilled, reconstructed |
 
 ## risk_scores
 

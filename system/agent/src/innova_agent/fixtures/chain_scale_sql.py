@@ -342,6 +342,7 @@ def stock(con: Con, start: date, export: date, n_items: int, horizon: int) -> No
                        WHERE wd AND d BETWEEN DATE '{start}' AND DATE '{export}'
                        GROUP BY year(d), month(d))
         SELECT s.snapshot_on, c.item, '1' AS warehouse, s.snapshot_on + h.k::INT AS day,
-               ri('oh', c.item || s.snapshot_on, 0, 500)::DOUBLE AS on_hand, 0.0 AS safety_stock
+               ri('oh', c.item || s.snapshot_on, 0, 500)::DOUBLE AS on_hand, 0.0 AS safety_stock,
+               'reconstructed' AS source
         FROM snaps s, (SELECT item FROM comp ORDER BY i LIMIT {n_items}) c,
              range({horizon}) h(k)""")  # noqa: S608

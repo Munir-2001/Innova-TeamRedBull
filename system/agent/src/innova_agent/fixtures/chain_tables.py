@@ -458,6 +458,7 @@ def stock_rows(w: World) -> list[Row]:
                     "day": snap + timedelta(days=k),
                     "on_hand": on_hand,
                     "safety_stock": 0.0,
+                    "source": "reconstructed",
                 }
                 for k in range(STOCK_HORIZON_DAYS)
             )
