@@ -37,7 +37,7 @@ import pyarrow as pa
 from innova_agent.config import get_settings
 from steps.pipeline.build_links import build_links
 from steps.s03_po_line.events import build_events
-from steps.s04_new_date.arrival import Arrival, History
+from steps.s04_new_date.arrival import Arrival, History, parse_ship_days
 from steps.s05_stock_and_other_supply.stock import StockReading, stock_readings
 from steps.s05_stock_and_other_supply.supply import other_supply
 from steps.s07_customer_orders.margin import MarginTerms, load_margin_terms
@@ -94,13 +94,19 @@ class ContractData:
         self, data_dir: Path, cfg: EngineConfig | None = None, *, fast: bool = True
     ) -> None:
         # the app's engine settings: the T2 margin from MARGIN_T2 (default median, #7), the
-        # ship days from WORKDAYS (default off) and the stock from STOCK_MODE (default off)
+        # ship days from WORKDAYS (default off), the stock from STOCK_MODE (default off), and the
+        # planner-case rules (25 Nov 2026): PAST_DUE_DEMAND (default separate), OVERDUE_SUPPLY
+        # (default at_as_of), NEED_DATE_BASIS (default completion_minus_1)
         settings = get_settings()
         self._cfg = cfg or EngineConfig(
             margin_t2=settings.margin_t2,
             workdays=settings.workdays,
             stock_mode=settings.stock_mode,
             stock_max_age_days=settings.stock_max_age_days,
+            past_due_demand=settings.past_due_demand,
+            overdue_supply=settings.overdue_supply,
+            need_date_basis=settings.need_date_basis,
+            ship_days_by_supplier=parse_ship_days(settings.ship_days_by_supplier),
         )
         self._fast = fast
         self._package, self._con = open_contract(Path(data_dir), materialize=fast)

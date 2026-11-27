@@ -182,6 +182,11 @@ export type EventDetail = {
       worst_slack: number | null;
       max_delay_days: number | null;
       stock_note: StockNote;
+      /** PAST_DUE_DEMAND=separate: needs before as_of, never summed with the hit; absent or null otherwise */
+      already_short_demands?: number | null;
+      already_short_qty?: number | null;
+      /** latest arrival of the delayed quantity that hits no need on or after as_of (our estimate) */
+      accept_until?: string | null;
     };
   };
   proposal: {

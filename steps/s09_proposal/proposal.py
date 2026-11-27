@@ -98,6 +98,7 @@ def _event_row(
     d1: list[Row],
     proposal: Proposal,
     stock: StockReading | None = None,
+    accept_until: date | None = None,
 ) -> Row:
     as_of = event["as_of"]
     hit = [r for r in out_links if r["hit"]]
@@ -131,6 +132,10 @@ def _event_row(
         # post-parity: value of the delay (not in the proposal, urgency or priority)
         "value_customers_late": value_customers_late(out_links),
         "value_po_delayed": value_po_delayed(event, event_qty(event)),
+        # post-parity: set by the pipeline with PAST_DUE_DEMAND=separate, null otherwise
+        "already_short_demands": None,
+        "already_short_qty": None,
+        "accept_until": accept_until,
         **stock_columns(stock),
     }
     return {k: row[k] for k in _EVENT_KEYS}

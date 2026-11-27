@@ -19,7 +19,12 @@ import duckdb
 import pyarrow as pa
 
 from steps.s06_production_orders.bom import _bom_links, _bom_tables, _where_used
-from steps.s06_production_orders.demand import _level_one, _po_head, _prod_lead_time
+from steps.s06_production_orders.demand import (
+    _level_one,
+    _po_head,
+    _prod_lead_time,
+    check_need_basis,
+)
 from steps.s07_customer_orders.customer_links import (
     _climb,
     _customer_lines,
@@ -36,6 +41,7 @@ def build_links(
 ) -> pa.Table:
     """One row per event x affected demand (production order at some level, or BOM demand)."""
     cfg = cfg or EngineConfig()
+    check_need_basis(con, cfg)
     con.register("events", events)
     _po_head(con)
     _level_one(con, cfg)

@@ -12,9 +12,20 @@ dates are `datetime.date`, missing = None. Stock is unknown = 0: only supply arr
 Post-parity (stock, #1): with `cfg.stock_mode = on` and a known reading, the usable stock is one
 more arrival on the as_of day, in the run with the delay AND in the baseline. So stock never
 creates delay days by itself: it only changes which demands wait for the delayed line.
+
+Post-parity (planner cases, 25 Nov 2026; each a setting, parity value = the reference exactly):
+- `overdue_supply = at_as_of`: every supply arrival (other open lines, the delayed line with and
+  without the delay, the stock) is on as_of at the earliest: an open line past its date has not
+  arrived, so it cannot have covered anything before as_of.
+- `past_due_demand = separate | exclude`: level-1 / BOM demands needed before as_of are left out
+  of the allocation and the hit (stock unknown: they are short whatever this delay does).
+  `separate` keeps them as impact_links rows with `already_short` and counts them per event;
+  `exclude` drops them.
+- `accept_until` (always): the latest arrival of the delayed quantity that hits no need on or
+  after as_of (`s09_proposal.accept_until`).
 """
 
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from steps.s04_new_date.arrival import (
@@ -25,7 +36,7 @@ from steps.s04_new_date.arrival import (
     delayed_arrivals,
     event_qty,
 )
-from steps.s05_stock_and_other_supply.shortage import _level1
+from steps.s05_stock_and_other_supply.shortage import _level1, is_level1
 from steps.s05_stock_and_other_supply.stock import StockReading
 from steps.s06_production_orders.production import _propagate, set_new_completions
 from steps.s07_customer_orders.margin import (
@@ -36,6 +47,7 @@ from steps.s07_customer_orders.margin import (
     delay_working_days,
     slack_working_days,
 )
+from steps.s09_proposal.accept_until import accept_until
 from steps.s09_proposal.proposal import _event_row, _no_demand_row, _proposal
 from steps.shared.engine.schema import IMPACT_LINK_COLUMNS, EngineConfig
 
@@ -53,6 +65,7 @@ _PASSTHROUGH = tuple(
         "delay_working_days",
         "slack_working_days",
         "customer_line_value",
+        "already_short",
     }
 )
 
@@ -80,13 +93,57 @@ def impact_event(
     new_arr = arrival_date(event["new_date"], event, cfg, slip)
     horizon_end = as_of + timedelta(days=cfg.cover_horizon_days)
     on_hand = _stock_arrival(event, stock)
+    if cfg.overdue_supply == "at_as_of":
+        other, delayed, base = (_not_before(a, as_of) for a in (other, delayed, base))
+        new_arr = max(new_arr, as_of)
+    judged, past = _split_past_due(links, as_of, cfg)
+    if not judged and not past:  # PAST_DUE_DEMAND=exclude dropped every demand
+        return [], _no_demand_row(event, stock)
     d1 = set_new_completions(
-        _level1(links, on_hand + other + delayed, on_hand + other + base, horizon_end)
+        _level1(judged, on_hand + other + delayed, on_hand + other + base, horizon_end)
     )
-    rows = d1 + _propagate(links, d1)
-    out_links = [_link_row(event_id, r, cfg, margin) for r in rows]
+    rows = d1 + _propagate(judged, d1)
+    out_links = [_link_row(event_id, r, cfg, margin) for r in rows + past]
     proposal = _proposal(d1, out_links, event_qty(event), new_arr, bool(on_hand))
-    return out_links, _event_row(event, out_links, d1, proposal, stock)
+    until = accept_until(d1, on_hand + other, delayed, as_of, horizon_end)
+    out_event = _event_row(event, out_links, d1, proposal, stock, until)
+    if cfg.past_due_demand == "separate":
+        out_event["already_short_demands"] = len(past)
+        out_event["already_short_qty"] = sum(float(r["qty_needed"] or 0) for r in past)
+    return out_links, out_event
+
+
+# Step 5 · Stock and other supply:
+def _not_before(arrivals: list[Arrival], as_of: date) -> list[Arrival]:
+    """OVERDUE_SUPPLY=at_as_of: an arrival dated before as_of has not happened; it comes on as_of
+    at the earliest."""
+    return [(max(on, as_of), qty) for on, qty in arrivals]
+
+
+# Step 5 · Stock and other supply:
+def _split_past_due(
+    links: list[Row], as_of: date, cfg: EngineConfig
+) -> tuple[list[Row], list[Row]]:
+    """(judged links, already-short rows). With PAST_DUE_DEMAND=include (parity) every link is
+    judged. Otherwise a level-1 / BOM demand needed before as_of is not judged: with `separate` it
+    comes back as a row with no cover, no delay and `already_short`, with `exclude` it is dropped.
+    Higher levels are kept: they get their delay from the judged level-1 rows only."""
+    if cfg.past_due_demand == "include":
+        return links, []
+    judged, past = [], []
+    for r in links:
+        if is_level1(r) and r["need_date"] is not None and r["need_date"] < as_of:
+            past.append(r)
+        else:
+            judged.append(r)
+    if cfg.past_due_demand == "exclude":
+        return judged, []
+    rows = []
+    for r in past:
+        row = dict(r)
+        row.update(cover_new=None, cover_base=None, delay_days=0, already_short=True)
+        rows.append(row)
+    return judged, set_new_completions(rows)
 
 
 # Step 5 · Stock and other supply:
@@ -112,4 +169,8 @@ def _link_row(event_id: Any, row: Row, cfg: EngineConfig, margin: MarginTerms) -
     # post-parity: the linked customer line's value (None when not in the links, e.g. old rows)
     value = row.get("customer_line_value")
     out["customer_line_value"] = float(value) if value is not None else None
+    # post-parity: PAST_DUE_DEMAND=separate marks the demands already short at as_of
+    out["already_short"] = (
+        bool(row.get("already_short")) if cfg.past_due_demand == "separate" else None
+    )
     return {k: out[k] for k in _LINK_KEYS}

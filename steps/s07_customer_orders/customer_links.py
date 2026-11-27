@@ -10,6 +10,7 @@ then as-built. Truth columns (`t_*`) are outputs for the backtest, never inputs.
 
 import duckdb
 
+from steps.s06_production_orders.demand import need_date_sql
 from steps.shared.engine.schema import EngineConfig
 from steps.shared.engine.sql import _eq, _prod13, _same
 
@@ -45,11 +46,12 @@ def _climb(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
     production order -> that order's demand, one level up, as of as_of."""
     con.execute("CREATE OR REPLACE TEMP TABLE dem AS SELECT *, NULL::VARCHAR AS path FROM dem1")
     before, after = int(cfg.parent_window_before), int(cfg.parent_window_after)
+    need = need_date_sql("h2", cfg)
     for lvl in range(2, int(cfg.levels) + 1):
         con.execute(f"""
             INSERT INTO dem
             SELECT d.event_id, {lvl}, h.item, c.a, c.s, c.n, sum(c.qty_required),
-                   min(h2.d_plan_end) - 1,
+                   min({need}),
                    bool_or(c.d_first_issue IS NOT NULL AND c.d_first_issue <= e.as_of),
                    min(c.d_needed), coalesce(d.path || '>', '') || h.item
             FROM dem d
@@ -63,7 +65,7 @@ def _climb(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
                               AND peg.exp_first <= e.as_of)
               AND h2.d_order <= e.as_of AND (h2.t_completed IS NULL OR h2.t_completed > e.as_of)
               AND (c.d_issued IS NULL OR c.d_issued > e.as_of)
-              AND h2.d_plan_end - 1 BETWEEN coalesce(h.d_plan_end, d.need_date) - {before}
+              AND {need} BETWEEN coalesce(h.d_plan_end, d.need_date) - {before}
                                         AND coalesce(h.d_plan_end, d.need_date) + {after}
             GROUP BY ALL""")  # noqa: S608
 

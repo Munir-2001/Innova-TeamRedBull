@@ -369,6 +369,14 @@ def render_report(result: RunResult, package: ContractPackage, cfg: EngineConfig
         + (" (reference slack, parity)" if cfg.margin_t2 == "off" else ""),
         f"- ship days: {'working days' if cfg.workdays == 'on' else 'calendar days (parity)'}",
         f"- stock: {_stock_line(cfg)}",
+        f"- past-due demand: {cfg.past_due_demand}"
+        + (" (parity)" if cfg.past_due_demand == "include" else ""),
+        f"- overdue supply: {cfg.overdue_supply}"
+        + (" (parity)" if cfg.overdue_supply == "as_planned" else ""),
+        f"- need date basis: {cfg.need_date_basis}"
+        + (" (parity)" if cfg.need_date_basis == "completion_minus_1" else ""),
+        f"- ship days: {cfg.ship_days} default, {len(cfg.ship_days_by_supplier)} suppliers with "
+        "their own",
         f"- contract version: {package.manifest.get('contract_version')} ({kind})",
         f"- export date: {package.manifest.get('export_date')}",
         f"- run date: {date.today().isoformat()}",
