@@ -141,6 +141,13 @@ def _check_table(
                     f"{spec.name}.{column}: {outside} dates outside {cs.DATE_MIN} .. {cs.DATE_MAX}"
                     " (a placeholder for no date? send null)"
                 )
+    for group in spec.required_any:
+        if all(c in types for c in group):
+            none = _scalar(
+                rel.filter(" AND ".join(f"{_q(c)} IS NULL" for c in group)).aggregate("count(*)")
+            )
+            if none:
+                problems.append(f"{spec.name}: {none} rows with none of ({', '.join(group)})")
     parsers = [(c, f"TRY_CAST(left({_q(c)}, 10) AS DATE)", "a date") for c in spec.text_dates]
     parsers += [(c, f"TRY_CAST({_q(c)} AS DOUBLE)", "a number") for c in spec.text_numbers]
     for column, parsed, what in parsers:
