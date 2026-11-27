@@ -8,6 +8,7 @@ import { userHeader } from "@/lib/api/user-header";
 
 import { AssignedUser, Assignments } from "@/lib/api/schemas";
 import {
+  ArrivalsResponse,
   AssistantAnswer,
   ConfirmationReply,
   ConfirmationsResponse,
@@ -139,6 +140,8 @@ export const api = {
   suppliers: (asOf: string) => get("/ui/suppliers", SuppliersResponse, { as_of: asOf, limit: 1000 }),
   // order confirmations checked against the PO by the nightly, as known at as_of (#53)
   confirmations: (asOf: string) => get("/ui/confirmations", ConfirmationsResponse, { as_of: asOf, limit: 2000 }),
+  // the mail listener's new delay and confirmation emails (the UI's "New" marks)
+  arrivals: (asOf: string) => get("/ui/arrivals", ArrivalsResponse, { as_of: asOf }),
   // the suggested reply of one confirmation: the plan and the Email agent's draft (an audit row per call)
   confirmationReply: (asOf: string, id: string, lang: Locale | undefined) =>
     get(`/ui/confirmations/${enc(id)}/reply`, ConfirmationReply, { as_of: asOf, lang }),

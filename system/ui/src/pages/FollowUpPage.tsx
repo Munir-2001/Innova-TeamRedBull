@@ -10,6 +10,7 @@ import * as api from "../api/client";
 import type { CaseStatus, Lang, Priority, SupplierCase } from "../api/types";
 import type { PlannerAction } from "../api/engine";
 import { useLoad } from "../api/useLoad";
+import { emailIdOfEventKey, useNewEmails } from "../api/useNewEmails";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Assistant } from "../components/Assistant";
 import { ImpactChain, UrgencyReason } from "../components/Impact";
@@ -21,6 +22,7 @@ import { tx } from "../lib/text";
 import { formatRoute } from "../route";
 import { ByHandMark, SourceBadge } from "../ui/Badges";
 import { Icon } from "../ui/Icon";
+import { NewMark } from "../ui/NewMark";
 import { ErrorState, Est, Loading, errorText } from "../ui/States";
 import { DecisionBox, DecisionLog, DraftCard, EmailBox, EventFacts, MrpSection } from "./CaseExtras";
 import type { PageProps } from "./props";
@@ -39,6 +41,7 @@ export function FollowUpPage({ me, lang, asOf, mode, route, notify, onCountChang
   const en = lang === "en";
   const day = useMemo(() => ({ asOf, mode }), [asOf, mode]);
   const cases = useLoad(`cases|${asOf}|${mode}`, () => api.listCases(day));
+  const isNew = useNewEmails("today", asOf);
   const [chosenStatus, setChosenStatus] = useState<CaseStatus | null>(null);
   const [search, setSearch] = useState("");
   const selectedId = route.page === "event" ? (route.key ?? null) : null;
@@ -196,6 +199,7 @@ export function FollowUpPage({ me, lang, asOf, mode, route, notify, onCountChang
                         </small>
                         {live && (
                           <span className="row-marks">
+                            {isNew(emailIdOfEventKey(live.event_key)) && <NewMark lang={lang} />}
                             <SourceBadge source={live.source} lang={lang} />
                             {live.estimated && <Est lang={lang} />}
                             {live.link_by_hand && <ByHandMark lang={lang} />}
