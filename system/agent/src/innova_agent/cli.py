@@ -446,6 +446,7 @@ def build_parser() -> argparse.ArgumentParser:
     from innova_agent.confirmations_cli import add_parser as add_confirmations
     from innova_agent.evidence.cli import add_parser as add_evidence
     from innova_agent.labels.cli import add_parser as add_label_score
+    from innova_agent.listener.cli import add_parser as add_listen
     from innova_agent.nightly.cli import add_parser as add_nightly
     from innova_agent.nightly.link_replay import add_parser as add_link_replay
     from innova_agent.nightly.readings_import import add_parser as add_readings_import
@@ -461,6 +462,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_confirmation_check(sub)
     add_confirmations(sub)
     add_originals(sub)
+    add_listen(sub)
 
     return parser
 

@@ -165,6 +165,11 @@ class Settings(BaseSettings):
         description="The confirmations store (`<stores.root>/confirmations.duckdb` of the nightly) "
         "the Confirmations list reads, read-only and under the machine lock; empty = no list.",
     )
+    listener_root: str = Field(
+        default="",
+        description="The mail listener's folder (`innova-agent listen --root`): Today adds its "
+        "delay events and the UI marks its new arrivals; empty (default) = off. Read-only here.",
+    )
     show_email_text: bool = Field(
         default=False,
         description="Show the email text (optional email_bodies table) in the event detail; "
