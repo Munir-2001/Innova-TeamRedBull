@@ -7,7 +7,7 @@ column and the count, never a value."""
 import json
 import shutil
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pyarrow as pa
@@ -166,3 +166,63 @@ def test_customer_line_needs_a_due_date(
         assert message in _problems(copy)
     else:
         check_package(copy)
+
+
+def _manifest(data: Path, **changes: object) -> None:
+    path = data / cs.CONTRACT_DIR / cs.MANIFEST
+    manifest = json.loads(path.read_text("utf-8"))
+    path.write_text(json.dumps({**manifest, **changes}), encoding="utf-8")
+
+
+def _last_day(data: Path, table: str, sql: str) -> date:
+    import duckdb
+
+    path = data / cs.CONTRACT_DIR / cs.BY_NAME[table].file
+    with duckdb.connect() as con:
+        con.execute(f"CREATE VIEW {table} AS SELECT * FROM read_parquet('{path}')")
+        day: date = con.sql(f"SELECT {sql} FROM {table}").fetchall()[0][0]
+    return day
+
+
+def test_fresh_fixture_has_no_stale_feed(package_dir: Path) -> None:
+    assert check_package(package_dir).stale == ()
+
+
+@pytest.mark.parametrize(("table", "sql", "limit"), cs.FRESHNESS)
+@pytest.mark.parametrize("extra", [0, 1])
+def test_a_feed_behind_export_date_is_a_warning(
+    copy: Path, table: str, sql: str, limit: int, extra: int
+) -> None:
+    """The night still publishes (no ContractError); the feed is named once it is late by more
+    than its limit, e.g. the Cyberplan export stopped or the stock is from before a long
+    weekend."""
+    last = _last_day(copy, table, sql)
+    _manifest(copy, export_date=(last + timedelta(days=limit + extra)).isoformat())
+    stale = check_package(copy).stale
+    expected = f"{table}: ends {limit + 1} days before export_date (limit {limit})"
+    assert (expected in stale) == (extra == 1), stale
+
+
+def test_an_empty_feed_is_a_warning(copy: Path) -> None:
+    _rewrite(copy, "mrp_pegging", lambda t: t.slice(0, 0))
+    _manifest(copy, row_counts={**_counts(copy), "mrp_pegging": 0})
+    assert "mrp_pegging: no rows (no mrp_pegging for the engine on any day)" in (
+        check_package(copy).stale
+    )
+
+
+def _counts(data: Path) -> dict[str, int]:
+    path = data / cs.CONTRACT_DIR / cs.MANIFEST
+    counts: dict[str, int] = json.loads(path.read_text("utf-8"))["row_counts"]
+    return counts
+
+
+def test_contract_check_prints_the_warnings(
+    copy: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from innova_agent.cli import main
+
+    last = _last_day(copy, "stock_projection", "max(day)")
+    _manifest(copy, export_date=(last + timedelta(days=10)).isoformat())
+    assert main(["contract-check", "--data-dir", str(copy)]) == 0
+    assert "warning: stock_projection: ends 10 days before export_date" in capsys.readouterr().out

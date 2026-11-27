@@ -48,6 +48,7 @@ class ExportResult:
     counts: dict[str, int]
     warnings: tuple[str, ...]
     data_through: date | None = None
+    stale: tuple[str, ...] = ()
     export_date: date | None = None
 
 
@@ -243,4 +244,4 @@ def run_export(
     if events_from_store:
         return ExportResult(counts=counts, warnings=(), **dates)
     package = check_package(data_dir)
-    return ExportResult(counts=counts, warnings=package.warnings, **dates)
+    return ExportResult(counts=counts, warnings=package.warnings, stale=package.stale, **dates)
