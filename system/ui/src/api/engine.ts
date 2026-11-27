@@ -374,3 +374,40 @@ export type ConfirmationsResponse = {
   not_confirmation: number;
   items: ConfirmationRow[];
 };
+
+/** What the reply asks the supplier, decided by the server's reply plan. */
+export type ReplyAsk = "which_order" | "check_lines" | "correct_quantity" | "correct_price" | "partial_by_date" | "keep_original_date" | "accept";
+export type ReplyUse = "reply_copied" | "reply_opened" | "reply_sent";
+
+/** The suggested reply of one confirmation (`GET /api/ui/confirmations/{id}/reply`): plan + draft. */
+export type ConfirmationReply = {
+  id: string;
+  as_of: string;
+  sent_date: string;
+  section: ConfirmationSection;
+  po_number: string | null;
+  language: Lang;
+  supplier_language: string | null;
+  plan: {
+    id: string;
+    replyable: boolean;
+    /** matched | not_compared; null = replyable */
+    not_replyable: string | null;
+    asks: { ask: ReplyAsk; kind: string; po_line_no: number[]; po_value: string; confirmed_value: string }[];
+    urgency: Urgency;
+    /** one line per rule that fired, in both languages */
+    why: { rule: string; it: string; en: string }[];
+  };
+  /** null: nothing to reply */
+  draft: {
+    language: Lang;
+    drafted: boolean;
+    refused_reason: string | null;
+    subject: string;
+    body: string;
+    source: "llm" | "template" | "none";
+    fallback_reason: string | null;
+  } | null;
+};
+
+export type ReplyUseResponse = { entry_id: number; kind: ReplyUse };

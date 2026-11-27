@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, api } from "../api/client";
 import type { ConfirmationRow, ConfirmationsResponse } from "../api/engine";
 import { DAY, makeMe } from "../test/fixtures";
-import { ConfirmationsPage, reasonText } from "./ConfirmationsPage";
+import { ConfirmationsPage, hasReply, reasonText } from "./ConfirmationsPage";
 
 vi.mock("../api/client", async (original) => {
   const real = await original<typeof import("../api/client")>();
@@ -116,6 +116,47 @@ describe("Confirmations list: the nightly check's verdicts in three tabs", () =>
     await screen.findByRole("table");
     expect(screen.getByRole("tab", { name: /Non conformi/ })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Ordine" })).toBeInTheDocument();
+  });
+});
+
+describe("the suggested reply on a row", () => {
+  it("is offered on mismatched rows and opens one reply at a time, on the click only", async () => {
+    mocked.confirmations.mockResolvedValue(answer([row(1), row(4)]));
+    mocked.confirmationReply.mockReturnValue(new Promise(() => {}));
+    show();
+    await screen.findByRole("table");
+    expect(screen.getByRole("columnheader", { name: "Reply" })).toBeInTheDocument();
+    expect(mocked.confirmationReply).not.toHaveBeenCalled();
+    const [first, second] = screen.getAllByRole("button", { name: /Suggested reply/ });
+    await userEvent.click(first);
+    expect(mocked.confirmationReply).toHaveBeenCalledWith(DAY, "e-1:0", undefined);
+    expect(document.querySelector('[data-reply-for="e-1:0"]')).not.toBeNull();
+    expect(first).toHaveAttribute("aria-expanded", "true");
+    await userEvent.click(second);
+    expect(document.querySelector('[data-reply-for="e-1:0"]')).toBeNull();
+    expect(document.querySelector('[data-reply-for="e-4:0"]')).not.toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Hide reply/ }));
+    expect(document.querySelector("[data-reply-for]")).toBeNull();
+  });
+
+  it.each([
+    [{ section: "mismatched" as const, reason: null }, true],
+    [{ section: "to_check" as const, reason: "po_ref_unclear" }, true],
+    [{ section: "to_check" as const, reason: "po_ambiguous" }, true],
+    [{ section: "to_check" as const, reason: "po_other_supplier" }, true],
+    [{ section: "to_check" as const, reason: "values_not_in_pdf" }, false],
+    [{ section: "to_check" as const, reason: null }, false],
+    [{ section: "matched" as const, reason: null }, false],
+  ])("hasReply(%j) = %s", (r, want) => {
+    expect(hasReply(r)).toBe(want);
+  });
+
+  it("a role without act_on_events gets no reply column", async () => {
+    mocked.confirmations.mockResolvedValue(answer([row(1)]));
+    render(<ConfirmationsPage me={makeMe({ capabilities: ["export"] })} lang="en" asOf={DAY} mode="announced" route={ROUTE} notify={() => {}} />);
+    await screen.findByRole("table");
+    expect(screen.queryByRole("columnheader", { name: "Reply" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Suggested reply/ })).not.toBeInTheDocument();
   });
 });
 
