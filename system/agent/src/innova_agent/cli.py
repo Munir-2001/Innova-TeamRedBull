@@ -455,6 +455,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_label_score(sub)
     add_evidence(sub)
+    add_listen(sub)
     add_nightly(sub)
     add_link_replay(sub)
     add_readings_import(sub)
@@ -462,7 +463,6 @@ def build_parser() -> argparse.ArgumentParser:
     add_confirmation_check(sub)
     add_confirmations(sub)
     add_originals(sub)
-    add_listen(sub)
 
     return parser
 
