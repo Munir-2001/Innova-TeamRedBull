@@ -41,7 +41,7 @@ from datetime import date
 import duckdb
 import pyarrow as pa
 
-from steps.s06_production_orders.demand import OPEN_COMPONENT_LINES, _po_head
+from steps.s06_production_orders.demand import OPEN_COMPONENT_LINES, _po_head, need_date_sql
 from steps.shared.contract import schema as cs
 from steps.shared.engine.schema import EngineConfig
 from steps.shared.engine.sql import Columns, _eq, _same, _shape
@@ -214,7 +214,7 @@ def overdue_demand(con: duckdb.DuckDBPyConnection, events: pa.Table, cfg: Engine
     sql = f"""
         SELECT e.event_id, sum(c.qty_required) AS qty
         {OPEN_COMPONENT_LINES}
-          AND h.d_plan_end - 1 < e.as_of - {int(cfg.lookback_days)}
+          AND {need_date_sql("h", cfg)} < e.as_of - {int(cfg.lookback_days)}
         GROUP BY 1 HAVING sum(c.qty_required) > 0
         ORDER BY 1"""  # noqa: S608
     return _shape(con.sql(sql).to_arrow_table(), OVERDUE_COLUMNS)

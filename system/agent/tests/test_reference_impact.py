@@ -286,6 +286,9 @@ def test_fan_out_counts_and_proposal() -> None:
         "max_delay_working_days": 12,  # Mon 26 Jan -> Wed 11 Feb 2026
         "value_customers_late": None,  # the hand-built links carry no line value
         "value_po_delayed": None,
+        "already_short_demands": None,  # PAST_DUE_DEMAND=include (parity)
+        "already_short_qty": None,
+        "accept_until": D(2026, 1, 25),  # the first need: arriving any later hits it
         **NO_STOCK,
     }
 
@@ -578,6 +581,9 @@ def test_no_links_gives_the_fixed_accept_row() -> None:
         "max_delay_working_days": 0,
         "value_customers_late": 0.0,
         "value_po_delayed": None,
+        "already_short_demands": None,
+        "already_short_qty": None,
+        "accept_until": None,
         **NO_STOCK,
     }
 

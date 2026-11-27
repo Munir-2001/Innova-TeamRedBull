@@ -625,3 +625,28 @@ The contract carries no email text (privacy rule). For the on-prem or demo run o
 Known = `stock_qty` is not null. There is no separate `stock_unknown` flag. With stock used and no demand hit, `reason` is "Stock on hand (our estimate) and other supply cover every need before the new date."
 
 **Limits.** Stock is applied to the delayed item only (no stock of sub-assemblies or finished goods); demand is not split by warehouse; minimum stock and reservations are not subtracted; several events on one item and day each see the full stock; the 2025 table ends on 31/12/2025, so a later `as_of` past the max age is unknown until a current-stock view is exported.
+
+## B16. Planner-case rules in the engine: past-due demand, overdue supply, need-date basis, accept until, ship days per supplier (app side, 25 Nov 2026)
+Five post-parity steps from the 13 planner-decided delay cases (`eval_2026-11-24/planner_cases`, aggregates in `docs/reference/decisions.md`). Each is a setting; at its parity value the outputs equal the reference on every earlier column (parity tests and silver's reruns use those values).
+
+| setting | values | engine default (parity) | app default |
+|---|---|---|---|
+| `PAST_DUE_DEMAND` (`EngineConfig.past_due_demand`) | `include`, `separate`, `exclude` | `include` | `separate` |
+| `OVERDUE_SUPPLY` (`overdue_supply`) | `as_planned`, `at_as_of` | `as_planned` | `at_as_of` |
+| `NEED_DATE_BASIS` (`need_date_basis`) | `completion_minus_1`, `production_start` | `completion_minus_1` | `completion_minus_1` |
+| `SHIP_DAYS_BY_SUPPLIER` (`ship_days_by_supplier`) | `account:days,...` | empty = 3 days for all | empty |
+
+- **Past-due demand.** A level-1 / BOM demand whose need date is before `as_of` cannot be served by any arrival from `as_of` on; with stock unknown (0) it is short whatever this delay does. `separate` / `exclude` leave it out of the allocation and the hit (it no longer takes supply from later demands). Higher levels are kept and take their delay from the judged level-1 rows only. `separate` keeps it as an `impact_links` row with no cover, `delay_days = 0`, `hit = false`, `already_short = true`, and counts it per event; `exclude` drops the row. `demands` still counts every `impact_links` row (invariant `event_demands`).
+- **Overdue supply.** With `at_as_of` every supply arrival dated before `as_of` (other open PO lines at `d_original`, the delayed line with and without the delay) comes on `as_of`: an open line past its date has not arrived.
+- **Need-date basis.** `production_start` reads an extra column `production_orders.d_plan_start_original` (the planned start at creation, a stable date) when the file has it; it is outside the contract spec, so the check neither requires nor refuses it. The export does not carry it (`d_plan_start` is a final value that moves with the order and equals `d_plan_end`), so the option is **unavailable** on the real package: a run with it raises "NEED_DATE_BASIS=production_start needs production_orders.d_plan_start_original". Orders without a value fall back to completion − 1.
+- **Accept until.** Always computed (no setting): the latest arrival of the delayed quantity (the later part of a split) that hits no need on or after `as_of`. Only the new column; the proposal values are unchanged. The UI shows "accept until X" next to `accept`.
+- **Ship days per supplier.** Setting `SHIP_DAYS_BY_SUPPLIER` (`.env` only, it holds accounts): a listed supplier's ship date + its own days; others + `ship_days` (3). Not learned yet: no values. A setting, not a contract table, so the package and the nightly export are unchanged; it can move to a table once silver measures the values.
+
+**New output columns** (nullable, appended; the readers ignore them when null):
+
+| table | column | type | meaning |
+|---|---|---|---|
+| impact_links | already_short | BOOLEAN | `separate`: true = needed before as_of, already short, not caused by this delay; false otherwise. Null with `include` / `exclude` |
+| impact_events | already_short_demands | BIGINT | `separate`: the event's already-short rows (0 when none); null otherwise. Never added to `demands_hit` |
+| impact_events | already_short_qty | DOUBLE | `separate`: their quantity; null otherwise |
+| impact_events | accept_until | DATE | see above; null = no demand, nothing moves, or no arrival within the horizon hits a need |

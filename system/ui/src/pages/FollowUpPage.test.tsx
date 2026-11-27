@@ -121,6 +121,34 @@ describe("the opened case: what the engine computed, labelled", () => {
     expect(screen.getByRole("region", { name: "Proposal" })).toHaveTextContent("Partial: 4 by 23/06/2025");
   });
 
+  it("accept shows the engine's 'accept until' date; other proposals do not", async () => {
+    const base = makeDetail();
+    const until = { ...base.impact.summary, accept_until: "2025-07-10" };
+    show(makeDetail({ impact: { summary: until }, proposal: { ...base.proposal, action: "accept", partial_qty: null, partial_by: null } }));
+    expect(await screen.findByTestId("accept-until")).toHaveTextContent("Accept until 10/07/2025");
+    expect(within(screen.getByTestId("accept-until")).getByText("our estimate")).toBeInTheDocument();
+  });
+
+  it("no 'accept until' line on a chase, or without a date", async () => {
+    const base = makeDetail();
+    show(makeDetail({ impact: { summary: { ...base.impact.summary, accept_until: "2025-07-10" } } }));
+    await screen.findByRole("region", { name: "Proposal" });
+    expect(screen.queryByTestId("accept-until")).toBeNull();
+  });
+
+  it("needs already short at as_of are their own fact, never added to the hit counts", async () => {
+    const base = makeDetail();
+    show(makeDetail({ impact: { summary: { ...base.impact.summary, already_short_demands: 2, already_short_qty: 7 } } }));
+    expect(await screen.findByTestId("already-short")).toHaveTextContent("Already short at this date, not caused by this delay: 2 needs, 7 pcs");
+    expect(screen.getByTestId("impact-counts")).toHaveTextContent("production orders hit: 2");
+  });
+
+  it("no already-short line when there is none or the engine does not separate them", async () => {
+    show(makeDetail());
+    await screen.findByRole("region", { name: "Proposal" });
+    expect(screen.queryByTestId("already-short")).toBeNull();
+  });
+
   it("the stock line is the API's, as given; none without a note", async () => {
     const text = "stock on hand: 8 (our estimate, balance of 16/06/2025)";
     show(makeDetail(withStock("ok", "stock on hand: 8 (our estimate, balance of 2025-06-16)", { it: "giacenza: 8", en: text })));
