@@ -1525,3 +1525,8 @@ Taken without asking (overnight mode); the most conservative option each time.
 | always accept | 12/19 |
 
 Joint, parity → defaults: planner-accept items the engine accepts 7 → 9 of 12; planner-reject items it flags stay 4 of 7. On the 816-event reference set, parity → defaults: proposal changes on 128 events (83 to accept, 2 from accept); events with customer lines late 289 → 203, customer lines late 8,786 → 4,998; 583 events carry already-short demands (18,030 rows), 390 of them without any hit. `at_as_of` alone changes 26 proposals and nothing once `separate` is on (defaults = `separate` alone on both sets).
+
+## 2026-11-27 — Live export: the contract check fails loudly, stale feeds only warn
+- **Question:** which live-export defects should stop a night, and which only warn?
+- **Choice:** stop the night on data the engine would misread: dates outside 1900-2100 (placeholders crashed the run), negative quantities, Cyberplan / BOM text that does not parse, customer lines with neither `d_original` nor `d_requested`, and empty core tables. Only warn (`stale_feeds`) when `mrp_pegging` (> 3 days), `mrp_moves` (> 7), `stock_projection` (> 3) or `risk_scores` (> 7) end that long before `export_date`, or are empty.
+- **Why:** a failed night keeps yesterday's package, which is better than a wrong one. A late feed still leaves usable data: the engine falls back to the as-built links, unknown stock or no predicted lines. The real package passes every new check (`docs/reference/live-readiness.md` §3).
