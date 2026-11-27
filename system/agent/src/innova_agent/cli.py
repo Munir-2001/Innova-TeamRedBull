@@ -209,6 +209,12 @@ def _impact_run(args: argparse.Namespace) -> int:
                 workdays=args.workdays or get_settings().workdays,
                 stock_mode=args.stock or get_settings().stock_mode,
                 stock_max_age_days=get_settings().stock_max_age_days,
+                stock_max_age_basis=get_settings().stock_max_age_basis,
+                stock_overdue_max_days=get_settings().stock_overdue_max_days or None,
+                overdue_supply_max_days=get_settings().overdue_supply_max_days or None,
+                stock_overlap=get_settings().stock_overlap,
+                stock_item=get_settings().stock_item,
+                stock_backfill=get_settings().stock_backfill,
                 stock_overdue=not args.no_stock_overdue,
                 past_due_demand=args.past_due_demand or get_settings().past_due_demand,
                 overdue_supply=args.overdue_supply or get_settings().overdue_supply,
@@ -407,7 +413,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--stock",
         choices=["off", "on"],
         default=None,
-        help="stock on hand at as_of as one arrival (default: STOCK_MODE, off); 'off' = stock "
+        help="stock on hand at as_of as one arrival (default: STOCK_MODE, on); 'off' = stock "
         "never read (parity runs)",
     )
     ir.add_argument(
@@ -479,6 +485,7 @@ def build_parser() -> argparse.ArgumentParser:
     from innova_agent.nightly.readings_import import add_parser as add_readings_import
     from innova_agent.nightly.simulate import add_parser as add_simulate
     from innova_agent.originals_cli import add_parser as add_originals
+    from innova_agent.stock_backfill_cli import add_parser as add_stock_backfill
 
     add_label_score(sub)
     add_evidence(sub)
@@ -489,6 +496,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_confirmation_check(sub)
     add_confirmations(sub)
     add_originals(sub)
+    add_stock_backfill(sub)
 
     return parser
 

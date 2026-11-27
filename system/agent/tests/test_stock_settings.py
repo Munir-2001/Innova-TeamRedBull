@@ -1,5 +1,5 @@
-"""The stock settings (#1): off by default everywhere (engine, app, CLI), and part of a
-simulation's identity."""
+"""The stock settings (#1): on by default everywhere since 27 Nov 2026 (engine, app, CLI), with
+the overlap, item and backfill rules, and part of a simulation's identity."""
 
 from datetime import date
 from pathlib import Path
@@ -29,16 +29,52 @@ def _use(monkeypatch: pytest.MonkeyPatch, **env: str) -> None:
     get_settings.cache_clear()
 
 
-def test_defaults_are_off() -> None:
+def test_defaults_are_on() -> None:
     cfg = EngineConfig()
-    assert (cfg.stock_mode, cfg.stock_max_age_days, cfg.stock_overdue) == ("off", 3, True)
+    assert (cfg.stock_mode, cfg.stock_max_age_days, cfg.stock_overdue) == ("on", 3, True)
+    assert (cfg.stock_overlap, cfg.stock_item, cfg.stock_backfill) == ("net", "po_line", "on")
     settings = get_settings()
-    assert (settings.stock_mode, settings.stock_max_age_days) == ("off", 3)
+    assert (settings.stock_mode, settings.stock_max_age_days) == ("on", 3)
+    assert (settings.stock_overlap, settings.stock_item, settings.stock_backfill) == (
+        "net",
+        "po_line",
+        "on",
+    )
+    # 27 Nov 2026 follow-up: working-day age, overdue demand and overdue supply age limits
+    assert (cfg.stock_max_age_basis, cfg.stock_overdue_max_days) == ("working", 180)
+    assert cfg.overdue_supply_max_days is None  # engine default: every open line (parity)
+    assert (settings.stock_max_age_basis, settings.stock_overdue_max_days) == ("working", 180)
+    assert settings.overdue_supply_max_days == 60
+
+
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [
+        ({}, ("working", 180, 60)),
+        ({"STOCK_MAX_AGE_BASIS": "calendar"}, ("calendar", 180, 60)),
+        ({"STOCK_OVERDUE_MAX_DAYS": "0"}, ("working", None, 60)),  # 0 = no limit
+        ({"OVERDUE_SUPPLY_MAX_DAYS": "0"}, ("working", 180, None)),
+    ],
+)
+def test_the_app_engine_takes_the_age_limits(
+    package: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    env: dict[str, str],
+    expected: tuple[str, int | None, int | None],
+) -> None:
+    _use(monkeypatch, **env)
+    with ContractData(package) as data:
+        cfg = data.config
+        assert (
+            cfg.stock_max_age_basis,
+            cfg.stock_overdue_max_days,
+            cfg.overdue_supply_max_days,
+        ) == expected
 
 
 @pytest.mark.parametrize(
     ("env", "mode", "age"),
-    [({}, "off", 3), ({"STOCK_MODE": "on"}, "on", 3), ({"STOCK_MAX_AGE_DAYS": "1"}, "off", 1)],
+    [({}, "on", 3), ({"STOCK_MODE": "off"}, "off", 3), ({"STOCK_MAX_AGE_DAYS": "1"}, "on", 1)],
 )
 def test_the_app_engine_takes_the_setting(
     package: Path, monkeypatch: pytest.MonkeyPatch, env: dict[str, str], mode: str, age: int
@@ -47,6 +83,34 @@ def test_the_app_engine_takes_the_setting(
     with ContractData(package) as data:
         assert (data.config.stock_mode, data.config.stock_max_age_days) == (mode, age)
         assert data.config.stock_overdue is True
+
+
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [
+        ({}, ("net", "po_line", "on")),
+        ({"STOCK_OVERLAP": "unknown"}, ("unknown", "po_line", "on")),
+        ({"STOCK_ITEM": "event"}, ("net", "event", "on")),
+        ({"STOCK_BACKFILL": "off"}, ("net", "po_line", "off")),
+    ],
+)
+def test_the_app_engine_takes_the_stock_rules(
+    package: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    env: dict[str, str],
+    expected: tuple[str, str, str],
+) -> None:
+    _use(monkeypatch, **env)
+    with ContractData(package) as data:
+        cfg = data.config
+        assert (cfg.stock_overlap, cfg.stock_item, cfg.stock_backfill) == expected
+
+
+@pytest.mark.parametrize("name", ["STOCK_OVERLAP", "STOCK_ITEM", "STOCK_BACKFILL"])
+def test_an_unknown_stock_rule_is_refused(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    _use(monkeypatch, **{name: "sometimes"})
+    with pytest.raises(ValueError, match=name.lower()):
+        get_settings()
 
 
 def test_an_unknown_mode_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -67,21 +131,30 @@ def test_impact_run_flag(argv: list[str], stock: str | None, no_overdue: bool) -
 
 def test_whereami_shows_the_mode(monkeypatch: pytest.MonkeyPatch, package: Path) -> None:
     _use(monkeypatch, DATA_DIR=str(package))
+    assert (
+        "STOCK_MODE       on (max age 3 days; overlap net, item po_line, backfill on)"
+        in describe(get_settings()).lines
+    )
+    _use(monkeypatch, STOCK_MODE="off")
     assert "STOCK_MODE       off" in describe(get_settings()).lines
-    _use(monkeypatch, STOCK_MODE="on")
-    assert "STOCK_MODE       on (max age 3 days)" in describe(get_settings()).lines
 
 
 def test_the_simulation_identity_knows_the_stock_mode(
     package: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cfg = SimConfig(package, tmp_path / "root", date(2025, 6, 15), date(2025, 6, 17))
-    off = config_record(cfg)
-    assert (off["stock_mode"], off["stock_max_age_days"], off["stock_overdue"]) == ("off", 3, True)
-    off_id = sim_id_of(sim_identity(cfg))
-    _use(monkeypatch, STOCK_MODE="on")
     on = config_record(cfg)
-    assert on["stock_mode"] == "on" and on != off
-    assert sim_id_of(sim_identity(cfg)) != off_id
+    assert (on["stock_mode"], on["stock_max_age_days"], on["stock_overdue"]) == ("on", 3, True)
+    assert (on["stock_overlap"], on["stock_item"], on["stock_backfill"]) == ("net", "po_line", "on")
+    on_id = sim_id_of(sim_identity(cfg))
+    _use(monkeypatch, STOCK_MODE="off")
+    off = config_record(cfg)
+    assert off["stock_mode"] == "off" and on != off
+    assert sim_id_of(sim_identity(cfg)) != on_id
     _use(monkeypatch, STOCK_MAX_AGE_DAYS="5")
-    assert config_record(cfg) != on
+    assert config_record(cfg) != off
+    for name, value in (("STOCK_OVERLAP", "unknown"), ("STOCK_ITEM", "event"),
+                        ("STOCK_BACKFILL", "off")):  # fmt: skip
+        _use(monkeypatch, STOCK_MODE="on", STOCK_MAX_AGE_DAYS="3", **{name: value})
+        assert config_record(cfg) != on
+        monkeypatch.delenv(name)

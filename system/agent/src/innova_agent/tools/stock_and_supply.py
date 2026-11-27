@@ -39,5 +39,7 @@ def run(ctx: ToolContext, inp: StockAndSupplyInput) -> StockAndSupplyOutput:
         stock_overdue_qty=reading.overdue if reading is not None and reading.known else None,
         stock_day=reading.day if reading is not None else None,
         stock_note=reading.note if reading is not None else None,
+        stock_overlap_qty=reading.overlap if reading is not None and reading.known else None,
+        stock_basis=reading.basis if reading is not None else None,
         supply=tuple(supply),
     )

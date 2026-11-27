@@ -130,6 +130,7 @@ overrides:
   system/agent/src/innova_agent/api/sim.py: {home: step-10, role: "Simulation status and clock endpoints"}
   system/agent/tests/test_api_sim.py: {home: step-10, role: "Test: simulation status, clock rows, roles, sim_id on decisions"}
   system/web/src/lib/sim.ts: {home: step-10, role: "Simulation clock: who moves it, to which days"}
+  system/agent/src/innova_agent/stock_backfill_cli.py: {home: step-05, role: "innova-agent stock-backfill: a new data folder whose stock_projection also covers the days before its anchor (our estimate (backfilled)); counts on stdout"}
   system/agent/src/innova_agent/originals_cli.py: {home: pipeline-shared, role: "innova-agent originals register|verify and stores info: checksums of the originals; version and counts of a store (read-only)"}
   steps/shared/stores/core.py: {home: pipeline-shared, role: "Opens one of our DuckDB stores; numbered additive SQL migrations, schema_versions, backup before migrating"}
   steps/shared/stores/catalog.py: {home: pipeline-shared, role: "Run catalog: runs, run_steps, run_inputs, insert-only; the nightly records each run when stores.root is set"}

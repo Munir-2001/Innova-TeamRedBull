@@ -10,7 +10,7 @@ The status of each of the ten boxes of the process diagram on the silver Mac (re
 | 02 Delay event | partial | wave 2: 2,397 emails, 0 errors; 1,142 delay events on 920 PO lines | 2026-11-04 |
 | 03 PO line | done | 816 delay events (v1, the parity base) | 2026-11-04 |
 | 04 New date | done | parity: same outputs as silver's reference on all 816 events, both modes | 2026-11-04 |
-| 05 Stock and other supply | partial | stock in the engine behind `STOCK_MODE` (default off); with it (reconstructed stock, our estimate; 2025 events only): events hitting production 130 → 112 of 318 | 2026-11-20 |
+| 05 Stock and other supply | partial | stock in the engine, `STOCK_MODE=on` by default; stock known on 809 of 816 live events (2025 reconstructed, 2024 backfilled; our estimate) | 2026-11-27 |
 | 06 Production orders | done | flagged production orders late 18.0% vs 17.7% (816 events, stock = 0); 2025 events with reconstructed stock: 13.7% vs 11.2% | 2026-11-20 |
 | 07 Customer orders | done | flagged customer lines late 61.9% vs 36.0%, no hindsight (lift 1.7×) | 2026-11-04 |
 | 08 Supplier score | done | risk model (in parallel): top-50/week precision 74–77% vs a 36% base rate | 2026-11-04 |
@@ -43,7 +43,7 @@ Status values: `done` (works on real data on silver), `partial` (works, with a k
 
 ### 05
 
-- Why partial: the engine reads stock only with `STOCK_MODE=on` (default off: stock = 0); the stock is reconstructed for 2025 only, and live use needs a current-stock view (#55).
+- Why partial: stock is on by default since 27 Nov 2026 and known on 809 of 816 live events (2024 backfilled by the app, `innova-agent stock-backfill`, our estimate (backfilled)); live use still needs a current-stock view (#55), and partly received lines are netted pessimistically (no receipt quantity at as_of in the package).
 - Stock on silver (20 Nov 2026): the Innova view `giacenze_20251231` turned out to be the balance at the end of 31/12/2024 (it reconciles with the movements up to that day, not to 31/12/2025). The 2025 stock is that anchor plus the stock movements, each dated on the later of its document date and its creation day: 387,694 rows, 24,999 item × warehouse pairs, the main warehouse and 20 subcontractor warehouses. It is "ERP stock as last edited", our estimate. The earlier rollback from 31/12/2025 and its numbers (315 → 213, 29.1%) are withdrawn.
 - With stock (reconstructed stock, our estimate; 2025 events only; app engine, 318 events): stock known on 254 events (positive 213, zero 40, negative counted as 0 on 1), unknown on 64 (a PO line partly received 55, the email's item is not the PO line's 9). Events hitting production 130 → 112; events reaching customers 124 → 109; 18 events cleared, 0 newly hit.
 

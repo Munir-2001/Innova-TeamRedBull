@@ -508,3 +508,11 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 - Diagnosis of case 11 and D10 in decisions.md: own-mail reading (case 11) and a spread sender with an undated reading (D10); the supplier-group rule would not change either.
 - Dev set 31 → 31 of 41; planner cases 10 → 10 of 19 (case 11 now at the right supplier, wrong line); live +3 events when on.
 - Tests: `test_linking_fixes.py` (keys: domain, pattern, own block skipped, order and repeats, no address; builder: own reply, off, unknown quoted sender, mapped sender wins, forwarder keeps its role; invented codes, example domains).
+
+## Stock always (27 Nov 2026, branch `feat/stock-always`, from `feat/engine-planner-fixes`)
+- `STOCK_MODE` default `on` everywhere (engine, app, compose); `off` kept for parity runs (now explicit in those tests).
+- New settings `STOCK_OVERLAP` (net), `STOCK_ITEM` (po_line), `STOCK_BACKFILL` (on); new `impact_events` columns `stock_overlap_qty`, `stock_basis`; optional `stock_projection.source`.
+- `innova-agent stock-backfill`: copies a data folder with the stock rolled back before the anchor (forward check 387,694 / 387,694 rows equal on the live data); new package `app_live_2026-11-27_stock2024/data`, `contract-check` OK.
+- 816 live events: stock known 254 → 315 (new rules) → 809 (backfilled package); 7 still unknown (warehouse not counted / no row). Proposals accept 635 → 696, ask_partial 142 → 95. Planner cases 9/19 with stock on (10/19 off).
+- Not done: a `po_receipts` table for an exact open quantity; the web UI shows `stock_basis` only through the trace line; `.env.example` (owner's edit: `STOCK_MODE=on`, `STOCK_OVERLAP`, `STOCK_ITEM`, `STOCK_BACKFILL`).
+- Follow-up (live-readiness audit): stock age in Italian working days (`STOCK_MAX_AGE_BASIS`), overdue component demand limited to 180 days (`STOCK_OVERDUE_MAX_DAYS`), overdue open PO supply limited to 60 days past its date (`OVERDUE_SUPPLY_MAX_DAYS`), today-mode netting of the delayed line with a known short receipt. 816 events: accept 696 → 693, High 106 → 109; planner cases 9/19.

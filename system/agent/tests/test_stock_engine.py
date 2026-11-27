@@ -11,7 +11,7 @@ import pytest
 
 from steps.pipeline.impact_event import impact_event
 from steps.s04_new_date.arrival import Arrival, reslip
-from steps.s05_stock_and_other_supply.stock import StockReading
+from steps.s05_stock_and_other_supply.stock import StockReading, kept_supply
 from steps.s09_proposal.proposal import (
     ACCEPT_REASON,
     ACCEPT_STOCK_REASON,
@@ -24,7 +24,7 @@ from tests.test_reference_impact import AS_OF, NEW, ORIGINAL, SUPPLIER, by_pn, e
 
 D = date
 Row = dict[str, Any]
-OFF = EngineConfig()
+OFF = EngineConfig(stock_mode="off")
 ON = EngineConfig(stock_mode="on")
 BALANCE_DAY = AS_OF - timedelta(days=1)
 NO_STOCK: Row = dict.fromkeys(STOCK_EVENT_COLUMNS)
@@ -58,19 +58,27 @@ def _urgency(event: Row) -> str:
 @pytest.mark.parametrize(
     ("stock", "expected"),
     [
-        (None, (None, None, None, None, None)),
-        (UNKNOWN, (None, None, None, None, "unknown_no_row")),
-        (known(40.0), (40.0, 40.0, 0.0, BALANCE_DAY, "ok")),
-        (known(0.0), (0.0, 0.0, 0.0, BALANCE_DAY, "ok")),
-        (known(-12.5), (0.0, -12.5, 0.0, BALANCE_DAY, "negative")),
-        (known(40.0, overdue=15.0), (25.0, 40.0, 15.0, BALANCE_DAY, "ok")),
-        (known(40.0, overdue=90.0), (0.0, 40.0, 90.0, BALANCE_DAY, "ok")),
+        (None, (None, None, None, None, None, None, None)),
+        (UNKNOWN, (None, None, None, None, "unknown_no_row", None, None)),
+        (known(40.0), (40.0, 40.0, 0.0, BALANCE_DAY, "ok", 0.0, None)),
+        (known(0.0), (0.0, 0.0, 0.0, BALANCE_DAY, "ok", 0.0, None)),
+        (known(-12.5), (0.0, -12.5, 0.0, BALANCE_DAY, "negative", 0.0, None)),
+        (known(40.0, overdue=15.0), (25.0, 40.0, 15.0, BALANCE_DAY, "ok", 0.0, None)),
+        (known(40.0, overdue=90.0), (0.0, 40.0, 90.0, BALANCE_DAY, "ok", 0.0, None)),
+        (
+            replace(known(40.0, overdue=15.0), overlap=20.0, basis="delayed_line_netted"),
+            (5.0, 40.0, 15.0, BALANCE_DAY, "ok", 20.0, "delayed_line_netted"),
+        ),
+        (
+            replace(known(40.0), basis="backfilled"),
+            (40.0, 40.0, 0.0, BALANCE_DAY, "ok", 0.0, "backfilled"),
+        ),
     ],
 )
 def test_stock_columns(stock: StockReading | None, expected: tuple[Any, ...]) -> None:
     assert tuple(stock_columns(stock).values()) == expected
     assert tuple(stock_columns(stock)) == STOCK_EVENT_COLUMNS
-    assert tuple(c for c, _ in IMPACT_EVENT_COLUMNS)[-5:] == STOCK_EVENT_COLUMNS
+    assert tuple(c for c, _ in IMPACT_EVENT_COLUMNS)[-7:] == STOCK_EVENT_COLUMNS
 
 
 @pytest.mark.parametrize("links", [[], [link()]], ids=["no demand", "one demand"])
@@ -315,3 +323,37 @@ def test_stock_never_makes_a_cover_later_and_enough_stock_clears_the_event(seed:
     total = sum(r["qty_needed"] for r in links)
     _, cleared = impact_event(event, links, other, ON, stock=known(total))
     assert cleared["demands_hit"] == 0 and cleared["proposal"] == "accept"
+
+
+# ---- partly received lines (STOCK_OVERLAP=net, 27 Nov 2026) --------------------------------------
+OTHER_ROWS = [
+    {"event_id": 1, "arr": D(2026, 1, 20), "qty": 50.0, "partly_received": True},
+    {"event_id": 1, "arr": D(2026, 1, 21), "qty": 30.0, "partly_received": False},
+]
+
+
+@pytest.mark.parametrize(
+    ("reading", "kept"),
+    [
+        (None, [50.0, 30.0]),  # STOCK_MODE=off: no reading, nothing dropped
+        (UNKNOWN, [50.0, 30.0]),  # stock unknown: nothing can be counted twice
+        (known(40.0), [50.0, 30.0]),
+        (replace(known(40.0), drop_partly_received=True), [30.0]),
+    ],
+)
+def test_another_partly_received_line_leaves_the_supply_only_with_known_stock(
+    reading: StockReading | None, kept: list[float]
+) -> None:
+    assert [r["qty"] for r in kept_supply(OTHER_ROWS, reading)] == kept
+
+
+def test_the_partly_received_delayed_line_comes_out_of_the_stock() -> None:
+    """40 on hand, the delayed line (30 ordered) partly received: only 10 is given to the
+    demands; the delayed quantity still arrives on the new date."""
+    netted = replace(known(40.0), overlap=30.0, basis="delayed_line_netted")
+    _, event = impact_event(ev(), three(), [], ON, stock=netted)
+    _, plain = impact_event(ev(), three(), [], ON, stock=known(10.0))
+
+    assert (event["stock_qty"], event["stock_overlap_qty"]) == (10.0, 30.0)
+    assert event["stock_basis"] == "delayed_line_netted"
+    assert _without_stock(event) == _without_stock(plain)

@@ -139,10 +139,10 @@ class Settings(BaseSettings):
         "= calendar days, as the reference (parity).",
     )
     stock_mode: Literal["off", "on"] = Field(
-        default="off",
-        description="'on': the impact engine adds the stock on hand at the end of the as_of day "
-        "(stock_projection, our estimate) as one arrival, with and without the delay; 'off' "
-        "(default) = stock never read, unknown = worst case (parity).",
+        default="on",
+        description="'on' (default): the impact engine adds the stock on hand at the end of the "
+        "as_of day (stock_projection, our estimate) as one arrival, with and without the delay; "
+        "'off' = stock never read, unknown = worst case (parity runs only).",
     )
     past_due_demand: Literal["include", "separate", "exclude"] = Field(
         default="separate",
@@ -165,6 +165,39 @@ class Settings(BaseSettings):
         default="",
         description="Ship days per supplier account, 'account:days,account:days' (ship date -> "
         "arrival); empty (default) = 3 days for every supplier (parity). .env only.",
+    )
+    stock_overlap: Literal["unknown", "net"] = Field(
+        default="net",
+        description="STOCK_MODE=on, a PO line of the item partly received at as_of: 'net' "
+        "(default) keeps the stock known, takes the delayed line's quantity out of it and drops "
+        "the other partly received lines from the supply; 'unknown' = stock unknown.",
+    )
+    stock_item: Literal["event", "po_line"] = Field(
+        default="po_line",
+        description="STOCK_MODE=on: whose stock is read: 'po_line' (default) = the delayed PO "
+        "line's item; 'event' = the email's item, unknown when it is not the PO line's.",
+    )
+    stock_backfill: Literal["off", "on"] = Field(
+        default="on",
+        description="STOCK_MODE=on: read the stock_projection rows marked backfilled (before the "
+        "reconstructed anchor; our estimate (backfilled)); 'off' skips them.",
+    )
+    stock_max_age_basis: Literal["working", "calendar"] = Field(
+        default="working",
+        description="STOCK_MODE=on: STOCK_MAX_AGE_DAYS counts Italian working days (default) or "
+        "calendar days.",
+    )
+    stock_overdue_max_days: int = Field(
+        default=180,
+        ge=0,
+        description="STOCK_MODE=on: open component demand overdue by more than this many days "
+        "no longer takes the stock first (likely dead lines); 0 = no limit.",
+    )
+    overdue_supply_max_days: int = Field(
+        default=60,
+        ge=0,
+        description="Other open PO lines more than this many days past their original date are "
+        "not counted as supply (likely dead lines); 0 = all counted (parity).",
     )
     stock_max_age_days: int = Field(
         default=3,

@@ -37,7 +37,7 @@ from steps.shared.engine.schema import CONFIDENCES, PROPOSALS, EngineConfig
 
 Row = dict[str, Any]
 Key3 = tuple[str, str, str]
-CFG = EngineConfig()
+CFG = EngineConfig(stock_mode="off")  # the reference engine reads no stock (parity)
 DAY = timedelta(days=1)
 LINK_KEY = ("event_id", "level", "demand_source", "pa", "ps", "pn", "ca", "cn", "cr")
 
@@ -190,7 +190,7 @@ def cases(package_dir: Path) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def result(package_dir: Path) -> RunResult:
-    return run_reference(package_dir)
+    return run_reference(package_dir, CFG)
 
 
 @pytest.fixture
@@ -507,7 +507,7 @@ def test_level2_impact_is_the_child_overshoot_minus_the_baseline(copy: Path, fan
     _add_parent_order(copy, fan, plan_end=plan_end, customer=fan.p1_customer)
     need = plan_end - DAY
 
-    changed = run_reference(copy)
+    changed = run_reference(copy, CFG)
 
     ids = {e["event_id"] for e in _events_of(changed, fan.email_id)}
     links = _rows_of(changed.impact_links, ids)
@@ -729,7 +729,7 @@ def test_stock_covered_is_still_short_because_phase_0_reads_no_stock(
     assert impact["demands_hit"] > 0 and impact["short_qty"] > 0
 
     _remove_table(copy, "stock_projection")
-    changed = run_reference(copy)
+    changed = run_reference(copy, CFG)
 
     assert changed.links.equals(result.links)
     assert changed.impact_links.equals(result.impact_links)
@@ -829,7 +829,7 @@ def test_customer_line_shipped_between_two_events_is_shipped_for_the_later_one_o
 def test_risk_mode_moves_at_least_one_cover_on_the_package(
     package_dir: Path, result: RunResult
 ) -> None:
-    risk = run_reference(package_dir, EngineConfig(arrival="risk"))
+    risk = run_reference(package_dir, EngineConfig(arrival="risk", stock_mode="off"))
     announced = {_link_key(r): r for r in result.impact_links.to_pylist()}
     moved, later_delay = 0, 0
     for r in risk.impact_links.to_pylist():

@@ -29,6 +29,7 @@ KNOWN = {
     "stock_overdue_qty": 15.0,
     "stock_day": AS_OF - DAY,
     "stock_note": "ok",
+    "stock_overlap_qty": 0.0,
 }
 UNKNOWN = dict.fromkeys(STOCK_EVENT_COLUMNS) | {"stock_note": "unknown_overlap"}
 
@@ -59,6 +60,9 @@ BREAKERS: dict[str, Breaker] = {
     "stock_qty_negative": lambda t: _with(t, 0, {"stock_qty": -1.0}),
     "stock_overdue_qty_negative": lambda t: _with(
         t, 0, {"stock_overdue_qty": -5.0, "stock_qty": 45.0}
+    ),
+    "stock_overlap_qty_negative": lambda t: _with(
+        t, 0, {"stock_overlap_qty": -5.0, "stock_qty": 30.0}
     ),
     "stock_day_after_as_of": lambda t: _with(t, 0, {"stock_day": AS_OF + DAY}),
     "stock_qty_recompute": lambda t: _with(t, 0, {"stock_qty": 40.0}),  # overdue not subtracted
@@ -96,6 +100,8 @@ def test_one_broken_row_per_check(name: str) -> None:
         ({"stock_on_hand": 10.0, "stock_overdue_qty": 30.0, "stock_qty": 0.0}, []),
         ({"stock_on_hand": 10.0, "stock_overdue_qty": 30.0, "stock_qty": -20.0},
          ["stock_qty_negative", "stock_qty_recompute"]),  # not floored at 0
+        ({"stock_overlap_qty": 10.0, "stock_qty": 15.0}, []),  # 40 - 15 overdue - 10 overlap
+        ({"stock_overlap_qty": 10.0}, ["stock_qty_recompute"]),  # overlap not taken out
         ({"stock_on_hand": None}, ["stock_known_note"]),  # a quantity without a balance
         ({"stock_note": None}, ["stock_known_note"]),  # a quantity without a note
     ],
@@ -105,11 +111,12 @@ def test_the_rules_recompute_from_their_parts(values: dict[str, object], broken:
 
 
 def test_an_unknown_row_carries_no_balance_day_or_overdue() -> None:
-    for column, value in (("stock_day", AS_OF), ("stock_overdue_qty", 3.0)):
+    for column, value in (("stock_day", AS_OF), ("stock_overdue_qty", 3.0),
+                          ("stock_overlap_qty", 3.0), ("stock_basis", "backfilled")):  # fmt: skip
         assert _run(_with(_on(), 1, {column: value})) == ["stock_known_note: 1 rows"]
 
 
-def test_mode_off_means_all_five_null() -> None:
+def test_mode_off_means_all_stock_columns_null() -> None:
     """Checked only when the run says its mode: the tables alone do not know it."""
     assert _run(_on(), "off") == [f"{STOCK_OFF.name}: 2 rows"]
     assert _run(_with(_clean(), 1, {"stock_note": "ok", "stock_qty": 0.0}), "off") == [

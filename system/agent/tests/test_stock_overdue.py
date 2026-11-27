@@ -62,9 +62,11 @@ def _con(orders: tuple[Order, ...], on_hand: float | None = 40.0) -> duckdb.Duck
         )
     con.execute(
         "CREATE TABLE po_lines (a VARCHAR, s VARCHAR, n VARCHAR, r VARCHAR, item VARCHAR,"
-        " warehouse VARCHAR, d_order DATE, d_first_receipt DATE, d_received DATE)"
+        " warehouse VARCHAR, d_order DATE, d_first_receipt DATE, d_received DATE, qty DOUBLE)"
     )
-    con.execute("INSERT INTO po_lines VALUES (?,?,?,?,?,'1',?,NULL,NULL)", [*DELAYED, ITEM, EDGE])
+    con.execute(
+        "INSERT INTO po_lines VALUES (?,?,?,?,?,'1',?,NULL,NULL,100)", [*DELAYED, ITEM, EDGE]
+    )
     con.execute(
         "CREATE TABLE stock_projection (snapshot_on DATE, item VARCHAR, warehouse VARCHAR,"
         " day DATE, on_hand DOUBLE, safety_stock DOUBLE)"
@@ -110,7 +112,8 @@ OLD = EDGE - DAY  # the latest overdue need date
 
 CASES = {
     "needed the day before the window: overdue": ((Order(OLD),), 10.0),
-    "needed long ago: overdue, there is no age limit": ((Order(AS_OF - 400 * DAY),), 10.0),
+    "needed 180 days ago: overdue, on the age limit": ((Order(AS_OF - 180 * DAY),), 10.0),
+    "needed 181 days ago: past the age limit, dead demand": ((Order(AS_OF - 181 * DAY),), 0.0),
     "needed on the first day of the window: the engine's demand, not overdue": (
         (Order(EDGE),),
         0.0,
@@ -137,6 +140,14 @@ CASES = {
 @pytest.mark.parametrize(("orders", "expected"), CASES.values(), ids=CASES.keys())
 def test_overdue_demand(orders: tuple[Order, ...], expected: float) -> None:
     assert _overdue(*orders) == expected
+
+
+def test_the_age_limit_is_a_setting() -> None:
+    """STOCK_OVERDUE_MAX_DAYS (27 Nov 2026): None = no limit, the rule before."""
+    old = Order(AS_OF - 400 * DAY)
+    assert _overdue(old) == 0.0
+    assert _overdue(old, cfg=replace(ON, stock_overdue_max_days=None)) == 10.0
+    assert _overdue(old, cfg=replace(ON, stock_overdue_max_days=400)) == 10.0
 
 
 def test_the_window_bound_comes_from_the_config() -> None:

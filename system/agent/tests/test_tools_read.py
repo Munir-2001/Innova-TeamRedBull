@@ -276,9 +276,16 @@ def test_stock_unknown_item_has_no_stock(ctx: ToolContext, cases: dict[str, Any]
 def test_stock_covered_item_has_known_stock(ctx: ToolContext, cases: dict[str, Any]) -> None:
     event = event_of_case(ctx, cases, "stock_covered")
     out = stock_and_supply.run(
-        ctx, StockAndSupplyInput(item=cases["stock_covered"]["item"], as_of=event["as_of"])
+        ctx,
+        StockAndSupplyInput(
+            item=cases["stock_covered"]["item"],
+            as_of=event["as_of"],
+            exclude=_ref(cases["stock_covered"]["po_line"]),
+        ),
     )
+    # STOCK_MODE=on (default): the engine's reading of the delayed line's warehouse
     assert out.stock_known is True and out.stock is not None and out.stock >= 0
+    assert out.stock_note in ("ok", "negative")
 
 
 def test_stock_and_supply_exclude_and_until(ctx: ToolContext, cases: dict[str, Any]) -> None:

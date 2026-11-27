@@ -23,11 +23,19 @@ def stock_trace(supply: StockAndSupplyOutput) -> list[str]:
         return [f"{STOCK_UNKNOWN} ({supply.stock_note})"]
     day = supply.stock_day.isoformat()
     if supply.stock_on_hand < 0:
-        return [f"stock on hand: negative, counted as 0 (our estimate, balance of {day})"]
+        return [
+            f"stock on hand: negative, counted as 0 (our estimate, balance of {day})",
+            *_basis(supply),
+        ]
     line = f"stock on hand: {supply.stock_on_hand:g} (our estimate, balance of {day})"
-    if supply.stock_overdue_qty:
+    if supply.stock_overdue_qty or supply.stock_overlap_qty:
         line += f"; after overdue needs: {supply.stock or 0:g}"
-    return [line]
+    return [line, *_basis(supply)]
+
+
+def _basis(supply: StockAndSupplyOutput) -> list[str]:
+    """How the known reading was made (backfilled, the PO line's item, the overlap rules)."""
+    return [f"stock basis: {supply.stock_basis}"] if supply.stock_basis else []
 
 
 def run(ctx: ToolContext, inp: ProposeActionInput) -> ProposeActionOutput:

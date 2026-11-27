@@ -26,7 +26,7 @@ from steps.shared.engine.schema import STOCK_EVENT_COLUMNS, EngineConfig
 from tests.tools_helpers import event_of_case, load_cases, make_package
 
 APP_T2 = get_settings().margin_t2
-OFF = EngineConfig(margin_t2=APP_T2)
+OFF = EngineConfig(margin_t2=APP_T2, stock_mode="off")
 ON = replace(OFF, stock_mode="on")
 Row = dict[str, Any]
 
@@ -172,10 +172,14 @@ def test_report_names_the_mode_and_counts_the_notes(
 
     args = ["impact-run", "--data-dir", str(package_dir), "--margin-t2", APP_T2]
     assert cli.main([*args, "--out", str(tmp_path / "on"), "--stock", "on"]) == 0
-    assert cli.main([*args, "--out", str(tmp_path / "off")]) == 0
+    assert cli.main([*args, "--out", str(tmp_path / "default")]) == 0
+    assert cli.main([*args, "--out", str(tmp_path / "off"), "--stock", "off"]) == 0
     text_on = (tmp_path / "on" / REPORT_FILE).read_text("utf-8")
     text_off = (tmp_path / "off" / REPORT_FILE).read_text("utf-8")
-    assert "- stock: on (reconstructed stock, our estimate; max age 3 days" in text_on
+    text_default = (tmp_path / "default" / REPORT_FILE).read_text("utf-8")
+    assert text_default == text_on  # stock on is the default (27 Nov 2026)
+    assert "overlap net; item po_line; backfilled rows read)" in text_on
+    assert "- stock: on (reconstructed stock, our estimate; max age 3 working days" in text_on
     assert "## Stock (our estimate)" in text_on and "| stock_note = ok |" in text_on
     assert "- stock: off (never read" in text_off and "## Stock" not in text_off
 
