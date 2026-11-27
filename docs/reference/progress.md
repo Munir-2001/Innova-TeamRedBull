@@ -463,3 +463,10 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 - Tests: `test_planner_rules.py` (table-driven cases per rule, a day-by-day scan for accept_until, whole fixture runs: parity values equal the default run, invariants hold under every new setting, production_start on a package with the column and refused without it); UI tests for both lines.
 - Planner cases: 11/19 (parity) → 13/19 joint, 14/19 native with the new defaults; always-accept 12/19. 816 events: 128 proposals change, customer lines late 8,786 → 4,998.
 - Left: the planner-reject items are still missed (4/7 flagged); a stable planned start from silver; per-supplier ship days values; stock on in the app (15/19 in the sensitivity run).
+
+## Stock always (27 Nov 2026, branch `feat/stock-always`, from `feat/engine-planner-fixes`)
+- `STOCK_MODE` default `on` everywhere (engine, app, compose); `off` kept for parity runs (now explicit in those tests).
+- New settings `STOCK_OVERLAP` (net), `STOCK_ITEM` (po_line), `STOCK_BACKFILL` (on); new `impact_events` columns `stock_overlap_qty`, `stock_basis`; optional `stock_projection.source`.
+- `innova-agent stock-backfill`: copies a data folder with the stock rolled back before the anchor (forward check 387,694 / 387,694 rows equal on the live data); new package `app_live_2026-11-27_stock2024/data`, `contract-check` OK.
+- 816 live events: stock known 254 → 315 (new rules) → 809 (backfilled package); 7 still unknown (warehouse not counted / no row). Proposals accept 635 → 696, ask_partial 142 → 95. Planner cases 9/19 with stock on (10/19 off).
+- Not done: a `po_receipts` table for an exact open quantity; the web UI shows `stock_basis` only through the trace line; `.env.example` (owner's edit: `STOCK_MODE=on`, `STOCK_OVERLAP`, `STOCK_ITEM`, `STOCK_BACKFILL`).

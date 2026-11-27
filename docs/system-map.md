@@ -4,7 +4,7 @@
 
 One node per file named in the ten walkthroughs (`steps/NN-*/walkthrough.yaml`), in the order the code runs. Edges carry the table or endpoint passed on. Dashed nodes are silver's analysis scripts, which arrive later in `analysis/silver_pipeline/`.
 
-Every node is reachable from an entry point: the import graph reaches 233 of 233 Python modules (the rest of the evidence is in [file-index.md](file-index.md)).
+Every node is reachable from an entry point: the import graph reaches 235 of 235 Python modules (the rest of the evidence is in [file-index.md](file-index.md)).
 
 ```mermaid
 flowchart LR
@@ -20,8 +20,8 @@ flowchart LR
     N9["s02_delay_event/clean.py<br/>clean_date"]
     N10["s02_delay_event/store.py<br/>ExtractionStore.insert_reading"]
     N11["s03_po_line/link.py<br/>PackageIndex.load"]
-    N34["s08_supplier_score/score.py<br/>run_score"]
-    N35["s08_supplier_score/features.py<br/>build_features"]
+    N35["s08_supplier_score/score.py<br/>run_score"]
+    N36["s08_supplier_score/features.py<br/>build_features"]
   end
   subgraph PACKAGE["Contract package (steps/shared: contract, data)"]
     direction TB
@@ -41,37 +41,38 @@ flowchart LR
     N20["s04_new_date/arrival.py<br/>reslip"]
     N21["s05_stock_and_other_supply/supply.py<br/>other_supply"]
     N22["s05_stock_and_other_supply/stock.py<br/>stock_supply"]
-    N23["tools/stock_and_supply.py<br/>run"]
-    N24["tools/impact.py<br/>run"]
-    N25["pipeline/impact_event.py<br/>impact_event"]
-    N26["s05_stock_and_other_supply/shortage.py<br/>_level1"]
-    N27["s05_stock_and_other_supply/allocate.py<br/>allocate"]
-    N28["pipeline/build_links.py<br/>build_links"]
-    N29["s06_production_orders/demand.py<br/>_level_one"]
-    N30["s07_customer_orders/customer_links.py<br/>_clim"]
-    N31["s06_production_orders/bom.py<br/>_where_used"]
-    N32["s06_production_orders/production.py<br/>_propagate"]
-    N33["s07_customer_orders/margin.py<br/>_customer_slack"]
-    N36["s08_supplier_score/predicted.py<br/>select_predicted"]
-    N37["tools/supplier_history.py<br/>run"]
-    N38["s09_proposal/proposal.py<br/>_proposal"]
-    N39["s09_proposal/value.py<br/>value_customers_late"]
-    N40["s09_proposal/urgency.py<br/>urgency"]
-    N41["s09_proposal/draft.py<br/>rende"]
-    N42["tools/draft_supplier_email.py<br/>run"]
-    N43["pipeline/run.py<br/>run_daily_triage"]
-    N44["pipeline/models.py<br/>rank_key"]
-    N46["ui/src/pages/FollowUpPage.tsx<br/>FollowUpPage"]
-    N47["assistant/answer.py<br/>answe"]
-    N48["ui/src/pages/CaseExtras.tsx<br/>DecisionBox"]
-    N49["tools/log_decision.py<br/>run"]
-    N50["audit.py<br/>record"]
+    N23["s05_stock_and_other_supply/backfill.py<br/>backfill"]
+    N24["tools/stock_and_supply.py<br/>run"]
+    N25["tools/impact.py<br/>run"]
+    N26["pipeline/impact_event.py<br/>impact_event"]
+    N27["s05_stock_and_other_supply/shortage.py<br/>_level1"]
+    N28["s05_stock_and_other_supply/allocate.py<br/>allocate"]
+    N29["pipeline/build_links.py<br/>build_links"]
+    N30["s06_production_orders/demand.py<br/>_level_one"]
+    N31["s07_customer_orders/customer_links.py<br/>_clim"]
+    N32["s06_production_orders/bom.py<br/>_where_used"]
+    N33["s06_production_orders/production.py<br/>_propagate"]
+    N34["s07_customer_orders/margin.py<br/>_customer_slack"]
+    N37["s08_supplier_score/predicted.py<br/>select_predicted"]
+    N38["tools/supplier_history.py<br/>run"]
+    N39["s09_proposal/proposal.py<br/>_proposal"]
+    N40["s09_proposal/value.py<br/>value_customers_late"]
+    N41["s09_proposal/urgency.py<br/>urgency"]
+    N42["s09_proposal/draft.py<br/>rende"]
+    N43["tools/draft_supplier_email.py<br/>run"]
+    N44["pipeline/run.py<br/>run_daily_triage"]
+    N45["pipeline/models.py<br/>rank_key"]
+    N47["ui/src/pages/FollowUpPage.tsx<br/>FollowUpPage"]
+    N48["assistant/answer.py<br/>answe"]
+    N49["ui/src/pages/CaseExtras.tsx<br/>DecisionBox"]
+    N50["tools/log_decision.py<br/>run"]
+    N51["audit.py<br/>record"]
   end
   subgraph API["API (system/agent)"]
     direction TB
-    N45["api/events.py<br/>events"]
-    N51["api/drafts.py<br/>event_draft_use"]
-    N52["api/exports.py<br/>export_today"]
+    N46["api/events.py<br/>events"]
+    N52["api/drafts.py<br/>event_draft_use"]
+    N53["api/exports.py<br/>export_today"]
   end
   N0 -->|"nightly run"| N1
   N1 --> N2
@@ -105,39 +106,40 @@ flowchart LR
   N24 --> N25
   N25 --> N26
   N26 --> N27
-  N27 -->|"cover dates, delay_days"| N28
-  N28 --> N29
+  N27 --> N28
+  N28 -->|"cover dates, delay_days"| N29
   N29 --> N30
   N30 --> N31
-  N31 -->|"supply_demand_links"| N32
-  N32 -->|"new completion per production order"| N30
-  N30 -->|"supply_demand_links"| N33
-  N33 --> N25
-  N25 -->|"impact_links"| N34
-  N34 --> N35
-  N35 --> N34
-  N34 -->|"risk_scores"| N13
-  N13 --> N36
-  N36 -->|"predicted pseudo events"| N37
-  N37 --> N20
-  N20 --> N38
-  N38 -->|"impact_events"| N39
-  N39 --> N40
+  N31 --> N32
+  N32 -->|"supply_demand_links"| N33
+  N33 -->|"new completion per production order"| N31
+  N31 -->|"supply_demand_links"| N34
+  N34 --> N26
+  N26 -->|"impact_links"| N35
+  N35 --> N36
+  N36 --> N35
+  N35 -->|"risk_scores"| N13
+  N13 --> N37
+  N37 -->|"predicted pseudo events"| N38
+  N38 --> N20
+  N20 --> N39
+  N39 -->|"impact_events"| N40
   N40 --> N41
   N41 --> N42
   N42 --> N43
-  N43 -->|"the day list"| N44
-  N44 -->|"the ranked day list"| N45
-  N45 -->|"/ui/events"| N46
-  N46 --> N47
+  N43 --> N44
+  N44 -->|"the day list"| N45
+  N45 -->|"the ranked day list"| N46
+  N46 -->|"/ui/events"| N47
   N47 --> N48
-  N48 -->|"/ui/events/{key}/decision"| N45
-  N45 -->|"audit_log"| N49
-  N49 -->|"audit_log"| N50
-  N50 --> N51
-  N51 -->|"audit_log"| N52
+  N48 --> N49
+  N49 -->|"/ui/events/{key}/decision"| N46
+  N46 -->|"audit_log"| N50
+  N50 -->|"audit_log"| N51
+  N51 --> N52
+  N52 -->|"audit_log"| N53
   S0["pending: build_asof_dataset.sql<br/>(analysis/silver_pipeline/)"]
-  S0 -.-> N35
+  S0 -.-> N36
   style S0 stroke-dasharray: 5 5
   S1["pending: build_delay_events.py<br/>(analysis/silver_pipeline/)"]
   S1 -.-> N9
@@ -146,40 +148,40 @@ flowchart LR
   S2 -.-> N0
   style S2 stroke-dasharray: 5 5
   S3["pending: build_impact_v0.py<br/>(analysis/silver_pipeline/)"]
-  S3 -.-> N25
+  S3 -.-> N26
   style S3 stroke-dasharray: 5 5
   S4["pending: build_impact_v0.py<br/>(analysis/silver_pipeline/)"]
   S4 -.-> N20
   style S4 stroke-dasharray: 5 5
   S5["pending: build_impact_v0.py<br/>(analysis/silver_pipeline/)"]
-  S5 -.-> N26
+  S5 -.-> N27
   style S5 stroke-dasharray: 5 5
   S6["pending: build_impact_v0.py<br/>(analysis/silver_pipeline/)"]
   S6 -.-> N21
   style S6 stroke-dasharray: 5 5
   S7["pending: build_impact_v0.py<br/>(analysis/silver_pipeline/)"]
-  S7 -.-> N32
+  S7 -.-> N33
   style S7 stroke-dasharray: 5 5
   S8["pending: build_impact_v0.py<br/>(analysis/silver_pipeline/)"]
-  S8 -.-> N33
+  S8 -.-> N34
   style S8 stroke-dasharray: 5 5
   S9["pending: build_impact_v0.py<br/>(analysis/silver_pipeline/)"]
-  S9 -.-> N38
+  S9 -.-> N39
   style S9 stroke-dasharray: 5 5
   S10["pending: build_supply_demand_links.py<br/>(analysis/silver_pipeline/)"]
-  S10 -.-> N28
+  S10 -.-> N29
   style S10 stroke-dasharray: 5 5
   S11["pending: build_supply_demand_links.py<br/>(analysis/silver_pipeline/)"]
   S11 -.-> N17
   style S11 stroke-dasharray: 5 5
   S12["pending: build_supply_demand_links.py<br/>(analysis/silver_pipeline/)"]
-  S12 -.-> N31
+  S12 -.-> N32
   style S12 stroke-dasharray: 5 5
   S13["pending: build_supply_demand_links.py<br/>(analysis/silver_pipeline/)"]
-  S13 -.-> N29
+  S13 -.-> N30
   style S13 stroke-dasharray: 5 5
   S14["pending: build_supply_demand_links.py<br/>(analysis/silver_pipeline/)"]
-  S14 -.-> N30
+  S14 -.-> N31
   style S14 stroke-dasharray: 5 5
   S15["pending: export_results.py<br/>(analysis/silver_pipeline/)"]
   S15 -.-> N2
@@ -191,6 +193,6 @@ flowchart LR
   S17 -.-> N11
   style S17 stroke-dasharray: 5 5
   S18["pending: train_asof.py<br/>(analysis/silver_pipeline/)"]
-  S18 -.-> N34
+  S18 -.-> N35
   style S18 stroke-dasharray: 5 5
 ```
