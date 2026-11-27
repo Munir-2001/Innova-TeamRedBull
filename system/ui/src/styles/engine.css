@@ -98,10 +98,16 @@
   border: 1px solid #efdcb4;
   border-radius: 9px;
 }
-.data-banner.test {
+.data-banner.test,
+.data-banner.live {
   color: #315e55;
   background: var(--green-soft);
   border-color: #dce7e3;
+}
+.data-banner.stale {
+  color: #8a3a33;
+  background: #fbeceb;
+  border-color: #f0cfcb;
 }
 .estimate-mark {
   display: inline-block;

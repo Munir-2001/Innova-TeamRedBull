@@ -34,6 +34,10 @@ export type Me = {
   last_complete_day: string | null;
   synthetic: boolean;
   sim: { id: string; day: string } | null;
+  /** APP_MODE on the server: a replay on an export (default) or the live package */
+  mode?: "replay" | "live";
+  /** live mode only: when the package was written and whether it is out of date */
+  live?: { updated_at: string; age_workdays: number; stale_feeds: string[]; stale: boolean } | null;
   /** the email text may be shown (SHOW_EMAIL_TEXT on and email_bodies in the package) */
   show_email_text?: boolean;
 };
