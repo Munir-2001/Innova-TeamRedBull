@@ -12,10 +12,13 @@ cleaning of `build_delay_events.py` and the PO-line candidates from the contract
 With `extract.read_pdfs` (prompt v3pdf, off by default until the pilot is scored) the prompt
 also carries the PDFs of step 01: the email's own, most relevant first, then those of a forwarded
 email (context), and those of the earlier thread messages (context). Dates are confirmed against
-the body (`explicit`) or the email's own PDFs (`explicit_pdf`), never against context. The mailbox
-is then read twice: once without PDFs, then the PDFs of the selected emails and their context. One
-email = one transaction. A failure is stored with a reason code and retried on the next run up
-to `max_attempts`. Bodies, subjects and senders never go to logs or error codes: counts only.
+the body (`explicit`) or the email's own PDFs (`explicit_pdf`), never against context; with
+`linking.quoted_dates`, also against the email's own quoted / forwarded blocks when the new
+part does not hold the date (`explicit_quoted` / `confirmed_quoted`, never a block Innova
+wrote). The mailbox is then read twice: once without PDFs, then the PDFs of the selected
+emails and their context. One email = one transaction. A failure is stored with a reason code
+and retried on the next run up to `max_attempts`. Bodies, subjects and senders never go to logs
+or error codes: counts only.
 
 With `extract.provider: haiku` the runner hands in the cloud provider (same prompt, schema and
 cleaning). A model stop on one email (`model_stop:refusal`, `max_tokens`, `stop:<code>`) is that
@@ -67,6 +70,7 @@ from steps.s02_delay_event.llm_v3 import (
     Context,
     V3Reading,
     cut,
+    quoted_blocks,
     system_prompt,
     user_prompt,
 )
@@ -515,6 +519,9 @@ def _ask(
     # never against context (thread, forwarded PDFs): an old date cannot pass as a new promise
     text = (msg.subject or "") + "\n" + cut(msg.body)
     pdf_text = own_pdf_text(msg.attachments)
+    # `quoted_dates`: a date only in the quoted / forwarded part confirms when the new part and
+    # the PDFs do not (clean.py); a block Innova wrote never does
+    quoted = quoted_blocks(msg.body, job.own) if job.cfg.linking.quoted_dates else ()
     dropped = 0
     if drop_context_dates:
         reading, dropped = drop_unsupported_dates(reading, sent, text, pdf_text)
@@ -524,7 +531,7 @@ def _ask(
     lines: list[Row] = []
     cands: list[Row] = []
     for line_no, model_line in enumerate(reading.lines, 1):
-        cleaned, flags = clean_line(line_no, model_line, sent, text, pdf_text)
+        cleaned, flags = clean_line(line_no, model_line, sent, text, pdf_text, quoted=quoted)
         nulled += flags
         line, found = _line_rows(base, reading, cleaned, job.index, sent)
         lines.append(line)

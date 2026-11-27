@@ -171,19 +171,29 @@ def test_quoted_block_drops_marks_and_headers() -> None:
 
 
 # ---- in the builder ---------------------------------------------------------------------------
-@pytest.mark.parametrize(("on", "lines"), [(True, 1), (False, 0)])
-def test_builder_quoted_reader(on: bool, lines: int) -> None:
-    linking = LinkingConfig(quoted_reader=on)
+@pytest.mark.parametrize(
+    ("on", "quoted_dates", "lines", "status", "events"),
+    [
+        (True, False, 1, "not_in_text", 0),
+        # the quoted block confirms its own date (`quoted_dates`, 27 Nov)
+        (True, True, 1, "explicit_quoted", 1),
+        (False, True, 0, None, 0),
+    ],
+)
+def test_builder_quoted_reader(
+    on: bool, quoted_dates: bool, lines: int, status: str | None, events: int
+) -> None:
+    linking = LinkingConfig(quoted_reader=on, quoted_dates=quoted_dates)
     index = PackageIndex(PO_LINES, CATALOGUE, linking)
     reply = _email("r1", 10, None, sender="innova.example", body=QUOTED)
     result = build_delay_events([reply], index, linking, MAPPED, own_domains=OWN)
     assert len(result.lines) == lines
     assert result.counts["quoted_reader"] == lines
+    assert len(result.events) == events
     if on:
-        # linked by the quoted order; the date is only in the quote, so no event (held change)
+        # linked by the quoted order; the date is only in the quote
         [row] = result.lines
-        assert (row["n"], row["r"], row["date_status"]) == ("500", "1", "not_in_text")
-        assert result.events == []
+        assert (row["n"], row["r"], row["date_status"]) == ("500", "1", status)
 
 
 def test_builder_quoted_reader_skips_a_reply_with_its_parent() -> None:

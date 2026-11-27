@@ -60,7 +60,7 @@ flowchart LR
 | Box | What the code does | Main file | Status |
 |---|---|---|---|
 | [1 Email in](s01_email_in/README.md) | Reads the day's new emails from the purchasing mailbox and exports the ERP and Cyberplan data to the contract package, nightly. | [`runner.py` → `run_nightly`](../system/agent/src/innova_agent/nightly/runner.py#L387-L414) | partial |
-| [2 Delay event](s02_delay_event/README.md) | The LLM reads each email (fake provider on the laptop); plain code cleans the new date, quantity, reason and split into delay events. | [`extract.py` → `run_extract`](../steps/s02_delay_event/extract.py#L585-L644) | partial |
+| [2 Delay event](s02_delay_event/README.md) | The LLM reads each email (fake provider on the laptop); plain code cleans the new date, quantity, reason and split into delay events. | [`extract.py` → `run_extract`](../steps/s02_delay_event/extract.py#L592-L651) | partial |
 | [3 PO line](s03_po_line/README.md) | Links each delay line to its open PO line with a confidence; low confidence is marked for a planner check. | [`triage.py` → `triage_email`](../system/agent/src/innova_agent/pipeline/triage.py#L43-L58) | done |
 | [4 New date](s04_new_date/README.md) | Turns the new date into arrival dates (ship date + 3 days, two parts on a split) and the delay against the first promise. | [`arrival.py` → `delayed_arrivals`](../steps/s04_new_date/arrival.py#L106-L122) | done |
 | [5 Stock and other supply](s05_stock_and_other_supply/README.md) | Gives the item's supply to its demands in need-date order, with and without the delay; only the extra shortage counts. | [`allocate.py` → `allocate`](../steps/s05_stock_and_other_supply/allocate.py#L17-L38) | partial |
