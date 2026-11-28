@@ -112,7 +112,7 @@ Triage reads only the new part of the body, so "Grazie" over a quoted delay is `
 |---|---|---|
 | `FolderSource` | `.eml` files dropped into a folder (demo, tests, an export saved by hand). Waits for a file still being written (`settle_s`) | built |
 | `MboxReplaySource` | an existing `.mbox`, messages sent in `[since, until)`, in send order, `batch` per poll: arrival simulated on history | built, opened `rb` |
-| `GmailSource` | Gmail API (recommended, §5) | config + stub, `NotImplementedError`, no network |
+| `GmailSource` | Gmail API, the account an admin connected in Settings (OAuth, `gmail.readonly`; `docs/reference/connections.md`) | built (28 Nov): history poll, `messages.get(format=raw)`; tested against a mocked Google only |
 | `ImapSource` | IMAP `EXAMINE` + IDLE / UID poll | config + stub, `NotImplementedError`, no network |
 
 ## 4. Running it
@@ -120,8 +120,11 @@ Triage reads only the new part of the body, so "Grazie" over a quoted delay is `
 ```
 innova-agent listen --source folder --path INBOX --root LISTENER_ROOT [--config listener.yaml] [--once]
 innova-agent listen --source mbox --path FILE.mbox --since 2025-03-03 [--until D] [--batch N] --root R [--triage-only]
+innova-agent listen --source gmail --root R [--since YYYY-MM-DD] [--triage-only]
 innova-agent listen --dead-letters --root R
 ```
+
+`--source gmail` reads the account connected in Settings > Connections (needs `CONNECTIONS_KEY` and `DATABASE_URL`); refused with `not_connected` until an admin connects it.
 
 `listener.yaml` (all optional but `root`): `own_domains`, `supplier_domains`, `sender` and `linking` (as the nightly's `extract`), `system_prompt_file`, `max_attempts`, `backoff_s`, `poll_s`, `settle_s`, `timeout_s`. DATA_DIR, providers and the cloud guard come from `.env`.
 
@@ -142,6 +145,8 @@ Docker: `system/infra/docker/compose.listener.yaml`, profile `listener`, off by 
 | Microsoft Graph (if M365) | delta query / change notifications | `Mail.Read` application permission, limited by an application access policy to the one mailbox | read-only | only if the mailbox is not Gmail |
 
 **Recommendation: Gmail API with `gmail.readonly`, history poll every 2 minutes first; add the Pub/Sub pull push when seconds matter.** All options stay behind `MailSource`, so the switch is a source class.
+
+**Built on 28 Nov 2026 (owner's decision): OAuth user consent instead of the service account below.** An admin connects the mailbox from Settings > Connections with a Google OAuth client (web application) and the `gmail.readonly` scope; the refresh token is stored encrypted. Setup: `docs/reference/connections.md` §1.4. The service-account steps below stay as the alternative if Innova's Workspace admin prefers domain-wide delegation.
 
 **What the Google Workspace admin must do**
 1. Create a GCP project (or use Innova's) and enable the Gmail API.
@@ -166,7 +171,7 @@ The engine needs today's PO lines, production orders, customer lines, pegging an
 
 ## 7. Not done yet / limits
 
-- No live mailbox connection (no credentials yet): `GmailSource` / `ImapSource` are config only.
+- `GmailSource` is built (OAuth, Settings > Connections) but not yet tried on a real account; `ImapSource` is config only. A Gmail error ends the run (exit 2): run the listener under a supervisor that restarts it.
 - A parent arriving after its reply does not re-link the reply (§2.9).
 - `/ui/day-status` (#51, `feat/engine-live-readiness`) answers "ready" for a cached run until the next `day_run` call drops it; after the merge, call `overlay.sync_runs` there too.
 - Planner scoping: `/ui/arrivals` lists our email ids (hashes) of all suppliers; the rows themselves are scoped by Today and Confirmations, so a scoped buyer can only see marks on rows they may see.
