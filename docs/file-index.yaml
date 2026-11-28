@@ -25,6 +25,8 @@ rules:
   # --- step-01 · emails in --------------------------------------------------------------------
   - {glob: "system/config/*", home: step-01, role: "Example config of the nightly jobs"}
   - {glob: "system/agent/src/innova_agent/listener/*", home: step-01, role: "The mail listener: each new email processed as it arrives (innova-agent listen, the API overlay)"}
+  - {glob: "system/agent/src/innova_agent/connections/*", home: step-01, role: "Settings > Connections: the ERP database (read-only, export job) and Gmail (OAuth, gmail.readonly mail source); secrets encrypted with CONNECTIONS_KEY"}
+  - {glob: "system/web/src/app/api/connections/*", home: step-01, role: "Google's redirect back after the Gmail consent (route handler, ends in a redirect to Settings)"}
 
   # --- step-02 · read the email (LLM) ---------------------------------------------------------
   - {glob: "system/agent/src/innova_agent/llm/*", home: step-02, role: "The LLM behind a provider interface"}
@@ -372,6 +374,7 @@ overrides:
   system/web/src/lib/events.ts: {home: step-10, role: "Event key and decision-reason rules of the /api/ui door"}
   system/web/src/lib/ui-api.ts: {home: step-10, role: "The /api/ui door of the system/ui app: session, Origin, capability, screens by role, required as_of, actor, error codes"}
   system/web/src/lib/drafts.ts: {home: step-10, role: "The two draft uses logged (copy, open); nothing is sent"}
+  system/web/src/lib/connections.ts: {home: step-01, role: "The Gmail consent callback: session, admin, state cookie, then the agent trades the code"}
   system/agent/tests/test_pipeline.py: {home: step-09, role: "Test: daily run vs reference, tool order, predicted items"}
   system/agent/tests/test_pipeline_cases.py: {home: step-09, role: "Test: the 20 eval cases"}
   system/agent/tests/test_tools_draft_log.py: {home: step-10, role: "Test: draft and decision-log tools"}
@@ -514,6 +517,10 @@ overrides:
 # tests: test file -> the main file it tests (helpers have no entry).
 # ---------------------------------------------------------------------------------------------
 tests:
+  system/agent/tests/test_connections_api.py: system/agent/src/innova_agent/api/connections.py
+  system/agent/tests/test_connections_erp.py: system/agent/src/innova_agent/connections/export_job.py
+  system/agent/tests/test_gmail_source.py: steps/s01_email_in/gmail.py
+  system/web/tests/unit/ui-connections.test.ts: system/web/src/lib/connections.ts
   system/agent/tests/test_api_sim.py: system/agent/src/innova_agent/api/sim.py
   system/agent/tests/test_stores_core.py: steps/shared/stores/core.py
   system/agent/tests/test_originals.py: steps/shared/stores/originals.py

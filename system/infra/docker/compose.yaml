@@ -34,6 +34,11 @@ x-agent-env: &agent-env
   # replay (demos) | live: the banner says "Live data, updated ..." and warns when stale
   APP_MODE: ${APP_MODE:-replay}
   LIVE_STALE_WORKDAYS: ${LIVE_STALE_WORKDAYS:-1}
+  # Settings > Connections (docs/reference/connections.md): the Fernet key of the connection
+  # secrets; unset = the section says "not set up" and saves nothing. ERP_EXPORT_ROOT is not
+  # passed: the containers' file system is read-only, the ERP export runs on the host
+  # (`innova-agent connections export --if-due` from cron), so "Run export now" stays off here.
+  CONNECTIONS_KEY: ${CONNECTIONS_KEY:-}
 
 # The API connects as innova_app (SELECT/INSERT only on audit_log); migrate as owner.
 x-app-db: &app-db

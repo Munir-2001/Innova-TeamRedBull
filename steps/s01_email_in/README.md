@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   IN["Inputs<br/>po_lines<br/>production_orders<br/>production_components<br/>customer_lines<br/>prod_to_customer<br/>mrp_pegging"]
-  SC["Scripts<br/>attachments.py<br/>export.py<br/>listener_store.py<br/>mail_store.py<br/>mailbox.py<br/>package.py<br/>sender.py<br/>sources.py<br/>sqlguard.py<br/>triage.py"]
+  SC["Scripts<br/>attachments.py<br/>export.py<br/>gmail.py<br/>listener_store.py<br/>mail_store.py<br/>mailbox.py<br/>package.py<br/>sender.py<br/>sources.py<br/>sqlguard.py<br/>triage.py"]
   SQ[("SQL on<br/>events")]
   OUT["Outputs<br/>A new contract package with the…<br/>The list of new emails not read…"]
   IN --> SC
@@ -54,13 +54,14 @@ The diagram box: **Email in**: new supplier emails of the day.
 | File | Role | Key functions |
 |---|---|---|
 | [`attachments.py`](../../steps/s01_email_in/attachments.py) | Reads the text layer of PDF attachments (page limit, safe cleaning) | [`pdf_attachments`](../../steps/s01_email_in/attachments.py#L180-L192), [`read_pdf`](../../steps/s01_email_in/attachments.py#L146-L162), [`clean_pages`](../../steps/s01_email_in/attachments.py#L111-L137) |
-| [`export.py`](../../steps/s01_email_in/export.py) | Builds the contract package from read-only ERP and Cyberplan views | [`run_export`](../../steps/s01_email_in/export.py#L208-L252) |
+| [`export.py`](../../steps/s01_email_in/export.py) | Builds the contract package from read-only ERP and Cyberplan views | [`run_export`](../../steps/s01_email_in/export.py#L212-L256) |
+| [`gmail.py`](../../steps/s01_email_in/gmail.py) | Step 1 file: page, walkthrough or pipeline code | [`GmailApiError`](../../steps/s01_email_in/gmail.py#L28-L33), [`GmailClient`](../../steps/s01_email_in/gmail.py#L36-L121) |
 | [`listener_store.py`](../../steps/s01_email_in/listener_store.py) | Step 1 file: page, walkthrough or pipeline code | [`arrival_key`](../../steps/s01_email_in/listener_store.py#L71-L79), [`ListenerStore`](../../steps/s01_email_in/listener_store.py#L92-L278), [`published_version`](../../steps/s01_email_in/listener_store.py#L287-L291), [`read_published`](../../steps/s01_email_in/listener_store.py#L294-L302) |
 | [`mail_store.py`](../../steps/s01_email_in/mail_store.py) | Mail store: messages, id map, text and PDF text; insert-only, no addresses | [`normal_message_id`](../../steps/s01_email_in/mail_store.py#L58-L59), [`email_id_for`](../../steps/s01_email_in/mail_store.py#L66-L68), [`variant_email_id`](../../steps/s01_email_in/mail_store.py#L71-L77), [`normal_subject`](../../steps/s01_email_in/mail_store.py#L86-L88), [`parent_of`](../../steps/s01_email_in/mail_store.py#L91-L98), [`thread_key`](../../steps/s01_email_in/mail_store.py#L101-L107) |
 | [`mailbox.py`](../../steps/s01_email_in/mailbox.py) | Reads new emails from an .mbox file or a maildir, read-only | [`iter_messages`](../../steps/s01_email_in/mailbox.py#L151-L173), [`parse_message`](../../steps/s01_email_in/mailbox.py#L91-L126) |
 | [`package.py`](../../steps/s01_email_in/package.py) | Writes, copies and updates a contract package (parquet + MANIFEST.json) | [`write_package`](../../steps/s01_email_in/package.py#L24-L59) |
 | [`sender.py`](../../steps/s01_email_in/sender.py) | Keys a sender by email domain or anonymised code, never the address | [`sender_domain`](../../steps/s01_email_in/sender.py#L19-L23), [`sender_key`](../../steps/s01_email_in/sender.py#L26-L32) |
-| [`sources.py`](../../steps/s01_email_in/sources.py) | Step 1 file: page, walkthrough or pipeline code | [`SourceError`](../../steps/s01_email_in/sources.py#L37-L38), [`RawMail`](../../steps/s01_email_in/sources.py#L41-L48), [`MailSource`](../../steps/s01_email_in/sources.py#L51-L62), [`send_order`](../../steps/s01_email_in/sources.py#L76-L84), [`FolderSource`](../../steps/s01_email_in/sources.py#L87-L120), [`MboxReplaySource`](../../steps/s01_email_in/sources.py#L123-L165) |
+| [`sources.py`](../../steps/s01_email_in/sources.py) | Step 1 file: page, walkthrough or pipeline code | [`SourceError`](../../steps/s01_email_in/sources.py#L39-L40), [`RawMail`](../../steps/s01_email_in/sources.py#L43-L50), [`MailSource`](../../steps/s01_email_in/sources.py#L53-L64), [`send_order`](../../steps/s01_email_in/sources.py#L78-L86), [`FolderSource`](../../steps/s01_email_in/sources.py#L89-L122), [`MboxReplaySource`](../../steps/s01_email_in/sources.py#L125-L167) |
 | [`sqlguard.py`](../../steps/s01_email_in/sqlguard.py) | Lets only a single SELECT / WITH reach the source database | [`check_select`](../../steps/s01_email_in/sqlguard.py#L84-L100) |
 | [`triage.py`](../../steps/s01_email_in/triage.py) | Step 1 file: page, walkthrough or pipeline code | [`TriageInput`](../../steps/s01_email_in/triage.py#L67-L75), [`TriageResult`](../../steps/s01_email_in/triage.py#L78-L86), [`triage`](../../steps/s01_email_in/triage.py#L100-L122), [`kind_of_reading`](../../steps/s01_email_in/triage.py#L132-L138) |
 <!-- scripts:end -->
@@ -343,6 +344,7 @@ cd system/agent && uv run pytest tests/test_nightly_export.py tests/test_nightly
 <!-- generated by `make step-docs`: do not edit by hand -->
 - [`test_attachments.py`](../../system/agent/tests/test_attachments.py)
 - [`test_nightly_export.py`](../../system/agent/tests/test_nightly_export.py)
+- [`test_gmail_source.py`](../../system/agent/tests/test_gmail_source.py)
 - [`test_mail_store.py`](../../system/agent/tests/test_mail_store.py)
 - [`test_nightly_runner.py::test_full_run_through_the_cli`](../../system/agent/tests/test_nightly_runner.py#L105-L132)
 - [`test_nightly_export.py::test_single_select_statements_pass`](../../system/agent/tests/test_nightly_export.py#L131-L144)
@@ -374,7 +376,7 @@ cd system/agent && uv run pytest tests/test_nightly_export.py tests/test_nightly
 |---|---|---|---|---|
 | 1 | The nightly job runs its steps in order (export, extract, score, analytics) and keeps yesterday's package when one fails. | [`runner.py` → `run_nightly`](../../system/agent/src/innova_agent/nightly/runner.py#L387-L414) | [`test_nightly_runner.py::test_full_run_through_the_cli`](../../system/agent/tests/test_nightly_runner.py#L105-L132) | — |
 | 2 | Every source query must be one SELECT (or WITH) statement; anything that could write is refused. | [`sqlguard.py` → `check_select`](../../steps/s01_email_in/sqlguard.py#L84-L100) | [`test_nightly_export.py::test_single_select_statements_pass`](../../system/agent/tests/test_nightly_export.py#L131-L144) | — |
-| 3 | Export reads the read-only views (PO lines, production, customers, BOM, pegging, delay_events) into a new package. | [`export.py` → `run_export`](../../steps/s01_email_in/export.py#L208-L252) | [`test_nightly_export.py::test_export_equals_the_original_package`](../../system/agent/tests/test_nightly_export.py#L54-L70) | `analysis/silver_pipeline/export_results.py` (pending) |
+| 3 | Export reads the read-only views (PO lines, production, customers, BOM, pegging, delay_events) into a new package. | [`export.py` → `run_export`](../../steps/s01_email_in/export.py#L212-L256) | [`test_nightly_export.py::test_export_equals_the_original_package`](../../system/agent/tests/test_nightly_export.py#L54-L70) | `analysis/silver_pipeline/export_results.py` (pending) |
 | 4 | One parquet file per contract table plus MANIFEST.json, written next to the current package. | [`package.py` → `write_package`](../../steps/s01_email_in/package.py#L24-L59) | [`test_nightly_export.py::test_values_are_coerced_to_the_contract_types`](../../system/agent/tests/test_nightly_export.py#L328-L337) | — |
 | 5 | The mailbox is read from an .mbox file or a maildir folder, one raw message at a time. | [`mailbox.py` → `iter_messages`](../../steps/s01_email_in/mailbox.py#L151-L173) | [`test_nightly_extract.py::test_maildir_source`](../../system/agent/tests/test_nightly_extract.py#L638-L647) | — |
 | 6 | Each message becomes a MailMessage: message-id, thread, sent date, subject and plain-text body. | [`mailbox.py` → `parse_message`](../../steps/s01_email_in/mailbox.py#L91-L126) | [`test_nightly_extract.py::test_messages_without_id_or_date`](../../system/agent/tests/test_nightly_extract.py#L613-L635) | — |
