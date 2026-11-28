@@ -9,9 +9,10 @@ Per message (`Listener.process`), with the existing steps:
    stored, counted and never highlighted;
 4. delay, confirmation or unsure, with an extractor: the v3 reading (`extract._read_and_store`,
    the nightly's prompt, schema and cleaning) into the readings store; an unsure email takes the
-   reading's event type as its kind. Then `build_delay_events` over the stores as of the email's
-   day (only earlier mail informs the links) and the rows of THIS email go to the listener's
-   `events`;
+   reading's event type as its kind. Then `build_delay_events` over the stores as of the
+   email's day (only earlier mail informs the links) and the rows of THIS email go to the
+   listener's `events`. A rule-triaged delay whose confident reading says it is neither a delay
+   nor a confirmation becomes `other` when it gave no event and no document;
 5. confirmation with own PDFs and a PDF extractor: the Intake agent (`read_confirmation`) into
    the confirmations store, then `run_confirmations` as of the email's day;
 6. one `arrivals` row and the published read model (`ListenerStore.publish`): the API reloads it.
@@ -40,9 +41,10 @@ from innova_agent.agents.base import AgentResult
 from innova_agent.agents.intake import IntakeAgent, IntakeInput
 from innova_agent.listener.config import ListenerConfig
 from steps.confirmations.read import select_pdfs
-from steps.s01_email_in.listener_store import ListenerStore, arrival_key
+from steps.s01_email_in.listener_store import MESSAGE_KEY, ListenerStore, arrival_key
 from steps.s01_email_in.mail_store import (
     MailStore,
+    email_id_for,
     normal_message_id,
     rome_date,
     thread_key,
@@ -68,6 +70,8 @@ from steps.shared.nightly.config import ExtractConfig, MailboxConfig
 log = logging.getLogger("innova_agent.listener")
 
 RUN_ID = "listener"
+
+Row = dict[str, Any]
 
 
 class RetryableError(RuntimeError):
@@ -282,20 +286,36 @@ class Listener:
         kind, paths = found.kind, set(found.paths)
         counts: Counter[str] = Counter()
         n_events = n_documents = 0
+        read: Row | None = None
         if msg.sent_at is None:
             counts["undated"] += 1  # cannot be placed in time: stored, not read
         elif kind != "other" and not self.triage_only:
             sent_day = rome_date(msg.sent_at)
             if self.extractor is not None:
-                event_type = self._read(msg, email_id, counts)
+                read = self._read(msg, email_id, counts)
+                event_type = str(read["event_type"]) if read is not None else None
                 if found.kind == "unsure":
                     kind = kind_of_reading(event_type)
                     if kind == "confirmation":
                         paths.add("confirmation")
                 if kind in ("delay", "confirmation"):
-                    n_events = self._delay_events(key, email_id, sent_day, counts)
+                    n_events = self._delay_events(key, msg, email_id, sent_day, counts)
             if "confirmation" in paths:
                 n_documents = self._confirm(msg, mail, key, email_id, sent_day, counts)
+            if (
+                found.kind == "delay"
+                and n_events == 0
+                and n_documents == 0
+                and read is not None
+                and read.get("confidence") in ("high", "medium")
+                and kind_of_reading(str(read["event_type"])) == "other"
+            ):
+                # the delay words fired, but a confident reading says it is neither a delay nor
+                # a confirmation and nothing came of it: not highlighted (decisions.md, 28 Nov).
+                # An event or a document keeps the highlight; so does a low-confidence reading
+                # (the fake provider's empty one among them).
+                kind = "other"
+                counts["delay_not_by_reading"] += 1
         self.store.add_arrival(
             {
                 "arrival_key": key,
@@ -342,8 +362,8 @@ class Listener:
         ]
         return {msg.thread_id: earlier}
 
-    def _read(self, msg: MailMessage, email_id: str, counts: Counter[str]) -> str | None:
-        """The v3 reading's event type (read now, or the stored one). Raises RetryableError when
+    def _read(self, msg: MailMessage, email_id: str, counts: Counter[str]) -> Row | None:
+        """The v3 reading's stored row (read now, or the stored one). Raises RetryableError when
         the provider failed or the reading was stored as failed."""
         assert self.extractor is not None  # noqa: S101 - the caller checks
         if email_id not in self.readings.done_ids(self.key):
@@ -366,11 +386,15 @@ class Listener:
             if step["failed"]:
                 raise RetryableError("reading_failed")
         row = next((r for r in self.readings.latest(self.key) if r["message_id"] == email_id), None)
-        return str(row["event_type"]) if row is not None else None
+        return row
 
-    def _delay_events(self, key: str, email_id: str, day: date, counts: Counter[str]) -> int:
+    def _delay_events(
+        self, key: str, msg: MailMessage, email_id: str, day: date, counts: Counter[str]
+    ) -> int:
         """This email's `delay_events` rows, linked over the stored mail of its day (earlier
-        mail only informs the links: the builder is chronological)."""
+        mail only informs the links: the builder is chronological). Each row also carries the
+        email's `message_key` (a hash of its Message-ID, null without one), so the API leaves
+        an email the package already holds to the package (overlay.py)."""
         inputs = StoreEventInputs(self.mail, self.readings, self.key).emails(day)
         result = build_delay_events(
             inputs,
@@ -379,7 +403,9 @@ class Listener:
             self.cfg.sender,
             own_domains=self.own,
         )
-        rows = [r for r in result.events if r["email_id"] == email_id]
+        mid = normal_message_id(msg.message_id)
+        message_key = email_id_for(mid) if mid else None
+        rows = [{**r, MESSAGE_KEY: message_key} for r in result.events if r["email_id"] == email_id]
         added = self.store.add_events(key, rows, [event_key_of(r) for r in rows])
         counts["delay_events"] += len(rows)
         counts["delay_events_new"] += added

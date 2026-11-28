@@ -18,7 +18,8 @@
 - `agent_runs`: the audit rows of the agents the listener ran (names, counts, hashes).
 
 **Published read model.** The API never opens this DuckDB file (a writer holds its lock). After
-each change the listener writes `published/delay_events.parquet` (Part A columns + `event_no`),
+each change the listener writes `published/delay_events.parquet` (Part A columns + `event_no` +
+`message_key`, a hash of the email's Message-ID),
 `published/arrivals.parquet` and last `published/VERSION`, each by an atomic `os.replace`; the API
 reloads when VERSION changes.
 """
@@ -48,6 +49,9 @@ VERSION_FILE = "VERSION"
 EVENTS_FILE = "delay_events.parquet"
 ARRIVALS_FILE = "arrivals.parquet"
 HIGHLIGHTED = ("delay", "confirmation")
+# published beside the Part A columns: the email's `mail_store.email_id_for(Message-ID)`, the key
+# the package's `email_ids` table (contract B17) maps its own email ids to
+MESSAGE_KEY = "message_key"
 
 Row = dict[str, Any]
 
@@ -242,7 +246,9 @@ class ListenerStore:
         rows = self._con.execute(
             "SELECT event_no, row_json FROM events ORDER BY event_no"
         ).fetchall()
-        schema = cs.DELAY_EVENTS.schema.append(pa.field("event_no", pa.int64()))
+        schema = cs.DELAY_EVENTS.schema.append(pa.field("event_no", pa.int64())).append(
+            pa.field(MESSAGE_KEY, pa.string())
+        )
         records = []
         for event_no, raw in rows:
             row = json.loads(raw)
@@ -251,7 +257,11 @@ class ListenerStore:
                 if pa.types.is_date(kind) and isinstance(row.get(name), str):
                     row[name] = date.fromisoformat(row[name])
             records.append(
-                {**{n: row.get(n) for n in cs.DELAY_EVENTS.schema.names}, "event_no": event_no}
+                {
+                    **{n: row.get(n) for n in cs.DELAY_EVENTS.schema.names},
+                    "event_no": event_no,
+                    MESSAGE_KEY: row.get(MESSAGE_KEY),
+                }
             )
         return pa.Table.from_pylist(records, schema=schema)
 

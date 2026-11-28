@@ -10,10 +10,12 @@ published read model (`<root>/published/`, parquet + VERSION; never the listener
   `LISTENER_EVENT_ID_BASE + event_no` (the listener's insert order, so a URL never changes),
   and the engine runs for those events only (`ChainData.engine_tables_for`, the predicted
   pseudo-events' path), as of each email's day. An email whose events the package already holds
-  (a package built from the same mail) is left to the package.
+  (a package built from the same mail) is left to the package: matched by email id, or by the
+  published `message_key` against the package's `email_ids` (contract B17) on the same day.
 - `sync_runs(settings, runs, item_days)`: when VERSION changed since the last call, the cached
-  day runs of the days that gained events (all days on the first change) and the cached
-  "last day with items" are dropped, so the next call recomputes them.
+  day runs of the days whose events changed (the day's set of event numbers differs: a new day,
+  or one more event on a day that already had some; all days on the first change) and the
+  cached "last day with items" are dropped, so the next call recomputes them.
 """
 
 import threading
@@ -23,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from innova_agent.config import Settings
-from steps.s01_email_in.listener_store import published_version, read_published
+from steps.s01_email_in.listener_store import MESSAGE_KEY, published_version, read_published
 from steps.s08_supplier_score.predicted import PREDICTED_EVENT_ID_BASE
 from steps.shared.data.base import AsOfError, ChainData, Row, norm
 from steps.shared.data.pseudo_data import WithPseudoEvents
@@ -34,7 +36,8 @@ LISTENER_EVENT_ID_BASE = 500_000
 
 _lock = threading.Lock()
 _seen: dict[str, str | None] = {}  # root -> the last VERSION `sync_runs` acted on
-_days: dict[str, set[date]] = {}  # root -> the days of the published events at that version
+# root -> per day, the event numbers published at that version
+_days: dict[str, dict[date, frozenset[int]]] = {}
 
 
 def listener_root(settings: Settings) -> Path | None:
@@ -98,16 +101,35 @@ class WithListenerEvents(WithPseudoEvents):
         return [dict(r) for r in sorted(rows, key=lambda r: (r["line_no"], r["a"], r["n"], r["r"]))]
 
 
+def _held_by_package(data: ChainData, email: str, rows: list[Row]) -> bool:
+    """The package already has delay events of this email: under the same id, or (a replay of
+    mail the package was built from) under a package id whose message key (`email_ids`,
+    contract B17, or the id itself when it is one) is the email's, sent the same day. The day
+    check keeps a supplier's reused Message-ID on another day a new email."""
+    try:
+        if data.delay_events(email):
+            return True
+    except AsOfError:
+        return True
+    key = next((str(r[MESSAGE_KEY]) for r in rows if r.get(MESSAGE_KEY)), None)
+    if key is None:
+        return False
+    days = {r["sent_date"] for r in rows}
+    for other in {*data.email_ids_of_message(key), key} - {email}:
+        if any(e.get("sent_date") in days for e in data.delay_events(other)):
+            return True
+    return False
+
+
 def _fresh_rows(data: ChainData, rows: list[Row]) -> list[Row]:
     """The listener's rows the package does not already hold (by email)."""
-    out, known = [], {}
+    by_email: dict[str, list[Row]] = {}
+    for row in rows:
+        by_email.setdefault(str(row["email_id"]), []).append(row)
+    known = {email: _held_by_package(data, email, rs) for email, rs in by_email.items()}
+    out = []
     for row in rows:
         email = str(row["email_id"])
-        if email not in known:
-            try:
-                known[email] = bool(data.delay_events(email))
-            except AsOfError:
-                known[email] = True
         if not known[email] and LISTENER_EVENT_ID_BASE + int(row["event_no"]) < (
             PREDICTED_EVENT_ID_BASE
         ):
@@ -144,14 +166,23 @@ def sync_runs(
             return False
         first = name not in _seen
         rows, _ = read_published(root)
-        days = {r["sent_date"] for r in rows if r.get("sent_date") is not None}
-        changed = days - _days.get(name, set())
+        days = _events_by_day(rows)
+        before = _days.get(name, {})
+        changed = {d for d in days.keys() | before.keys() if days.get(d) != before.get(d)}
         _seen[name], _days[name] = version, days
     stale = [k for k in runs if first or _day_of(k) in changed]
     for k in stale:
         runs.pop(k, None)
     item_days.clear()
     return bool(stale) or first
+
+
+def _events_by_day(rows: list[Row]) -> dict[date, frozenset[int]]:
+    found: dict[date, set[int]] = {}
+    for r in rows:
+        if r.get("sent_date") is not None:
+            found.setdefault(r["sent_date"], set()).add(int(r["event_no"]))
+    return {d: frozenset(nos) for d, nos in found.items()}
 
 
 def _day_of(key: Any) -> date | None:

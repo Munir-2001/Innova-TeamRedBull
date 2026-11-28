@@ -13,12 +13,15 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from fastapi.testclient import TestClient
 
 from innova_agent import cli
 from innova_agent.api import events as events_api
 from innova_agent.api.main import create_app
+from innova_agent.config import Settings
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
 from innova_agent.listener import overlay
@@ -30,6 +33,8 @@ from steps.s01_email_in.listener_store import (
     published_version,
     read_published,
 )
+from steps.s01_email_in.mail_store import email_id_for
+from steps.s01_email_in.package import replace_table
 from steps.s01_email_in.sources import (
     FolderSource,
     GmailConfig,
@@ -471,3 +476,182 @@ def test_received_at_is_the_listener_clock(package: Path, po: OpenLine, tmp_path
         listener.process(RawMail(mail_bytes(_delay_mail(po)), "x"), "folder")
     _, arrivals = read_published(tmp_path / "root")
     assert arrivals[0]["received_at"] == stamp
+
+
+# ---- fixes of the 28 Nov live test ---------------------------------------------------------------
+def _dated_delay_mail(po: OpenLine, message_id: str, sent: date, new: date) -> FakeMail:
+    return FakeMail(
+        message_id=message_id,
+        sender=SUPPLIER,
+        subject=f"Ritardo consegna ordine {po.n}",
+        body=f"Ordine {po.n}: la consegna slitta, nuova data di consegna {new:%d/%m/%Y}",
+        sent=at(sent),
+    )
+
+
+def _dated_reading(po: OpenLine, new: date, event_type: str = "delay_notice") -> dict[str, Any]:
+    lines = [line(order_number=po.n, item_code=po.item, quantity=po.qty, new_date=new.isoformat())]
+    return reading(event_type, lines=lines)
+
+
+def _published_event(root: Path, event_no: int, sent: date) -> None:
+    email_id = f"m-{event_no:032x}"
+    row = {"email_id": email_id, "line_no": 1, "sent_date": sent, "event_scope": "line"}
+    with ListenerStore(root) as store:
+        store.add_events(f"a-{event_no}", [row], [f"{email_id}|1"])
+        store.add_arrival(
+            {"arrival_key": f"a-{event_no}", "email_id": email_id, "source": "folder",
+             "received_at": datetime(2026, 11, 28, 9, event_no), "triage_kind": "delay",
+             "triage_rule": "delay_words", "kind": "delay"}
+        )  # fmt: skip
+        store.publish()
+
+
+D1, D2 = date(2025, 6, 18), date(2025, 6, 19)
+
+
+# bug 1: a day's cached run must go when that day gains one more event, not only on a new day
+@pytest.mark.parametrize(
+    ("first", "second", "dropped"),
+    [
+        ([D1], [D1], {D1}),  # one more event on a day that already had one
+        ([D1], [D2], {D2}),  # a new day: the old day's run stays
+        ([D1, D2], [D2, D1], {D1, D2}),  # both days gained one
+    ],
+    ids=["same-day", "new-day", "both-days"],
+)
+def test_sync_runs_drops_the_days_whose_events_changed(
+    tmp_path: Path, first: list[date], second: list[date], dropped: set[date]
+) -> None:
+    root = tmp_path / "root"
+    settings = Settings(listener_root=str(root))
+    overlay.reset()
+    try:
+        for no, day in enumerate(first, 1):
+            _published_event(root, no, day)
+        runs: dict[Any, Any] = {(D1, "x"): 1, (D2, "x"): 2}
+        assert overlay.sync_runs(settings, runs, {}) is True  # the first change drops all
+        runs = {(D1, "x"): 1, (D2, "x"): 2}
+        assert overlay.sync_runs(settings, runs, {}) is False  # VERSION unchanged: kept
+        for no, day in enumerate(second, len(first) + 1):
+            _published_event(root, no, day)
+        assert overlay.sync_runs(settings, runs, {}) is True
+        assert {k[0] for k in runs} == {D1, D2} - dropped
+    finally:
+        overlay.reset()
+
+
+def test_a_second_delay_on_the_same_day_appears_without_a_restart(
+    api: TestClient, package: Path, po: OpenLine, tmp_path: Path
+) -> None:
+    root, inbox = tmp_path / "root", tmp_path / "inbox"
+    before = {c["key"] for c in _get(api, "/ui/events", as_of=DAY.isoformat())["items"]}
+
+    def run_one(name: str, message_id: str, new: date) -> list[str]:
+        _drop(inbox, name, _dated_delay_mail(po, message_id, DAY, new))
+        with _listener(package, root, steps=[_dated_reading(po, new)]) as listener:
+            listener.run(FolderSource(inbox, settle_s=0.0), once=True)
+        items = _get(api, "/ui/events", as_of=DAY.isoformat())["items"]
+        return sorted(c["key"] for c in items if c["key"] not in before)
+
+    first = run_one("1.eml", "<same-day-1@supplier.example.test>", DAY + timedelta(days=22))
+    assert first == [f"announced-{overlay.LISTENER_EVENT_ID_BASE + 1}"]  # the day run is cached
+    second = run_one("2.eml", "<same-day-2@supplier.example.test>", DAY + timedelta(days=25))
+    # the cached run of the day was dropped, so the second event of the same day shows
+    assert second == [f"announced-{overlay.LISTENER_EVENT_ID_BASE + n}" for n in (1, 2)]
+
+
+# bug 2: mail the package was built from, replayed through the listener, is one Today row
+def _package_email(package: Path) -> tuple[str, date]:
+    """A package email with delay events: its id and send day."""
+    rows = pq.read_table(package / cs.CONTRACT_DIR / cs.DELAY_EVENTS.file).to_pylist()
+    email = sorted(rows, key=lambda r: (r["sent_date"], str(r["email_id"])))[len(rows) // 2]
+    return str(email["email_id"]), email["sent_date"]
+
+
+@pytest.mark.parametrize(
+    ("mapped", "day_shift", "new_rows"),
+    [
+        (True, 0, 0),  # the package holds the message: left to the package
+        (False, 0, 1),  # no email_ids table: handled as new live mail, as before
+        (True, 1, 1),  # the Message-ID reused on another day: another message
+    ],
+    ids=["held-by-package", "no-map", "reused-id-other-day"],
+)
+def test_a_replayed_package_email_is_one_today_row(
+    package: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mapped: bool,
+    day_shift: int,
+    new_rows: int,
+) -> None:
+    copy = tmp_path / "package"
+    shutil.copytree(package, copy)
+    email_id, day = _package_email(copy)
+    message_id = "<replayed-1@supplier.example.test>"
+    if mapped:
+        table = pa.Table.from_pylist(
+            [{"email_id": email_id, "message_key": email_id_for(message_id)}],
+            schema=cs.EMAIL_IDS.schema,
+        )
+        replace_table(copy, cs.EMAIL_IDS.name, table)
+    root = tmp_path / "root"
+    monkeypatch.setenv("DATA_DIR", str(copy))
+    monkeypatch.setenv("LISTENER_ROOT", str(root))
+    _clear_caches()
+    events_api.clear_caches()
+    overlay.reset()
+    try:
+        client = TestClient(create_app())
+        sent = day + timedelta(days=day_shift)
+        po = open_po_line(copy, sent)
+        new = sent + timedelta(days=30)
+        before = {c["key"] for c in _get(client, "/ui/events", as_of=sent.isoformat())["items"]}
+        mail = _dated_delay_mail(po, message_id, sent, new)
+        with _listener(copy, root, steps=[_dated_reading(po, new)]) as listener:
+            outcome = listener.process(RawMail(mail_bytes(mail), "replay.eml"), "folder")
+        assert outcome.n_events == 1  # the listener builds its event either way
+        rows, _ = read_published(root)
+        assert {r["message_key"] for r in rows} == {email_id_for(message_id)}
+        after = _get(client, "/ui/events", as_of=sent.isoformat())["items"]
+        assert len([c for c in after if c["key"] not in before]) == new_rows
+    finally:
+        events_api.clear_caches()
+        overlay.reset()
+
+
+# bug 3: a rule-triaged delay loses its highlight only when its reading says it is no delay
+# (nor a confirmation) AND it gave no event and no document
+@pytest.mark.parametrize(
+    ("event_type", "confidence", "with_line", "kind", "n_events"),
+    [
+        ("solicitation", "high", False, "other", 0),  # no delay by the reading, nothing came of it
+        ("other", "medium", False, "other", 0),
+        ("solicitation", "low", False, "delay", 0),  # an unsure reading (the fake one): kept
+        ("delay_notice", "high", False, "delay", 0),  # a delay by the reading (not linked): kept
+        ("delay_notice", "high", True, "delay", 1),
+        ("solicitation", "high", True, "delay", 1),  # an event keeps it, whatever the type
+        ("order_confirmation", "high", False, "delay", 0),  # a confirmation reading: kept
+    ],
+)
+def test_a_rule_delay_takes_the_reading_only_when_nothing_came_of_it(
+    package: Path,
+    po: OpenLine,
+    tmp_path: Path,
+    event_type: str,
+    confidence: str,
+    with_line: bool,
+    kind: str,
+    n_events: int,
+) -> None:
+    new = DAY + timedelta(days=22)
+    answer = _dated_reading(po, new, event_type) if with_line else reading(event_type)
+    answer = {**answer, "confidence": confidence}
+    root = tmp_path / "root"
+    mail = _dated_delay_mail(po, "<rule-delay@supplier.example.test>", DAY, new)
+    with _listener(package, root, steps=[answer]) as listener:
+        outcome = listener.process(RawMail(mail_bytes(mail), "x"), "folder")
+    assert (outcome.rule, outcome.kind, outcome.n_events) == ("delay_words", kind, n_events)
+    _, arrivals = read_published(root)
+    assert [a["kind"] for a in arrivals] == ([] if kind == "other" else [kind])
