@@ -364,7 +364,8 @@ overrides:
   system/agent/src/innova_agent/api/localize.py: {home: step-10, role: "Italian and English display text for engine strings, and the one-line reason"}
   system/agent/src/innova_agent/demo.py: {home: step-10, role: "Demo mode: picks the demo cases and writes the append-only reset marker"}
   system/agent/src/innova_agent/drafting.py: {home: step-09, role: "Draft text from facts; an LLM rephrase only if every fact is unchanged"}
-  system/evals/delay_cases.jsonl: {role: "The 20 test fixture delay cases with expected action, counts and tool order"}
+  system/evals/delay_cases.jsonl: {role: "The 20 test fixture delay cases with expected action, counts and tool order (stock on)"}
+  system/evals/delay_cases_stock_off.jsonl: {role: "The same 20 test fixture delay cases with stock off (extra check)"}
   system/evals/assistant_tools.jsonl: {role: "Assistant questions with the tools and answer kind expected"}
   system/web/src/lib/events.ts: {home: step-10, role: "Event key and decision-reason rules of the /api/ui door"}
   system/web/src/lib/ui-api.ts: {home: step-10, role: "The /api/ui door of the system/ui app: session, Origin, capability, screens by role, required as_of, actor, error codes"}
