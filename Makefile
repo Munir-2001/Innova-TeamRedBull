@@ -216,8 +216,9 @@ step-docs-check: ## Fail when a step page, the file index or the system map drif
 trace: ## docs/follow-one-email.md from the synthetic case; EVENT=<key> prints a package event to stdout only
 	cd $(AGENT) && uv run python scripts/trace.py $(if $(EVENT),--event "$(EVENT)" --data-dir "$(DATA_DIR)")
 
-eval-cases: ## Write the 20 pipeline eval cases of the synthetic package in DATA_DIR to system/evals/delay_cases.jsonl
-	cd $(AGENT) && uv run innova-agent eval-cases --data-dir "$(DATA_DIR)" --out ../evals/delay_cases.jsonl
+eval-cases: ## Write the 20 pipeline eval cases of the synthetic package in DATA_DIR: system/evals/delay_cases.jsonl (stock on) and delay_cases_stock_off.jsonl
+	cd $(AGENT) && STOCK_MODE=on uv run innova-agent eval-cases --data-dir "$(DATA_DIR)" --out ../evals/delay_cases.jsonl
+	cd $(AGENT) && STOCK_MODE=off uv run innova-agent eval-cases --data-dir "$(DATA_DIR)" --out ../evals/delay_cases_stock_off.jsonl
 
 eval-assistant: ## Assistant tool-use evals on DATA_DIR, scripted model (PROVIDER=ollama only on silver, GPU free)
 	cd $(AGENT) && uv run innova-agent eval-assistant --data-dir "$(DATA_DIR)" --cases ../evals/assistant_tools.jsonl --provider $(or $(PROVIDER),scripted)

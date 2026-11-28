@@ -1,7 +1,11 @@
 """The 20 eval cases (`system/evals/delay_cases.jsonl`, #11): the package is regenerated (seed 7),
 the pipeline runs on each case's day (on a package copy when the case says so) and every expected
 field must equal the jsonl; each case's defining property is checked too. The CLI regenerates
-the same file, and refuses a package that is not synthetic."""
+the same file, and refuses a package that is not synthetic.
+
+The main file is on the app default, STOCK_MODE=on (stock is part of the engine). The same 20
+cases with stock off (`delay_cases_stock_off.jsonl`) are an extra check of the stock-unknown
+chain. `ContractData` reads STOCK_MODE when it opens, so each mode opens its own packages."""
 
 import json
 import shutil
@@ -17,6 +21,7 @@ from innova_agent.config import get_settings
 from innova_agent.evals.case_copies import COPY_KINDS, CopyError, make_copy
 from innova_agent.evals.case_runner import DEFAULT_PACKAGE, expected, find_item
 from innova_agent.evals.cases import NAMED_TARGET, NEW_CASES, build_cases
+from innova_agent.fixtures.chain_events import NO_STOCK_CASES
 from innova_agent.pipeline.models import DayItem
 from innova_agent.pipeline.run import run_daily_triage
 from steps.s09_proposal.urgency import POOR_SUPPLIER_LATE_SHARE
@@ -24,30 +29,22 @@ from steps.shared.contract import schema as cs
 from steps.shared.data.contract_data import ContractData
 from tests.tools_helpers import load_cases, make_package
 
-CASES_PATH = Path(__file__).resolve().parents[2] / "evals" / "delay_cases.jsonl"
-CASES: list[dict[str, Any]] = [
-    json.loads(line) for line in CASES_PATH.read_text("utf-8").splitlines() if line.strip()
-]
+EVALS = Path(__file__).resolve().parents[2] / "evals"
+CASE_FILES = {"on": EVALS / "delay_cases.jsonl", "off": EVALS / "delay_cases_stock_off.jsonl"}
+"""STOCK_MODE -> the expected file."""
+FILES: dict[str, list[dict[str, Any]]] = {
+    mode: [json.loads(line) for line in path.read_text("utf-8").splitlines() if line.strip()]
+    for mode, path in CASE_FILES.items()
+}
+CASES = FILES["on"]
 BY_NAME = {c["name"]: c for c in CASES}
-
-
-@pytest.fixture(scope="module", autouse=True)
-def _stock_unknown() -> Iterator[None]:
-    """The 20 cases are defined on the stock-unknown chain (the generator's stock covers most
-    demands): STOCK_MODE=off here and in the CLI run, explicitly, since on is the app default
-    (27 Nov 2026). Stock on is covered by the test_stock_* files."""
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("STOCK_MODE", "off")
-        get_settings.cache_clear()
-        yield
-    get_settings.cache_clear()
+BY_MODE = {mode: {c["name"]: c for c in cases} for mode, cases in FILES.items()}
 
 
 @pytest.fixture(autouse=True)
-def _stock_unknown_per_test(_isolated_settings: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The conftest resets STOCK_MODE before each test, after the module fixture above: set it
-    off again for what a test calls itself (the CLI run)."""
-    monkeypatch.setenv("STOCK_MODE", "off")
+def _stock_on(_isolated_settings: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Explicitly on, the app default, for what a test opens itself (the CLI run)."""
+    monkeypatch.setenv("STOCK_MODE", "on")
     get_settings.cache_clear()
 
 
@@ -64,35 +61,46 @@ def truth(package_dir: Path) -> dict[str, Any]:
 @pytest.fixture(scope="module")
 def packages(
     package_dir: Path, tmp_path_factory: pytest.TempPathFactory
-) -> Iterator[dict[str, ContractData]]:
-    """The default package and one copy per copy case, by the case's `package` value."""
-    opened = {DEFAULT_PACKAGE: ContractData(package_dir)}
-    for case in CASES:
-        if case["package"] == DEFAULT_PACKAGE:
-            continue
-        sel = case["selector"]
-        out = make_copy(
-            package_dir,
-            tmp_path_factory.mktemp("case_copy"),
-            case["package"],
-            sel["email_id"],
-            sel["line_no"],
-            tuple(sel["po_line"]),
-        )
-        opened[case["package"]] = ContractData(out)
+) -> Iterator[dict[str, dict[str, ContractData]]]:
+    """Per STOCK_MODE: the default package and one copy per copy case of that mode's file, by
+    the case's `package` value."""
+    opened: dict[str, dict[str, ContractData]] = {}
+    for mode, cases in FILES.items():
+        dirs = {DEFAULT_PACKAGE: package_dir}
+        for case in cases:
+            if case["package"] == DEFAULT_PACKAGE:
+                continue
+            sel = case["selector"]
+            dirs[case["package"]] = make_copy(
+                package_dir,
+                tmp_path_factory.mktemp("case_copy"),
+                case["package"],
+                sel["email_id"],
+                sel["line_no"],
+                tuple(sel["po_line"]),
+            )
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setenv("STOCK_MODE", mode)
+            get_settings.cache_clear()
+            opened[mode] = {kind: ContractData(path) for kind, path in dirs.items()}
+        get_settings.cache_clear()
     yield opened
-    for data in opened.values():
-        data.close()
+    for by_kind in opened.values():
+        for data in by_kind.values():
+            data.close()
 
 
-def _item(packages: dict[str, ContractData], case: dict[str, Any]) -> DayItem:
-    run = run_daily_triage(packages[case["package"]], date.fromisoformat(case["as_of"]))
+def _item(
+    packages: dict[str, dict[str, ContractData]], case: dict[str, Any], mode: str = "on"
+) -> DayItem:
+    run = run_daily_triage(packages[mode][case["package"]], date.fromisoformat(case["as_of"]))
     return find_item(run, case)
 
 
 # ---------------------------------------------------------------- the file itself
 def test_twenty_cases_fifteen_named_five_new() -> None:
     assert len(CASES) == 20 and len(BY_NAME) == 20
+    assert list(BY_MODE["off"]) == list(BY_NAME)  # the same 20 cases with stock off
     named = [c for c in CASES if c["kind"] == "named"]
     new = [c["name"] for c in CASES if c["kind"] == "new"]
     assert len(named) == NAMED_TARGET and new == list(NEW_CASES)
@@ -111,10 +119,14 @@ def test_named_cases_come_from_the_generator(truth: dict[str, Any]) -> None:
 
 
 # ---------------------------------------------------------------- the pipeline reproduces them
-@pytest.mark.parametrize("name", list(BY_NAME))
-def test_pipeline_reproduces_the_case(packages: dict[str, ContractData], name: str) -> None:
-    case = BY_NAME[name]
-    item = _item(packages, case)
+@pytest.mark.parametrize(
+    ("mode", "name"), [(mode, name) for mode, cases in BY_MODE.items() for name in cases]
+)
+def test_pipeline_reproduces_the_case(
+    packages: dict[str, dict[str, ContractData]], mode: str, name: str
+) -> None:
+    case = BY_MODE[mode][name]
+    item = _item(packages, case, mode)
     assert item.source == case["source"] and item.as_of.isoformat() == case["as_of"]
     assert expected(item) == case["expected"]
 
@@ -179,7 +191,9 @@ PROPERTIES: dict[str, Callable[[DayItem, DayItem | None], None]] = {
 
 
 @pytest.mark.parametrize("name", sorted(PROPERTIES))
-def test_case_has_its_defining_property(packages: dict[str, ContractData], name: str) -> None:
+def test_case_has_its_defining_property(
+    packages: dict[str, dict[str, ContractData]], name: str
+) -> None:
     case = BY_NAME[name]
     item = _item(packages, case)
     base = None
@@ -188,12 +202,58 @@ def test_case_has_its_defining_property(packages: dict[str, ContractData], name:
     PROPERTIES[name](item, base)
 
 
+# ---------------------------------------------------------------- stock on vs off
+def _stock_covered(on: DayItem, off: DayItem) -> None:
+    assert on.supply.stock_known and (on.supply.stock or 0.0) > 0
+    s = on.impact.summary
+    assert s.demands > 0 and s.demands_hit == 0 and on.proposal.action == "accept"
+    assert off.impact.summary.demands_hit > 0  # without the stock the delay would hit
+
+
+def _stock_short(on: DayItem, off: DayItem) -> None:
+    assert on.supply.stock_known and on.supply.stock == 0.0
+    assert on.impact.summary.customer_lines_hit > 0
+    assert expected(on) == expected(off)  # zero stock changes nothing
+
+
+def _stock_unknown(on: DayItem, off: DayItem) -> None:
+    assert not on.supply.stock_known and on.supply.stock is None
+    assert expected(on) == expected(off)  # unknown stock = the stock-off chain
+
+
+def _zero_stock(on: DayItem, off: DayItem) -> None:
+    """The cases about something else: their item has zero stock, so they still hit."""
+    assert on.supply.stock_known and on.supply.stock == 0.0
+    assert on.impact.summary.demands_hit > 0
+    assert expected(on) == expected(off)
+
+
+STOCK_PROPERTIES: dict[str, Callable[[DayItem, DayItem], None]] = {
+    "stock_covered": _stock_covered,
+    "stock_short": _stock_short,
+    "stock_unknown": _stock_unknown,
+    **dict.fromkeys(NO_STOCK_CASES, _zero_stock),
+}
+
+
+@pytest.mark.parametrize("name", sorted(STOCK_PROPERTIES))
+def test_case_reads_its_stock(packages: dict[str, dict[str, ContractData]], name: str) -> None:
+    on = _item(packages, BY_MODE["on"][name], "on")
+    off = _item(packages, BY_MODE["off"][name], "off")
+    STOCK_PROPERTIES[name](on, off)
+
+
 # ---------------------------------------------------------------- regeneration
-def test_cli_regenerates_the_file(package_dir: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize("mode", list(CASE_FILES))
+def test_cli_regenerates_the_file(
+    package_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    monkeypatch.setenv("STOCK_MODE", mode)
+    get_settings.cache_clear()
     out = tmp_path / "cases.jsonl"
     assert cli.main(["eval-cases", "--data-dir", str(package_dir), "--out", str(out)]) == 0
     written = [json.loads(line) for line in out.read_text("utf-8").splitlines()]
-    assert written == CASES
+    assert written == FILES[mode]
 
 
 def test_fill_ins_complete_the_named_cases(package_dir: Path, tmp_path: Path) -> None:

@@ -114,7 +114,7 @@ def link_checks(
                 "max(customer_lines_before_new_date) FROM event_summary"
             )[0],
         ),
-        ("confidence", q("SELECT confidence, count(*) FROM links GROUP BY 1 ORDER BY 2 DESC")),
+        ("confidence", q("SELECT confidence, count(*) FROM links GROUP BY 1 ORDER BY 2 DESC, 1")),
         # Not in the reference: where two allocated demands share a need date, the allocation
         # order (and so the cover dates) depends on the tie-break; the report shows how many
         # events could differ from the reference for that reason.
