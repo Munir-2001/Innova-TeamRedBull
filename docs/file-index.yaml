@@ -205,6 +205,8 @@ overrides:
   steps/confirmations/prompt.py: {role: "Order confirmations: prompt conf-v3 (system instructions and user text)"}
   steps/confirmations/normalize.py: {role: "Order confirmations: numbers, dates, order references, reference labels (customer / supplier), units, Innova item shape and date kind from the label"}
   steps/confirmations/read.py: {role: "Order confirmations: choose the PDFs, call the extractor, validate and normalize the reading, choose Innova's order reference by label"}
+  steps/confirmations/grounding.py: {role: "Order confirmations: is a value the model returned written in the PDF's text layer (whole token, or the same number or date written another way)"}
+  steps/confirmations/consensus.py: {role: "Order confirmations: two readings of the same PDFs compared field by field; what differs is flagged and not used (opt-in)"}
   system/agent/src/innova_agent/llm/scripted.py: {role: "Providers that replay a script, for tests and evals without an LLM"}
   system/agent/src/innova_agent/labels/__init__.py: {home: shared-plumbing, role: "Package marker"}
   system/agent/src/innova_agent/labels/cli.py: {role: "The innova-agent label-score command"}
@@ -553,6 +555,8 @@ tests:
   system/agent/tests/test_confirmations_normalize.py: steps/confirmations/normalize.py
   system/agent/tests/test_confirmations_select.py: steps/confirmations/read.py
   system/agent/tests/test_confirmations_read.py: steps/confirmations/read.py
+  system/agent/tests/test_confirmations_grounding.py: steps/confirmations/grounding.py
+  system/agent/tests/test_confirmations_consensus.py: steps/confirmations/consensus.py
   system/agent/tests/test_confirmations_try_script.py: system/agent/scripts/try_confirmation_reader.py
   system/agent/tests/test_anthropic_guard.py: system/agent/tests/conftest.py
   system/agent/tests/test_label_score.py: steps/s02_delay_event/labels/score.py
