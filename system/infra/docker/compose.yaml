@@ -86,8 +86,11 @@ services:
       dockerfile: system/agent/Dockerfile
     environment:
       <<: [*app-db, *agent-env]  # first map wins: the app-role URL
+      # The confirmations store lives outside DATA_DIR (the nightly's stores.root); unset = empty list.
+      CONFIRMATIONS_STORE: ${CONFIRMATIONS_STORE:+/confirmations/confirmations.duckdb}
     volumes:
       - ${DATA_DIR:-../../agent/var/synthetic}:/data:ro
+      - ${CONFIRMATIONS_STORE:-/dev/null}:/confirmations/confirmations.duckdb:ro
     ports:
       - "127.0.0.1:${AGENT_PORT:-8000}:8000"
     extra_hosts:
