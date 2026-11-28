@@ -24,6 +24,7 @@ homes:
 rules:
   # --- step-01 · emails in --------------------------------------------------------------------
   - {glob: "system/config/*", home: step-01, role: "Example config of the nightly jobs"}
+  - {glob: "system/agent/src/innova_agent/listener/*", home: step-01, role: "The mail listener: each new email processed as it arrives (innova-agent listen, the API overlay)"}
 
   # --- step-02 · read the email (LLM) ---------------------------------------------------------
   - {glob: "system/agent/src/innova_agent/llm/*", home: step-02, role: "The LLM behind a provider interface"}

@@ -55,6 +55,7 @@ from innova_agent.api.items import describe
 from innova_agent.api.ui import as_of_param
 from innova_agent.config import Settings, get_settings
 from innova_agent.demo import latest_reset_id
+from innova_agent.listener import overlay as listener
 from innova_agent.machine import MachineLockError
 from innova_agent.models import AuditLog
 from innova_agent.pipeline.models import DailyRun, DayItem
@@ -159,9 +160,15 @@ def day_run(
     """The cached `run_daily_triage(as_of, options)` (LRU of `MAX_RUNS`)."""
     key = (as_of, options)
     with _lock:
+        listener.sync_runs(settings, _runs, _item_days)  # the mail listener's new events
         run = _runs.get(key)
         if run is None:
-            run = run_daily_triage(data, as_of, options, provider=build_provider(settings))
+            run = run_daily_triage(
+                listener.with_listener(data, settings),
+                as_of,
+                options,
+                provider=build_provider(settings),
+            )
             _runs[key] = run
             while len(_runs) > MAX_RUNS:
                 _runs.popitem(last=False)
@@ -212,8 +219,11 @@ def item_day(data: ContractData, options: PipelineOptions) -> date | None:
     if options in _item_days:  # no lock: a day run holds it for seconds
         return _item_days[options]
     with _lock:
+        listener.sync_runs(get_settings(), _runs, _item_days)
         if options not in _item_days:
-            _item_days[options] = last_day_with_items(data, data.last_complete_day, options)
+            _item_days[options] = last_day_with_items(
+                listener.with_listener(data, get_settings()), data.last_complete_day, options
+            )
         return _item_days[options]
 
 
