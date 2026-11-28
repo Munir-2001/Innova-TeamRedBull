@@ -114,7 +114,7 @@ test.describe("system/ui behind the login", () => {
     const links = (await (await page.request.get(`/api/ui/events/${EVENT}/links?as_of=${ANCHOR}`)).json()) as { total: number };
     await expect(page.getByTestId("links-count")).toHaveText(new RegExp(`of ${links.total}\\s*$`));
     await expect(page.getByTestId("nothing-sent")).toBeVisible();
-    await expect(page.getByTestId("stock-line")).toHaveCount(0); // the e2e agent runs STOCK_MODE=off
+    await expect(page.getByTestId("stock-line")).toBeVisible(); // the e2e agent runs STOCK_MODE=on
     // customer lines: the server's counts over all links; Cyberplan's proposal in its own section
     const counts = (await (await page.request.get(`/api/ui/events/${EVENT}/links?as_of=${ANCHOR}`)).json()) as { customer_lines_total: number; customer_lines_late: number };
     await expect(page.getByTestId("customer-lines-caption")).toContainText(`late: ${counts.customer_lines_late} of ${counts.customer_lines_total}`);

@@ -43,6 +43,14 @@ def _stock_unknown() -> Iterator[None]:
     get_settings.cache_clear()
 
 
+@pytest.fixture(autouse=True)
+def _stock_unknown_per_test(_isolated_settings: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The conftest resets STOCK_MODE before each test, after the module fixture above: set it
+    off again for what a test calls itself (the CLI run)."""
+    monkeypatch.setenv("STOCK_MODE", "off")
+    get_settings.cache_clear()
+
+
 @pytest.fixture(scope="module")
 def package_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return make_package(tmp_path_factory)

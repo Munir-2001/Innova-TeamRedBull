@@ -43,6 +43,25 @@ def _isolated_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         "AGENT_EMAIL_PROVIDER",
     ):
         monkeypatch.setenv(name, "")
+    # App behaviour settings from a demo or live .env (exported by `make test`) would change what
+    # tests see, and CONFIRMATIONS_STORE would point them at a real file: tests run on the code
+    # defaults.
+    for name in (
+        "DEMO_REAL_DATA",
+        "DEMO_ANCHOR_DAY",
+        "SHOW_EMAIL_TEXT",
+        "STOCK_MODE",
+        "STOCK_MAX_AGE_DAYS",
+        "STOCK_MAX_AGE_BASIS",
+        "STOCK_OVERDUE_MAX_DAYS",
+        "OVERDUE_SUPPLY_MAX_DAYS",
+        "CONFIRMATIONS_STORE",
+        "APP_MODE",
+        "LIVE_STALE_WORKDAYS",
+        "ROLE_MODEL",
+        "PLANNER_SCOPING",
+    ):
+        monkeypatch.delenv(name, raising=False)
     test_url = os.environ.get("TEST_DATABASE_URL")
     if test_url:
         monkeypatch.setenv("DATABASE_URL", test_url)
