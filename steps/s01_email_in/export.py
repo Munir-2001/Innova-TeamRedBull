@@ -101,10 +101,14 @@ def read_only_statements(dialect: str, trust_login: bool) -> tuple[str, ...]:
 
 
 @contextmanager
-def open_source(cfg: SourceConfig) -> Iterator[Fetch]:
-    """Yield `fetch(sql) -> (columns, rows)` on a read-only connection; every SQL is checked."""
+def open_source(cfg: SourceConfig, password: str | None = None) -> Iterator[Fetch]:
+    """Yield `fetch(sql) -> (columns, rows)` on a read-only connection; every SQL is checked.
+
+    `password` (the Settings connection, decrypted in memory) wins over `password_env`."""
     url = make_url(cfg.url)
-    if cfg.password_env:
+    if password is not None:
+        url = url.set(password=password)
+    elif cfg.password_env:
         password = os.environ.get(cfg.password_env)
         if password is None:
             raise ExportError(f"environment variable {cfg.password_env} is not set")
