@@ -1,5 +1,5 @@
 /** Hand-written test objects with invented codes: no real value, no copy of an API response. */
-import type { DayDecisions, DecisionEntry, EventCard, EventDetail, EventsResponse, ImpactLink, Me, SupplierDraft, SupplierRow } from "../api/engine";
+import type { Connections, DayDecisions, DecisionEntry, EventCard, EventDetail, EventsResponse, ImpactLink, Me, SupplierDraft, SupplierRow } from "../api/engine";
 
 export const DAY = "2025-06-16";
 
@@ -192,3 +192,50 @@ export function makeSupplierRow(n: number, over: Partial<SupplierRow> = {}): Sup
     ...over,
   };
 }
+
+/** Settings > Connections: an ERP connection that works and a Gmail client saved, not connected. */
+export const CONNECTIONS: Connections = {
+  configured: true,
+  erp: {
+    engine: "mssql",
+    host: "erp.example.test",
+    port: null,
+    database: "erpdb",
+    username: "readonly",
+    tls: true,
+    readonly_login: true,
+    output_dir: "erp",
+    schedule: { enabled: true, hourly_from: "07:00:00", hourly_to: "19:00:00", daily_at: "02:00:00" },
+    password_saved: true,
+    status: "ok",
+    last_tested_at: "2026-11-28T08:00:00Z",
+    last_error_class: null,
+    updated_at: "2026-11-28T08:00:00Z",
+    export_enabled: true,
+    unmapped: ["po_lines", "bom_line"],
+    last_export: {
+      id: 3,
+      status: "failed",
+      outcome: "unmapped",
+      trigger: "manual",
+      created_at: "2026-11-28T08:01:00Z",
+      started_at: "2026-11-28T08:01:00Z",
+      finished_at: "2026-11-28T08:01:01Z",
+      counts: {},
+      unmapped: ["po_lines"],
+      error_class: null,
+    },
+  },
+  gmail: {
+    client_id: "1234-abc.apps.googleusercontent.com",
+    redirect_uri: "http://localhost:3100/api/connections/gmail/callback",
+    client_secret_saved: true,
+    connected: false,
+    account: null,
+    status: "saved",
+    connected_at: null,
+    last_sync_at: null,
+    last_error_class: null,
+    scope: "https://www.googleapis.com/auth/gmail.readonly",
+  },
+};

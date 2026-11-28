@@ -321,6 +321,64 @@ export type AdminUsers = {
   buyer_codes: string[];
 };
 
+/** Settings > Connections (admin): the ERP database and Gmail. Secrets never come back, only `*_saved`. */
+export type ExportSchedule = { enabled: boolean; hourly_from: string | null; hourly_to: string | null; daily_at: string | null };
+
+export type ExportRun = {
+  id: number;
+  status: string;
+  outcome: string | null;
+  trigger: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  counts: Record<string, number>;
+  unmapped: string[];
+  error_class: string | null;
+};
+
+export type ErpConnection = {
+  engine: "mssql" | "postgresql";
+  host: string;
+  port: number | null;
+  database: string;
+  username: string;
+  tls: boolean;
+  readonly_login: boolean;
+  output_dir: string;
+  schedule: ExportSchedule;
+  password_saved: boolean;
+  status: string;
+  last_tested_at: string | null;
+  last_error_class: string | null;
+  updated_at: string | null;
+  export_enabled: boolean;
+  unmapped: string[];
+  last_export: ExportRun | null;
+};
+
+export type GmailConnection = {
+  client_id: string;
+  redirect_uri: string;
+  client_secret_saved: boolean;
+  connected: boolean;
+  account: string | null;
+  status: string;
+  connected_at: string | null;
+  last_sync_at: string | null;
+  last_error_class: string | null;
+  scope: string;
+};
+
+export type Connections = { configured: boolean; erp: ErpConnection; gmail: GmailConnection };
+
+/** What the ERP form sends; an empty password keeps the saved one. */
+export type ErpSettings = Omit<ErpConnection, "password_saved" | "status" | "last_tested_at" | "last_error_class" | "updated_at" | "export_enabled" | "unmapped" | "last_export"> & {
+  password?: string;
+};
+
+export type GmailSettings = { client_id: string; redirect_uri: string; client_secret?: string };
+
 /** The latest planner action per decided item of the day (Supplier follow-up's tabs). */
 export type DayDecisions = { as_of: string; items: { key: string; event_key: string; planner_action: string }[] };
 
