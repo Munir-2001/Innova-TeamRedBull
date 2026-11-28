@@ -443,7 +443,7 @@ def test_check_compares_with_the_erp_order_and_prints_no_value(
         "differences=missing_linex1"
     ) in out
     assert "check: checked=1 to_check=0 not_confirmation=0" in err
-    assert "check verdicts: matched=0 mismatch=1 not_checked=0" in err
+    assert "check verdicts: matched=0 mismatch=1 to_check=0 not_checked=0" in err
     assert "erp discount reading: percent=1" in err
     for value in ("8036", "N900100A", "N900200B", "10/12/2025"):
         assert value not in out and value not in err  # values only in the file
