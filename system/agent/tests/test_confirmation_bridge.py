@@ -523,7 +523,10 @@ def test_erp_source_feeds_the_bridge(tmp_path: Path) -> None:
     )
     (check,) = check_reading(_reading(doc), source, ship_days=SHIP)
     assert check.po_key == ("2025", "B", "8036")
-    assert check.result is not None and check.result.verdict == "matched"
+    # nothing differs, but the first PO line has a discount and no line value: its net price
+    # is not known, so the price is not compared and the verdict is not "matched"
+    assert check.result is not None and check.result.verdict == "to_check"
+    assert check.result.mismatches == () and check.result.n_unknown == 1
 
 
 def test_discount_scale_counts(tmp_path: Path) -> None:

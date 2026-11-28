@@ -183,7 +183,9 @@ def check_counts(checks: Sequence[DocumentCheck], source: PoSource) -> list[str]
         "check: "
         + " ".join(f"{k}={status.get(k, 0)}" for k in ("checked", "to_check", "not_confirmation")),
         "check verdicts: "
-        + " ".join(f"{k}={verdicts.get(k, 0)}" for k in ("matched", "mismatch", "not_checked")),
+        + " ".join(
+            f"{k}={verdicts.get(k, 0)}" for k in ("matched", "mismatch", "to_check", "not_checked")
+        ),
     ]
     if isinstance(source, ErpParquetPoSource):
         scale = discount_scale_counts(source.lines)

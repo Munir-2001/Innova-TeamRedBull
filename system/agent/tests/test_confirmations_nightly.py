@@ -273,11 +273,11 @@ def test_a_new_rules_version_checks_again_beside_the_old(
     with ConfirmationsStore(store) as s:
         s.insert_reading("e-1", SENT, _reading(_doc(_both())), source="test", synthetic=True)
     _run(store, package)
-    monkeypatch.setattr(confirmations_nightly, "CHECK_VERSION", "check-v2")
+    monkeypatch.setattr(confirmations_nightly, "CHECK_VERSION", "check-next")
     assert _run(store, package)["checked_now"] == 1
     with ConfirmationsStore.read_only(store) as s:
         assert s.counts()["confirmation_checks"] == 2
-        assert len(s.latest_checks(EXPORT, "check-v2")) == 1
+        assert len(s.latest_checks(EXPORT, "check-next")) == 1
 
 
 def test_only_emails_sent_by_as_of(tmp_path: Path) -> None:

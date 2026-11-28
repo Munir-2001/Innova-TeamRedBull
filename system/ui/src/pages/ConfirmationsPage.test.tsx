@@ -165,6 +165,11 @@ describe("reasonText", () => {
     [{ reason: "po_ambiguous", verdict: null }, "Several orders have this number: pick the right one."],
     [{ reason: "reading_invalid_json", verdict: null }, "The PDF could not be read."],
     [{ reason: null, verdict: "not_checked" }, "Nothing could be compared (hidden or missing values)."],
+    [
+      { reason: null, verdict: "to_check" },
+      "Nothing differs, but a quantity, price or date was not read or is not written in the PDF: check it.",
+    ],
+    [{ reason: "readings_disagree", verdict: null }, "Two readings of the PDF do not agree."],
     [{ reason: "something_new", verdict: null }, "Not compared."],
   ])("%j", (r, text) => {
     expect(reasonText(r, "en")).toBe(text);

@@ -145,7 +145,9 @@ def test_cleared_value_is_not_checked_downstream() -> None:
     lines, report = verify_confirmation([replace(L1, quantity=1300)], TEXT)
     po = (PoConfirmLine(1, "N900001B", 1200, 2.5, None, date(2026, 3, 2)),)
     res = check_confirmation(lines, po, verify_notes=report.notes)
-    assert res.verdict == "matched"
+    assert res.verdict == "to_check"  # the quantity was not compared: never "matched"
+    (quantity,) = [c for c in res.checks if c.field == "Quantity"]
+    assert (quantity.status, quantity.confirmed_value) == ("unknown", "not in the PDF text")
     assert any("Quantity not readable" in n for n in res.notes)
     assert res.notes[0] == report.notes[0]
 

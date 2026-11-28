@@ -7,9 +7,11 @@ on or before it (Rome date, as the delay events), and per email its newest store
 check's verdict decides the section, nothing is recomputed here:
 - `mismatched`: compared, at least one value differs (quantity, price, date, item, a missing or
   extra line, or the PO not found);
-- `matched`: compared, nothing differs;
+- `matched`: compared, nothing differs and every quantity, price and date was compared;
 - `to_check`: not compared (the order could not be told, the reading or its values were not
-  usable) or nothing could be compared (`not_checked`).
+  usable), nothing differs but a quantity, price or date was not compared (verdict
+  `to_check`: not read, or not written in the PDF text), or nothing could be compared
+  (`not_checked`).
 Documents that are not confirmations are counted, not listed. A scoped buyer sees only the
 confirmations of the suppliers assigned to them (an order not found has no supplier: hidden).
 Without a store the answer is an empty list with `available: false`.
