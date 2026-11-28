@@ -258,7 +258,11 @@ BACKTEST_QUERIES: tuple[tuple[str, str, bool], ...] = (
         "count(*) FILTER (WHERE customer_lines_hit > 0) FROM impact_events",
         True,
     ),
-    ("proposals", "SELECT proposal, count(*) FROM impact_events GROUP BY 1 ORDER BY 2 DESC", False),
+    (
+        "proposals",
+        "SELECT proposal, count(*) FROM impact_events GROUP BY 1 ORDER BY 2 DESC, 1",
+        False,
+    ),
     (
         "per hit event: prod orders hit p50/p90, customer lines late p50/p90, "
         "max delay days p50/p90",
