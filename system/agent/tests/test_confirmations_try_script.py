@@ -379,7 +379,8 @@ def test_summary_counts_values_not_in_the_pdf(
     extractor = _Changing([json.dumps({"documents": [doc]})])
     assert module.main(["--email-date", "2025-11-20", str(pdf)], extractor) == 0
     err = capsys.readouterr().err
-    assert "usable=False reason=values_not_in_pdf" in err and "not_in_pdf=2" in err
+    # the two invented values are flagged and not used; the document is still compared
+    assert "usable=True reason=-" in err and "not_in_pdf=2" in err
     assert "7777" not in err and "26/11/2025" not in err  # counts only
 
 

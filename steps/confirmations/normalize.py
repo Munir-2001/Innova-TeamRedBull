@@ -7,7 +7,8 @@ Every parser returns the value (or None) and a flag:
 - `unparsed`: not a value of that kind.
 `read.py` adds three more: `from_number` (the model sent a JSON number, not text),
 `missing_but_in_evidence` (no date, but the line's evidence shows one) and `not_in_pdf` (the text
-is not written anywhere in the PDF's text layer).
+is not written anywhere in the PDF's text layer). `consensus.py` adds `readings_disagree` (two
+readings of the same PDF give different values).
 """
 
 import re
@@ -26,6 +27,7 @@ Flag = Literal[
     "from_number",
     "missing_but_in_evidence",
     "not_in_pdf",
+    "readings_disagree",
 ]
 Style = Literal["it", "en"]
 DateKind = Literal["ship", "delivery", "unknown"]

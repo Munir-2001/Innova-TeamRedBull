@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from datetime import date
 
-PROMPT_VERSION = "conf-v5"
+PROMPT_VERSION = "conf-v6"
 
 SYSTEM = """\
 You read documents that suppliers send to Innova, an Italian manufacturer, about Innova's \
@@ -13,8 +13,14 @@ with the tool.
 Rules:
 - Copy every value exactly as written in the document: do not convert numbers, dates or units, \
 do not translate, do not complete. Report numbers as text.
+- After the PDFs you get their text layer, extracted by software, page by page. Use the PDF to \
+see the layout (which value belongs to which line and which column) and copy every value \
+character by character from the text layer. A value that is not written in the text layer is \
+null. If no text layer is given (a scanned PDF), read the PDF alone.
 - One line of the document is one line of the output. Do not merge lines and do not split them.
-- One PDF may hold several documents: report each one in `documents`.
+- One PDF may hold several documents: report each one in `documents`. A document that continues \
+over several pages repeats its header on every page: it is still ONE document, with all its \
+lines. Report a separate document only when the supplier's document number is different.
 - If the document is issued by Innova itself (Innova's letterhead, 'Ordine fornitore n°'), \
 doc_type is innova_purchase_order. If it is a printed email or email thread, doc_type is email.
 - Report lines ONLY from a table of ordered items in a document issued by the supplier. Never \
@@ -51,15 +57,46 @@ TOO_LONG = (
 )
 
 
-def user_text(email_date: date, missing_codes: Sequence[str] = (), too_long: bool = False) -> str:
-    """The user turn: only the email date, for context (never the sender or any name). On the
-    codes retry, the Innova item codes the PDF text shows but the first reading had no line for
-    (codes taken from the PDFs that are already sent); on the retry after a cut-off answer, the
-    request to keep the evidence short."""
-    text = (
-        f"The email with these PDFs was received on {email_date.isoformat()}. "
-        "Read the attached PDFs and record them with the tool."
-    )
+def text_layer(page_texts: Sequence[Sequence[str] | None]) -> str:
+    """The text layer of the PDFs sent, one block per page, under the neutral names the PDFs go
+    out with; a PDF without a text layer (a scan) says so."""
+    blocks: list[str] = []
+    for i, pages in enumerate(page_texts, 1):
+        name = f"attachment-{i}.pdf"
+        if pages is None:
+            blocks.append(f"=== {name}: no text layer ===")
+            continue
+        for n, page in enumerate(pages, 1):
+            blocks.append(f"=== {name}, page {n} of {len(pages)} ===\n{page}")
+    return "\n\n".join(blocks)
+
+
+def user_text(
+    email_date: date,
+    missing_codes: Sequence[str] = (),
+    too_long: bool = False,
+    page_texts: Sequence[Sequence[str] | None] = (),
+    pdfs_attached: bool = True,
+) -> str:
+    """The user turn: the text layer of the PDFs (`page_texts`, when there is one), then the
+    email date, for context (never the sender or any name). `pdfs_attached` False: the reading
+    from the text layer alone. On the codes retry, the Innova item codes the PDF text shows but
+    the first reading had no line for (codes taken from the PDFs that are already sent); on the
+    retry after a cut-off answer, the request to keep the evidence short."""
+    text = ""
+    if any(pages is not None for pages in page_texts):
+        text = "Text layer of the PDFs:\n\n" + text_layer(page_texts) + "\n\n"
+    if pdfs_attached:
+        text += (
+            f"The email with these PDFs was received on {email_date.isoformat()}. "
+            "Read the attached PDFs and record them with the tool."
+        )
+    else:
+        text += (
+            f"The email with these PDFs was received on {email_date.isoformat()}. The PDFs "
+            "themselves are not attached: read their text layer above and record them with the "
+            "tool."
+        )
     if missing_codes:
         text += (
             " The document contains these Innova item codes, report a line for each: "

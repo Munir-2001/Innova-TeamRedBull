@@ -1,5 +1,7 @@
 """Step 2f: every value read must be written in the PDF text; standing-order labels are dropped;
-a PDF without text makes the document not usable.
+a PDF without text makes the document not usable. Since 28 Nov a number or date that is not
+written is flagged and not used (the document is still compared); see also
+`test_confirmations_grounding.py`.
 
 All codes, numbers and texts are invented (same shape as the cases seen, never copied).
 """
@@ -118,13 +120,15 @@ def test_invented_code_without_its_base_is_dropped() -> None:
         ("requested_date_text", "21/11/2025", "requested_date"),
     ],
 )
-def test_invented_value_makes_the_document_unusable(field: str, value: str, attr: str) -> None:
+def test_invented_value_is_flagged_and_not_used(field: str, value: str, attr: str) -> None:
     doc = _read_doc(**{field: value})
     line = _only_line(doc)
     assert line.not_in_pdf == [field]
     assert getattr(line, attr).flag == "not_in_pdf"
     assert getattr(line, attr).text == value  # kept to be looked at
-    assert (doc.usable, doc.unusable_reason) == (False, "values_not_in_pdf")
+    # the other values are still compared: the check sees this one as unknown
+    assert (doc.usable, doc.unusable_reason) == (True, None)
+    assert (doc.values_returned, doc.values_ungrounded) == (8, 1)
 
 
 def test_invented_supplier_item_makes_the_document_unusable() -> None:
@@ -235,7 +239,7 @@ def test_a_date_is_found_by_its_value(date_text: str, in_pdf: bool) -> None:
         assert line.date.value == date(2024, 11, 18)
     else:
         assert line.not_in_pdf == ["date_text"] and line.date.flag == "not_in_pdf"
-        assert doc.unusable_reason == "values_not_in_pdf"
+        assert doc.usable  # flagged, not used
 
 
 def test_a_day_and_month_alone_do_not_prove_a_date() -> None:
@@ -249,6 +253,6 @@ def test_requested_date_is_found_by_its_value_too() -> None:
     assert line.not_in_pdf == [] and line.requested_date.value == date(2025, 11, 20)
 
 
-def test_other_fields_still_compare_the_text() -> None:
-    line = _only_line(_read_doc(TEXT, quantity_text="120,00"))
-    assert line.not_in_pdf == ["quantity_text"]
+def test_the_same_number_written_another_way_is_in_the_pdf() -> None:
+    line = _only_line(_read_doc(TEXT, quantity_text="120,00"))  # the PDF writes 120
+    assert line.not_in_pdf == [] and line.quantity.flag == "ok"
