@@ -48,8 +48,10 @@ test("an admin sees Settings and signs out", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login/);
-  const me = await page.request.get("/api/ui/me", { maxRedirects: 0 });
-  expect(me.status()).toBe(401);
+  // the redirect to /login can land before the browser drops the session cookie: poll
+  await expect
+    .poll(async () => (await page.request.get("/api/ui/me", { maxRedirects: 0 })).status())
+    .toBe(401);
   await page.goto("/ui");
   await expect(page).toHaveURL(/\/login\?callbackUrl=%2Fui(#.*)?$/);
 });
