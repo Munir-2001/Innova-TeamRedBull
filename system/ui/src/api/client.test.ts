@@ -114,6 +114,25 @@ describe("the client", () => {
     expect(order.at(-1)).toBe("start /api/ui/sign-out");
   });
 
+  it("a call started while signing out is not sent (its answer would renew the session)", async () => {
+    const order: string[] = [];
+    let answer: (r: Response) => void = () => undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        order.push(String(url));
+        return url.endsWith("/sign-out") ? Promise.resolve(jsonResponse(200, { ok: true })) : new Promise<Response>((resolve) => (answer = resolve));
+      }),
+    );
+    const first = api.users();
+    const out = api.signOut();
+    await expect(api.connections()).rejects.toMatchObject({ code: "unauthorized" });
+    answer(jsonResponse(200, { users: [] }));
+    await first;
+    await out;
+    expect(order).toEqual(["/api/ui/admin/users", "/api/ui/sign-out"]);
+  });
+
   it("no answer in time is `timeout`", async () => {
     vi.useFakeTimers();
     vi.stubGlobal(
