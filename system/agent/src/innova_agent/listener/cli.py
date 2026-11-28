@@ -3,13 +3,14 @@
     innova-agent listen --source folder --path INBOX_DIR --root LISTENER_ROOT [--once]
     innova-agent listen --source mbox --path FILE.mbox --since 2025-03-03 [--until D] [--batch N]
                         --root LISTENER_ROOT [--triage-only]
+    innova-agent listen --source gmail --root LISTENER_ROOT [--since D] [--triage-only]
     innova-agent listen --dead-letters --root LISTENER_ROOT
 
 DATA_DIR, the providers and the cloud guard come from the settings (`.env`), as for the API.
 Refused (exit 2, nothing read): a package, folder, mbox or root the machine lock does not allow;
 a cloud provider the guard refuses; the fake provider on real data (its empty readings would mark
-real mail as read for good; use --triage-only); a live mailbox (`gmail`, `imap`: not connected
-yet). Prints counts only.
+real mail as read for good; use --triage-only); `imap` (not connected); `gmail` before an admin
+connected the account in Settings. Mail from Gmail always counts as real. Prints counts only.
 """
 
 import argparse
@@ -28,8 +29,6 @@ from innova_agent.listener.service import Listener
 from steps.s01_email_in.listener_store import ListenerStore
 from steps.s01_email_in.sources import (
     FolderSource,
-    GmailConfig,
-    GmailSource,
     ImapConfig,
     ImapSource,
     MailSource,
@@ -49,7 +48,12 @@ def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
     p.add_argument("--root", type=Path, help="the listener's folder (else root: of --config)")
     p.add_argument("--config", type=Path, default=None, help="listener YAML (own_domains, ...)")
     p.add_argument("--once", action="store_true", help="one poll, then exit (mbox: to the end)")
-    p.add_argument("--since", type=date.fromisoformat, default=None, help="mbox: first day")
+    p.add_argument(
+        "--since",
+        type=date.fromisoformat,
+        default=None,
+        help="mbox: first day; gmail: read again from this day",
+    )
     p.add_argument("--until", type=date.fromisoformat, default=None, help="mbox: day after last")
     p.add_argument("--batch", type=int, default=1, help="mbox: messages per poll")
     p.add_argument(
@@ -78,8 +82,38 @@ def _source(args: argparse.Namespace, settle_s: float) -> MailSource:
             raise SourceError("--source mbox needs --since")
         return MboxReplaySource(args.path, args.since, args.until, args.batch)
     if args.source == "gmail":
-        return GmailSource(GmailConfig(mailbox="not-configured"))
+        return _gmail_source(args.since)
     return ImapSource(ImapConfig(host="not-configured", user="not-configured"))
+
+
+def _gmail_source(since: date | None) -> MailSource:
+    """The Gmail account an admin connected in Settings (OAuth, gmail.readonly). Each poll stores
+    the new history id and the sync time on the connection (Settings shows 'last sync')."""
+    from innova_agent.connections import crypto, gmail_link
+    from innova_agent.connections import gmail as oauth
+    from innova_agent.db import session_scope
+
+    def on_sync(history_id: str) -> None:
+        with session_scope() as session:
+            gmail_link.record_sync(session, history_id)
+
+    try:
+        box = crypto.box_for(get_settings())
+        with session_scope() as session:
+            return gmail_link.source_for(
+                session,
+                box,
+                oauth.http_client(),
+                since=since,
+                today=date.today(),
+                on_sync=on_sync,
+            )
+    except (crypto.NotConfigured, crypto.SecretUnreadable) as exc:
+        raise SourceError(f"gmail: {type(exc).__name__}") from None
+    except gmail_link.ConsentRefused as exc:
+        raise SourceError(
+            f"gmail: {exc} (an admin connects it in Settings > Connections)"
+        ) from None
 
 
 def _print(counts: dict[str, Any]) -> None:
@@ -101,7 +135,10 @@ def run(args: argparse.Namespace) -> int:
     data_dir = None if args.triage_only else Path(settings.data_dir)
     if data_dir is not None:
         machine.ensure_package_allowed(data_dir)  # MachineLockError -> exit 2 in cli.main
-    synthetic = _synthetic(data_dir if data_dir is not None else Path(settings.data_dir))
+    # mail from the connected Gmail account is real whatever the package says
+    synthetic = args.source != "gmail" and _synthetic(
+        data_dir if data_dir is not None else Path(settings.data_dir)
+    )
     for path, what in ((cfg.root, "listener root"), (args.path, "mailbox")):
         if path is not None:
             machine.ensure_allowed(synthetic, path.resolve(), what)

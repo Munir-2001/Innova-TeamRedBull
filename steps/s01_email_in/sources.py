@@ -1,5 +1,5 @@
 # Step 1 · Email in: where the mail listener gets new messages from, behind one interface.
-# Input -> output: a folder of .eml files, an .mbox replayed by date, (later) the live mailbox ->
+# Input -> output: a folder of .eml files, an .mbox replayed by date, the Gmail account ->
 #   raw RFC 822 messages, one batch per poll.
 # Called by: innova_agent/listener/service.py (`innova-agent listen`).
 """`MailSource`: the listener's mail sources (docs/reference/mail-listener.md §3).
@@ -12,8 +12,9 @@ writes a message (the listener's store decides what was already processed).
   hand). A file still being written (modified less than `settle_s` ago) waits for the next poll.
 - `MboxReplaySource`: the messages of an existing .mbox sent on or after `since` (and before
   `until`), in send order, `batch` per poll, simulating their arrival on history. Opened 'rb'.
-- `GmailSource`, `ImapSource`: the live mailbox, config only. `poll` raises NotImplementedError
-  and makes no network call until Innova IT grants the access (mail-listener.md §5).
+- `GmailSource`: the Gmail account an admin connected in Settings (OAuth, gmail.readonly only),
+  through the REST calls of `gmail.py`: new messages by history id, each fetched as raw RFC 822.
+- `ImapSource`: config only. `poll` raises NotImplementedError and makes no network call.
 
 `RawMail.ref` names the message inside its source (a file name, an mbox position); it goes to
 logs only as a hash (`ref_hash`), since a file name can carry a subject.
@@ -29,6 +30,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Literal, Protocol
 
+from steps.s01_email_in.gmail import GmailApiError, GmailClient
 from steps.s01_email_in.mailbox import iter_mbox
 
 GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
@@ -165,20 +167,67 @@ class MboxReplaySource:
             yield from self.poll()
 
 
-# ---- the live mailbox: config only until Innova IT grants the access -----------------------------
-@dataclass(frozen=True)
-class GmailConfig:
-    """Gmail API, read-only (mail-listener.md §5.1, the recommendation). A service account with
-    domain-wide delegation to the purchasing mailbox only, scope `gmail.readonly`; push through
-    `users.watch` on a Pub/Sub topic, then `users.history.list` from the last stored history id;
-    a poll every `poll_minutes` as the fallback when no push arrives."""
+# ---- the live mailbox ------------------------------------------------------------------------
+class GmailSource:
+    """The connected Gmail account (Settings > Connections, OAuth, scope gmail.readonly).
 
-    mailbox: str  # the purchasing mailbox the delegation covers
-    credentials_env: str = "GMAIL_SERVICE_ACCOUNT_JSON"  # path to the key file, in .env only
-    scopes: tuple[str, ...] = (GMAIL_READONLY_SCOPE,)
-    label: str = "INBOX"
-    pubsub_topic: str | None = None  # projects/<p>/topics/<t>; None = poll only
-    poll_minutes: int = 5
+    First poll: the messages received on or after `since` (when no history id is stored yet), then
+    the history from the account's current history id. Later polls: the messages added since the
+    last history id. When Google no longer keeps that history (`history_expired`), the poll lists
+    again from `since`; the listener's store makes a message offered twice a no-op. `on_sync`
+    gets the new history id after each poll (the app stores it, with the time of the sync).
+    At most `max_per_poll` messages per poll; the rest come with the next one."""
+
+    kind = "gmail"
+
+    def __init__(
+        self,
+        client: GmailClient,
+        *,
+        since: date,
+        history_id: str | None = None,
+        on_sync: Callable[[str], None] | None = None,
+        max_per_poll: int = 200,
+    ) -> None:
+        self.client = client
+        self.since = since
+        self.history_id = history_id
+        self._on_sync = on_sync
+        self.max_per_poll = max_per_poll
+        self._backlog: list[str] = []
+
+    @property
+    def exhausted(self) -> bool:
+        return False
+
+    def _new_ids(self) -> list[str]:
+        if self.history_id is not None:
+            try:
+                ids, self.history_id = self.client.added_since(self.history_id)
+                return ids
+            except GmailApiError as exc:
+                if exc.code != "history_expired":
+                    raise
+        current = str(self.client.profile().get("historyId", ""))
+        ids = list(reversed(self.client.message_ids_since(self.since, limit=10_000)))
+        self.history_id = current or None
+        return ids
+
+    def poll(self) -> list[RawMail]:
+        try:
+            for message_id in self._new_ids():
+                if message_id not in self._backlog:
+                    self._backlog.append(message_id)
+            batch, self._backlog = (
+                self._backlog[: self.max_per_poll],
+                self._backlog[self.max_per_poll :],
+            )
+            out = [RawMail(self.client.raw(i), f"gmail:{i}") for i in batch]
+        except GmailApiError as exc:
+            raise SourceError(f"gmail: {exc.code}") from None
+        if self._on_sync is not None and self.history_id is not None:
+            self._on_sync(self.history_id)
+        return send_order(out)
 
 
 @dataclass(frozen=True)
@@ -197,25 +246,9 @@ class ImapConfig:
 
 
 NOT_CONNECTED = (
-    "the live mailbox is not connected yet: Innova IT must grant read-only access "
-    "(docs/reference/mail-listener.md §5)"
+    "the IMAP mailbox is not connected: use the Gmail connection (Settings > Connections) "
+    "or a folder source (docs/reference/mail-listener.md §5)"
 )
-
-
-class GmailSource:
-    kind = "gmail"
-
-    def __init__(self, cfg: GmailConfig) -> None:
-        self.cfg = cfg
-
-    @property
-    def exhausted(self) -> bool:
-        return False
-
-    def poll(self) -> list[RawMail]:
-        # TODO(#70): users.history.list from the stored history id, users.messages.get
-        # (format=raw) per new message; users.watch renewed daily for the push.
-        raise NotImplementedError(NOT_CONNECTED)
 
 
 class ImapSource:
