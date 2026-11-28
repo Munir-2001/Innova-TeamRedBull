@@ -20,7 +20,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 109 |
 | [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 108 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 44 |
-| [Docs and results](#docs-and-results) | 93 |
+| [Docs and results](#docs-and-results) | 94 |
 
 ## Step 01 · Email in
 
@@ -650,6 +650,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`docs/overnight-report.md`](../docs/overnight-report.md) | Living doc | — | — |
 | [`docs/reference/agent-plan.md`](../docs/reference/agent-plan.md) | Living doc | — | — |
 | [`docs/reference/architecture.md`](../docs/reference/architecture.md) | Living doc | — | — |
+| [`docs/reference/connections.md`](../docs/reference/connections.md) | Living doc | — | — |
 | [`docs/reference/contract_v3_schema.md`](../docs/reference/contract_v3_schema.md) | Living doc | — | — |
 | [`docs/reference/data-contract.md`](../docs/reference/data-contract.md) | Living doc | — | — |
 | [`docs/reference/data-dictionary.md`](../docs/reference/data-dictionary.md) | Living doc | — | — |
