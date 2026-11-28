@@ -1,0 +1,54 @@
+# ERP export map (docs/reference/connections.md): ERP table or query -> contract table.
+# Read by the export job of the ERP database connection (Settings > Connections). One entry per
+# contract table of docs/reference/data-contract.md (Part A) and steps/shared/contract/schema.py.
+#
+# Each entry is exactly one of:
+#   view: <schema.view>       SELECT * FROM the view; its columns carry the contract names
+#   sql: <SELECT ...>         one SELECT/WITH statement (checked by steps/s01_email_in/sqlguard.py)
+#   pipeline: true            not an ERP table: built by our pipeline, carried over from the
+#                             export folder's `current` package
+#   todo: <what is missing>   NOT MAPPED YET: the job reports the table as "unmapped" and writes
+#                             no package while a required table is unmapped
+#
+# Real ERP table and column names are not guessed here. The contract tables are built on the
+# silver Mac from the NTS / Cyberplan export (docs/reference/data-dictionary.md); the hints below
+# name the source tables only. Fill an entry once the read-only views (or the queries) are agreed
+# with Innova IT, then run "Run export now" in Settings.
+tables:
+  po_lines:
+    todo: "purchase order lines (NTS order headers/lines, purchase type): views not agreed yet"
+  production_orders:
+    todo: "production orders (NTS order headers/lines, H orders): views not agreed yet"
+  production_components:
+    todo: "production order components (NTS): views not agreed yet"
+  customer_lines:
+    todo: "customer order lines (NTS order headers/lines, R orders): views not agreed yet"
+  prod_to_customer:
+    todo: "as-built production -> customer links (NTS): views not agreed yet"
+  supplier_item_leadtimes:
+    todo: "built on the silver Mac from receipt history; ERP query not written yet"
+  mrp_pegging:
+    todo: "Cyberplan ORDER_NEW_HIS view (ERPDOC, CORDER, ITEM_CODE, M_B, QTY, STDATE, DUEDATE): view name not known"
+  mrp_moves:
+    todo: "Cyberplan ORDER_MOD_HIS view: view name not known"
+  item_master:
+    todo: "artico subset (ar_codart, ar_coddb, ar_codappr, ...): column list to agree"
+  bom_header:
+    todo: "distbas (db_coddb, db_fantasma): column list to agree"
+  bom_line:
+    todo: "movdis (md_coddb, md_codfigli, md_quant, md_dtinval, md_dtfival): column list to agree"
+  stock_projection:
+    todo: "stock on hand (testmag/movmag movements or an Innova stock view): not agreed yet"
+  # Not ERP tables: our pipeline writes them (delay events, risk scores, email ids ...).
+  delay_events:
+    pipeline: true
+  risk_scores:
+    pipeline: true
+  supplier_profile:
+    pipeline: true
+  time_terms:
+    pipeline: true
+  email_bodies:
+    pipeline: true
+  email_ids:
+    pipeline: true
