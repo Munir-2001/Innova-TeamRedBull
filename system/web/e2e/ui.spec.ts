@@ -315,8 +315,26 @@ test.describe("system/ui behind the login", () => {
     await expect(page.getByText("You cannot change your own role.")).toBeVisible();
   });
 
+  test("Settings (admin): the connections say they are not set up without the server key", async ({ page }) => {
+    await signIn(page, "admin");
+    await page.goto("/ui#/settings");
+    const connections = page.getByTestId("connections");
+    await expect(connections.getByTestId("not-configured")).toContainText("CONNECTIONS_KEY");
+    await expect(connections.getByTestId("erp-status")).toHaveText("not set up");
+    await expect(connections.getByTestId("gmail-card")).toContainText("gmail.readonly");
+    await expect(connections.getByRole("button", { name: "Connect Gmail" })).toBeDisabled();
+    // nothing reaches Google here: the button is off, and a save is refused without the key
+    const save = await page.request.post("/api/ui/admin/connections/gmail", {
+      data: { client_id: "x.apps.googleusercontent.com", redirect_uri: "", client_secret: "s" },
+      headers: { Origin: new URL(page.url()).origin },
+    });
+    expect([save.status(), await save.json()]).toEqual([409, { error: "changed" }]);
+  });
+
   test("a planner gets 403 on the settings data and a refusal on the screen", async ({ page }) => {
     await signIn(page, "planner");
+    const connections = await page.request.get("/api/ui/admin/connections");
+    expect(connections.status()).toBe(403);
     const denied = await page.request.get("/api/ui/admin/users");
     expect([denied.status(), await denied.json()]).toEqual([403, { error: "forbidden" }]);
     await page.goto("/ui#/settings");
