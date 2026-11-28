@@ -129,6 +129,9 @@ class WithPseudoEvents:
     def email_body(self, email_id: str) -> str | None:
         return self._data.email_body(email_id)
 
+    def email_ids_of_message(self, message_key: str) -> tuple[str, ...]:
+        return self._data.email_ids_of_message(message_key)
+
     def items_of_buyer_codes(self, codes: frozenset[str]) -> frozenset[str]:
         return self._data.items_of_buyer_codes(codes)
 
