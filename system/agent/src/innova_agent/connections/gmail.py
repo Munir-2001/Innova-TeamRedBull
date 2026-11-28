@@ -33,7 +33,7 @@ GOOGLE_HOSTS = ("accounts.google.com", "oauth2.googleapis.com", "gmail.googleapi
 SCOPE = GMAIL_READONLY_SCOPE
 STATE_TTL = timedelta(minutes=10)
 TIMEOUT_S = 15.0
-CALLBACK_PATH = "/api/ui/admin/connections/gmail/callback"
+CALLBACK_PATH = "/api/connections/gmail/callback"  # the web route handler (system/web)
 _CODE = re.compile(r"[^a-z0-9_]")
 
 
