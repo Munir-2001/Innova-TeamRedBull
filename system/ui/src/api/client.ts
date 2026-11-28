@@ -15,6 +15,12 @@ import type {
   AssignedUser,
   AssistantAnswer,
   ConfirmationReply,
+  Connections,
+  ErpConnection,
+  ErpSettings,
+  ExportRun,
+  GmailConnection,
+  GmailSettings,
   ConfirmationsResponse,
   CustomerImpact,
   DayDecisions,
@@ -257,6 +263,15 @@ export const api = {
     call<AssignedUser>("POST", `/admin/users/${id}`, {}, body),
   /** Admin: one audit row with the old and the new role; never the caller's own role. */
   setRole: (id: number, role: string) => call<AssignedUser>("POST", `/admin/users/${id}/role`, {}, { role }),
+  /** Settings > Connections (admin). Secrets are sent once and never come back. */
+  connections: () => call<Connections>("GET", "/admin/connections", {}),
+  saveErp: (body: ErpSettings) => call<ErpConnection>("POST", "/admin/connections/erp", {}, body),
+  testErp: () => call<{ ok: boolean; error_class: string | null; tested_at: string | null }>("POST", "/admin/connections/erp/test", {}, {}),
+  exportErp: () => call<ExportRun>("POST", "/admin/connections/erp/export", {}, {}),
+  saveGmail: (body: GmailSettings) => call<GmailConnection>("POST", "/admin/connections/gmail", {}, body),
+  /** Google's consent URL only: the state stays in an http-only cookie on the server. */
+  startGmail: () => call<{ auth_url: string }>("POST", "/admin/connections/gmail/start", {}, {}),
+  disconnectGmail: () => call<GmailConnection>("POST", "/admin/connections/gmail/disconnect", {}, {}),
   /** After the calls still running (see `inFlight`), so no late answer renews the session. */
   signOut: async () => {
     await Promise.allSettled([...inFlight]);

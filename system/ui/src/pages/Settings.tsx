@@ -6,6 +6,7 @@ import { useLoad } from "../api/useLoad";
 import { fill } from "../format";
 import { ui, type UiKey } from "../labels";
 import { ErrorState, Loading, errorText } from "../ui/States";
+import { ConnectionsSection } from "./Connections";
 import type { PageProps } from "./props";
 
 const SUPPLIER = /^\d{8}$/;
@@ -129,9 +130,9 @@ function AssignmentForm({ user, lang, onSaved }: { user: AssignedUser; lang: Lan
 }
 
 /**
- * Settings (admin): the users with their roles, and the suppliers a scoped role (buyer) sees.
- * Only what the admin needs from the old settings page; thresholds and system status stay out
- * (no engine output, no planner decision).
+ * Settings (admin): the users with their roles, the suppliers a scoped role (buyer) sees, and the
+ * outside connections (ERP database for the export job, Gmail for the mail listener). Thresholds
+ * and system status stay out (no engine output, no planner decision).
  */
 export function Settings({ me, lang, route, notify }: PageProps) {
   const t = ui[lang];
@@ -215,6 +216,7 @@ export function Settings({ me, lang, route, notify }: PageProps) {
           </div>
         </section>
       )}
+      <ConnectionsSection lang={lang} notify={notify} />
     </div>
   );
 }

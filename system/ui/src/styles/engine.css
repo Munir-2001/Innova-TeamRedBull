@@ -901,3 +901,104 @@ th .new-mark {
   color: var(--d-accent);
   background: var(--d-accent-soft);
 }
+/* Settings > Connections: plain form layout on the existing card, inputs as the assignment form */
+.connections {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
+}
+.connections-head h2 {
+  font-size: 16px;
+}
+.connection-status {
+  color: #3c4844;
+  font-size: 11px;
+  font-weight: 650;
+}
+.connection-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px 14px;
+  padding: 16px 20px 4px;
+}
+.connection-fields label,
+.connection-secret {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #3c4844;
+  font-size: 10px;
+  font-weight: 650;
+}
+.connection-fields input:not([type="checkbox"]),
+.connection-fields select {
+  padding: 6px 9px;
+  color: var(--ink);
+  font-size: 12px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.connection-fields .connection-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.connection-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  grid-column: 1 / -1;
+}
+.connection-wide {
+  grid-column: 1 / -1;
+}
+.connection-copy {
+  display: flex;
+  gap: 6px;
+}
+.connection-copy input {
+  flex: 1;
+  min-width: 0;
+}
+.link-button {
+  align-self: flex-start;
+  padding: 0;
+  color: var(--green-dark);
+  font: inherit;
+  font-weight: 650;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.connection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 20px;
+}
+.connection-card .inline-alert {
+  margin: 0 20px 10px;
+}
+.connection-facts {
+  margin: 0;
+  padding: 0 20px 16px 36px;
+  color: #3c4844;
+  font-size: 11px;
+}
+.theme-dark .connection-status,
+.theme-dark .connection-fields label,
+.theme-dark .connection-secret,
+.theme-dark .connection-facts {
+  color: var(--d-text-2);
+}
+.theme-dark .connection-fields input:not([type="checkbox"]),
+.theme-dark .connection-fields select {
+  color: var(--d-text);
+  background: var(--d-s2);
+  border-color: var(--d-line-2);
+}
+.theme-dark .link-button {
+  color: var(--d-accent);
+}

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api } from "../api/client";
 import type { AdminUsers } from "../api/engine";
-import { DAY, makeMe } from "../test/fixtures";
+import { CONNECTIONS, DAY, makeMe } from "../test/fixtures";
 import { Settings, entries, invalid, roleLabel } from "./Settings";
 
 vi.mock("../api/client", async (original) => {
@@ -34,6 +34,7 @@ function show() {
 beforeEach(() => {
   for (const call of Object.values(mocked)) call.mockReset();
   notify.mockReset();
+  mocked.connections.mockResolvedValue(CONNECTIONS); // the Connections section below the users
 });
 
 describe("Settings: users, roles and supplier assignments", () => {
