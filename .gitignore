@@ -27,8 +27,9 @@
 # The vetted, aggregated results pack (results/README.md). Only these two patterns, nothing else.
 !/results/*.csv
 !/results/*.json
-# The synthetic pipeline eval cases (seed 7, written by `make eval-cases`). Only this file.
+# The synthetic pipeline eval cases (seed 7, written by `make eval-cases`), stock on and off.
 !/system/evals/delay_cases.jsonl
+!/system/evals/delay_cases_stock_off.jsonl
 # The assistant tool-use eval cases (hand-written on the synthetic anchor day). Only this file.
 !/system/evals/assistant_tools.jsonl
 **/var/

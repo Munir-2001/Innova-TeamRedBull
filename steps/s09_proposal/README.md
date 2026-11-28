@@ -91,7 +91,7 @@ No SQL in this step's code: it works on rows already loaded by the shared code.
 make eval-cases
 ```
 
-This runs the daily pipeline on the test fixtures and writes the 20 fixed cases (action, counts, tool order) to `system/evals/delay_cases.jsonl`.
+This runs the daily pipeline on the test fixtures and writes the 20 fixed cases (action, counts, tool order) to `system/evals/delay_cases.jsonl` (stock on, the app default) and the same cases with stock off to `system/evals/delay_cases_stock_off.jsonl`.
 
 ## Tests
 
