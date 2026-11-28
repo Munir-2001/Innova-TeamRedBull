@@ -56,6 +56,8 @@ export default defineConfig({
         // the Makefile exports the developer's .env: pin the demo switches the specs assume off
         SHOW_EMAIL_TEXT: "false",
         DEMO_REAL_DATA: "false",
+        // stock on, as in the app (the engine default): pinned, not taken from the .env
+        STOCK_MODE: "on",
         // ... and the cloud agents: the specs use the fake provider, never a cloud LLM
         AGENT_INTAKE_PROVIDER: "",
         AGENT_ANALYSIS_PROVIDER: "",
