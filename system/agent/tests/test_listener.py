@@ -37,8 +37,6 @@ from steps.s01_email_in.mail_store import email_id_for
 from steps.s01_email_in.package import replace_table
 from steps.s01_email_in.sources import (
     FolderSource,
-    GmailConfig,
-    GmailSource,
     ImapConfig,
     ImapSource,
     MboxReplaySource,
@@ -162,14 +160,9 @@ def test_mbox_replay_yields_the_range_in_send_order_and_never_writes(tmp_path: P
     assert box.read_bytes() == before
 
 
-def test_live_sources_are_config_only(monkeypatch: pytest.MonkeyPatch) -> None:
-    for source in (
-        GmailSource(GmailConfig(mailbox="acquisti@innova.example")),
-        ImapSource(ImapConfig(host="imap.example.test", user="acquisti")),
-    ):
-        with pytest.raises(NotImplementedError, match="not connected"):
-            source.poll()
-    assert GmailConfig(mailbox="x").scopes == ("https://www.googleapis.com/auth/gmail.readonly",)
+def test_imap_source_is_config_only() -> None:
+    with pytest.raises(NotImplementedError, match="not connected"):
+        ImapSource(ImapConfig(host="imap.example.test", user="acquisti")).poll()
 
 
 # ---- idempotency, ordering, retries -------------------------------------------------------------

@@ -60,6 +60,10 @@ def _isolated_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         "LIVE_STALE_WORKDAYS",
         "ROLE_MODEL",
         "PLANNER_SCOPING",
+        # connections: no test reads the real key, export folder or table map of a .env
+        "CONNECTIONS_KEY",
+        "ERP_EXPORT_ROOT",
+        "ERP_EXPORT_MAP",
     ):
         monkeypatch.delenv(name, raising=False)
     test_url = os.environ.get("TEST_DATABASE_URL")
@@ -131,6 +135,41 @@ def _no_anthropic_network(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(module.AsyncClient, "send", asend)
 
 
+GOOGLE_HOSTS = ("accounts.google.com", "oauth2.googleapis.com", "gmail.googleapis.com")
+
+
+class RealGoogleCallError(RuntimeError):
+    """A test tried to reach Google (OAuth or the Gmail API) for real."""
+
+
+@pytest.fixture(autouse=True)
+def _no_google_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Any httpx / httpx2 request to a Google OAuth or Gmail host fails before it leaves, unless
+    the client sends through an `httpx.MockTransport` (the tests' mocked Google)."""
+    for module in _http_modules():
+        real_send, real_asend = module.Client.send, module.AsyncClient.send
+        mock = getattr(module, "MockTransport", httpx.MockTransport)
+
+        def _real_google(client: Any, request: Any, _mock: Any = mock) -> bool:
+            transport = getattr(client, "_transport", None)
+            return request.url.host in GOOGLE_HOSTS and not isinstance(transport, _mock)
+
+        def send(self: Any, request: Any, *args: Any, _real: Any = real_send, **kwargs: Any) -> Any:
+            if _real_google(self, request):
+                raise RealGoogleCallError("real Google call in tests")
+            return _real(self, request, *args, **kwargs)
+
+        async def asend(
+            self: Any, request: Any, *args: Any, _real: Any = real_asend, **kwargs: Any
+        ) -> Any:
+            if _real_google(self, request):
+                raise RealGoogleCallError("real Google call in tests")
+            return await _real(self, request, *args, **kwargs)
+
+        monkeypatch.setattr(module.Client, "send", send)
+        monkeypatch.setattr(module.AsyncClient, "send", asend)
+
+
 @pytest.fixture
 def silver(monkeypatch: pytest.MonkeyPatch) -> None:
     """Play the silver Mac (MACHINE=silver): packages marked real open (innova_agent.machine).
@@ -167,5 +206,7 @@ def clean_db(migrated_db: str) -> str:
         conn.execute(text("DELETE FROM jobs"))
         conn.execute(text("DELETE FROM follow_up"))
         conn.execute(text("DELETE FROM planner_assignment"))
+        conn.execute(text("DELETE FROM connection_oauth_state"))
+        conn.execute(text("DELETE FROM connections"))
         conn.execute(text("DELETE FROM users"))
     return migrated_db
