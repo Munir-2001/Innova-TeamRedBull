@@ -111,8 +111,11 @@ type Params = Record<string, string | undefined>;
  * the user back in. Each call ends within TIMEOUT_MS, so the wait is bounded.
  */
 const inFlight = new Set<Promise<unknown>>();
+/** Set while signing out: a call started then (a section mounting late) would renew the cookie too. */
+let signingOut = false;
 
 function call<T>(method: "GET" | "POST", path: string, params: Params, body?: unknown): Promise<T> {
+  if (signingOut && path !== "/sign-out") return Promise.reject(new ApiError("unauthorized", 401));
   const pending = send<T>(method, path, params, body);
   inFlight.add(pending);
   const done = () => inFlight.delete(pending);
@@ -274,8 +277,15 @@ export const api = {
   disconnectGmail: () => call<GmailConnection>("POST", "/admin/connections/gmail/disconnect", {}, {}),
   /** After the calls still running (see `inFlight`), so no late answer renews the session. */
   signOut: async () => {
+    signingOut = true;
     await Promise.allSettled([...inFlight]);
-    return call<{ ok: boolean }>("POST", "/sign-out", {}, {});
+    try {
+      return await call<{ ok: boolean }>("POST", "/sign-out", {}, {});
+    } finally {
+      // after the answer the cookie is gone (a later call carries no session) or the sign-out failed
+      // (still signed in: the app keeps working)
+      signingOut = false;
+    }
   },
 };
 export type Api = typeof api;
