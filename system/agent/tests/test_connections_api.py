@@ -173,7 +173,9 @@ def test_the_erp_password_is_write_only_encrypted_and_never_audited(
         assert password.encode() not in row.secret
         assert "password" not in row.config
     # the settings again without a password keep the saved one
-    again = client.put(f"{BASE}/erp", headers=_as(admin), json=_erp_body(tls=False, port=None))
+    # port 9: nothing listens, so the probe fails on any machine (port=None would fall back to
+    # 5432, where a local test database may well answer)
+    again = client.put(f"{BASE}/erp", headers=_as(admin), json=_erp_body(tls=False, port=9))
     assert again.json()["password_saved"] is True
 
     probe = client.post(f"{BASE}/erp/test", headers=_as(admin)).json()
@@ -182,6 +184,7 @@ def test_the_erp_password_is_write_only_encrypted_and_never_audited(
         "error_class": probe["error_class"],
         "tested_at": probe["tested_at"],
     }
+    assert probe["error_class"]
     client.put(f"{BASE}/erp", headers=_as(admin), json=_erp_body())
     ok = client.post(f"{BASE}/erp/test", headers=_as(admin)).json()
     assert ok["ok"] is True and ok["error_class"] is None
