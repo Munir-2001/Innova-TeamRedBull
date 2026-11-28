@@ -57,6 +57,8 @@ Rules first (`triage.py`, table-tested), on the subject and the **new part** of 
 
 A forwarded PDF never counts as the email's own evidence (it is context, as in step 02). **Unsure** mail goes to the LLM: there is no extra classification call, the v3 reading the delay path needs anyway is the classification (`event_type`: `delay_notice`, `new_delivery_date`, `partial_delivery`, `anticipation` → delay; `order_confirmation` → confirmation, and the PDF reader runs too; anything else → other). With `--triage-only`, or no provider, unsure mail is stored and counted, not highlighted.
 
+A **rule-triaged delay** still runs the delay path whatever its reading says (so no event is ever lost), and becomes `other` (not highlighted, no New mark) only when both agree: its reading is confident (high / medium) that it is neither a delay nor a confirmation (e.g. `solicitation`), **and** it gave no delay event and no confirmation document. Counted as `delay_not_by_reading` (28 Nov live test; `decisions.md`).
+
 ### 2.3 Delay path
 
 1. The v3 reading (`extract._read_and_store`: silver's prompt, schema, validation, line cleaning) with up to two earlier thread messages from the mail store as context, into `readings.duckdb` under (provider, model, `v3`).
@@ -75,8 +77,8 @@ Stored in the mail store (the thread memory and the sender map need it), one `ar
 ### 2.6 The API: new events without a restart
 
 - The listener never touches `DATA_DIR`. After each message it writes `published/delay_events.parquet`, `published/arrivals.parquet` and last `published/VERSION`, each by atomic `os.replace`. The API never opens the listener's DuckDB file (a writer holds its lock).
-- With `LISTENER_ROOT` set, `api/events.day_run` wraps the package in `overlay.WithListenerEvents`: each published row becomes an engine event as `build_events` makes one, with the stable id `500000 + event_no` (between the package's row numbers and the predicted pseudo-events' 1,000,000), and the engine builds links only for those events (`ChainData.engine_tables_for`, the predicted lines' path, memoised). An email the package already holds is left to the package.
-- `overlay.sync_runs` runs under the run lock at each `day_run` / `item_day`: when `VERSION` changed, the cached runs of the days that gained events are dropped (all on the first change), so the next call computes them. Two hooks in `events.py`, nothing else changed there.
+- With `LISTENER_ROOT` set, `api/events.day_run` wraps the package in `overlay.WithListenerEvents`: each published row becomes an engine event as `build_events` makes one, with the stable id `500000 + event_no` (between the package's row numbers and the predicted pseudo-events' 1,000,000), and the engine builds links only for those events (`ChainData.engine_tables_for`, the predicted lines' path, memoised). An email the package already holds is left to the package: by email id, or (mail the package was built from, replayed) by `message_key`. Each published event row carries `message_key` = `mail_store.email_id_for(Message-ID)` (a hash; null without a Message-ID); the package's optional `email_ids` table (contract B17) maps its own email ids to the same key, and a match needs a package delay event sent the same day (a reused Message-ID on another day is another email). Without that table only package ids that already are message keys match.
+- `overlay.sync_runs` runs under the run lock at each `day_run` / `item_day`: when `VERSION` changed, the cached runs of the days whose set of listener events changed are dropped (a new day, or one more event on a day that already had some; all on the first change), so the next call computes them. Two hooks in `events.py`, nothing else changed there.
 - `GET /ui/arrivals?as_of` gives the highlighted arrivals (our email id, kind, the listener's arrival time, counts) of emails sent on or before `as_of`.
 
 ### 2.7 The "New" mark
