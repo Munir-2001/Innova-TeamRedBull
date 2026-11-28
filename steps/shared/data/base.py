@@ -175,6 +175,11 @@ class ChainData(Protocol):
         Never logged, never exported: only the event detail shows it, behind SHOW_EMAIL_TEXT."""
         ...
 
+    def email_ids_of_message(self, message_key: str) -> tuple[str, ...]:
+        """The package's email ids whose message key (`email_ids`, optional, contract B17) is
+        `message_key`, sorted; empty when the table is absent. Reference data: not dated."""
+        ...
+
     def items_of_buyer_codes(self, codes: frozenset[str]) -> frozenset[str]:
         """Items whose buyer code (`item_master.ar_codappr`) is in `codes` (planner scoping by
         buyer code). Reference data: not dated."""

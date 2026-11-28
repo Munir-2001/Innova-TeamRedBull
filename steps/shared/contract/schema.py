@@ -483,6 +483,19 @@ EMAIL_BODIES = TableSpec(
     optional=True,
 )
 
+# App side (contract Part B17, 28 Nov 2026): the message key of each package email, so the mail
+# listener's copy of an email the package already holds is left to the package (a package email
+# id is the export's number; the listener's is a hash). `message_key` = "m-" + the first 32 hex
+# characters of sha256(normalised Message-ID) (`mail_store.email_id_for`): a hash, never the
+# Message-ID itself. Absent table = only ids that are already message keys match.
+EMAIL_IDS = TableSpec(
+    name="email_ids",
+    columns=_cols("email_id message_key"),
+    key=("email_id",),
+    required=("message_key",),
+    optional=True,
+)
+
 TABLES: tuple[TableSpec, ...] = (
     DELAY_EVENTS,
     PO_LINES,
@@ -501,6 +514,7 @@ TABLES: tuple[TableSpec, ...] = (
     SUPPLIER_PROFILE,
     TIME_TERMS,
     EMAIL_BODIES,
+    EMAIL_IDS,
 )
 BY_NAME = {t.name: t for t in TABLES}
 

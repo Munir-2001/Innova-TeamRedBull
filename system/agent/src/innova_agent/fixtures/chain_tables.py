@@ -9,6 +9,7 @@ import statistics
 from datetime import date, timedelta
 
 from innova_agent.fixtures.chain_world import Demand, PoKey, PoLine, World, code
+from steps.s01_email_in.mail_store import email_id_for
 from steps.shared.contract import schema as cs
 from steps.shared.workdays import add_working_days, is_working_day
 
@@ -388,6 +389,13 @@ def email_body_rows(w: World) -> list[Row]:
     return rows
 
 
+def email_id_rows(w: World) -> list[Row]:
+    """The message key of each email of the delay events (contract B17), from an invented
+    Message-ID."""
+    emails = sorted({str(e["email_id"]) for e in w.events})
+    return [{"email_id": e, "message_key": email_id_for(f"<{e}@redacted.invalid>")} for e in emails]
+
+
 def item_rows(w: World) -> list[Row]:
     rows: list[Row] = []
     for i, item in enumerate(sorted(w.items.values(), key=lambda x: x.code)):
@@ -588,5 +596,6 @@ def build_contract_tables(w: World) -> dict[str, list[Row]]:
         cs.SUPPLIER_PROFILE.name: supplier_profile_rows(w),
         cs.TIME_TERMS.name: time_terms_rows(),
         cs.EMAIL_BODIES.name: email_body_rows(w),
+        cs.EMAIL_IDS.name: email_id_rows(w),
     }
     return tables

@@ -668,3 +668,16 @@ Five post-parity steps from the 13 planner-decided delay cases (`eval_2026-11-24
 | impact_events | already_short_demands | BIGINT | `separate`: the event's already-short rows (0 when none); null otherwise. Never added to `demands_hit` |
 | impact_events | already_short_qty | DOUBLE | `separate`: their quantity; null otherwise |
 | impact_events | accept_until | DATE | see above; null = no demand, nothing moves, or no arrival within the horizon hits a need |
+
+## B17. `email_ids`: the message key of each package email (app side, 28 Nov 2026)
+
+The mail listener (`docs/reference/mail-listener.md`) gives a new email its own id, a hash of its Message-ID (`m-…`); the package's `delay_events.email_id` is the export's number. When the listener reads mail the package was built from (a replay, or a package rebuilt after the listener saw the email), the same email would be on Today twice. File `contract/email_ids.parquet`, optional, key `(email_id)`, read-only:
+
+| column | type | rule | meaning |
+|---|---|---|---|
+| email_id | VARCHAR | key | as `delay_events.email_id` |
+| message_key | VARCHAR | required | `"m-"` + the first 32 hex characters of sha256 of the normalised Message-ID (`<>` and spaces stripped; `mail_store.email_id_for`). A hash: the Message-ID itself is never in the package |
+
+- **Silver / the nightly may export it** as an optional view named `email_ids` (from the extraction's email table: `email_id`, `message_id` hashed as above). Absent table = only package ids that already are message keys (mail first stored by our own mail store) match.
+- The API leaves a listener email to the package when the package has delay events under its id, or under a package id whose `message_key` equals the listener's, **sent the same day** (a supplier system that reuses one Message-ID on another day sends another message).
+- The synthetic package writes one row per event email (invented Message-IDs); the real-scale generator does not.

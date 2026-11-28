@@ -490,6 +490,16 @@ class ContractData:
         ).fetchall()
         return str(rows[0][0]) if rows else None
 
+    # Step 1 · Email in (the mail listener's copy of a package email):
+    def email_ids_of_message(self, message_key: str) -> tuple[str, ...]:
+        if cs.EMAIL_IDS.name not in self._package.tables:
+            return ()
+        rows = self._con.execute(
+            "SELECT DISTINCT trim(email_id) FROM email_ids WHERE trim(message_key) = ? ORDER BY 1",
+            [message_key.strip()],
+        ).fetchall()
+        return tuple(str(r[0]) for r in rows)
+
     # Step 6 · Production orders (the MRP's own proposal, beside our estimate):
     def mrp_moves(self, codes: Iterable[str | None], as_of: date) -> dict[str, Row]:
         """The latest Cyberplan move message (`mrp_moves`, ORDER_MOD_HIS) per production-order

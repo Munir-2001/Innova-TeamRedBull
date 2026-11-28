@@ -76,6 +76,7 @@ All problems are reported together; nothing is read before the check passes.
 - `supplier_profile` (optional)
 - `time_terms` (optional)
 - `email_bodies` (optional)
+- `email_ids` (optional)
 
 ## delay_events
 
@@ -439,3 +440,12 @@ File `contract/email_bodies.parquet` (optional: may be absent). Key: (email_id).
 |---|---|---|---|
 | email_id | VARCHAR | key |  |
 | body | VARCHAR | required |  |
+
+## email_ids
+
+File `contract/email_ids.parquet` (optional: may be absent). Key: (email_id).
+
+| column | type | rule | allowed values |
+|---|---|---|---|
+| email_id | VARCHAR | key |  |
+| message_key | VARCHAR | required |  |
