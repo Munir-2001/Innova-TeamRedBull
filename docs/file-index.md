@@ -14,7 +14,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 06 · Production orders](#step-06--production-orders) | 20 |
 | [Step 07 · Customer orders](#step-07--customer-orders) | 6 |
 | [Step 08 · Supplier score](#step-08--supplier-score) | 15 |
-| [Step 09 · Proposal](#step-09--proposal) | 31 |
+| [Step 09 · Proposal](#step-09--proposal) | 32 |
 | [Step 10 · Planner decides](#step-10--planner-decides) | 62 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 39 |
 | [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 107 |
@@ -221,7 +221,8 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/tools/propose_action.py`](../system/agent/src/innova_agent/tools/propose_action.py) | Tool: the engine's proposal with urgency and the rules that fired | — | `tools/registry.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/agent/src/innova_agent/tools/registry.py`](../system/agent/src/innova_agent/tools/registry.py) | The nine tools by name: schemas for the assistant and one traced call entry | — | `agents/base.py`, `agents/email.py`, `api/events.py` (+3) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/evals/assistant_tools.jsonl`](../system/evals/assistant_tools.jsonl) | Assistant questions with the tools and answer kind expected | — | — |
-| [`system/evals/delay_cases.jsonl`](../system/evals/delay_cases.jsonl) | The 20 test fixture delay cases with expected action, counts and tool order | — | — |
+| [`system/evals/delay_cases.jsonl`](../system/evals/delay_cases.jsonl) | The 20 test fixture delay cases with expected action, counts and tool order (stock on) | — | — |
+| [`system/evals/delay_cases_stock_off.jsonl`](../system/evals/delay_cases_stock_off.jsonl) | The same 20 test fixture delay cases with stock off (extra check) | — | — |
 
 ## Step 10 · Planner decides
 

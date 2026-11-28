@@ -27,6 +27,8 @@ BACKGROUND_EVENTS = 40
 LATE_DAYS = 7  # dictionary: late = received more than 7 days after the reference date
 RISK_WINDOW_DAYS = 60  # risk_predicted: original date within this many days after the anchor
 RISK_WINDOW_RELAXED_DAYS = 120  # fallback when no line fits the narrow window
+NO_STOCK_CASES = ("forwarder_eta", "ship_date", "risk_predicted", "bom_version", "unit_mismatch")
+"""Named cases whose delayed items get zero free stock (`_stock`)."""
 
 
 def add_cases_and_events(b: _Builder) -> World:
@@ -532,3 +534,9 @@ def _stock(b: _Builder) -> None:
         w.stock[item] = {"covered": round(base * 3), "short": 0.0, "half": round(base * 0.5)}.get(
             kind
         )
+    # After the draw, so the other items' random stock stays the same: these cases test
+    # something other than stock and must still hit customers with stock on (the eval cases).
+    for name in NO_STOCK_CASES:
+        for key in ("item", "until", "from"):
+            if isinstance(w.cases[name].get(key), str):
+                w.stock[str(w.cases[name][key])] = 0.0
