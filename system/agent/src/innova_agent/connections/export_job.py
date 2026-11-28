@@ -31,7 +31,6 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from innova_agent.connections.erp import ErpConfig, build_url, error_class
 from innova_agent.machine import MachineLockError, ensure_allowed
-from innova_agent.nightly.runner import prune_packages, swap_current
 from steps.s01_email_in.export import (
     ExportError,
     data_through,
@@ -251,6 +250,10 @@ def run_export(
     except ContractError:
         outcome.status, outcome.error_class = "failed", "contract_check"
         return outcome
+    # imported here: the runner pulls in the scoring step (numpy), which the API image does not
+    # install, and the API imports this module for "Run export now"
+    from innova_agent.nightly.runner import prune_packages, swap_current
+
     swap_current(nightly, package)
     prune_packages(nightly)
     outcome.switched = True
