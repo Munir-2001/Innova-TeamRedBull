@@ -55,7 +55,7 @@ The diagram box: **Email in**: new supplier emails of the day.
 |---|---|---|
 | [`attachments.py`](../../steps/s01_email_in/attachments.py) | Reads the text layer of PDF attachments (page limit, safe cleaning) | [`pdf_attachments`](../../steps/s01_email_in/attachments.py#L180-L192), [`read_pdf`](../../steps/s01_email_in/attachments.py#L146-L162), [`clean_pages`](../../steps/s01_email_in/attachments.py#L111-L137) |
 | [`export.py`](../../steps/s01_email_in/export.py) | Builds the contract package from read-only ERP and Cyberplan views | [`run_export`](../../steps/s01_email_in/export.py#L208-L252) |
-| [`listener_store.py`](../../steps/s01_email_in/listener_store.py) | Step 1 file: page, walkthrough or pipeline code | [`arrival_key`](../../steps/s01_email_in/listener_store.py#L67-L75), [`ListenerStore`](../../steps/s01_email_in/listener_store.py#L88-L268), [`published_version`](../../steps/s01_email_in/listener_store.py#L277-L281), [`read_published`](../../steps/s01_email_in/listener_store.py#L284-L292) |
+| [`listener_store.py`](../../steps/s01_email_in/listener_store.py) | Step 1 file: page, walkthrough or pipeline code | [`arrival_key`](../../steps/s01_email_in/listener_store.py#L71-L79), [`ListenerStore`](../../steps/s01_email_in/listener_store.py#L92-L278), [`published_version`](../../steps/s01_email_in/listener_store.py#L287-L291), [`read_published`](../../steps/s01_email_in/listener_store.py#L294-L302) |
 | [`mail_store.py`](../../steps/s01_email_in/mail_store.py) | Mail store: messages, id map, text and PDF text; insert-only, no addresses | [`normal_message_id`](../../steps/s01_email_in/mail_store.py#L58-L59), [`email_id_for`](../../steps/s01_email_in/mail_store.py#L66-L68), [`variant_email_id`](../../steps/s01_email_in/mail_store.py#L71-L77), [`normal_subject`](../../steps/s01_email_in/mail_store.py#L86-L88), [`parent_of`](../../steps/s01_email_in/mail_store.py#L91-L98), [`thread_key`](../../steps/s01_email_in/mail_store.py#L101-L107) |
 | [`mailbox.py`](../../steps/s01_email_in/mailbox.py) | Reads new emails from an .mbox file or a maildir, read-only | [`iter_messages`](../../steps/s01_email_in/mailbox.py#L151-L173), [`parse_message`](../../steps/s01_email_in/mailbox.py#L91-L126) |
 | [`package.py`](../../steps/s01_email_in/package.py) | Writes, copies and updates a contract package (parquet + MANIFEST.json) | [`write_package`](../../steps/s01_email_in/package.py#L24-L59) |
@@ -86,109 +86,109 @@ transaction is always rolled back. The package is written next to the old one an
 the contract reader before the runner switches to it.
 ```
 
-[`listener_store.py` → `ListenerStore.attempts`](../../steps/s01_email_in/listener_store.py#L109-L111) (line 110), reads —:
+[`listener_store.py` → `ListenerStore.attempts`](../../steps/s01_email_in/listener_store.py#L113-L115) (line 114), reads —:
 
 ```sql
 SELECT count(*) FROM attempts WHERE arrival_key = ?
 ```
 
-[`listener_store.py` → `ListenerStore.thread_highlighted`](../../steps/s01_email_in/listener_store.py#L113-L120) (line 116), reads —:
+[`listener_store.py` → `ListenerStore.thread_highlighted`](../../steps/s01_email_in/listener_store.py#L117-L124) (line 120), reads —:
 
 ```sql
 SELECT 1 FROM arrivals WHERE thread_id = ? AND kind IN ('delay', 'confirmation') AND (? IS NULL OR sent_at < ?) LIMIT 1
 ```
 
-[`listener_store.py` → `ListenerStore.known_sender`](../../steps/s01_email_in/listener_store.py#L122-L131) (line 127), reads —:
+[`listener_store.py` → `ListenerStore.known_sender`](../../steps/s01_email_in/listener_store.py#L126-L135) (line 131), reads —:
 
 ```sql
 SELECT 1 FROM arrivals WHERE sender_key = ? AND kind IN ('delay', 'confirmation') AND (? IS NULL OR sent_at < ?) LIMIT 1
 ```
 
-[`listener_store.py` → `ListenerStore.add_attempt`](../../steps/s01_email_in/listener_store.py#L157-L163) (line 161), reads —:
+[`listener_store.py` → `ListenerStore.add_attempt`](../../steps/s01_email_in/listener_store.py#L161-L167) (line 165), reads —:
 
 ```sql
 INSERT INTO attempts VALUES (?, ?, ?, ?, ?, ?)
 ```
 
-[`listener_store.py` → `ListenerStore.add_arrival`](../../steps/s01_email_in/listener_store.py#L165-L175) (line 173), reads —:
+[`listener_store.py` → `ListenerStore.add_arrival`](../../steps/s01_email_in/listener_store.py#L169-L179) (line 177), reads —:
 
 ```sql
 INSERT INTO arrivals ({', '.join(columns)}) VALUES ({marks})
 ```
 
-[`listener_store.py` → `ListenerStore.add_dead_letter`](../../steps/s01_email_in/listener_store.py#L177-L188) (line 185), reads —:
+[`listener_store.py` → `ListenerStore.add_dead_letter`](../../steps/s01_email_in/listener_store.py#L181-L192) (line 189), reads —:
 
 ```sql
 INSERT INTO dead_letters VALUES (?, ?, ?, ?, ?, ?)
 ```
 
-[`listener_store.py` → `ListenerStore.add_agent_run`](../../steps/s01_email_in/listener_store.py#L217-L221) (line 219), reads —:
+[`listener_store.py` → `ListenerStore.add_agent_run`](../../steps/s01_email_in/listener_store.py#L221-L225) (line 223), reads —:
 
 ```sql
 INSERT INTO agent_runs VALUES (?, ?, ?, ?, ?)
 ```
 
-[`listener_store.py` → `ListenerStore.publish`](../../steps/s01_email_in/listener_store.py#L224-L239) (line 231), reads `events`:
+[`listener_store.py` → `ListenerStore.publish`](../../steps/s01_email_in/listener_store.py#L228-L243) (line 235), reads `events`:
 
 ```sql
 SELECT (SELECT count(*) FROM arrivals), (SELECT count(*) FROM events), (SELECT coalesce(max(received_at), TIMESTAMP '1970-01-01') FROM arrivals)
 ```
 
-[`listener_store.py` → `ListenerStore.done`](../../steps/s01_email_in/listener_store.py#L103-L104) (line 104), reads —:
+[`listener_store.py` → `ListenerStore.done`](../../steps/s01_email_in/listener_store.py#L107-L108) (line 108), reads —:
 
 ```sql
 SELECT 1 FROM arrivals WHERE arrival_key = ?
 ```
 
-[`listener_store.py` → `ListenerStore.dead`](../../steps/s01_email_in/listener_store.py#L106-L107) (line 107), reads —:
+[`listener_store.py` → `ListenerStore.dead`](../../steps/s01_email_in/listener_store.py#L110-L111) (line 111), reads —:
 
 ```sql
 SELECT 1 FROM dead_letters WHERE arrival_key = ?
 ```
 
-[`listener_store.py` → `ListenerStore.has_event`](../../steps/s01_email_in/listener_store.py#L133-L134) (line 134), reads `events`:
+[`listener_store.py` → `ListenerStore.has_event`](../../steps/s01_email_in/listener_store.py#L137-L138) (line 138), reads `events`:
 
 ```sql
 SELECT 1 FROM events WHERE event_key = ?
 ```
 
-[`listener_store.py` → `ListenerStore.dead_letters`](../../steps/s01_email_in/listener_store.py#L136-L141) (line 138), reads —:
+[`listener_store.py` → `ListenerStore.dead_letters`](../../steps/s01_email_in/listener_store.py#L140-L145) (line 142), reads —:
 
 ```sql
 SELECT arrival_key, dead_at, attempts, last_error FROM dead_letters ORDER BY dead_at
 ```
 
-[`listener_store.py` → `ListenerStore.kind_counts`](../../steps/s01_email_in/listener_store.py#L143-L145) (line 144), reads —:
+[`listener_store.py` → `ListenerStore.kind_counts`](../../steps/s01_email_in/listener_store.py#L147-L149) (line 148), reads —:
 
 ```sql
 SELECT kind, count(*) FROM arrivals GROUP BY kind
 ```
 
-[`listener_store.py` → `ListenerStore.rule_counts`](../../steps/s01_email_in/listener_store.py#L147-L151) (line 149), reads —:
+[`listener_store.py` → `ListenerStore.rule_counts`](../../steps/s01_email_in/listener_store.py#L151-L155) (line 153), reads —:
 
 ```sql
 SELECT triage_kind || ':' || triage_rule, count(*) FROM arrivals GROUP BY 1
 ```
 
-[`listener_store.py` → `ListenerStore.add_events`](../../steps/s01_email_in/listener_store.py#L190-L215) (line 198), reads `events`:
+[`listener_store.py` → `ListenerStore.add_events`](../../steps/s01_email_in/listener_store.py#L194-L219) (line 202), reads `events`:
 
 ```sql
 SELECT coalesce(max(event_no), 0) FROM events
 ```
 
-[`listener_store.py` → `ListenerStore.add_events`](../../steps/s01_email_in/listener_store.py#L190-L215) (line 200), reads —:
+[`listener_store.py` → `ListenerStore.add_events`](../../steps/s01_email_in/listener_store.py#L194-L219) (line 204), reads —:
 
 ```sql
 INSERT INTO events VALUES (?, ?, ?, ?, ?, ?)
 ```
 
-[`listener_store.py` → `ListenerStore._events_table`](../../steps/s01_email_in/listener_store.py#L241-L256) (line 243), reads `events`:
+[`listener_store.py` → `ListenerStore._events_table`](../../steps/s01_email_in/listener_store.py#L245-L266) (line 247), reads `events`:
 
 ```sql
 SELECT event_no, row_json FROM events ORDER BY event_no
 ```
 
-[`listener_store.py` → `ListenerStore._arrivals_table`](../../steps/s01_email_in/listener_store.py#L258-L265) (line 260), reads —:
+[`listener_store.py` → `ListenerStore._arrivals_table`](../../steps/s01_email_in/listener_store.py#L268-L275) (line 270), reads —:
 
 ```sql
 SELECT email_id, kind, triage_rule, received_at, sent_date, n_events, n_documents FROM arrivals WHERE kind IN ('delay', 'confirmation') ORDER BY received_at
