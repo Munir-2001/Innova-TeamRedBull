@@ -22,8 +22,11 @@ here, in plain code, so the same input always gives the same verdict. Rules:
   assumed (`net_unit_price`); a discount with no line amount, or an amount that fits neither
   reading, is "not checked";
 - a blank, zero or hidden quantity or price is "not checked", never a mismatch;
-- the verdict is `matched` only when at least one value was compared and none differs; with
-  no mismatch and nothing compared it is `not_checked`;
+- the verdict is `matched` only when no value differs AND every key value (quantity, unit
+  price, delivery date) of every paired line was compared; with no mismatch and a key value
+  not compared (blank, hidden, not in the PDF text, an unreadable email update, a net price
+  not known, no value on the PO) it is `to_check`; with nothing compared at all `not_checked`.
+  A price that neither the PO nor the confirmation states is not a value to compare;
 - a confirmation line not on the PO plus a PO line not confirmed, with the same quantity, is one
   `wrong_item` mismatch (most likely the wrong code);
 - the same price gap or date slip on several lines is shown once.
@@ -45,6 +48,7 @@ MismatchKind = Literal[
     "po_not_found", "wrong_item", "quantity", "price", "extra_line", "missing_line", "date"
 ]
 CheckStatus = Literal["ok", "mismatch", "unknown", "info"]
+Verdict = Literal["matched", "mismatch", "to_check", "not_checked"]
 PriceBasis = Literal["net", "gross", "no_discount", "unknown", "inconsistent", "no_price"]
 UpdateField = Literal["delivery_date", "unit_price", "quantity"]
 
@@ -71,8 +75,11 @@ RULE_TEXT = (
     "sum. Dates are compared with the ORIGINAL requested date (d_original). Prices are "
     "compared net of discount (±€0.005); a lower confirmed price is a note, not a mismatch. "
     "The line amount tells whether a price is already net; a discount without a line amount is "
-    "not checked. Blank or hidden quantities and prices are reported as not checked."
+    "not checked. Blank or hidden quantities and prices are reported as not checked. A "
+    "confirmation is matched only when quantity, price and date of every line were compared; "
+    "otherwise it is to check."
 )
+_NOT_IN_PDF = "not in the PDF text"
 
 
 @dataclass(frozen=True)
@@ -107,7 +114,8 @@ class ConfirmationLine:
     email_quotes: tuple[str, ...] = ()
     # set by apply_email_updates: fields with an email update whose value could not be read
     unread_updates: tuple[str, ...] = ()
-    # set by confirmation_verify: fields cleared because they are not in the PDF text
+    # set by confirmation_verify and the bridge: fields cleared because they are not in the
+    # PDF text (`quantity`, `unit_price`, `delivery_date`)
     unverified: tuple[str, ...] = ()
 
 
@@ -183,12 +191,14 @@ class Totals:
 
 @dataclass(frozen=True)
 class ConfirmationResult:
-    """`not_checked` = no mismatch, and no check that compared a value (status `ok` or `info`).
+    """`matched` = no mismatch and no check `unknown`; `to_check` = no mismatch, a value
+    compared, and at least one check `unknown` (a key value not compared); `not_checked` = no
+    mismatch, and no check that compared a value (status `ok` or `info`).
 
     `text_verified` False = the values were not checked against the PDF text (a scanned PDF);
     they are compared all the same and the verdict does not depend on it."""
 
-    verdict: Literal["matched", "mismatch", "not_checked"]
+    verdict: Verdict
     severity: Severity | None
     confirmation_lines: tuple[ConfirmationLine, ...]
     checks: tuple[Check, ...]
@@ -631,7 +641,12 @@ def _check_pair(
                 line_label,
                 "Quantity",
                 fmt_qty(pq),
-                "not readable" + split_txt,
+                (
+                    _NOT_IN_PDF
+                    if any("quantity" in conf_lines[i].unverified for i in pair.conf)
+                    else "not readable"
+                )
+                + split_txt,
                 "unknown",
                 "",
                 first,
@@ -712,7 +727,9 @@ def _check_price(
                 line_label,
                 "Unit price",
                 _price_text(po_net, po_basis, "no price on PO"),
-                _price_text(cf_net, cf_basis, "not stated"),
+                _price_text(
+                    cf_net, cf_basis, _NOT_IN_PDF if "unit_price" in cl.unverified else "not stated"
+                ),
                 "unknown",
                 "",
                 i,
@@ -809,8 +826,9 @@ def _check_date(
     cdate = cl.delivery_date
     src = " (from the email)" if any(f == "delivery_date" for f, _ in cl.pdf_values) else ""
     if cdate is None:
+        stated = _NOT_IN_PDF if "delivery_date" in cl.unverified else "not stated"
         acc.checks.append(
-            Check(sub, line_label, "Delivery date", fmt_date(req), "not stated", "unknown", "", i)
+            Check(sub, line_label, "Delivery date", fmt_date(req), stated, "unknown", "", i)
         )
         return
     if req is None:
@@ -968,13 +986,15 @@ def _result(
         (m.severity for m in acc.mismatches), key=lambda s: SEVERITY_ORDER[s], default=None
     )
     has_prices = acc.po_total > 0 or acc.conf_total > 0
-    verdict: Literal["matched", "mismatch", "not_checked"]
+    verdict: Verdict
     if acc.mismatches:
         verdict = "mismatch"
-    elif any(c.status in ("ok", "info") for c in acc.checks):
-        verdict = "matched"
-    else:
+    elif not any(c.status in ("ok", "info") for c in acc.checks):
         verdict = "not_checked"
+    elif any(c.status == "unknown" for c in acc.checks):
+        verdict = "to_check"  # a key value was not compared: never "matched"
+    else:
+        verdict = "matched"
     return ConfirmationResult(
         verdict=verdict,
         severity=severity,

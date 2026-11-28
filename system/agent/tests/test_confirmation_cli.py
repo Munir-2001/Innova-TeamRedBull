@@ -90,7 +90,8 @@ def test_run_passes_the_text_layer_as_text_verified(
         payload["pdf_text"] = pdf_text
     out = run(payload)
     assert (out["text_verified"], out["n_ok"]) == (text_verified, n_ok), case
-    assert out["verdict"] == ("matched" if n_ok else "not_checked"), case
+    # the line has no date: quantity and price match, the date is not compared
+    assert out["verdict"] == ("to_check" if n_ok else "not_checked"), case
 
 
 def test_cli_prints_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -121,7 +122,7 @@ def test_run_ignores_fields_the_check_sets_itself() -> None:
     out = run({"lines": [line], "po_lines": PO})
     (conf,) = out["confirmation_lines"]
     assert (conf["unread_updates"], conf["pdf_values"]) == ((), ())
-    assert (out["verdict"], out["n_ok"]) == ("matched", 2)
+    assert (out["verdict"], out["n_ok"]) == ("to_check", 2)
 
 
 def test_run_reports_an_unreadable_email_update() -> None:

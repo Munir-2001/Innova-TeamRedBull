@@ -26,6 +26,7 @@ function label(lang: Lang, key: string, fallback: UiKey): string {
 /** Why a document was not compared, in words; the code stays the server's. */
 export function reasonText(row: Pick<ConfirmationRow, "reason" | "verdict">, lang: Lang): string {
   if (!row.reason && row.verdict === "not_checked") return ui[lang].confReason_not_checked;
+  if (!row.reason && row.verdict === "to_check") return ui[lang].confReason_to_check;
   if (row.reason?.startsWith("reading_")) return ui[lang].confReason_reading;
   return label(lang, `confReason_${row.reason ?? ""}`, "confReason_other");
 }

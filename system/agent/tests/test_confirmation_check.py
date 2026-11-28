@@ -93,7 +93,7 @@ CASES = [
         [_with(A, quantity=None), B],
         PO,
         [],
-        "matched",
+        "to_check",
         [],
         "Quantity not readable",
     ),
@@ -102,12 +102,12 @@ CASES = [
         [_with(A, quantity=0), B],
         PO,
         [],
-        "matched",
+        "to_check",
         [],
         "Quantity not readable",
     ),
-    ("hidden_price", [_with(A, unit_price=None), B], PO, [], "matched", [], None),
-    ("hidden_date", [_with(A, delivery_date=None), B], PO, [], "matched", [], None),
+    ("hidden_price", [_with(A, unit_price=None), B], PO, [], "to_check", [], None),
+    ("hidden_date", [_with(A, delivery_date=None), B], PO, [], "to_check", [], None),
     ("lower_price_is_a_note", [_with(A, unit_price=1.90), B], PO, [], "matched", [], "LOWER price"),
     ("higher_price", [_with(A, unit_price=2.10), B], PO, [], "mismatch", ["price"], None),
     (
@@ -115,7 +115,7 @@ CASES = [
         [A, B],
         (replace(PO[0], unit_price=None), PO[1]),
         [],
-        "matched",
+        "to_check",
         [],
         "the PO has no price",
     ),
@@ -243,9 +243,9 @@ EXTRA = ConfirmationLine("KZ-999", "S-99", "spare", 7, 1.0, None, D1)
     [
         pytest.param([], (), "not_checked", 0, 0, id="no_lines_no_po_lines"),
         pytest.param([BLANK], PO[:1], "not_checked", 0, 3, id="all_values_blank"),
-        pytest.param([_with(BLANK, quantity=100)], PO[:1], "matched", 1, 2, id="only_quantity_ok"),
+        pytest.param([_with(BLANK, quantity=100)], PO[:1], "to_check", 1, 2, id="only_quantity_ok"),
         pytest.param(
-            [_with(BLANK, unit_price=1.90)], PO[:1], "matched", 0, 2, id="only_lower_price"
+            [_with(BLANK, unit_price=1.90)], PO[:1], "to_check", 0, 2, id="only_lower_price"
         ),
         pytest.param([BLANK, EXTRA], PO[:1], "mismatch", 0, 3, id="all_blank_and_an_extra_line"),
         pytest.param([A, B], None, "mismatch", 0, 0, id="po_not_found"),
@@ -268,7 +268,7 @@ def test_verdict(
     ("line", "verdict"),
     [
         pytest.param(_with(BLANK, delivery_date=D1), "not_checked", id="only_a_confirmed_date"),
-        pytest.param(A, "matched", id="quantity_and_price_ok"),
+        pytest.param(A, "to_check", id="quantity_and_price_ok"),
     ],
 )
 def test_po_line_without_a_date_gives_an_unknown_date_check(
@@ -523,7 +523,7 @@ ONLY_PRICE = ConfirmationLine("KB-200", "", "gasket", None, 10.00, 10.0, None, l
             _with(B, line_amount=None),
             PO[1],
             "unknown",
-            "matched",
+            "to_check",
             None,
             "PO line 2 (KB-200): the net price on the confirmation is not known (basis `unknown`",
             id="confirmed_basis_unknown",
@@ -532,7 +532,7 @@ ONLY_PRICE = ConfirmationLine("KB-200", "", "gasket", None, 10.00, 10.0, None, l
             _with(B, unit_price=20.0, line_amount=None),
             PO[1],
             "unknown",
-            "matched",
+            "to_check",
             None,
             "the net price on the confirmation is not known (basis `unknown`",
             id="higher_price_with_unknown_basis_is_no_mismatch",
@@ -541,7 +541,7 @@ ONLY_PRICE = ConfirmationLine("KB-200", "", "gasket", None, 10.00, 10.0, None, l
             _with(B, line_amount=470.0),
             PO[1],
             "unknown",
-            "matched",
+            "to_check",
             None,
             "the net price on the confirmation is not known (basis `inconsistent`",
             id="confirmed_inconsistent",
@@ -550,7 +550,7 @@ ONLY_PRICE = ConfirmationLine("KB-200", "", "gasket", None, 10.00, 10.0, None, l
             B,
             replace(PO[1], line_value=None),
             "unknown",
-            "matched",
+            "to_check",
             None,
             "PO line 2 (KB-200): the net price on the PO is not known (basis `unknown`",
             id="po_basis_unknown",
@@ -559,7 +559,7 @@ ONLY_PRICE = ConfirmationLine("KB-200", "", "gasket", None, 10.00, 10.0, None, l
             B,
             replace(PO[1], line_value=470.0),
             "unknown",
-            "matched",
+            "to_check",
             None,
             "the net price on the PO is not known (basis `inconsistent`",
             id="po_inconsistent",
@@ -708,21 +708,21 @@ UNREAD = "PDF value kept; email update not readable"
 @pytest.mark.parametrize(
     ("line", "update", "check_field", "status", "remark", "verdict"),
     [
-        # a would-be ok (or info) on the field becomes unknown; the other checks still count
+        # a would-be ok (or info) on the field becomes unknown: the verdict is to_check
         pytest.param(
             A,
             ("delivery_date", "23/01"),
             "Delivery date",
             "unknown",
             UNREAD,
-            "matched",
+            "to_check",
             id="on_time_date",
         ),
         pytest.param(
-            A, ("unit_price", "n/a"), "Unit price", "unknown", UNREAD, "matched", id="equal_price"
+            A, ("unit_price", "n/a"), "Unit price", "unknown", UNREAD, "to_check", id="equal_price"
         ),
         pytest.param(
-            A, ("quantity", "some"), "Quantity", "unknown", UNREAD, "matched", id="equal_quantity"
+            A, ("quantity", "some"), "Quantity", "unknown", UNREAD, "to_check", id="equal_quantity"
         ),
         pytest.param(
             _with(A, unit_price=1.90),
@@ -730,7 +730,7 @@ UNREAD = "PDF value kept; email update not readable"
             "Unit price",
             "unknown",
             UNREAD,
-            "matched",
+            "to_check",
             id="lower_price_is_not_reported",
         ),
         pytest.param(
@@ -739,7 +739,7 @@ UNREAD = "PDF value kept; email update not readable"
             "Delivery date",
             "unknown",
             UNREAD,
-            "matched",
+            "to_check",
             id="early_date_is_not_reported",
         ),
         # nothing else was compared: the verdict is not "matched"
@@ -950,3 +950,113 @@ def test_tolerated_date_with_an_unreadable_email_update_is_unknown() -> None:
     res = check_confirmation([line, B], PO, cfg=cfg)
     (check,) = [c for c in res.checks if c.po_line == "PO line 1" and c.field == "Delivery date"]
     assert check.status == "unknown"
+
+
+# --- verdict safety: `matched` needs every key value compared ----------------------------------
+
+NO_LINE_VALUE = replace(PO[0], line_value=None)
+
+
+@pytest.mark.parametrize(
+    ("line", "po_line", "updates", "verdict", "unknown_fields"),
+    [
+        pytest.param(A, PO[0], [], "matched", [], id="every_key_value_compared"),
+        pytest.param(
+            _with(A, quantity=None), PO[0], [], "to_check", ["Quantity"], id="no_quantity"
+        ),
+        pytest.param(
+            _with(A, unit_price=None), PO[0], [], "to_check", ["Unit price"], id="no_price"
+        ),
+        pytest.param(
+            _with(A, delivery_date=None), PO[0], [], "to_check", ["Delivery date"], id="no_date"
+        ),
+        pytest.param(
+            _with(A, quantity=None, unit_price=None),
+            PO[0],
+            [],
+            "to_check",
+            ["Quantity", "Unit price"],
+            id="no_quantity_no_price",
+        ),
+        pytest.param(
+            _with(A, discount_pct=5.0, line_amount=None),
+            PO[0],
+            [],
+            "to_check",
+            ["Unit price"],
+            id="net_price_not_known",
+        ),
+        pytest.param(
+            A,
+            PO[0],
+            [EmailUpdate("delivery_date", "next week", "KA-100")],
+            "to_check",
+            ["Delivery date"],
+            id="unreadable_email_update",
+        ),
+        pytest.param(
+            A,
+            replace(PO[0], d_original=None),
+            [],
+            "to_check",
+            ["Delivery date"],
+            id="no_date_on_po",
+        ),
+        pytest.param(
+            A, replace(PO[0], unit_price=None), [], "to_check", ["Unit price"], id="no_price_on_po"
+        ),
+        # a real difference is shown even when another value is unknown
+        pytest.param(
+            _with(A, quantity=None, delivery_date=date(2026, 3, 20)),
+            PO[0],
+            [],
+            "mismatch",
+            ["Quantity"],
+            id="mismatch_wins_over_unknown",
+        ),
+        # nothing at all compared
+        pytest.param(
+            _with(A, quantity=None, unit_price=None, delivery_date=None),
+            PO[0],
+            [],
+            "not_checked",
+            ["Quantity", "Unit price", "Delivery date"],
+            id="nothing_compared",
+        ),
+        # a price neither document states is not a value to compare
+        pytest.param(
+            _with(A, unit_price=None),
+            replace(PO[0], unit_price=None),
+            [],
+            "matched",
+            [],
+            id="no_price_anywhere",
+        ),
+    ],
+)
+def test_matched_needs_every_key_value(
+    line: ConfirmationLine,
+    po_line: PoConfirmLine,
+    updates: list[EmailUpdate],
+    verdict: str,
+    unknown_fields: list[str],
+) -> None:
+    res = check_confirmation([line], (po_line,), email_updates=updates)
+    assert res.verdict == verdict
+    assert [c.field for c in res.checks if c.status == "unknown"] == unknown_fields
+    if res.verdict == "matched":
+        assert res.n_unknown == 0
+
+
+@pytest.mark.parametrize(
+    ("field", "check_field"),
+    [("quantity", "Quantity"), ("unit_price", "Unit price"), ("delivery_date", "Delivery date")],
+)
+def test_a_value_not_in_the_pdf_text_is_named_and_never_matched(
+    field: str, check_field: str
+) -> None:
+    line = _with(A, **{field: None}, unverified=(field,))
+    res = check_confirmation([line], (PO[0],))
+    (check,) = [c for c in res.checks if c.field == check_field]
+    assert check.status == "unknown" and "not in the PDF text" in check.confirmed_value
+    assert res.verdict == "to_check"
