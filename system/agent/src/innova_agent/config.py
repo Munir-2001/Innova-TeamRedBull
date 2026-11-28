@@ -249,6 +249,23 @@ class Settings(BaseSettings):
         "on-prem / demo only. Never logged, never exported.",
     )
 
+    connections_key: SecretStr = Field(
+        default=SecretStr(""),
+        description="Fernet key that encrypts the connection secrets (ERP password, Google "
+        "client secret and refresh token) in the `connections` table; env / .env only, never in "
+        "the database or the UI. Empty = the Connections settings say 'not configured' and no "
+        "secret is saved. Generate: docs/reference/connections.md.",
+    )
+    erp_export_root: str = Field(
+        default="",
+        description="The only folder the ERP export job may write under: the output folder an "
+        "admin types in Settings must lie inside it. Empty (default) = the export is off.",
+    )
+    erp_export_map: Path | None = Field(
+        default=None,
+        description="ERP table -> contract table map (default: system/config/erp_export_map.yaml).",
+    )
+
     @field_validator("machine", mode="before")
     @classmethod
     def _empty_machine_is_laptop(cls, value: object) -> object:
