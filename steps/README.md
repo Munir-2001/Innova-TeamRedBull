@@ -12,7 +12,7 @@ flowchart LR
   SHARED["steps/shared<br/>contract reader, ContractData,<br/>engine run, nightly runner"]
   subgraph READ["READ THE EMAIL"]
     direction TB
-    B1["<b>1 Email in</b><br/>in: po_lines, production_orders, production_components<br/>scripts: attachments.py, export.py, mail_store.py, mailbox.py,…<br/>SQL on: —<br/>out: A new contract package with the…, The list of new emails…"]
+    B1["<b>1 Email in</b><br/>in: po_lines, production_orders, production_components<br/>scripts: attachments.py, export.py, listener_store.py,…<br/>SQL on: events<br/>out: A new contract package with the…, The list of new emails…"]
     B2["<b>2 Delay event</b><br/>in: The new emails from step 01…, The contract package to look…<br/>scripts: clean.py, confirmation_verify.py, extract.py, llm_v3.py,…<br/>SQL on: extract_lines, extract_runs<br/>out: extract_runs, extract_lines, link_candidates"]
     B3["<b>3 PO line</b><br/>in: po_lines, item_master, delay_events<br/>scripts: confirmation_bridge.py, confirmation_check.py,…<br/>SQL on: delay_events, po_lines<br/>out: link_candidates, The current package, checked…, events"]
     B4["<b>4 New date</b><br/>in: events, delay_events, po_lines<br/>scripts: arrival.py<br/>SQL on: delay_events<br/>out: The delayed arrivals one or two…, The re-slip days added,…"]
@@ -68,5 +68,5 @@ flowchart LR
 | [7 Customer orders](s07_customer_orders/README.md) | Computes the margin of each customer line served: due date minus new completion minus T2. | [`margin.py` → `apply_t2`](../steps/s07_customer_orders/margin.py#L108-L115) | done |
 | [8 Supplier score](s08_supplier_score/README.md) | Scores the supplier (late share, mean delay, p80 re-slip); in parallel the risk model lists likely-late lines. | [`supplier_history.py` → `run`](../system/agent/src/innova_agent/tools/supplier_history.py#L13-L31) | done |
 | [9 Proposal](s09_proposal/README.md) | Proposes the action, urgency, priority and a draft reply; ranks the day's list. | [`propose_action.py` → `run`](../system/agent/src/innova_agent/tools/propose_action.py#L41-L58) | partial |
-| [10 Planner decides](s10_planner_decides/README.md) | Shows Supplier follow-up and the opened case; the planner accepts, edits or rejects, and every decision goes to the audit log. | [`events.py` → `event_decision`](../system/agent/src/innova_agent/api/events.py#L476-L517) | done |
+| [10 Planner decides](s10_planner_decides/README.md) | Shows Supplier follow-up and the opened case; the planner accepts, edits or rejects, and every decision goes to the audit log. | [`events.py` → `event_decision`](../system/agent/src/innova_agent/api/events.py#L486-L527) | done |
 <!-- boxes:end -->

@@ -423,3 +423,16 @@ export type ConfirmationReply = {
 };
 
 export type ReplyUseResponse = { entry_id: number; kind: ReplyUse };
+
+/** The mail listener's processed delay / confirmation emails (`GET /api/ui/arrivals`): our email id and when it arrived. */
+export type Arrival = {
+  email_id: string;
+  kind: "delay" | "confirmation";
+  /** the listener's clock, UTC */
+  received_at: string;
+  sent_date: string | null;
+  n_events: number;
+  n_documents: number;
+};
+/** `available: false`: the server runs no mail listener. */
+export type ArrivalsResponse = { as_of: string; available: boolean; items: Arrival[] };

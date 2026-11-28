@@ -1,0 +1,59 @@
+# The mail listener (docs/reference/mail-listener.md §4). An override file, off by default:
+# nothing here runs unless both this file and the `listener` profile are named.
+#
+#   docker compose -f compose.yaml -f compose.listener.yaml --profile listener up -d listener
+#   docker compose -f compose.yaml -f compose.listener.yaml up -d agent-api   # re-create the API
+#
+# .env: LISTENER_DIR (absolute, outside the repo; the listener's stores), INBOX_DIR (absolute;
+# the folder the .eml files arrive in), and for real mail AGENT_INTAKE_PROVIDER + the cloud
+# guard settings. The listener writes only LISTENER_DIR; DATA_DIR and INBOX_DIR are read-only.
+name: innova-followup
+
+services:
+  agent-api:
+    # the API reads the listener's published read model and the confirmations store, read-only
+    environment:
+      LISTENER_ROOT: /listener
+      CONFIRMATIONS_STORE: /listener/confirmations.duckdb
+    volumes:
+      - ${LISTENER_DIR:?set LISTENER_DIR in .env}:/listener:ro
+
+  listener:
+    profiles: ["listener"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    tmpfs: ["/tmp"]
+    build:
+      context: ../../..
+      dockerfile: system/agent/Dockerfile
+    environment:
+      MACHINE: ${MACHINE:-laptop}
+      # everything the listener opens lives under one root, so the machine lock allows it
+      REAL_DATA_ROOT: /innova
+      DATA_DIR: /innova/data
+      OLLAMA_URL: http://host.docker.internal:11434
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:14b}
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      AGENT_INTAKE_PROVIDER: ${AGENT_INTAKE_PROVIDER:-}
+      CLOUD_LLM_CONSENT: ${CLOUD_LLM_CONSENT:-}
+      CLOUD_LLM_AGENTS: ${CLOUD_LLM_AGENTS:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?set INTERNAL_API_TOKEN in .env}
+    command:
+      - innova-agent
+      - listen
+      - --source
+      - folder
+      - --path
+      - /innova/inbox
+      - --root
+      - /innova/listener
+    volumes:
+      - ${DATA_DIR:-../../agent/var/synthetic}:/innova/data:ro
+      - ${INBOX_DIR:?set INBOX_DIR in .env}:/innova/inbox:ro
+      - ${LISTENER_DIR:?set LISTENER_DIR in .env}:/innova/listener
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
