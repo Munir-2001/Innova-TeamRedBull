@@ -29,7 +29,7 @@ pytestmark = pytest.mark.db
 
 TOKEN = {"X-Internal-Token": TEST_TOKEN}
 PASSWORD = "long enough password"
-REDIRECT = "http://localhost:3100/api/ui/admin/connections/gmail/callback"
+REDIRECT = "http://localhost:3100/api/connections/gmail/callback"
 BASE = "/ui/admin/connections"
 
 

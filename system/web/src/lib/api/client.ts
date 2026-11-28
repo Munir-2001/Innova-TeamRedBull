@@ -6,7 +6,7 @@ import { z } from "zod";
 import { agentConfig } from "@/lib/api/config";
 import { userHeader } from "@/lib/api/user-header";
 
-import { AssignedUser, Assignments } from "@/lib/api/schemas";
+import { AssignedUser, Assignments, Connections, ConsentStart, ErpConnection, ExportRun, GmailConnection, ProbeResult } from "@/lib/api/schemas";
 import {
   ArrivalsResponse,
   AssistantAnswer,
@@ -130,6 +130,15 @@ export const api = {
     send("PUT", `/ui/admin/assignments/${userId}`, AssignedUser, body),
   // one audit row with the old and the new role; 409 on the caller's own role
   setRole: (userId: number, role: string) => send("PUT", `/ui/admin/users/${userId}/role`, AssignedUser, { role }),
+  // connections (admin): ERP database and Gmail; secrets are write-only, never in an answer
+  connections: () => get("/ui/admin/connections", Connections),
+  saveErp: (body: Record<string, unknown>) => send("PUT", "/ui/admin/connections/erp", ErpConnection, body),
+  testErp: () => post("/ui/admin/connections/erp/test", ProbeResult, {}),
+  exportErp: () => post("/ui/admin/connections/erp/export", ExportRun, {}),
+  saveGmail: (body: Record<string, unknown>) => send("PUT", "/ui/admin/connections/gmail", GmailConnection, body),
+  startGmail: () => post("/ui/admin/connections/gmail/start", ConsentStart, {}),
+  gmailCallback: (body: { state: string; code: string }) => post("/ui/admin/connections/gmail/callback", GmailConnection, body),
+  disconnectGmail: () => post("/ui/admin/connections/gmail/disconnect", GmailConnection, {}),
   // simulation mode (#51, #54): `{ enabled: false }` unless the agent has SIM_ROOT and SIM_ID
   sim: () => get("/ui/sim", SimInfo),
   simClock: () => get("/ui/sim/clock", SimClock),

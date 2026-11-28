@@ -7,6 +7,7 @@
  */
 import "server-only";
 
+import { cookies } from "next/headers";
 import { z } from "zod";
 
 import { signOut } from "@/auth";
@@ -260,6 +261,34 @@ export const AssignmentBody = z.strictObject({
   buyer_codes: z.array(z.string().regex(BUYER_CODE)).max(200),
 });
 
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d(:00)?$/;
+const time = z.string().regex(HHMM).nullable();
+/** The ERP connection's settings; `password` is write-only (absent or empty = keep the saved one). */
+export const ErpBody = z.strictObject({
+  engine: z.enum(["mssql", "postgresql"]),
+  host: z.string().trim().max(253),
+  port: z.number().int().min(1).max(65535).nullable(),
+  database: z.string().trim().max(128),
+  username: z.string().trim().max(128),
+  tls: z.boolean(),
+  readonly_login: z.boolean(),
+  output_dir: z.string().trim().max(1024),
+  schedule: z.strictObject({ enabled: z.boolean(), hourly_from: time, hourly_to: time, daily_at: time }),
+  password: z.string().max(512).optional(),
+});
+export type ErpBody = z.infer<typeof ErpBody>;
+
+/** The Google OAuth client; `client_secret` is write-only. */
+export const GmailBody = z.strictObject({
+  client_id: z.string().trim().max(200),
+  redirect_uri: z.string().trim().max(500),
+  client_secret: z.string().max(512).optional(),
+});
+
+/** The http-only cookie that binds a Gmail consent's `state` to this browser (see lib/connections.ts). */
+export const GMAIL_STATE_COOKIE = "innova_gmail_state";
+export const GMAIL_CALLBACK_PATH = "/api/connections/gmail/callback";
+
 const EN = makeT("en");
 
 /** The agent's decision body, field by field; the actor is the signed-in user. */
@@ -478,6 +507,55 @@ export async function postAdminRole({ request, params }: Ctx<{ id: string }>) {
   if (!/^\d{1,12}$/.test(params.id)) throw new UiError("bad_param");
   const { role } = await bodyOf(request, RoleBody);
   return api.setRole(Number(params.id), role);
+}
+
+// ---------------------------------------------------------------- connections (admin)
+/** The ERP database and Gmail connections: settings and states, secrets only as `*_saved` flags. */
+export async function getConnections() {
+  return api.connections();
+}
+
+/** Save the ERP settings; an empty password keeps the saved one (the agent never returns it). */
+export async function postErp({ request }: Ctx<Record<string, never>>) {
+  const { password, ...settings } = await bodyOf(request, ErpBody);
+  return api.saveErp(password ? { ...settings, password } : settings);
+}
+
+/** Connect to the ERP with a short timeout, read-only, `SELECT 1`; the answer is ok or an error class. */
+export async function postErpTest() {
+  return api.testErp();
+}
+
+/** Queue one export run (the agent runs it in the background; 409 = one is already running). */
+export async function postErpExport() {
+  return api.exportErp();
+}
+
+export async function postGmail({ request }: Ctx<Record<string, never>>) {
+  const { client_secret, ...settings } = await bodyOf(request, GmailBody);
+  return api.saveGmail(client_secret ? { ...settings, client_secret } : settings);
+}
+
+/**
+ * Start Google's consent: the agent stores the state for this admin; the state goes into an
+ * http-only cookie scoped to the callback path, and the browser gets only Google's URL.
+ */
+export async function postGmailStart({ request }: Ctx<Record<string, never>>) {
+  const { auth_url, state } = await api.startGmail();
+  const proto = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.replace(":", "");
+  (await cookies()).set(GMAIL_STATE_COOKIE, state, {
+    httpOnly: true,
+    sameSite: "lax", // sent on Google's top-level redirect back
+    secure: proto.split(",")[0].trim() === "https",
+    path: GMAIL_CALLBACK_PATH,
+    maxAge: 600,
+  });
+  return { auth_url };
+}
+
+/** Revoke the Gmail grant at Google and delete the refresh token. */
+export async function postGmailDisconnect() {
+  return api.disconnectGmail();
 }
 
 /** Ends the session (the Auth.js cookie); the SPA then opens the login page. */
