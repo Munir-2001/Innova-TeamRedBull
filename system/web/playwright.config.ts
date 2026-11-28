@@ -65,6 +65,9 @@ export default defineConfig({
         CLOUD_LLM_AGENTS: "",
         CLOUD_LLM_CONSENT: "",
         ANTHROPIC_API_KEY: "",
+        // connections stay off: no key and no export folder, so nothing is saved or connected
+        CONNECTIONS_KEY: "",
+        ERP_EXPORT_ROOT: "",
         // the synthetic confirmations store global-setup seeds (the API opens it per request)
         CONFIRMATIONS_STORE: CONFIRMATIONS_STORE,
       },

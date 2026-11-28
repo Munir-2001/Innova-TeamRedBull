@@ -216,7 +216,7 @@ export function Settings({ me, lang, route, notify }: PageProps) {
           </div>
         </section>
       )}
-      <ConnectionsSection lang={lang} notify={notify} />
+      {users.state === "ok" && <ConnectionsSection lang={lang} notify={notify} />}
     </div>
   );
 }
