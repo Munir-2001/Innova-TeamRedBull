@@ -217,7 +217,9 @@ def test_retry_that_improves_is_kept_and_tokens_add_up() -> None:
     assert len(extractor.users) == 2
     assert "report a line for each" not in extractor.users[0]
     assert "report a line for each" in extractor.users[1]
-    assert _code(2) in extractor.users[1] and _code(0) not in extractor.users[1]
+    # the text layer (every code) comes first; the codes asked for come after it
+    asked = extractor.users[1].rsplit("report a line for each", 1)[1]
+    assert _code(2) in asked and _code(0) not in asked
     assert (reading.retried, reading.retry_kept) == (True, True)
     assert reading.missing_codes == [_code(29)] and len(reading.documents[0].lines) == 29
     assert reading.tokens == (2000, 400)

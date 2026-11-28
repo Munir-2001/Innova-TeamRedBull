@@ -34,7 +34,10 @@ Per document of the reading:
    already × 1000 by the reader), unit price (per piece when the reader converted a thousands
    unit), discount %, line amount, and the delivery date = the line's date through
    `arrival_date` (ship date + ship days; a delivery or unknown date as it is). A value whose
-   flag is not `ok` is None: "not checked" for the check. Fallback pairing: exactly one
+   flag is not `ok` is None: "not checked" for the check, so its verdict is `to_check`,
+   never `matched`; a value the reader did not find in the PDF text (`not_in_pdf`) is also named
+   in the line's `unverified`. A discount that was read but cannot be used, with no usable line
+   amount to tell gross from net, leaves the price unknown. Fallback pairing: exactly one
    confirmed line with a code and exactly one PO line, with codes that differ (e.g. a
    descriptive PO item "D"), are paired by giving the confirmed line the PO item (note
    `paired_single_line`); lines without any code (charges) do not count; two different
@@ -298,12 +301,23 @@ def _ok_number(value: NumberValue) -> float | None:
     return float(value.value) if value.flag == "ok" and value.value is not None else None
 
 
+_UNVERIFIED = {"quantity": "quantity", "unit_price": "unit_price", "date": "delivery_date"}
+
+
 def to_check_line(line: ReadLine, engine: EngineConfig) -> ConfirmationLine:
     """A reader line in the check's shape. Values whose flag is not `ok` are None (not
-    checked). The delivery date goes through the engine's arrival rule (`arrival_date`)."""
+    checked); the ones not written in the PDF text are named in `unverified`. The delivery
+    date goes through the engine's arrival rule (`arrival_date`)."""
     price = _ok_number(line.unit_price)
     if price is not None and line.unit_price_per_piece is not None:
         price = float(line.unit_price_per_piece)
+    amount = _ok_number(line.line_amount)
+    if line.discount.flag not in ("ok", "missing") and amount is None:
+        # a discount was read but cannot be used, and no amount tells gross from net
+        price = None
+    unverified = tuple(
+        name for field, name in _UNVERIFIED.items() if getattr(line, field).flag == "not_in_pdf"
+    )
     delivery = None
     if line.date.flag == "ok" and line.date.value is not None:
         delivery = arrival_date(line.date.value, {"date_kind": line.date_kind}, engine, None)
@@ -314,7 +328,8 @@ def to_check_line(line: ReadLine, engine: EngineConfig) -> ConfirmationLine:
         unit_price=price,
         discount_pct=_ok_number(line.discount),
         delivery_date=delivery,
-        line_amount=_ok_number(line.line_amount),
+        line_amount=amount,
+        unverified=unverified,
     )
 
 
