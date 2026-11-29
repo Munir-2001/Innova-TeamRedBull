@@ -1,4 +1,4 @@
-"""`innova-agent evidence <replay|workload|whatif|value>`: registered by `cli.build_parser`.
+"""`innova-agent evidence <replay|workload|whatif|value|dates>`: registered by `cli.build_parser`.
 
 Each command reads a contract package (`--data-dir`), writes `<out>/<name>.md` and
 `<out>/<name>.csv` (aggregates only) and refuses an `--out` inside `--data-dir`. See
@@ -12,6 +12,12 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+from innova_agent.evidence.dates import (
+    dates_stats,
+    event_days,
+    load_actuals,
+    run_predictions,
+)
 from innova_agent.evidence.replay import (
     ReplayResult,
     caught_split,
@@ -109,6 +115,10 @@ def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
     _whatif_args(va)
     va.add_argument("--costs", required=True, type=Path, help="costs YAML (see config/)")
     va.set_defaults(func=_runner(_value))
+    dt = cmds.add_parser("dates", help="predicted vs actual dates of the window's delay events")
+    _common(dt)
+    _replay_args(dt)
+    dt.set_defaults(func=_runner(_dates))
 
 
 # ---- running -------------------------------------------------------------------------------------
@@ -217,3 +227,19 @@ def _value(args: argparse.Namespace, data: ContractData, truth: Truth) -> Report
         *value_stats(values),
     ]
     return Report("value", "Evidence: value", meta, stats)
+
+
+def _dates(args: argparse.Namespace, data: ContractData, truth: Truth) -> Report:
+    days = event_days(data, args.start, args.end)
+    preds = run_predictions(data, days, _options(args))
+    window = sum(
+        1 for e in data.events() if args.start <= e["as_of"] <= min(args.end, data.export_date)
+    )
+    meta = [
+        ("window", f"{args.start.isoformat()} – {args.end.isoformat()}"),
+        ("mode", args.mode),
+        ("days run", f"{len(days)} (every day with an announced event, weekends included)"),
+        ("rule", "strict: error = actual - predicted in days; only 0 is a match"),
+    ]
+    stats = dates_stats(preds, load_actuals(args.data_dir), window)
+    return Report("dates", "Evidence: predicted vs actual dates (strict)", meta, stats)
