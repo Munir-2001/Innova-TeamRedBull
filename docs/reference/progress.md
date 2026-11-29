@@ -567,3 +567,43 @@ Analysis, rules from the data, review, then implementation (plans of 20 Nov); ch
 - New dependency: `pymssql` (SQL Server driver, self-contained wheels); `cryptography` made direct (was already installed).
 - Tests (agent on a scratch Postgres 16, web/ui Vitest, e2e on the same DB): pytest 4,461 passed, 3 skipped, coverage 97.09 % (new: `test_connections_api.py` 13, `test_connections_erp.py` 35, `test_gmail_source.py` 13 test cases); web Vitest 378; UI Vitest 229; Playwright 31 + 3 (scoping) passed, 2 skipped. Google is mocked everywhere (conftest guard on the Google hosts); the ERP is the test Postgres.
 - Not tried against real systems: Google consent and tokens, Gmail on a real mailbox, a SQL Server login / TLS. To do by the owner: generate `CONNECTIONS_KEY`, create the OAuth client (redirect URI from Settings), set `ERP_EXPORT_ROOT`, get the SELECT-only ERP login and agree the views to fill the table map.
+
+## Backtest H2 2025: alerts, event level and strict date errors (29 Nov 2026, branch `feat/backtest-date-error`, from `dev` `4175d47`)
+Live package `app_live_2026-11-27_stock2024`, app defaults (stock on, new defaults; `time_terms` is not in this package, so T2 = 0 and the margin is the plain slack), announced arrival mode, no LLM. Aggregates only; the real cases are in an owner-only folder outside git.
+- New: `innova-agent evidence dates` (`evidence/dates.py`, `tests/test_evidence_dates.py`): replays the daily run on each announced event's email day and compares our dates with the ERP's, **strict**: error = actual − predicted in days, only 0 is a match. PO arrival = the engine's arrival (announced + 3 calendar ship days for a ship date, later part of a split, never before the email day) vs `d_received`; production = `new_completion` vs `d_completed`; customer line = `customer_due − customer_slack` (= new completion + T2; BOM: due + delay days + T2) vs `d_shipped`, plus the UI's "expected" (latest `new_completion`). Censored: no actual date at export, or predicted within 30 days of the export or after it. Actual dates score only (hindsight test).
+- Runs: `evidence replay` 1 Jul – 31 Dec 2025, step 1 (132 working days): 224 s; `evidence dates` H2: 21 s, full 2025: 23 s.
+
+**Replay (step 1):** alerts per day announced 1.16 (p90 4), predicted 45.2, all 46.4 (p90 53). Precision announced 77.8 % (n 153, CI 70.6–83.6), High 88.9 % (n 18, 67.2–96.9); predicted 74.9 % (n 5,970), High 77.9 % (n 213); all 75.0 % (n 6,123), High 78.8 % (n 231). Warning days p25/p50/p75: announced 4/6/12, predicted 4/8/14, all 4/7/13. Truly-late customer lines due in the window 10,578: caught by announced only 4.8 %, predicted only 3.1 %, both 1.3 %, neither 90.8 %.
+
+**Event level, customers late (> 7 d):**
+
+| | 2025, 20 Nov table (stock on, old defaults) | 2025, today's dev | H2 2025, today's dev |
+|---|---|---|---|
+| events / with customer lines late | 318 / 109 | 318 / 42 | 153 / 18 |
+| TP / FP / FN / TN | - | 40 / 1 / 224 / 12 | 16 / 1 / 103 / 4 |
+| precision | 0.981 | 0.976 (CI 0.87–1.00) | 0.941 (CI 0.73–0.99) |
+| recall | 0.394 | 0.152 | 0.134 |
+| customer lines predicted late vs not: share shipped late | 69.8 % vs 33.0 % | 73.1 % vs 33.5 % | 76.4 % vs 32.7 % |
+| production orders flagged vs not: share > 7 d late | 13.7 % vs 11.2 % | 11.3 % vs 11.3 % | 11.5 % vs 12.4 % |
+| stock known | 254 / 318 | 314 / 318 | 152 / 153 |
+
+The whole-package engine and the daily replay give the same confusion table. Recall fell because fewer events hit customers: stock known on almost every event (backfill, overlap net), past-due demand kept apart (already short), overdue supply at as_of and the 60-day limit. Leaving the already-short lines out of the truth moves recall only to 0.163 (2025) / 0.151 (H2).
+
+**Strict date errors, H2 2025** (error = actual − predicted; > 0 = later than we said):
+
+| | n scored | censored (no actual / near export) | exact | signed median | abs mean / p50 / p75 / p90 | ≤1 / ≤3 / ≤7 d |
+|---|---|---|---|---|---|---|
+| PO arrival, our arrival | 109 | 4 / 40 | 27.5 % (20.0–36.6) | 0 | 4.9 / 2 / 7 / 13 | 44 / 61 / 78 % |
+| PO arrival, supplier date as written | 109 | 4 / 40 | 32.1 % | 0 | 4.8 / 2 / 7 / 13 | 49 / 61 / 82 % |
+| arrival, date_kind arrival | 73 | 3 / 24 | 39.7 % | 0 | 3.9 / 1 / 7 / 13 | 58 / 66 / 84 % |
+| arrival, date_kind ship (+3 d) | 36 | 1 / 16 | 2.8 % | −2.5 | 6.9 / 3.5 / 9 / 15 | 17 / 50 / 67 % |
+| production, all linked orders | 7,526 | 9 / 1,782 | 36.1 % | 0 | 4.3 / 1 / 5 / 13 | 54 / 69 / 83 % |
+| production, orders hit | 168 | 0 / 211 | 3.6 % | −3 | 6.0 / 3 / 7 / 14 | 7 / 57 / 76 % |
+| production hit, planned completion | 213 | 3 / 163 | 55.4 % | 0 | 4.0 / 0 / 4 / 15 | 64 / 74 / 81 % |
+| customer, margin date, all lines | 10,023 | 1,191 / 3,908 | 5.3 % | +6 | 12.7 / 7 / 15 / 32 | 16 / 31 / 54 % |
+| customer, margin date, flagged late | 120 | 12 / 191 | 9.2 % | +2 | 12.3 / 6 / 17 / 35 | 22 / 37 / 56 % |
+| customer, UI expected, all lines | 6,985 | 176 / 1,761 | 4.8 % | +6 | 10.8 / 6 / 13 / 27 | 15 / 32 / 58 % |
+| customer, due (baseline), all lines | 10,041 | 1,181 / 3,900 | 4.9 % | +8 | 16.1 / 8 / 21 / 39 | 17 / 29 / 46 % |
+
+- Read: the engine's ship-date offset (+3 calendar days) makes arrivals worse than the supplier's date as written (actual earlier in 2/3 of ship-date events). On orders the engine pushes, the plan date is right more often than our pushed date (55 % vs 4 %): most hit orders finished on plan. Customer lines ship a median 6 days after any date we compute (no T2 in this package); our margin date beats the bare due date on mean error, not on exact matches.
+- Not done: the T2 table in this package (the margin date is the plain slack); per-supplier ship days.
