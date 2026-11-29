@@ -72,6 +72,9 @@ class CustomerPrediction:
     slack: float | None  # tightest
     late: bool  # a hit link with customer_slack < 0 (the engine's "customer late")
     demand_source: str
+    # every link of the line is a demand already short at the email day (PAST_DUE_DEMAND=separate):
+    # late whatever this delay does, so the engine does not judge it
+    already_short: bool = False
 
 
 @dataclass(frozen=True)
@@ -119,7 +122,8 @@ def _customers(item: DayItem) -> tuple[CustomerPrediction, ...]:
         ui = max((x.new_completion for x in links if x.new_completion), default=None)
         late = any(x.hit and x.customer_slack is not None and x.customer_slack < 0 for x in links)
         sources = sorted({x.demand_source for x in links})
-        out.append(CustomerPrediction(key, due, margin, ui, slack, late, "+".join(sources)))
+        short = all(bool(x.already_short) for x in links)
+        out.append(CustomerPrediction(key, due, margin, ui, slack, late, "+".join(sources), short))
     return tuple(out)
 
 
@@ -367,11 +371,16 @@ class Confusion:
         return self.tp + self.fp + self.fn + self.tn
 
 
-def truly_late_event(pred: EventPrediction, actuals: Actuals) -> bool | None:
+def truly_late_event(
+    pred: EventPrediction, actuals: Actuals, *, judged_only: bool = False
+) -> bool | None:
     """Any linked customer line shipped more than 7 days after its due; None when no linked line
-    with a due has shipped (the event is not scored, as in the reference backtest)."""
+    with a due has shipped (the event is not scored, as in the reference backtest).
+    `judged_only` leaves out the lines that are only already-short demands."""
     seen = False
     for c in pred.customers:
+        if judged_only and c.already_short:
+            continue
         shipped = actuals.shipped.get(c.key)
         if c.due is None or shipped is None:
             continue
@@ -381,10 +390,12 @@ def truly_late_event(pred: EventPrediction, actuals: Actuals) -> bool | None:
     return False if seen else None
 
 
-def confusion(preds: Iterable[EventPrediction], actuals: Actuals) -> Confusion:
+def confusion(
+    preds: Iterable[EventPrediction], actuals: Actuals, *, judged_only: bool = False
+) -> Confusion:
     tp = fp = fn = tn = 0
     for p in preds:
-        truth = truly_late_event(p, actuals)
+        truth = truly_late_event(p, actuals, judged_only=judged_only)
         if truth is None:
             continue
         said = p.predicts_customers_late
@@ -427,6 +438,10 @@ def dates_stats(
         Stat("run", "all", "censor cut (days before export)", CENSOR_DAYS),
     ]
     stats += confusion_stats("all events", confusion(preds, actuals))
+    stats += confusion_stats(
+        "all events, truth without already-short lines",
+        confusion(preds, actuals, judged_only=True),
+    )
     specific = [p for p in preds if p.demands <= SPECIFIC_DEMANDS]
     stats += confusion_stats(
         f"specific parts (<= {SPECIFIC_DEMANDS} demands)", confusion(specific, actuals)
