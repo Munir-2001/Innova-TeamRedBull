@@ -46,11 +46,12 @@ only the open remainder (`supply.other_supply`), and for the delayed line exactl
 event counts beyond that remainder (`qty_used - (qty - qty_received)`, at least 0) is taken out.
 
 Overdue demand (`overdue_demand`): component lines of the item that are open on as_of and were
-needed before the engine's window (`need < as_of - lookback_days`) are not in the event's demand
-list, yet they will draw on the same stock. They take it first: usable stock =
-`max(max(on_hand, 0) - overdue - overlap, 0)`. It is a netting of the stock only, for lines needed
-at most `stock_overdue_max_days` before as_of (default 180: older open lines are mostly never
-issued), and `cfg.stock_overdue = False` switches it off to measure it apart.
+needed before the engine's window (`need < as_of - lookback_days`), or before as_of when
+PAST_DUE_DEMAND keeps those out of the allocation (`separate` / `exclude`, `overdue_until`), are
+not in the event's allocation, yet they will draw on the same stock. They take it first: usable
+stock = `max(max(on_hand, 0) - overdue - overlap, 0)`. It is a netting of the stock only, for
+lines needed at most `stock_overdue_max_days` before as_of (default 180: older open lines are
+mostly never issued), and `cfg.stock_overdue = False` switches it off to measure it apart.
 
 Stock is applied to the delayed item only: stock of sub-assemblies and finished goods (levels
 2+, BOM demand) is not modelled, and demand is not split by warehouse.
@@ -317,12 +318,23 @@ OVERDUE_COLUMNS: Columns = (("event_id", pa.int64()), ("qty", pa.float64()))
 
 
 # Step 5 · Stock and other supply:
+def overdue_until(cfg: EngineConfig) -> int:
+    """Days before as_of where the overdue demand ends (need date `< as_of - N`). With
+    PAST_DUE_DEMAND=include (parity) every demand from `as_of - lookback_days` on is in the
+    allocation, so N = lookback_days. With `separate` / `exclude` the demands needed in
+    [as_of - lookback_days, as_of) leave the allocation (already short); they are still open and
+    take the stock first, so the overdue demand runs up to as_of (N = 0). Before 29 Nov 2026 they
+    left the allocation and the netting both: the stock looked free for the later demands."""
+    return int(cfg.lookback_days) if cfg.past_due_demand == "include" else 0
+
+
+# Step 5 · Stock and other supply:
 def overdue_demand(con: duckdb.DuckDBPyConnection, events: pa.Table, cfg: EngineConfig) -> pa.Table:
-    """Per event, the open component demand of its item needed before the engine's window:
-    the same open lines as level-1 demand (`OPEN_COMPONENT_LINES`), need date (planned
-    completion - 1) before `as_of - lookback_days`, and not before `as_of -
-    stock_overdue_max_days` (older lines are mostly never issued: dead demand). Events without
-    any are left out."""
+    """Per event, the open component demand of its item that the allocation does not serve but
+    that will draw on the stock first: the same open lines as level-1 demand
+    (`OPEN_COMPONENT_LINES`), need date (planned completion - 1) before `overdue_until`, and not
+    before `as_of - stock_overdue_max_days` (older lines are mostly never issued: dead demand).
+    Events without any are left out."""
     con.register("events", events)
     _po_head(con)
     limit = cfg.stock_overdue_max_days
@@ -332,7 +344,7 @@ def overdue_demand(con: duckdb.DuckDBPyConnection, events: pa.Table, cfg: Engine
     sql = f"""
         SELECT e.event_id, sum(c.qty_required) AS qty
         {OPEN_COMPONENT_LINES}
-          AND {need_date_sql("h", cfg)} < e.as_of - {int(cfg.lookback_days)}
+          AND {need_date_sql("h", cfg)} < e.as_of - {overdue_until(cfg)}
           {too_old}
         GROUP BY 1 HAVING sum(c.qty_required) > 0
         ORDER BY 1"""  # noqa: S608
