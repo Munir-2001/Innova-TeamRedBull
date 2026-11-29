@@ -129,7 +129,7 @@ describe("the suggested reply on a row", () => {
     expect(mocked.confirmationReply).not.toHaveBeenCalled();
     const [first, second] = screen.getAllByRole("button", { name: /Suggested reply/ });
     await userEvent.click(first);
-    expect(mocked.confirmationReply).toHaveBeenCalledWith(DAY, "e-1:0", undefined);
+    expect(mocked.confirmationReply).toHaveBeenCalledWith(DAY, "e-1:0", "en");
     expect(document.querySelector('[data-reply-for="e-1:0"]')).not.toBeNull();
     expect(first).toHaveAttribute("aria-expanded", "true");
     await userEvent.click(second);

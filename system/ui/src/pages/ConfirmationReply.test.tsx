@@ -69,14 +69,15 @@ describe("the suggested reply of a confirmation", () => {
     mocked.confirmationReply.mockResolvedValue(reply());
     show();
     const panel = await screen.findByTestId("reply-panel");
-    expect(mocked.confirmationReply).toHaveBeenCalledWith(DAY, ID, undefined);
+    expect(mocked.confirmationReply).toHaveBeenCalledWith(DAY, ID, "en");
     expect(panel).toHaveTextContent("Ask to correct the price · Ask to keep the order date");
     expect(within(panel).getAllByRole("listitem").map((li) => li.getAttribute("data-rule"))).toEqual(["price_higher", "date_keep"]);
     expect(panel).toHaveTextContent("Line 1: 4 customer lines late.");
     expect(screen.getByRole("textbox", { name: "Draft text" })).toHaveValue("Body it");
     expect(screen.getByDisplayValue("Subject it")).toBeInTheDocument();
     expect(screen.getByText("Standard text (not reworded by the AI).")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "IT" })).toHaveAttribute("aria-pressed", "true");
+    // the pressed button is the draft's language as the server answered it
+    expect(screen.getByRole("button", { name: "Italiano" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("copy, open and mark as sent log the kind and the language, never the text", async () => {
@@ -110,13 +111,36 @@ describe("the suggested reply of a confirmation", () => {
     expect(screen.getByRole("button", { name: /Mark as sent/ })).toBeEnabled();
   });
 
-  it("switching the language asks for a new draft", async () => {
-    mocked.confirmationReply.mockImplementation(async (_day, _id, lang) => reply({}, lang ?? "it"));
-    show();
+  it.each(["en", "it"] as const)("the reply is in the page language (%s), the standard text included", async (lang) => {
+    mocked.confirmationReply.mockImplementation(async (_day, _id, asked) => reply({}, asked ?? "it"));
+    show(true, lang);
+    expect(await screen.findByDisplayValue(`Body ${lang}`)).toBeInTheDocument();
+    expect(mocked.confirmationReply).toHaveBeenCalledWith(DAY, ID, lang);
+    expect(screen.getByRole("group", { name: lang === "en" ? "Reply language" : "Lingua della risposta" })).toBeInTheDocument();
+  });
+
+  it("follows the page's EN / IT switch with a new draft", async () => {
+    mocked.confirmationReply.mockImplementation(async (_day, _id, asked) => reply({}, asked ?? "it"));
+    const { rerender } = render(<ReplyPanel id={ID} asOf={DAY} lang="it" notify={vi.fn()} canAct />);
     await screen.findByDisplayValue("Body it");
-    await userEvent.click(screen.getByRole("button", { name: "EN" }));
+    rerender(<ReplyPanel id={ID} asOf={DAY} lang="en" notify={vi.fn()} canAct />);
     expect(await screen.findByDisplayValue("Body en")).toBeInTheDocument();
     expect(mocked.confirmationReply).toHaveBeenLastCalledWith(DAY, ID, "en");
+  });
+
+  it("Reply language picks the supplier's language for the email, until the page language changes", async () => {
+    mocked.confirmationReply.mockImplementation(async (_day, _id, asked) => reply({ supplier_language: "it" }, asked ?? "it"));
+    const { rerender } = render(<ReplyPanel id={ID} asOf={DAY} lang="en" notify={vi.fn()} canAct />);
+    await screen.findByDisplayValue("Body en");
+    expect(screen.getByTestId("supplier-language")).toHaveTextContent("supplier's language: Italiano");
+    await userEvent.click(screen.getByRole("button", { name: "Italiano" }));
+    expect(await screen.findByDisplayValue("Body it")).toBeInTheDocument();
+    expect(mocked.confirmationReply).toHaveBeenLastCalledWith(DAY, ID, "it");
+    expect(screen.getByRole("button", { name: "Italiano" })).toHaveAttribute("aria-pressed", "true");
+    // the page switches to Italian and back: the reply follows the page again
+    rerender(<ReplyPanel id={ID} asOf={DAY} lang="it" notify={vi.fn()} canAct />);
+    rerender(<ReplyPanel id={ID} asOf={DAY} lang="en" notify={vi.fn()} canAct />);
+    expect(await screen.findByDisplayValue("Body en")).toBeInTheDocument();
   });
 
   it("read-only roles see the plan and the text, no actions", async () => {

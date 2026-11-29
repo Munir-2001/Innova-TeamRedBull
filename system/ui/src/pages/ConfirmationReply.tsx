@@ -1,7 +1,7 @@
 /**
  * The suggested reply to one order confirmation, in the delay draft's card (CaseExtras DraftCard):
- * what the server's reply plan asks and why (one line per rule), the draft in the supplier's
- * language, Copy / Open in mail / Mark as sent. Asked for on the planner's click only (the call
+ * what the server's reply plan asks and why (one line per rule), the draft in the page's language
+ * (or the one picked for the supplier), Copy / Open in mail / Mark as sent. Asked for on the planner's click only (the call
  * runs the email agent and writes an audit row). The text can be edited here and never leaves the
  * browser: each use logs its kind and language, nothing else. The tool sends nothing.
  */
@@ -12,13 +12,18 @@ import type { ConfirmationReply, Lang, ReplyUse } from "../api/engine";
 import { session } from "../api/session";
 import { useLoad } from "../api/useLoad";
 import { UrgencyBadge } from "../components/Urgency";
+import { fill } from "../format";
 import { ui, type UiKey } from "../labels";
 import { Icon } from "../ui/Icon";
 import { Loading, errorText } from "../ui/States";
 
 type Props = { id: string; asOf: string; lang: Lang; notify: (message: string) => void; canAct: boolean };
 
-const LANGS: Lang[] = ["it", "en"];
+const LANGS: Lang[] = ["en", "it"];
+/** Each language in its own name, as language pickers write them. */
+const LANG_NAME: Record<Lang, string> = { en: "English", it: "Italiano" };
+/** The supplier's language (ISO 639-1): by name when the app writes it, else its code. */
+const langName = (code: string): string => (code === "en" || code === "it" ? LANG_NAME[code] : code.toUpperCase());
 
 function Editor({ reply, asOf, lang, notify, canAct }: Props & { reply: ConfirmationReply }) {
   const t = ui[lang];
@@ -96,13 +101,19 @@ function Editor({ reply, asOf, lang, notify, canAct }: Props & { reply: Confirma
   );
 }
 
-/** The plan and the draft of one confirmation; the reply language can be switched (a new draft). */
+/**
+ * The plan and the draft of one confirmation. The reply is in the page's language, and follows it
+ * when the planner switches EN / IT; "Reply language" asks for it in the other one (the
+ * supplier's) until the page's language changes again. Each language is a new draft.
+ */
 export function ReplyPanel(props: Props) {
   const { id, asOf, lang } = props;
   const t = ui[lang];
-  // undefined = the server's choice (the supplier's language)
-  const [replyLang, setReplyLang] = useState<Lang | undefined>(undefined);
-  const reply = useLoad(`reply|${id}|${asOf}|${replyLang ?? "-"}`, () => api.confirmationReply(asOf, id, replyLang));
+  const [picked, setPicked] = useState<{ page: Lang; reply: Lang } | null>(null);
+  // a pick is dropped as soon as the page language changes (state reset during render)
+  if (picked && picked.page !== lang) setPicked(null);
+  const replyLang = picked?.page === lang ? picked.reply : lang;
+  const reply = useLoad(`reply|${id}|${asOf}|${replyLang}`, () => api.confirmationReply(asOf, id, replyLang));
 
   if (reply.state === "loading") return <Loading lang={lang} />;
   if (reply.state === "error")
@@ -111,7 +122,7 @@ export function ReplyPanel(props: Props) {
         {errorText(reply.code, lang, asOf)}
       </p>
     );
-  const { plan, language } = reply.data;
+  const { plan, language, supplier_language } = reply.data;
   if (!plan.replyable)
     return (
       <p className="inline-alert" role="status" data-testid="reply-nothing">
@@ -125,12 +136,16 @@ export function ReplyPanel(props: Props) {
           <span className="detail-label">{t.replyWhy}</span>
           <UrgencyBadge level={plan.urgency.toLowerCase() as "high" | "medium" | "low"} lang={lang} />
           <span className="reply-asks">{[...new Set(plan.asks.map((a) => t[`ask_${a.ask}` as UiKey]))].join(" · ")}</span>
-          <span className="reply-lang" role="group" aria-label={t.replyLanguage}>
-            {LANGS.map((l) => (
-              <button key={l} className={l === language ? "active" : ""} aria-pressed={l === language} onClick={() => setReplyLang(l)}>
-                {l.toUpperCase()}
-              </button>
-            ))}
+          <span className="reply-lang-pick">
+            <span aria-hidden="true">{t.replyLanguage}:</span>
+            <span className="reply-lang" role="group" aria-label={t.replyLanguage}>
+              {LANGS.map((l) => (
+                <button key={l} className={l === language ? "active" : ""} aria-pressed={l === language} onClick={() => setPicked({ page: lang, reply: l })}>
+                  {LANG_NAME[l]}
+                </button>
+              ))}
+            </span>
+            {supplier_language && <small data-testid="supplier-language">{fill(t.replySupplierLanguage, { lang: langName(supplier_language) })}</small>}
           </span>
         </div>
         <ul className="reply-why">
