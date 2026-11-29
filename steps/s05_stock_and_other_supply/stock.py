@@ -23,7 +23,8 @@ The reading is unknown (the engine then keeps the worst case, stock = 0) when:
   in Italian working days (`stock_max_age_basis = working`, default) or calendar days
 - `unknown_item_mismatch`: the event has no PO line, or (`stock_item = event` only) the event
   item is not the PO line's item
-- `unknown_other_warehouse`: the PO line's delivery warehouse is not in the table
+- `unknown_other_warehouse`: the PO line's delivery warehouse is not in the table, or not one
+  of the usable warehouses (`stock_warehouses`, STOCK_WAREHOUSES; empty = all of the table)
 - `unknown_overlap` (`stock_overlap = unknown` only): the delayed line, or another open line of
   the stock item, is partly received at `as_of`: its received part is in the stock and its full
   quantity is still open supply
@@ -46,11 +47,12 @@ only the open remainder (`supply.other_supply`), and for the delayed line exactl
 event counts beyond that remainder (`qty_used - (qty - qty_received)`, at least 0) is taken out.
 
 Overdue demand (`overdue_demand`): component lines of the item that are open on as_of and were
-needed before the engine's window (`need < as_of - lookback_days`) are not in the event's demand
-list, yet they will draw on the same stock. They take it first: usable stock =
-`max(max(on_hand, 0) - overdue - overlap, 0)`. It is a netting of the stock only, for lines needed
-at most `stock_overdue_max_days` before as_of (default 180: older open lines are mostly never
-issued), and `cfg.stock_overdue = False` switches it off to measure it apart.
+needed before the engine's window (`need < as_of - lookback_days`), or before as_of when
+PAST_DUE_DEMAND keeps those out of the allocation (`separate` / `exclude`, `overdue_until`), are
+not in the event's allocation, yet they will draw on the same stock. They take it first: usable
+stock = `max(max(on_hand, 0) - overdue - overlap, 0)`. It is a netting of the stock only, for
+lines needed at most `stock_overdue_max_days` before as_of (default 180: older open lines are
+mostly never issued), and `cfg.stock_overdue = False` switches it off to measure it apart.
 
 Stock is applied to the delayed item only: stock of sub-assemblies and finished goods (levels
 2+, BOM demand) is not modelled, and demand is not split by warehouse.
@@ -152,11 +154,7 @@ def stock_supply(
     # `source` is optional (B15): a package without it has no backfilled rows
     has_source = "source" in {r[0] for r in con.execute("DESCRIBE stock_projection").fetchall()}
     source = "s.source" if has_source else "CAST(NULL AS VARCHAR)"
-    skip = (
-        f"WHERE {source} IS DISTINCT FROM '{BACKFILLED}'"
-        if cfg.stock_backfill == "off" and has_source
-        else ""
-    )
+    skip = readable_rows(cfg, source if has_source else None)
     by_po_line = cfg.stock_item == "po_line"
     net = cfg.stock_overlap == "net"
     mismatch = "l.po_item IS NULL" + ("" if by_po_line else " OR l.item IS DISTINCT FROM l.po_item")
@@ -254,6 +252,29 @@ def stock_supply(
     return _shape(con.sql(sql).to_arrow_table(), STOCK_SUPPLY_COLUMNS)
 
 
+# Step 5 · Stock and other supply:
+def parse_warehouses(text: str) -> tuple[str, ...]:
+    """STOCK_WAREHOUSES ("1,3023", empty = every warehouse of the table) -> sorted, distinct,
+    upper(trim) codes."""
+    return tuple(sorted({w.strip().upper() for w in text.split(",") if w.strip()}))
+
+
+# Step 5 · Stock and other supply:
+def readable_rows(cfg: EngineConfig, source: str | None) -> str:
+    """The WHERE clause (on alias `s`) of the `stock_projection` rows the engine may read:
+    without the backfilled rows when `stock_backfill = off` (`source` = the column's SQL, None
+    when the package has none), only the usable warehouses when `stock_warehouses` is set. The
+    codes are compared with upper(trim()), as SQL string literals (quotes doubled)."""
+    where = []
+    if cfg.stock_backfill == "off" and source is not None:
+        where.append(f"{source} IS DISTINCT FROM '{BACKFILLED}'")
+    if cfg.stock_warehouses:
+        quoted = ("'" + w.strip().upper().replace("'", "''") + "'" for w in cfg.stock_warehouses)
+        codes = ", ".join(quoted)
+        where.append(f"upper(trim(s.warehouse)) IN ({codes})")
+    return f"WHERE {' AND '.join(where)}" if where else ""
+
+
 def _fresh_until(con: duckdb.DuckDBPyConnection, skip: str, cfg: EngineConfig) -> date | None:
     """The last as_of whose stock is not stale: `stock_max_age_days` after the table's last day,
     counted in Italian working days (`stock_max_age_basis = working`, the default: Friday's
@@ -317,12 +338,23 @@ OVERDUE_COLUMNS: Columns = (("event_id", pa.int64()), ("qty", pa.float64()))
 
 
 # Step 5 · Stock and other supply:
+def overdue_until(cfg: EngineConfig) -> int:
+    """Days before as_of where the overdue demand ends (need date `< as_of - N`). With
+    PAST_DUE_DEMAND=include (parity) every demand from `as_of - lookback_days` on is in the
+    allocation, so N = lookback_days. With `separate` / `exclude` the demands needed in
+    [as_of - lookback_days, as_of) leave the allocation (already short); they are still open and
+    take the stock first, so the overdue demand runs up to as_of (N = 0). Before 29 Nov 2026 they
+    left the allocation and the netting both: the stock looked free for the later demands."""
+    return int(cfg.lookback_days) if cfg.past_due_demand == "include" else 0
+
+
+# Step 5 · Stock and other supply:
 def overdue_demand(con: duckdb.DuckDBPyConnection, events: pa.Table, cfg: EngineConfig) -> pa.Table:
-    """Per event, the open component demand of its item needed before the engine's window:
-    the same open lines as level-1 demand (`OPEN_COMPONENT_LINES`), need date (planned
-    completion - 1) before `as_of - lookback_days`, and not before `as_of -
-    stock_overdue_max_days` (older lines are mostly never issued: dead demand). Events without
-    any are left out."""
+    """Per event, the open component demand of its item that the allocation does not serve but
+    that will draw on the stock first: the same open lines as level-1 demand
+    (`OPEN_COMPONENT_LINES`), need date (planned completion - 1) before `overdue_until`, and not
+    before `as_of - stock_overdue_max_days` (older lines are mostly never issued: dead demand).
+    Events without any are left out."""
     con.register("events", events)
     _po_head(con)
     limit = cfg.stock_overdue_max_days
@@ -332,7 +364,7 @@ def overdue_demand(con: duckdb.DuckDBPyConnection, events: pa.Table, cfg: Engine
     sql = f"""
         SELECT e.event_id, sum(c.qty_required) AS qty
         {OPEN_COMPONENT_LINES}
-          AND {need_date_sql("h", cfg)} < e.as_of - {int(cfg.lookback_days)}
+          AND {need_date_sql("h", cfg)} < e.as_of - {overdue_until(cfg)}
           {too_old}
         GROUP BY 1 HAVING sum(c.qty_required) > 0
         ORDER BY 1"""  # noqa: S608

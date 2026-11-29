@@ -192,6 +192,7 @@ def _is_inside(path: Path, folder: Path) -> bool:
 
 def _impact_run(args: argparse.Namespace) -> int:
     from steps.s04_new_date.arrival import parse_ship_days
+    from steps.s05_stock_and_other_supply.stock import parse_warehouses
     from steps.shared.contract.reader import ContractError
     from steps.shared.engine.invariants import InvariantError
     from steps.shared.engine.run import REPORT_FILE, run_reference
@@ -217,6 +218,7 @@ def _impact_run(args: argparse.Namespace) -> int:
                 stock_overlap=get_settings().stock_overlap,
                 stock_item=get_settings().stock_item,
                 stock_backfill=get_settings().stock_backfill,
+                stock_warehouses=parse_warehouses(get_settings().stock_warehouses),
                 stock_overdue=not args.no_stock_overdue,
                 past_due_demand=args.past_due_demand or get_settings().past_due_demand,
                 overdue_supply=args.overdue_supply or get_settings().overdue_supply,
