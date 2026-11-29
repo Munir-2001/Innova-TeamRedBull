@@ -368,7 +368,8 @@ def _stock_line(cfg: EngineConfig) -> str:
         f"on (reconstructed stock, our estimate; max age {cfg.stock_max_age_days} "
         f"{cfg.stock_max_age_basis} days; overdue demand limit {cfg.stock_overdue_max_days} days; "
         f"overdue open demand {overdue}; overlap {cfg.stock_overlap}; item {cfg.stock_item}; "
-        f"backfilled rows {'read' if cfg.stock_backfill == 'on' else 'skipped'})"
+        f"backfilled rows {'read' if cfg.stock_backfill == 'on' else 'skipped'}; "
+        f"warehouses {len(cfg.stock_warehouses) or 'all'})"
     )
 
 

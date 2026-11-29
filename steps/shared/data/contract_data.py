@@ -38,7 +38,12 @@ from innova_agent.config import get_settings
 from steps.pipeline.build_links import build_links
 from steps.s03_po_line.events import build_events
 from steps.s04_new_date.arrival import Arrival, History, parse_ship_days
-from steps.s05_stock_and_other_supply.stock import StockReading, kept_supply, stock_readings
+from steps.s05_stock_and_other_supply.stock import (
+    StockReading,
+    kept_supply,
+    parse_warehouses,
+    stock_readings,
+)
 from steps.s05_stock_and_other_supply.supply import other_supply
 from steps.s07_customer_orders.margin import MarginTerms, load_margin_terms
 from steps.shared.contract import schema as cs
@@ -110,6 +115,7 @@ class ContractData:
             stock_overlap=settings.stock_overlap,
             stock_item=settings.stock_item,
             stock_backfill=settings.stock_backfill,
+            stock_warehouses=parse_warehouses(settings.stock_warehouses),
             past_due_demand=settings.past_due_demand,
             overdue_supply=settings.overdue_supply,
             need_date_basis=settings.need_date_basis,

@@ -23,7 +23,8 @@ The reading is unknown (the engine then keeps the worst case, stock = 0) when:
   in Italian working days (`stock_max_age_basis = working`, default) or calendar days
 - `unknown_item_mismatch`: the event has no PO line, or (`stock_item = event` only) the event
   item is not the PO line's item
-- `unknown_other_warehouse`: the PO line's delivery warehouse is not in the table
+- `unknown_other_warehouse`: the PO line's delivery warehouse is not in the table, or not one
+  of the usable warehouses (`stock_warehouses`, STOCK_WAREHOUSES; empty = all of the table)
 - `unknown_overlap` (`stock_overlap = unknown` only): the delayed line, or another open line of
   the stock item, is partly received at `as_of`: its received part is in the stock and its full
   quantity is still open supply
@@ -153,11 +154,7 @@ def stock_supply(
     # `source` is optional (B15): a package without it has no backfilled rows
     has_source = "source" in {r[0] for r in con.execute("DESCRIBE stock_projection").fetchall()}
     source = "s.source" if has_source else "CAST(NULL AS VARCHAR)"
-    skip = (
-        f"WHERE {source} IS DISTINCT FROM '{BACKFILLED}'"
-        if cfg.stock_backfill == "off" and has_source
-        else ""
-    )
+    skip = readable_rows(cfg, source if has_source else None)
     by_po_line = cfg.stock_item == "po_line"
     net = cfg.stock_overlap == "net"
     mismatch = "l.po_item IS NULL" + ("" if by_po_line else " OR l.item IS DISTINCT FROM l.po_item")
@@ -253,6 +250,29 @@ def stock_supply(
                    CASE WHEN other_overlap THEN 'other_lines_dropped' END), '') END AS basis
         FROM known ORDER BY event_id"""  # noqa: S608
     return _shape(con.sql(sql).to_arrow_table(), STOCK_SUPPLY_COLUMNS)
+
+
+# Step 5 · Stock and other supply:
+def parse_warehouses(text: str) -> tuple[str, ...]:
+    """STOCK_WAREHOUSES ("1,3023", empty = every warehouse of the table) -> sorted, distinct,
+    upper(trim) codes."""
+    return tuple(sorted({w.strip().upper() for w in text.split(",") if w.strip()}))
+
+
+# Step 5 · Stock and other supply:
+def readable_rows(cfg: EngineConfig, source: str | None) -> str:
+    """The WHERE clause (on alias `s`) of the `stock_projection` rows the engine may read:
+    without the backfilled rows when `stock_backfill = off` (`source` = the column's SQL, None
+    when the package has none), only the usable warehouses when `stock_warehouses` is set. The
+    codes are compared with upper(trim()), as SQL string literals (quotes doubled)."""
+    where = []
+    if cfg.stock_backfill == "off" and source is not None:
+        where.append(f"{source} IS DISTINCT FROM '{BACKFILLED}'")
+    if cfg.stock_warehouses:
+        quoted = ("'" + w.strip().upper().replace("'", "''") + "'" for w in cfg.stock_warehouses)
+        codes = ", ".join(quoted)
+        where.append(f"upper(trim(s.warehouse)) IN ({codes})")
+    return f"WHERE {' AND '.join(where)}" if where else ""
 
 
 def _fresh_until(con: duckdb.DuckDBPyConnection, skip: str, cfg: EngineConfig) -> date | None:
