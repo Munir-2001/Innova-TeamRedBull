@@ -860,9 +860,17 @@ a.sd-product .urgency-badge {
   font-size: 11px;
   font-weight: 650;
 }
+.reply-lang-pick {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 10px;
+}
 .reply-lang {
   display: inline-flex;
-  margin-left: auto;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 6px;
