@@ -1,6 +1,6 @@
 # Evidence simulations (#22)
 
-`innova-agent evidence <replay|workload|whatif|value> --data-dir D --out O [options]`
+`innova-agent evidence <replay|workload|whatif|value|dates> --data-dir D --out O [options]`
 
 Four commands that turn a contract package into evidence for the final event: how many alerts
 the planners would see, how often they are right, how early they warn, and what that could be
@@ -100,6 +100,28 @@ supplies the real costs (#15). Optional `source` (text): missing or `placeholder
 - lines avoided per year = what-if mean × working days per year / working days in the window
 - EUR avoided = lines avoided per year × cost of one late customer line
 - net EUR = (hours saved − hours reviewing) × hourly cost + EUR avoided
+
+### dates
+
+```
+innova-agent evidence dates --data-dir D --out O --from 2025-07-01 --to 2025-12-31 [--mode announced]
+```
+
+Strict date errors (owner's rule, 29 Nov 2026: an expected 19th is right only on the 19th). For
+every announced event in the window, the daily run of its email day (weekends included) gives our
+dates; the package's end-state dates score them afterwards (never an input; hindsight test in
+`test_evidence_dates.py`). Error = actual − predicted, calendar days; only 0 is a match.
+- PO arrival: the engine's arrival (announced date + ship days for a ship date, the later part of a
+  split, never before the email day) vs `d_received` (last receipt); baseline the supplier's date
+- production order: `new_completion` vs `d_completed`; baseline the planned completion
+- customer line: `customer_due − customer_slack` (new completion + T2; BOM demand: due + delay days
+  + T2) vs `d_shipped`; also the UI's "expected" (latest `new_completion`); baseline the due
+- censored: no actual date at export, or the prediction within 30 days of the export or after it
+- event level: the reference backtest's confusion table (customer_lines_hit > 0 vs any linked
+  shipped line > 7 days late), all events, specific parts (≤ 20 demands), High precision, and the
+  truth without lines that are only already-short demands
+Per comparison: n, censored counts, exact-match rate with the Wilson interval, signed and absolute
+error quantiles, shares within 1 / 3 / 7 days.
 
 ## On the silver Mac
 
