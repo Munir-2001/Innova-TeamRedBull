@@ -133,6 +133,18 @@
   background: #fbe9e6;
   border-radius: 5px;
 }
+.uncertain-mark {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  color: #7a4a00;
+  font-size: 9px;
+  font-weight: 700;
+  background: #fbf0d9;
+  border-radius: 5px;
+}
 .error-state {
   flex-direction: column;
   gap: 10px;

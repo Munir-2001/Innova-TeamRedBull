@@ -5,6 +5,7 @@
 import { useEffect } from "react";
 
 import * as api from "../api/client";
+import { actionKey, flagsOf } from "../api/uncertainty";
 import type { Lang, SupplierScore } from "../api/types";
 import { useLoad } from "../api/useLoad";
 import { fill } from "../format";
@@ -148,7 +149,7 @@ export function SupplierDrawer({
                     {card.order_code} · {card.item ?? "—"}
                   </strong>
                   <small>
-                    {L[card.action]} · {fill(L.customerLinesLate, { n: card.customer_lines_hit })}
+                    {L[actionKey(card.action, flagsOf(card.uncertainty))]} · {fill(L.customerLinesLate, { n: card.customer_lines_hit })}
                   </small>
                 </div>
                 <UrgencyBadge level={priorityOf(card.urgency)} lang={lang} priority />
