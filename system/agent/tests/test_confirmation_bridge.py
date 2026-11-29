@@ -158,9 +158,18 @@ CASES: list[tuple[str, ConfirmationDocument, tuple[PoLine, ...], str, str | None
         "matched",
         [],
     ),
+    # shipped on the requested date: late only by the assumed ship days, so to check
     (
-        "later ship date",
+        "ship date on the requested date",
         _doc([_line(when=D_ORIG, kind="ship")]),
+        PO,
+        "checked",
+        "to_check",
+        [],
+    ),
+    (
+        "ship date after the requested date",
+        _doc([_line(when=D_ORIG + dt.timedelta(days=1), kind="ship")]),
         PO,
         "checked",
         "mismatch",
@@ -337,6 +346,21 @@ def test_delivery_date_uses_the_engine_rule() -> None:
     assert off.delivery_date == sent + dt.timedelta(days=SHIP)
     assert on.delivery_date is not None and on.delivery_date > off.delivery_date  # weekend skipped
     assert unknown.delivery_date == sent
+
+
+@pytest.mark.parametrize(
+    ("kind", "requested", "ship", "quoted"),
+    [
+        pytest.param("ship", _date(D_ORIG), D_ORIG, D_ORIG, id="ship_date_and_quoted_request"),
+        pytest.param("delivery", _date(D_ORIG), None, D_ORIG, id="delivery_date_no_ship_date"),
+        pytest.param("ship", _date(D_ORIG, "not_in_pdf"), D_ORIG, None, id="request_not_ok"),
+    ],
+)
+def test_ship_and_requested_dates_reach_the_check(
+    kind: str, requested: DateValue, ship: dt.date | None, quoted: dt.date | None
+) -> None:
+    out = to_check_line(_line(kind=kind, requested_date=requested), EngineConfig(ship_days=SHIP))
+    assert (out.ship_date, out.requested_date) == (ship, quoted)
 
 
 def test_line_fields_map() -> None:
@@ -633,7 +657,10 @@ def test_two_po_lines_no_fallback() -> None:
     doc = _doc([_line(item=None, supplier_item="VT-7788")])
     check = _check(doc, _source(_po(item="D", r="1"), _po(item="E", r="2")))
     assert check.notes == ()
-    assert sorted(_kinds(check)) == ["extra_line", "missing_line", "missing_line"]
+    # two descriptive PO lines: neither is given the line, neither is a missing line
+    assert _kinds(check) == ["extra_line"]
+    assert check.result is not None
+    assert [c.status for c in check.result.checks if c.field == "Item"] == ["unknown", "unknown"]
 
 
 def test_two_different_innova_codes_are_never_paired() -> None:
