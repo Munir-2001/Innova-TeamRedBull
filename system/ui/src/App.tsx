@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "./api/client";
 import type { Lang, Me, Screen } from "./api/engine";
-import { ZOOMS, loadTheme, loadZoom, saveTheme, saveZoom, type Theme } from "./api/prefs";
+import { ZOOMS, loadNavCollapsed, loadTheme, loadZoom, saveNavCollapsed, saveTheme, saveZoom, type Theme } from "./api/prefs";
 import { saveLocale, session } from "./api/session";
 import { useLoad } from "./api/useLoad";
 import { fill, fmtDay, fmtDayTime } from "./format";
@@ -109,7 +109,8 @@ export function homeOf(screens: readonly Screen[]): Page | null {
 export default function App() {
   const me = useLoad("me", api.me);
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
-  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 760);
+  // phones start with the menu hidden; wide screens open it unless this browser collapsed it
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 760 && !loadNavCollapsed());
   const [chosenLang, setChosenLang] = useState<Lang | null>(null);
   const [toast, setToast] = useState("");
   const [userMenu, setUserMenu] = useState(false);
@@ -189,6 +190,15 @@ export default function App() {
     if (!allowed && route.page === "today" && home) window.location.replace(formatRoute({ ...route, page: home }));
   }, [allowed, route, home]);
 
+  const phone = viewport <= 760;
+  // on a wide screen the toggle collapses the menu to its icon rail and the choice is kept;
+  // on a phone it slides the menu in and out, as before, and nothing is kept
+  const toggleSidebar = () => {
+    const next = !sidebarOpen;
+    setSidebarOpen(next);
+    if (!phone) saveNavCollapsed(!next);
+  };
+
   const signOut = () => {
     setUserMenu(false);
     api.signOut().then(session.goToSignIn, session.goToSignIn);
@@ -199,20 +209,35 @@ export default function App() {
       <aside className="sidebar">
         <div className="sidebar-brand">
           <img src="/ui/innova-logo-transparent.png" alt="Innova" />
-          <button onClick={() => setSidebarOpen(!sidebarOpen)} aria-label={t.menu} aria-expanded={sidebarOpen}>
+          <button
+            onClick={toggleSidebar}
+            aria-label={phone ? t.menu : sidebarOpen ? t.collapseMenu : t.expandMenu}
+            title={phone ? undefined : sidebarOpen ? t.collapseMenu : t.expandMenu}
+            aria-expanded={sidebarOpen}
+            data-testid="nav-toggle"
+          >
             <Icon name="menu" />
           </button>
         </div>
         <nav aria-label={t.mainNav}>
           {NAV.filter((entry) => data?.screens.includes(entry.page)).map((entry) => {
             const active = route.page === entry.page || (entry.page === "today" && route.page === "event");
+            const count = counts[entry.page];
             return (
-              <a key={entry.page} className={active ? "active" : ""} aria-current={route.page === entry.page ? "page" : undefined} href={go({ page: entry.page, mode: route.mode })} title={t[entry.label]}>
+              <a
+                key={entry.page}
+                className={active ? "active" : ""}
+                aria-current={route.page === entry.page ? "page" : undefined}
+                href={go({ page: entry.page, mode: route.mode })}
+                title={t[entry.label]}
+                // the rail hides the label text, so the link keeps its name here
+                aria-label={sidebarOpen ? undefined : count ? `${t[entry.label]} (${count})` : t[entry.label]}
+              >
                 <span>
                   <Icon name={entry.icon} />
                 </span>
                 <b>{t[entry.label]}</b>
-                {counts[entry.page] ? <em>{counts[entry.page]}</em> : null}
+                {count ? <em>{count}</em> : null}
               </a>
             );
           })}
@@ -232,7 +257,7 @@ export default function App() {
           </div>
         )}
       </aside>
-      {sidebarOpen && viewport <= 760 && <div className="nav-scrim" onClick={() => setSidebarOpen(false)} />}
+      {sidebarOpen && phone && <div className="nav-scrim" onClick={() => setSidebarOpen(false)} />}
 
       <main className="main-area">
         <header className="topbar">
