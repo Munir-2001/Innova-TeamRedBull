@@ -158,3 +158,32 @@ def test_the_simulation_identity_knows_the_stock_mode(
         _use(monkeypatch, STOCK_MODE="on", STOCK_MAX_AGE_DAYS="3", **{name: value})
         assert config_record(cfg) != on
         monkeypatch.delenv(name)
+
+
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [({}, ()), ({"STOCK_WAREHOUSES": ""}, ()), ({"STOCK_WAREHOUSES": " t001, 1 "}, ("1", "T001"))],
+)
+def test_the_app_engine_takes_the_usable_warehouses(
+    package: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    env: dict[str, str],
+    expected: tuple[str, ...],
+) -> None:
+    """STOCK_WAREHOUSES (29 Nov 2026): empty (default) = every warehouse of the table."""
+    _use(monkeypatch, **env)
+    assert EngineConfig().stock_warehouses == ()
+    with ContractData(package) as data:
+        assert data.config.stock_warehouses == expected
+
+
+def test_the_usable_warehouses_enter_the_simulation_identity_only_when_set(
+    package: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg = SimConfig(package, tmp_path / "root", date(2025, 6, 15), date(2025, 6, 17))
+    _use(monkeypatch, STOCK_WAREHOUSES="")
+    plain, plain_id = config_record(cfg), sim_id_of(sim_identity(cfg))
+    assert "stock_warehouses" not in plain  # earlier simulations keep their id
+    _use(monkeypatch, STOCK_WAREHOUSES="1")
+    assert config_record(cfg)["stock_warehouses"] == "1"
+    assert sim_id_of(sim_identity(cfg)) != plain_id

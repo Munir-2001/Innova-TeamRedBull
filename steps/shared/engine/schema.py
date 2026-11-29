@@ -105,6 +105,10 @@ class EngineConfig:
     stock_overlap: StockOverlap = "net"
     stock_item: StockItem = "po_line"
     stock_backfill: StockBackfill = "on"
+    # (29 Nov 2026) the warehouses whose stock production can use, normalised upper(trim); the
+    # app sets it from STOCK_WAREHOUSES. Empty (the default) = every warehouse of the table. A
+    # delayed line delivered to another warehouse reads no stock (`unknown_other_warehouse`).
+    stock_warehouses: tuple[str, ...] = ()
     # post-parity (planner cases, 25 Nov 2026): each at its parity value here; the app sets them
     # from PAST_DUE_DEMAND (default separate), OVERDUE_SUPPLY (default at_as_of) and
     # NEED_DATE_BASIS (default completion_minus_1). See the Literal types above.
