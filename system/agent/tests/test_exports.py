@@ -220,7 +220,8 @@ def test_decisions_export_round_trip(
         assert [r[0] for r in rows[1:]] == [item.key, item.key]
         assert [r[1] for r in rows[1:]] == ["16/06/2025", "16/06/2025"]
         assert [r[4] for r in rows[1:]] == ["ok; agreed", 'qty "7" instead']
-        assert rows[1][3] == ("Accetta" if lang == "it" else "Accept")
+        # the planner's decision reads "Approve": the app never presents a delay as accepted
+        assert rows[1][3] == ("Approva" if lang == "it" else "Approve")
         assert all(r[5] == "export-test" for r in rows[1:])
         assert all(re.fullmatch(r"\d{2}/\d{2}/\d{4} \d{2}:\d{2}", r[6]) for r in rows[1:])
     pdf = _get(client, "/ui/exports/decisions.pdf", start=today, end=today)
