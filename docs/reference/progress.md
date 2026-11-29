@@ -607,3 +607,23 @@ The whole-package engine and the daily replay give the same confusion table. Rec
 
 - Read: the engine's ship-date offset (+3 calendar days) makes arrivals worse than the supplier's date as written (actual earlier in 2/3 of ship-date events). On orders the engine pushes, the plan date is right more often than our pushed date (55 % vs 4 %): most hit orders finished on plan. Customer lines ship a median 6 days after any date we compute (no T2 in this package); our margin date beats the bare due date on mean error, not on exact matches.
 - Not done: the T2 table in this package (the margin date is the plain slack); per-supplier ship days.
+
+## Stock rules: ablation, past-due netting, usable warehouses (29 Nov 2026, branch `fix/stock-rules`, from `dev` `ecd413f`)
+Live package `app_live_2026-11-27_stock2024`, app defaults (stock on), announced mode, no LLM; whole-package engine scored like the daily replay (same confusion table: 40/1/224/12 reproduced). Aggregates only; scripts and per-variant outputs in an owner-only folder outside git. Decisions and the questions for Innova: `decisions.md`, 29 Nov 2026.
+- **Ablation, recall 2025 / H2 (precision ~0.94-0.99 everywhere, FP = 1):** defaults 0.152 / 0.134; stock off (reference only) 0.345 / 0.319; backfill off, STOCK_ITEM=event, max age 1 / 7 / calendar: unchanged; overlap unknown 0.170 / 0.143; overdue demand off 0.136 / 0.118, limit 60 0.155 / 0.134, no limit 0.148 / 0.134; overdue supply limit 30 0.163 / 0.134, no limit 0.148 / 0.126. No rule explains the drop; the stock reading does. Base rate of the event truth 95 % (13 negatives in 2025): precision cannot show the value of stock; line-level precision does not move with stock either.
+- **Fix:** with `PAST_DUE_DEMAND=separate` the demands needed in the 7 days before the email day were out of the allocation and out of the stock netting; they now take the stock first (`s05.stock.overdue_until`).
+- **New setting `STOCK_WAREHOUSES`** (default empty = all of the table); the production-issue list is recommended on the data machine (0 events change on this package).
+
+| | 2025 before | 2025 after | H2 before | H2 after |
+|---|---|---|---|---|
+| TP / FP / FN / TN | 40 / 1 / 224 / 12 | 46 / 1 / 218 / 12 | 16 / 1 / 103 / 4 | 19 / 1 / 100 / 4 |
+| precision (95 % CI) | 0.976 (0.87-1.00) | 0.979 (0.89-1.00) | 0.941 (0.73-0.99) | 0.950 (0.76-0.99) |
+| recall (95 % CI) | 0.152 (0.11-0.20) | 0.174 (0.13-0.22) | 0.134 (0.08-0.21) | 0.160 (0.10-0.24) |
+| announced alert precision, all (n) | 0.830 (318) | 0.830 (318) | 0.778 (153) | 0.778 (153) |
+| announced alert precision, High (n) | 0.952 (42) | 0.958 (48) | 0.889 (18) | 0.905 (21) |
+| line level: precision / recall | 0.401 / 0.016 | 0.432 / 0.021 | 0.427 / 0.022 | 0.436 / 0.026 |
+| events cleared by stock (stock > 0, no customer late) | 193 | 167 | 94 | 83 |
+| stock off, for reference: TP / recall | 91 / 0.345 | 91 / 0.345 | 38 / 0.319 | 38 / 0.319 |
+
+- Read: the fix recovers 6 of the 51 events stock cleared (2025) at no FP; the rest is the reading itself. On the 46 still cleared with late customers, the reconstructed balance stayed > 0 until the delayed line arrived on 43; whether that stock was free (reservations, blocked or quality stock) is a question for Innova, not something the export can show.
+- Tests: `test_stock_overdue.py` (past-due netting table, no double count across the three modes), `test_stock_reader.py` (usable warehouses table, parser), `test_stock_settings.py` (setting, simulation identity only when set).
