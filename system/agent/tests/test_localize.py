@@ -187,8 +187,9 @@ def test_risk_reasons_are_words_and_unknown_names_pass_through() -> None:
             "accept",
             0,
             L(
-                it="Accetta: il ritardo non colpisce alcun fabbisogno",
-                en="Accept: the delay hits no demand",
+                it="Nessun impatto rilevato: il ritardo non colpisce alcun fabbisogno "
+                "(da monitorare)",
+                en="No impact found: the delay hits no demand (keep monitoring)",
             ),
         ),
     ],

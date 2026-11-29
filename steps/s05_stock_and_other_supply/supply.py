@@ -15,6 +15,8 @@ OTHER_SUPPLY_COLUMNS: Columns = (
     ("arr", pa.date32()),
     ("qty", pa.float64()),
 )
+SAME_SUPPLIER = (("same_supplier", pa.bool_()),)
+"""post-parity (29 Nov 2026): the line is from the delayed line's supplier (`sibling_supply`)."""
 _KNOWN_RECEIPT = "CASE WHEN p.d_received <= e.as_of THEN coalesce(p.qty_received, 0) ELSE 0 END"
 """Received qty known at as_of: the export's cumulative receipt, once its last receipt is in."""
 PARTLY_RECEIVED = (
@@ -31,6 +33,7 @@ def other_supply(
     *,
     flag_partly_received: bool = False,
     max_overdue_days: int | None = None,
+    flag_same_supplier: bool = False,
 ) -> pa.Table:
     """Open PO lines for the event item at as_of, other than the delayed line, at their original
     date, for their open qty (post-parity fix, docs/reference/post-parity/open-qty.md).
@@ -48,11 +51,19 @@ def other_supply(
 
     `max_overdue_days` (OVERDUE_SUPPLY_MAX_DAYS, 27 Nov 2026): a line more than that many days past
     its original date at as_of is not supply (on the live data such lines are mostly never
-    received: likely dead); None = every open line counts (parity)."""
+    received: likely dead); None = every open line counts (parity).
+
+    `flag_same_supplier` adds the column `same_supplier`: the line's supplier is the delayed
+    line's (`po_supplier`), compared with upper(trim()) (the sibling lines, `sibling_supply`)."""
     con.register("events", events)
     flag = (
         f", coalesce({PARTLY_RECEIVED}, false) AS partly_received" if flag_partly_received else ""
     )
+    if flag_same_supplier:
+        flag += (
+            ", coalesce(upper(trim(p.supplier)) = upper(trim(e.po_supplier)), false)"
+            " AS same_supplier"
+        )
     age = (
         f" AND p.d_original >= e.as_of - {int(max_overdue_days)}"
         if max_overdue_days is not None
@@ -67,5 +78,8 @@ def other_supply(
                    AND coalesce(p.qty_received, 0) < p.qty))
           AND NOT ({_same("p", "e", ("a", "s", "n", "r"))}){age}
         ORDER BY ALL"""  # noqa: S608
-    columns = OTHER_SUPPLY_COLUMNS + ((("partly_received", pa.bool_()),) if flag else ())
+    columns = OTHER_SUPPLY_COLUMNS + (
+        (("partly_received", pa.bool_()),) if flag_partly_received else ()
+    )
+    columns += SAME_SUPPLIER if flag_same_supplier else ()
     return _shape(con.sql(sql).to_arrow_table(), columns)

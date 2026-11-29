@@ -1,7 +1,7 @@
 """`EmailAgent`: the supplier draft (`tools/draft_supplier_email` through the registry) as an
 agent.
 
-The tool keeps everything it does today: the refusals (medium link, `accept`), the step-9
+The tool keeps everything it does today: the refusal on a medium link, the step-9
 template, the provider's rewording, `check_rephrase` and the numbers check. The model only
 rewords; it picks no tool and changes no number. The agent adds the provider choice
 (`email_provider`: `AGENT_EMAIL_PROVIDER`, else `LLM_PROVIDER`, so with the new setting empty the

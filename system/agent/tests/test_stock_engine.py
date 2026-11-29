@@ -78,7 +78,8 @@ def _urgency(event: Row) -> str:
 def test_stock_columns(stock: StockReading | None, expected: tuple[Any, ...]) -> None:
     assert tuple(stock_columns(stock).values()) == expected
     assert tuple(stock_columns(stock)) == STOCK_EVENT_COLUMNS
-    assert tuple(c for c, _ in IMPACT_EVENT_COLUMNS)[-7:] == STOCK_EVENT_COLUMNS
+    # the stock columns, then the uncertainty flags (29 Nov 2026)
+    assert tuple(c for c, _ in IMPACT_EVENT_COLUMNS)[-8:-1] == STOCK_EVENT_COLUMNS
 
 
 @pytest.mark.parametrize("links", [[], [link()]], ids=["no demand", "one demand"])

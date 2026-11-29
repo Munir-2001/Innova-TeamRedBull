@@ -81,6 +81,10 @@ export type EventCard = {
   supplier_p80_slip_days: number | null;
   supplier_lines: number;
   supplier_poor: boolean;
+  /** uncertainty flags of the engine (need_date_uncertain, mrp_moved, stock_decisive,
+   * supply_uncertain, link_uncertain); absent from an older agent. An accept with one is shown
+   * "no impact found — check". */
+  uncertainty?: string[];
 };
 
 export type EventsResponse = {
@@ -188,6 +192,8 @@ export type EventDetail = {
       stock_note: StockNote;
       /** PAST_DUE_DEMAND=separate: needs before as_of, never summed with the hit; absent or null otherwise */
       already_short_demands?: number | null;
+      /** comma-separated uncertainty flags; null = none */
+      uncertainty?: string | null;
       already_short_qty?: number | null;
       /** latest arrival of the delayed quantity that hits no need on or after as_of (our estimate) */
       accept_until?: string | null;

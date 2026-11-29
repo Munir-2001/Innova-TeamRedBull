@@ -47,9 +47,14 @@ class ChainRequest:
     predicted: PredictedLine | None = None
 
 
-def needs_draft(action: str, link_confidence: Confidence) -> bool:
-    """A draft only for an action that asks the supplier something, on a high-confidence link."""
-    return action != "accept" and link_confidence == "high"
+def needs_draft(action: str, link_confidence: Confidence, source: Source = "announced") -> bool:
+    """A draft on a high-confidence link for every action that asks the supplier something.
+    Since 29 Nov 2026 "no impact found" (`accept`) asks too (Innova never accepts a delay: confirm
+    the date in writing, keep the original if possible), but only on an announced delay: a
+    predicted line with no impact has nothing to ask."""
+    if link_confidence != "high":
+        return False
+    return action != "accept" or source == "announced"
 
 
 def _arrival_and_supply(
@@ -108,7 +113,7 @@ def run_chain(ctx: ToolContext, req: ChainRequest) -> DayItem:
     record = event_record(event)
     draft: DraftSupplierEmailOutput | None = None
     tools: tuple[str, ...] = PIPELINE_TOOL_ORDER[:-1]
-    if needs_draft(proposal.action, req.link_confidence):
+    if needs_draft(proposal.action, req.link_confidence, req.source):
         payload = {"proposal": dump(proposal), "event": dump(record), "language": req.language}
         draft = call(ctx, DRAFT_TOOL, payload, DraftSupplierEmailOutput)
         tools = PIPELINE_TOOL_ORDER

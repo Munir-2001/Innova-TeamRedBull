@@ -157,7 +157,13 @@ def _ask_partial(item: DayItem, _base: DayItem | None) -> None:
 def _low_confidence(item: DayItem, base: DayItem | None) -> None:
     assert item.link_confidence != "high" and item.link_by_hand and item.draft is None
     assert item.proposal.action != "accept"  # a draft would be due on a high link
-    assert base is not None and base.impact == item.impact and base.draft is not None
+    assert base is not None and base.draft is not None
+    # the same impact; only the uncertainty flags differ (the loose link is one of them)
+    assert base.impact.links == item.impact.links
+    assert base.impact.summary.model_copy(update={"uncertainty": None}) == (
+        item.impact.summary.model_copy(update={"uncertainty": None})
+    )
+    assert "link_uncertain" in (item.impact.summary.uncertainty or "")
 
 
 def _risk_predicted(item: DayItem, _base: DayItem | None) -> None:

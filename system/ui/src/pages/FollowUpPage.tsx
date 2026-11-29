@@ -20,7 +20,8 @@ import { PRIORITY_LABEL, ui } from "../i18n";
 import { ui as labels } from "../labels";
 import { tx } from "../lib/text";
 import { formatRoute } from "../route";
-import { ByHandMark, SourceBadge } from "../ui/Badges";
+import { actionKey, flagsOf } from "../api/uncertainty";
+import { ByHandMark, SourceBadge, UncertainMark } from "../ui/Badges";
 import { Icon } from "../ui/Icon";
 import { NewMark } from "../ui/NewMark";
 import { ErrorState, Est, Loading, errorText } from "../ui/States";
@@ -203,6 +204,7 @@ export function FollowUpPage({ me, lang, asOf, mode, route, notify, onCountChang
                             <SourceBadge source={live.source} lang={lang} />
                             {live.estimated && <Est lang={lang} />}
                             {live.link_by_hand && <ByHandMark lang={lang} />}
+                            <UncertainMark flags={live.uncertainty} lang={lang} />
                           </span>
                         )}
                       </span>
@@ -298,7 +300,8 @@ function CaseDetail({ base, me, lang, asOf, mode, route, notify, onDecided, clos
     );
   };
 
-  const markSent = () => record("accept", "", en ? "Decision recorded (accept) · moved to Waiting. Nothing was sent by the tool." : "Decisione registrata (accetta) · spostata in In attesa. Lo strumento non ha inviato nulla.");
+  const uncertainty = flagsOf(detail.impact.summary.uncertainty);
+  const markSent = () => record("accept", "", en ? "Decision recorded (approve) · moved to Waiting. Nothing was sent by the tool." : "Decisione registrata (approva) · spostata in In attesa. Lo strumento non ha inviato nulla.");
   const askResolve = () =>
     setAsking({
       action: "reject",
@@ -324,6 +327,7 @@ function CaseDetail({ base, me, lang, asOf, mode, route, notify, onDecided, clos
         <div className="detail-hero-status">
           <SourceBadge source={detail.source} lang={lang} />
           {detail.link_by_hand && <ByHandMark lang={lang} />}
+          <UncertainMark flags={uncertainty} lang={lang} />
           <span>{status === "resolved" ? t.resolved : t.status}</span>
           <PriorityBadge priority={item.priority} lang={lang} />
         </div>
@@ -344,7 +348,7 @@ function CaseDetail({ base, me, lang, asOf, mode, route, notify, onDecided, clos
           (proposal.action === "accept" ? (
             <button className="fu-resolve low ready" disabled={pending} onClick={() => record("accept", "", L.saved)}>
               <Icon name="check" size={15} />
-              {en ? "Accept · nothing to ask" : "Accetta · nulla da chiedere"}
+              {uncertainty.length > 0 ? L.acceptCheckButton : L.noImpactButton}
             </button>
           ) : (
             <button className={`fu-resolve ${item.priority}`} disabled={pending} onClick={askResolve}>
@@ -374,7 +378,7 @@ function CaseDetail({ base, me, lang, asOf, mode, route, notify, onDecided, clos
           </span>
           <div className="status-value">
             <UrgencyPath steps={steps} lang={lang} priority />
-            <strong>{L[proposal.action]}</strong>
+            <strong>{L[actionKey(proposal.action, uncertainty)]}</strong>
           </div>
         </section>
         <section>
@@ -473,7 +477,7 @@ function CaseDetail({ base, me, lang, asOf, mode, route, notify, onDecided, clos
             <span className="detail-label">
               {num()} · {en ? "Recommended action" : "Azione consigliata"}
             </span>
-            <h2>{L[proposal.action]}</h2>
+            <h2>{L[actionKey(proposal.action, uncertainty)]}</h2>
           </div>
         </div>
         <div className="action-recommendation">
@@ -509,7 +513,7 @@ function CaseDetail({ base, me, lang, asOf, mode, route, notify, onDecided, clos
             <ByHandMark lang={lang} /> {L.noDraftByHand}
           </p>
         ) : (
-          canAct && proposal.action !== "accept" && <DraftCard detail={detail} lang={lang} day={day} notify={notify} canDecide={status === "todo"} onMarkSent={markSent} key={detail.event_key} />
+          canAct && <DraftCard detail={detail} lang={lang} day={day} notify={notify} canDecide={status === "todo"} onMarkSent={markSent} key={detail.event_key} />
         )}
         {status === "waiting" && (
           <section className="fu-change-mind">

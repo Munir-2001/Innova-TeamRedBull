@@ -22,6 +22,7 @@ from steps.s06_production_orders.bom import _bom_links, _bom_tables, _where_used
 from steps.s06_production_orders.demand import (
     _level_one,
     _po_head,
+    _po_moved,
     _prod_lead_time,
     check_need_basis,
 )
@@ -44,11 +45,12 @@ def build_links(
     check_need_basis(con, cfg)
     con.register("events", events)
     _po_head(con)
+    _po_moved(con)
     _level_one(con, cfg)
     _pegging(con)
     _customer_lines(con)
     _climb(con, cfg)
-    _prod_links(con)
+    _prod_links(con, cfg)
     _bom_tables(con)
     _where_used(con, cfg)
     _prod_lead_time(con)

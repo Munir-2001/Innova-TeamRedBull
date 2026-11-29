@@ -139,6 +139,8 @@ def _event_row(
         "already_short_qty": None,
         "accept_until": accept_until,
         **stock_columns(stock),
+        # post-parity: set by the pipeline (`s09_proposal.uncertainty`)
+        "uncertainty": None,
     }
     return {k: row[k] for k in _EVENT_KEYS}
 

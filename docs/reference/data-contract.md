@@ -670,6 +670,29 @@ Five post-parity steps from the 13 planner-decided delay cases (`eval_2026-11-24
 | impact_events | already_short_qty | DOUBLE | `separate`: their quantity; null otherwise |
 | impact_events | accept_until | DATE | see above; null = no demand, nothing moves, or no arrival within the horizon hits a need |
 
+## B18. Need dates of several-line orders, the supplier's other lines, uncertainty flags (app side, 29 Nov 2026)
+From the root cause of a missed hit (`docs/reference/decisions.md`, 29 Nov 2026). Each change is a setting; the engine defaults are the reference.
+
+| setting | values | engine default (reference) | app default |
+|---|---|---|---|
+| `NEED_DATE_LINES` (`need_date_lines`) | `latest`, `earliest` | `latest` | `earliest` |
+| `SIBLING_SUPPLY` (`sibling_supply`) | `as_planned`, `with_delay` | `as_planned` | `with_delay` |
+| `NEED_DATE_MOVES` (`need_date_moves`) | `off`, `on` | `off` | `off` |
+
+- **Several-line orders.** The components join on the order header `(a, s, n)`; 3 % of headers (2,515) have several lines whose `d_original` span a median 26 days, and the line a component belongs to is not in the export. `latest` (the reference) dates the components by the latest line, `earliest` by the earliest. The planned completion (`d_plan_end`, hence `new_completion`) stays the latest line either way.
+- **Sibling supply.** Other open PO lines of the delayed item from the delayed line's supplier (`po_lines.supplier = delay_events.po_supplier`), due before the delayed line's new arrival: `with_delay` makes them arrive with the late line in the run with the delay, on their own date in the baseline. Everything it reads is known on the email day.
+- **Cyberplan moves.** `mrp_moves` rows exported on or before as_of (B2) and on or after the order's creation (an older order with the same code is dropped), joined on `upper(trim(CODE)) = upper(trim(production_orders.order_code))`; per line the latest message's `DUEDATE`. With `on` the planned completion follows them; with `off` they only feed `mrp_need_date` and the `mrp_moved` flag: Cyberplan's number shown next to ours, never mixed into it.
+
+**New output columns** (nullable, appended):
+
+| table | column | type | meaning |
+|---|---|---|---|
+| links, impact_links | need_date_earliest | DATE | the need date by the order's earliest line (= `need_date_latest` on a one-line order and on BOM demand) |
+| links, impact_links | need_date_latest | DATE | the need date by the order's latest line (the reference's) |
+| links | plan_lines | INTEGER | the order's line count; null on BOM demand |
+| links, impact_links | mrp_need_date | DATE | the need date Cyberplan's latest move known by as_of implies (earliest moved line − 1); null = no move |
+| impact_events | uncertainty | VARCHAR | comma-separated flags, in this order: `need_date_uncertain`, `mrp_moved`, `stock_decisive`, `supply_uncertain`, `link_uncertain`; null = none (`steps/s09_proposal/uncertainty.py`). An `accept` with a flag is shown "no impact found — check" |
+
 ## B17. `email_ids`: the message key of each package email (app side, 28 Nov 2026)
 
 The mail listener (`docs/reference/mail-listener.md`) gives a new email its own id, a hash of its Message-ID (`m-…`); the package's `delay_events.email_id` is the export's number. When the listener reads mail the package was built from (a replay, or a package rebuilt after the listener saw the email), the same email would be on Today twice. File `contract/email_ids.parquet`, optional, key `(email_id)`, read-only:

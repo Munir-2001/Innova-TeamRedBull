@@ -34,6 +34,21 @@ NeedDateBasis = Literal["completion_minus_1", "production_start"]
 """Production need date: planned completion - 1 day (the reference, parity), or the order's
 planned start at creation (`production_orders.d_plan_start_original`, optional column; not in the
 export yet, so the option is unavailable on the real package)."""
+NeedDateMoves = Literal["off", "on"]
+"""`on`: a production order's planned completion becomes, per order line, the due date of the
+latest Cyberplan move message (`mrp_moves`, ORDER_MOD_HIS) exported on or before as_of (and on or
+after the order's creation), else `d_original`. `off` (the default): `d_original` only, and the
+moves feed only the `mrp_moved` uncertainty flag (the MRP's proposal stays a separate number)."""
+NeedDateLines = Literal["latest", "earliest"]
+"""The component need date of a production order with several lines (the components join on the
+order header, so their line is unknown): planned completion - 1 of its `latest` line (the
+reference) or of its `earliest` (worst case). The planned completion (`d_plan_end`, hence the new
+completion) stays the latest line either way."""
+SiblingSupply = Literal["as_planned", "with_delay"]
+"""Other open PO lines of the delayed item from the same supplier, due before the delayed line's
+new arrival: `as_planned` (the reference) counts them on their own date; `with_delay` makes them
+arrive with the delayed line (at its new arrival) in the run with the delay, on their own date in
+the baseline (measured 29 Nov 2026: on the live data most such lines arrive with the late one)."""
 StockMode = Literal["off", "on"]
 """`on` (the default since 27 Nov 2026): the stock on hand at the end of the as_of day
 (`stock_projection`, our estimate) is one more arrival, in both runs. `off` (the reference, parity
@@ -119,6 +134,12 @@ class EngineConfig:
     # sets it from OVERDUE_SUPPLY_MAX_DAYS (default 60).
     overdue_supply_max_days: int | None = None
     need_date_basis: NeedDateBasis = "completion_minus_1"
+    # post-parity (need dates, 29 Nov 2026): see the Literal types above; the app sets them from
+    # NEED_DATE_MOVES (default off) and NEED_DATE_LINES (default latest)
+    need_date_moves: NeedDateMoves = "off"
+    need_date_lines: NeedDateLines = "latest"
+    # post-parity (29 Nov 2026): the app sets it from SIBLING_SUPPLY, see the Literal type above
+    sibling_supply: SiblingSupply = "as_planned"
     # post-parity: ship days per supplier account (normalised upper(trim)); the app sets it from
     # SHIP_DAYS_BY_SUPPLIER. A supplier not in it takes `ship_days`. Empty (default) = parity.
     ship_days_by_supplier: tuple[tuple[str, int], ...] = ()
@@ -178,6 +199,14 @@ LINK_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     ("need_before_new_date", BOOL),
     # post-parity (value of the delay): the linked customer line's exported value
     ("customer_line_value", F64),
+    # post-parity (need dates, 29 Nov 2026): the need date by the order's earliest and by its
+    # latest line (equal on a one-line order and on BOM demand; `need_date` is one of them, by
+    # NEED_DATE_LINES), the order's line count, and the need date Cyberplan's latest move known by
+    # as_of implies (`mrp_moves`; null = no move). All as_of-safe.
+    ("need_date_earliest", DATE),
+    ("need_date_latest", DATE),
+    ("plan_lines", I32),
+    ("mrp_need_date", DATE),
 )
 
 # impact_links: the reference's `keep` list, plus the post-parity columns at the end: T2 (#7),
@@ -209,6 +238,10 @@ IMPACT_LINK_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     # left out of the allocation and the hit ("already short, not caused by this delay"); false
     # on the others; null with `include` / `exclude`
     ("already_short", BOOL),
+    # post-parity (need dates, 29 Nov 2026): see LINK_COLUMNS
+    ("need_date_earliest", DATE),
+    ("need_date_latest", DATE),
+    ("mrp_need_date", DATE),
 )
 
 IMPACT_EVENT_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
@@ -249,6 +282,10 @@ IMPACT_EVENT_COLUMNS: tuple[tuple[str, pa.DataType], ...] = (
     # `delayed_line_netted`, `other_lines_dropped` (null = read directly)
     ("stock_overlap_qty", F64),
     ("stock_basis", STR),
+    # post-parity (29 Nov 2026, `s09_proposal.uncertainty`): comma-separated uncertainty flags,
+    # in UNCERTAINTY_FLAGS order; null = none. An `accept` with a flag is shown "no impact found -
+    # check"
+    ("uncertainty", STR),
 )
 STOCK_EVENT_COLUMNS = (
     "stock_qty",

@@ -64,8 +64,10 @@ _ASK: dict[tuple[Language, str], str] = {
     ("en", "partial_by_date"): "{lines}: the confirmed date {conf} is later than the requested "
     "date {po}; please send a partial quantity of {qty} pcs {by}, and the rest as soon as "
     "possible.",
-    ("it", "accept"): "{lines}: prendiamo atto della data di consegna del {conf}.",
-    ("en", "accept"): "{lines}: we note the delivery date of {conf}.",
+    ("it", "accept"): "{lines}: abbiamo ricevuto la data di consegna del {conf}; vi chiediamo di "
+    "confermarla per iscritto e di mantenere, o anticipare, la data del {po} se possibile.",
+    ("en", "accept"): "{lines}: we have received the delivery date of {conf}; please confirm it in "
+    "writing and keep, or bring forward, the date of {po} if at all possible.",
 }
 _LATEST = {"it": " o, al più tardi, il {d}", "en": " or, at the latest, {d}"}
 _BY = {"it": ("entro il {d}", "subito"), "en": ("by {d}", "right away")}

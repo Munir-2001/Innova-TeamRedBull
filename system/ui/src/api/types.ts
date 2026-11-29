@@ -6,6 +6,7 @@
 // Text the planner reads is `Text`: either a plain string, or { en, it } so the IT / EN switch can
 // show it in both languages.
 import type { EventDetail, LinksResponse, Proposal, Source } from "./engine";
+import type { UncertaintyFlag } from "./uncertainty";
 
 export type Lang = "en" | "it";
 export type Bi = { en: string; it: string };
@@ -413,6 +414,8 @@ export type LiveCase = {
   estimated: boolean;
   /** the email → PO link is not high confidence: shown, marked, never drafted */
   link_by_hand: boolean;
+  /** the engine's uncertainty flags (empty = none): shown as a mark with its reason */
+  uncertainty: UncertaintyFlag[];
   customer_lines_hit: number;
   prod_orders_hit: number;
   decision: PlannerDecision | null;
