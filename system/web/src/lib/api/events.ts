@@ -92,6 +92,8 @@ export const EventCard = z.object({
   supplier_p80_slip_days: z.number().nullable().default(null),
   supplier_lines: z.number().int().default(0),
   supplier_poor: z.boolean().default(false),
+  /** the engine's uncertainty flags; an accept with one is shown "no impact found — check" (29 Nov 2026) */
+  uncertainty: z.array(z.string()).default([]),
 });
 export type EventCard = z.infer<typeof EventCard>;
 
@@ -287,6 +289,8 @@ export const EventDetail = z.object({
       stock_overdue_qty: z.number().nullable().default(null),
       stock_day: isoDate.nullable().default(null),
       stock_note: z.string().nullable().default(null),
+      /** comma-separated uncertainty flags; null = none (29 Nov 2026) */
+      uncertainty: z.string().nullable().default(null),
     }),
   }),
   proposal: z.object({
