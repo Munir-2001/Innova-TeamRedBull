@@ -15,6 +15,10 @@ export const session = {
   openMail(subject: string, body: string): void {
     window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   },
+  /** The same link again (route and day kept), after a page failed to draw. */
+  reload(): void {
+    window.location.reload();
+  },
   copy(text: string): Promise<void> {
     return navigator.clipboard.writeText(text);
   },
