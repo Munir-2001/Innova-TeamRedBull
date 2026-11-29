@@ -204,6 +204,15 @@ def test_truly_late_event(pred: EventPrediction, truth: bool | None) -> None:
     assert truly_late_event(pred, ACTUALS) is truth
 
 
+def test_judged_only_leaves_out_already_short_lines() -> None:
+    short = CustomerPrediction(C1, date(2025, 8, 1), None, None, None, False, "as_built", True)
+    pred = _pred(customers=(short, _cust(C2, date(2025, 8, 1), 5, False)))
+    assert truly_late_event(pred, ACTUALS) is True  # C1 shipped 19 days late
+    assert truly_late_event(pred, ACTUALS, judged_only=True) is False  # only C2 is judged
+    alone = _pred(customers=(short,))
+    assert truly_late_event(alone, ACTUALS, judged_only=True) is None
+
+
 def test_confusion_counts() -> None:
     late_line = (_cust(C1, date(2025, 8, 1), -5, True),)
     ok_line = (_cust(C2, date(2025, 8, 1), 5, False),)
