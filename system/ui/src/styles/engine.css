@@ -682,8 +682,27 @@ ul.impact-cascade {
   background: #b8483e;
   border-radius: 10px;
 }
+/* a page that failed to draw (ErrorBoundary); the app-wide one fills the screen */
+.error-state strong {
+  display: block;
+}
+.error-full {
+  min-height: 100vh;
+}
+
+/* the icon rail keeps the count, as a small badge on the icon's corner */
+.nav-closed .sidebar nav a {
+  position: relative;
+}
 .nav-closed .sidebar nav a em {
-  display: none;
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  margin: 0;
+  font-size: 8px;
 }
 .theme-dark .sidebar nav a {
   color: #b9c6c1;
@@ -849,9 +868,17 @@ a.sd-product .urgency-badge {
   font-size: 11px;
   font-weight: 650;
 }
+.reply-lang-pick {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 10px;
+}
 .reply-lang {
   display: inline-flex;
-  margin-left: auto;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 6px;

@@ -1,11 +1,13 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import { ApiError, api } from "./api/client";
+import type { EventCard } from "./api/engine";
+import { loadNavCollapsed, saveNavCollapsed } from "./api/prefs";
 import { session } from "./api/session";
-import { makeMe } from "./test/fixtures";
+import { makeCard, makeDecided, makeEvents, makeMe } from "./test/fixtures";
 
 vi.mock("./api/client", async (original) => {
   const { mockClient } = await import("./test/mockClient");
@@ -176,6 +178,80 @@ describe("the shell", () => {
     await userEvent.click(screen.getByRole("button", { name: "Riprova" }));
     expect(await screen.findByLabelText("Day")).toBeInTheDocument();
     expect(mocked.me).toHaveBeenCalledTimes(2);
+  });
+
+  it("the day picker moves from a day of predicted items only to a day that mixes in announced ones (their model fields null)", async () => {
+    // the shape of the day that went blank: predicted cards carry p_late / slip / reasons, the
+    // announced ones (delay emails) carry null for all three
+    const predicted = (n: number) => makeCard(n, { key: `predicted-${n}`, source: "predicted", estimated: true, p_late: 0.8, ...{ expected_slip_days: 9, top_reasons: ["r1"] } });
+    const announced = (n: number) => makeCard(n, { p_late: null, ...{ expected_slip_days: null, top_reasons: null } });
+    const days: Record<string, EventCard[]> = { "2025-12-02": [predicted(1), predicted(2)], "2025-12-03": [announced(3), predicted(4), announced(5)] };
+    window.location.hash = "#/?as_of=2025-12-02";
+    mocked.me.mockResolvedValue(makeMe({ max_as_of: "2025-12-31" }));
+    mocked.events.mockImplementation(async (asOf: string) => ({ ...makeEvents(days[asOf]), as_of: asOf }));
+    mocked.dayDecisions.mockResolvedValue(makeDecided());
+    mocked.arrivals.mockResolvedValue({ as_of: "2025-12-03", available: false, items: [] });
+    render(<App />);
+    await waitFor(() => expect(document.querySelectorAll("a[data-row]")).toHaveLength(2));
+    fireEvent.change(screen.getByLabelText("Day"), { target: { value: "2025-12-03" } });
+    await waitFor(() => expect(document.querySelectorAll("a[data-row]")).toHaveLength(3));
+    expect(window.location.hash).toBe("#/?as_of=2025-12-03");
+    expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+    expect(screen.queryByTestId("page-error")).toBeNull();
+  });
+
+  describe("the collapsible navigation", () => {
+    afterEach(() => saveNavCollapsed(false));
+
+    it("collapses to the icon rail and back, by mouse and keyboard, and this browser keeps the choice", async () => {
+      mocked.me.mockResolvedValue(makeMe());
+      mocked.events.mockResolvedValue(makeEvents([makeCard(1), makeCard(2)]));
+      mocked.dayDecisions.mockResolvedValue(makeDecided());
+      const { container } = render(<App />);
+      const app = container.querySelector(".application");
+      const toggle = await screen.findByRole("button", { name: "Collapse the navigation" });
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(app).toHaveClass("nav-open");
+
+      await userEvent.click(toggle);
+      expect(app).toHaveClass("nav-closed");
+      expect(toggle).toHaveAccessibleName("Expand the navigation");
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      expect(loadNavCollapsed()).toBe(true);
+      // the rail hides the label text: every link keeps its name, the to-do count stays on screen
+      const nav = screen.getByRole("navigation", { name: "Main" });
+      const today = await within(nav).findByRole("link", { name: "Supplier follow-up (2)" });
+      expect(today.querySelector("em")).toHaveTextContent("2");
+      expect(within(nav).getByRole("link", { name: "Orders at risk" })).toHaveAttribute("title", "Orders at risk");
+
+      toggle.focus();
+      await userEvent.keyboard("{Enter}");
+      expect(app).toHaveClass("nav-open");
+      expect(toggle).toHaveAccessibleName("Collapse the navigation");
+      expect(loadNavCollapsed()).toBe(false);
+      expect(within(nav).getByRole("link", { name: /Supplier follow-up/ })).not.toHaveAttribute("aria-label");
+    });
+
+    it("opens collapsed when this browser collapsed it before", async () => {
+      saveNavCollapsed(true);
+      mocked.me.mockResolvedValue(makeMe());
+      const { container } = render(<App />);
+      expect(await screen.findByRole("button", { name: "Expand the navigation" })).toBeInTheDocument();
+      expect(container.querySelector(".application")).toHaveClass("nav-closed");
+    });
+
+    it("blocked storage: the navigation opens and the toggle still works", async () => {
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+        throw new Error("blocked");
+      });
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+        throw new Error("blocked");
+      });
+      mocked.me.mockResolvedValue(makeMe());
+      const { container } = render(<App />);
+      await userEvent.click(await screen.findByRole("button", { name: "Collapse the navigation" }));
+      expect(container.querySelector(".application")).toHaveClass("nav-closed");
+    });
   });
 
   it("the navigation keeps the day of the link", async () => {

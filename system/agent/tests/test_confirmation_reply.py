@@ -5,7 +5,7 @@ error), the numbers check against the plan, and one audit result of names and co
 Invented values only; no network."""
 
 from datetime import date
-from typing import Any
+from typing import Any, get_args
 
 import pytest
 
@@ -15,8 +15,15 @@ from innova_agent.agents.email import TemplateOnly, email_provider
 from innova_agent.agents.reply import FAKE_PROVIDER, REPLY_TOOL, ReplyAgent, ReplyInput
 from innova_agent.config import Settings
 from innova_agent.tools import draft_confirmation_reply as tool
-from steps.s09_proposal.confirmation_plan import ConfirmationFacts, DateImpact, build_plan
-from steps.s09_proposal.confirmation_reply import render
+from steps.s09_proposal.confirmation_plan import (
+    Ask,
+    AskItem,
+    ConfirmationFacts,
+    DateImpact,
+    ReplyPlan,
+    build_plan,
+)
+from steps.s09_proposal.confirmation_reply import render, sentence
 from steps.shared.llm.provider import FakeProvider, ProviderStatus
 
 LATE = DateImpact(
@@ -147,3 +154,78 @@ def test_a_cloud_refusal_gives_the_template() -> None:
     assert isinstance(provider, TemplateOnly)
     out = ReplyAgent(provider).run(ReplyInput(PLAN, "en")).output
     assert (out.source, out.fallback_reason) == ("template", "cloud_refused")
+
+
+# Every ask the plan can hold (and every `check_lines` kind), with invented values.
+_EVERY_ASK = [
+    AskItem(ask="which_order", kind="", po_line_no=(), po_value="", confirmed_value=""),
+    *(
+        AskItem(
+            ask="check_lines", kind=kind, po_line_no=(1,), po_value="IT-A", confirmed_value="IT-B"
+        )
+        for kind in ("wrong_item", "missing_line", "extra_line")
+    ),
+    AskItem(
+        ask="correct_quantity", kind="quantity", po_line_no=(1,), po_value="10", confirmed_value="8"
+    ),
+    AskItem(
+        ask="correct_price",
+        kind="price",
+        po_line_no=(2,),
+        po_value="€2.50",
+        confirmed_value="€2.75",
+    ),
+    AskItem(
+        ask="partial_by_date",
+        kind="date",
+        po_line_no=(1,),
+        po_value="10/03/2025",
+        confirmed_value="30/03/2025",
+        partial_qty=4.0,
+        partial_by=date(2025, 3, 14),
+    ),
+    AskItem(
+        ask="keep_original_date",
+        kind="date",
+        po_line_no=(1, 2),
+        po_value="10/03/2025",
+        confirmed_value="30/03/2025",
+        latest_by=date(2025, 3, 20),
+    ),
+    AskItem(
+        ask="accept",
+        kind="date",
+        po_line_no=(3,),
+        po_value="10/03/2025",
+        confirmed_value="12/03/2025",
+    ),
+]
+_ITALIAN = ("Gentile", "grazie", "chiediamo", "Riga", "Righe", "Cordiali", "Ordine", "ordine")
+
+
+def test_every_ask_kind_has_both_templates() -> None:
+    """The UI asks for the reply in its own language: no ask may lack its English (or Italian)
+    standard text."""
+    assert {a.ask for a in _EVERY_ASK} == set(get_args(Ask))
+    for ask in _EVERY_ASK:
+        it, en = sentence(ask, "it"), sentence(ask, "en")
+        assert it and en and it != en
+        assert not any(word in en for word in _ITALIAN), ask.ask
+
+
+@pytest.mark.parametrize("po", ["2025/123", None])
+def test_the_english_reply_is_english_throughout(po: str | None) -> None:
+    asks = tuple(a for a in _EVERY_ASK if a.ask != "which_order") if po else tuple(_EVERY_ASK[:1])
+    plan = ReplyPlan(
+        id="e-9:0",
+        po_number=po,
+        replyable=True,
+        not_replyable=None,
+        asks=asks,
+        urgency="Medium",
+        why=(),
+        impacts=(),
+    )
+    subject, body = render(plan, "en")
+    assert body.startswith("Dear supplier,") and body.rstrip().endswith("Innova Purchasing")
+    assert not any(word in f"{subject}\n{body}" for word in _ITALIAN)

@@ -264,6 +264,18 @@ describe("the opened case: draft and decisions (nothing is ever sent)", () => {
     expect(JSON.stringify(mocked.draftUse.mock.calls)).not.toContain("My own words");
   });
 
+  it("the draft is in the page language and a new one comes when the page switches EN / IT", async () => {
+    mocked.draft.mockImplementation(async (_day, _key, _mode, lang) => makeDraft({ language: lang, body: `Body ${lang}` }));
+    const { rerender } = show();
+    await userEvent.click(await screen.findByRole("button", { name: "Show draft" }));
+    expect(await screen.findByDisplayValue("Body en")).toBeInTheDocument();
+    expect(mocked.draft).toHaveBeenLastCalledWith(DAY, KEY, "announced", "en");
+    rerender(page({ lang: "it" }));
+    expect(await screen.findByDisplayValue("Body it")).toBeInTheDocument();
+    expect(mocked.draft).toHaveBeenLastCalledWith(DAY, KEY, "announced", "it");
+    expect(mocked.draft).toHaveBeenCalledTimes(2);
+  });
+
   it("Mark as sent records the planner's decision (accept) only, and the case moves to Waiting", async () => {
     mocked.draft.mockResolvedValue(makeDraft());
     mocked.decide.mockResolvedValue({ entry_id: 9, logged_at: "2025-06-16T10:00:00Z" });
