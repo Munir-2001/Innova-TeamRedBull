@@ -682,6 +682,14 @@ ul.impact-cascade {
   background: #b8483e;
   border-radius: 10px;
 }
+/* a page that failed to draw (ErrorBoundary); the app-wide one fills the screen */
+.error-state strong {
+  display: block;
+}
+.error-full {
+  min-height: 100vh;
+}
+
 /* the icon rail keeps the count, as a small badge on the icon's corner */
 .nav-closed .sidebar nav a {
   position: relative;

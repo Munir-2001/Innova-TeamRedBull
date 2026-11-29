@@ -18,6 +18,7 @@ import { SuppliersPage } from "./pages/SuppliersPage";
 import { formatRoute, isDay, type Page, type Route } from "./route";
 import { parseRoute } from "./route";
 import { Icon } from "./ui/Icon";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { SimBand } from "./ui/SimBand";
 import { ErrorState, Loading } from "./ui/States";
 
@@ -342,7 +343,9 @@ export default function App() {
               <DataBanner me={data} lang={lang} />
               {data.sim && <SimBand me={data} lang={lang} route={route} notify={notify} onMoved={me.reload} />}
               {allowed ? (
-                <PageView key={`${asOf}|${route.mode}`} me={data} lang={lang} asOf={asOf} mode={route.mode} route={route} notify={notify} setCount={setCount} />
+                <ErrorBoundary lang={lang} asOf={asOf} resetKey={`${route.page}|${route.key ?? ""}|${asOf}|${route.mode}`}>
+                  <PageView key={`${asOf}|${route.mode}`} me={data} lang={lang} asOf={asOf} mode={route.mode} route={route} notify={notify} setCount={setCount} />
+                </ErrorBoundary>
               ) : (
                 <ErrorState code="forbidden" lang={lang} lastDay={asOf} route={route} onRetry={me.reload} homeHref={home ? go({ page: home, mode: route.mode }) : undefined} />
               )}
