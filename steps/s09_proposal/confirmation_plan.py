@@ -189,9 +189,9 @@ def _engine_why(nos: Sequence[int], found: Sequence[DateImpact], ask: Ask) -> Wh
         return Why(
             rule="date_accept",
             it=f"{it_l}: nessuna domanda colpita prima della data confermata (nostra "
-            "stima); si accetta la data.",
+            "stima); nessun impatto rilevato, si chiede conferma scritta.",
             en=f"{en_l}: no demand is hit before the confirmed date (our estimate); "
-            "accept the date.",
+            "no impact found, ask for it in writing.",
         )
     rule = "date_partial" if ask == "partial_by_date" else "date_keep"
     ask_it = "consegna parziale" if ask == "partial_by_date" else "mantenere la data"

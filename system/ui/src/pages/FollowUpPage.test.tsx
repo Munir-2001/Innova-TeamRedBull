@@ -125,7 +125,7 @@ describe("the opened case: what the engine computed, labelled", () => {
     const base = makeDetail();
     const until = { ...base.impact.summary, accept_until: "2025-07-10" };
     show(makeDetail({ impact: { summary: until }, proposal: { ...base.proposal, action: "accept", partial_qty: null, partial_by: null } }));
-    expect(await screen.findByTestId("accept-until")).toHaveTextContent("Accept until 10/07/2025");
+    expect(await screen.findByTestId("accept-until")).toHaveTextContent("No impact while it arrives by 10/07/2025");
     expect(within(screen.getByTestId("accept-until")).getByText("our estimate")).toBeInTheDocument();
   });
 
@@ -305,13 +305,14 @@ describe("the opened case: draft and decisions (nothing is ever sent)", () => {
     await waitFor(() => expect(mocked.decide).toHaveBeenCalledWith(DAY, KEY, "announced", { planner_action: "reject", event_key: "ek-1", reason: "settled by phone" }));
   });
 
-  it("an accept proposal has no draft: one click accepts, nothing to ask", async () => {
+  it("no impact found: never shown as accepted, one click records it, a draft asks for the date in writing", async () => {
     const base = makeDetail();
     mocked.decide.mockResolvedValue({ entry_id: 9, logged_at: "2025-06-16T10:00:00Z" });
     show(makeDetail({ proposal: { ...base.proposal, action: "accept", urgency: "Low" } }), [makeLink(1)], {}, [makeCard(1, { action: "accept", urgency: "Low" })]);
-    await userEvent.click(await screen.findByRole("button", { name: "Accept · nothing to ask" }));
+    expect((await screen.findAllByText("No impact found — keep monitoring")).length).toBeGreaterThan(0);
+    await userEvent.click(await screen.findByRole("button", { name: "Record: no impact found · keep monitoring" }));
     await waitFor(() => expect(mocked.decide).toHaveBeenCalledWith(DAY, KEY, "announced", { planner_action: "accept", event_key: "ek-1", reason: "" }));
-    expect(screen.queryByRole("button", { name: "Show draft" })).toBeNull();
+    expect(screen.queryByText(/^Accept/)).toBeNull();
   });
 
   it("a role that cannot act: no draft, no decision buttons", async () => {
@@ -319,7 +320,7 @@ describe("the opened case: draft and decisions (nothing is ever sent)", () => {
     await screen.findByRole("region", { name: "Proposal" });
     expect(screen.queryByRole("button", { name: "Show draft" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Mark as resolved" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Accept" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
     expect(screen.getByText("Your role cannot record decisions.")).toBeInTheDocument();
   });
 
@@ -343,7 +344,7 @@ describe("the opened case: draft and decisions (nothing is ever sent)", () => {
   it("409: the data changed, with a reload that reads the case again", async () => {
     mocked.decide.mockRejectedValue(new ApiError("changed", 409));
     show();
-    await userEvent.click(await screen.findByRole("button", { name: "Accept" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
     expect(await screen.findByText(/The data changed since this page was loaded/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Reload" }));
     await waitFor(() => expect(mocked.event).toHaveBeenCalledTimes(2));

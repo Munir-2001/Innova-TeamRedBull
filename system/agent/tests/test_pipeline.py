@@ -19,6 +19,7 @@ from innova_agent.pipeline.models import (
     TRIAGE_TOOL_ORDER,
     DailyRun,
     DayItem,
+    Source,
     rank_key,
 )
 from innova_agent.pipeline.options import PipelineOptions
@@ -103,6 +104,9 @@ def test_announced_items_equal_the_reference_run(
             past_due_demand=APP.past_due_demand,
             overdue_supply=APP.overdue_supply,
             need_date_basis=APP.need_date_basis,
+            need_date_lines=APP.need_date_lines,
+            sibling_supply=APP.sibling_supply,
+            need_date_moves=APP.need_date_moves,
         ),
     )
     ref_events = {int(e["event_id"]): e for e in ref.impact_events.to_pylist()}
@@ -184,17 +188,21 @@ def test_link_confidence_is_the_lowest_candidate(
 
 
 @pytest.mark.parametrize(
-    ("action", "confidence", "drafted"),
+    ("action", "confidence", "source", "drafted"),
     [
-        ("accept", "high", False),
-        ("chase", "high", True),
-        ("ask_partial", "high", True),
-        ("chase_and_reconfirm_customers", "medium", False),
-        ("chase", "low", False),
+        # no impact found: still a draft (confirm in writing, keep the original date), 29 Nov 2026
+        ("accept", "high", "announced", True),
+        ("accept", "high", "predicted", False),
+        ("accept", "medium", "announced", False),
+        ("chase", "high", "announced", True),
+        ("chase", "high", "predicted", True),
+        ("ask_partial", "high", "announced", True),
+        ("chase_and_reconfirm_customers", "medium", "announced", False),
+        ("chase", "low", "announced", False),
     ],
 )
-def test_needs_draft(action: str, confidence: Confidence, drafted: bool) -> None:
-    assert needs_draft(action, confidence) is drafted
+def test_needs_draft(action: str, confidence: Confidence, source: Source, drafted: bool) -> None:
+    assert needs_draft(action, confidence, source) is drafted
 
 
 def test_drafts_only_for_actions_on_high_links(data: ContractData, cases: dict[str, Any]) -> None:
@@ -204,7 +212,10 @@ def test_drafts_only_for_actions_on_high_links(data: ContractData, cases: dict[s
     items = [i for d in (medium_day, date(2025, 6, 16)) for i in run_daily_triage(data, d).items]
     assert any(i.link_by_hand for i in items) and any(i.draft is not None for i in items)
     for item in items:
-        if item.proposal.action == "accept" or item.link_confidence != "high":
+        # every action on a high link is drafted, "no impact found" (accept) included
+        if item.link_confidence != "high" or (
+            item.proposal.action == "accept" and item.source == "predicted"
+        ):
             assert item.draft is None and "draft_supplier_email" not in item.tools_called
         else:
             assert item.draft is not None and item.draft.draft_only is True

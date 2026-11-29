@@ -49,6 +49,7 @@ from steps.s07_customer_orders.margin import (
 )
 from steps.s09_proposal.accept_until import accept_until
 from steps.s09_proposal.proposal import _event_row, _no_demand_row, _proposal
+from steps.s09_proposal.uncertainty import flags_text, uncertainty_flags
 from steps.shared.engine.schema import IMPACT_LINK_COLUMNS, EngineConfig
 
 _LINK_KEYS = tuple(c for c, _ in IMPACT_LINK_COLUMNS)
@@ -78,39 +79,110 @@ def impact_event(
     slip: Reslip | None = None,
     margin: MarginTerms = NO_TERMS,
     stock: StockReading | None = None,
+    siblings: list[Arrival] | None = None,
 ) -> tuple[list[Row], Row]:
     """One event -> (impact_link rows, impact_event row). `other` = the item's other open PO
     lines (arrival, qty); `links` = the event's supply_demand_links rows; `slip` = the
     supplier's re-slip known at as_of (risk mode), see `reslip`; `margin` = the families and
     T2 terms the post-parity margin step reads (`cfg.margin_t2`, see `reference.margin`);
-    `stock` = the event's stock reading (`s05.stock`), ignored unless `cfg.stock_mode` is on."""
+    `stock` = the event's stock reading (`s05.stock`), ignored unless `cfg.stock_mode` is on;
+    `siblings` = the part of `other` from the delayed line's supplier (`cfg.sibling_supply`)."""
     event_id, as_of = event["event_id"], event["as_of"]
     if cfg.stock_mode != "on":
         stock = None
     if not links:
-        return [], _no_demand_row(event, stock)
+        return [], _no_demand(event, stock)
     delayed, base = delayed_arrivals(event, cfg, slip)
     new_arr = arrival_date(event["new_date"], event, cfg, slip)
     horizon_end = as_of + timedelta(days=cfg.cover_horizon_days)
     on_hand = _stock_arrival(event, stock)
+    siblings = list(siblings or [])
     if cfg.overdue_supply == "at_as_of":
-        other, delayed, base = (_not_before(a, as_of) for a in (other, delayed, base))
+        other, delayed, base, siblings = (
+            _not_before(a, as_of) for a in (other, delayed, base, siblings)
+        )
         new_arr = max(new_arr, as_of)
     judged, past = _split_past_due(links, as_of, cfg)
     if not judged and not past:  # PAST_DUE_DEMAND=exclude dropped every demand
-        return [], _no_demand_row(event, stock)
+        return [], _no_demand(event, stock)
+    # the siblings come with the late line only when it is late: a what-if on the original date
+    # (or an anticipation) leaves them on their own date
+    late = new_arr > max((on for on, _ in base), default=new_arr)
+    planned, slipped = other, (_with_delay(other, siblings, new_arr) if late else other)
+    run_other = slipped if cfg.sibling_supply == "with_delay" else planned
     d1 = set_new_completions(
-        _level1(judged, on_hand + other + delayed, on_hand + other + base, horizon_end)
+        _level1(judged, on_hand + run_other + delayed, on_hand + other + base, horizon_end)
     )
     rows = d1 + _propagate(judged, d1)
     out_links = [_link_row(event_id, r, cfg, margin) for r in rows + past]
     proposal = _proposal(d1, out_links, event_qty(event), new_arr, bool(on_hand))
     until = accept_until(d1, on_hand + other, delayed, as_of, horizon_end)
     out_event = _event_row(event, out_links, d1, proposal, stock, until)
+    out_event["uncertainty"] = flags_text(
+        uncertainty_flags(
+            event,
+            d1,
+            new_arr,
+            _hits(d1),
+            _hits_with(judged, [], run_other + delayed, other + base, horizon_end)
+            if on_hand
+            else None,
+            _hits_with(
+                judged,
+                on_hand,
+                (planned if run_other is slipped else slipped) + delayed,
+                other + base,
+                horizon_end,
+            )
+            if slipped != planned
+            else None,
+        )
+    )
     if cfg.past_due_demand == "separate":
         out_event["already_short_demands"] = len(past)
         out_event["already_short_qty"] = sum(float(r["qty_needed"] or 0) for r in past)
     return out_links, out_event
+
+
+# Step 9 · Proposal:
+def _no_demand(event: Row, stock: StockReading | None) -> Row:
+    row = _no_demand_row(event, stock)
+    row["uncertainty"] = flags_text(uncertainty_flags(event, [], event["as_of"], 0, None))
+    return row
+
+
+def _hits(d1: list[Row]) -> int:
+    return sum(1 for r in d1 if r["delay_days"] > 0)
+
+
+# Step 9 · Proposal:
+def _hits_with(
+    judged: list[Row],
+    on_hand: list[Arrival],
+    supply: list[Arrival],
+    base: list[Arrival],
+    horizon_end: date,
+) -> int:
+    """Level-1 demands hit with another supply in the run with the delay (the baseline is
+    unchanged): no stock (`stock_decisive`), the sibling lines treated the other way
+    (`supply_uncertain`)."""
+    return _hits(_level1(judged, on_hand + supply, on_hand + base, horizon_end))
+
+
+# Step 5 · Stock and other supply:
+def _with_delay(other: list[Arrival], siblings: list[Arrival], new_arr: date) -> list[Arrival]:
+    """`other` with the lines from the delayed line's supplier due before the new arrival moved to
+    the new arrival (SIBLING_SUPPLY=with_delay: they come with the late line). `siblings` is a
+    part of `other` (same tuples); each is moved once."""
+    left = list(siblings)
+    out: list[Arrival] = []
+    for on, qty in other:
+        if (on, qty) in left and on < new_arr:
+            left.remove((on, qty))
+            out.append((new_arr, qty))
+        else:
+            out.append((on, qty))
+    return out
 
 
 # Step 5 · Stock and other supply:

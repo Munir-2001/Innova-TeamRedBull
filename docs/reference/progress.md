@@ -633,3 +633,24 @@ Live package `app_live_2026-11-27_stock2024`, app defaults (stock on), announced
 
 - Read: the fix recovers 6 of the 51 events stock cleared (2025) at no FP; the rest is the reading itself. On the 46 still cleared with late customers, the reconstructed balance stayed > 0 until the delayed line arrived on 43; whether that stock was free (reservations, blocked or quality stock) is a question for Innova, not something the export can show.
 - Tests: `test_stock_overdue.py` (past-due netting table, no double count across the three modes), `test_stock_reader.py` (usable warehouses table, parser), `test_stock_settings.py` (setting, simulation identity only when set).
+
+## Need dates, the supplier's other lines, uncertainty flags, "no impact found" (29–30 Nov 2026, branch `fix/engine-need-dates`, from `feat/backtest-date-error`)
+Live package `app_live_2026-11-27_stock2024`, announced mode, no LLM. Aggregates only; the case and the scratch scripts are in an owner-only folder outside git. Details and the root cause: `docs/reference/decisions.md` (29 Nov 2026, two entries).
+- Root cause of the owner's case: the two production orders that waited were **several-line orders** (the reference dates the header's components by its latest line, two months late), and **another open line of the same item from the same supplier**, due on the email day, was counted as arriving on time (it came with the late line). A third order was created after the email (legitimately unknown).
+- New: `NEED_DATE_LINES` (app default `earliest`), `SIBLING_SUPPLY` (app default `with_delay`), `NEED_DATE_MOVES` (built, default `off`); link columns `need_date_earliest`, `need_date_latest`, `plan_lines`, `mrp_need_date`; `impact_events.uncertainty` with 5 flags (`steps/s09_proposal/uncertainty.py`), carried by the API (`EventCard.uncertainty`) and shown in the UI as an "uncertain: <reason>" badge. Innova's "never accept delays": `accept` is shown "No impact found — keep monitoring" (with a flag: "— check") and now gets a draft asking for the date in writing and the original date kept (announced, high link). Tests: `tests/test_need_dates_uncertainty.py` (33 cases), `system/ui/src/api/uncertainty.test.tsx`; eval cases and the trace page regenerated.
+
+| 2025 (318 events) | before (app defaults of `dev`) | after |
+|---|---|---|
+| event level customers late TP / FP / FN / TN | 40 / 1 / 224 / 12 | 88 / 3 / 168 / 15 |
+| precision / recall | 0.976 / 0.152 | 0.967 / 0.344 |
+| H2: TP / FP / FN / TN, precision / recall | 16 / 1 / 103 / 4, 0.941 / 0.134 | 38 / 2 / 77 / 7, 0.950 / 0.330 |
+| events where production waited for the PO: precision / recall | 0.667 / 0.224 | 0.673 / 0.476 |
+| replay announced alerts precision (2025 / H2) | 83.0 % / 77.8 % | 80.4 % / 75.2 % |
+| replay High alerts: n, precision (2025 / H2) | 39, 94.9 % / 18, 88.9 % | 87, 95.4 % / 41, 92.7 % |
+| truly-late lines caught by announced only (2025 / H2) | 5.7 % / 4.8 % | 6.3 % / 5.2 % |
+| PO arrival exact (H2) | 27.5 % | 27.5 % (unchanged) |
+| production orders flagged hit (2025): n, our completion exact / plan date exact | 420, 7.1 % / 44.1 % | 1,573, 5.0 % / 41.8 % |
+
+- Flags with the new defaults: 213 of 318 events have at least one (link_uncertain 121, mrp_moved 69, stock_decisive 63, supply_uncertain 55, need_date_uncertain 20). "No impact found" events: 217, of which 126 flagged; production waited on 40 % of the flagged and 27 % of the unflagged. Production-waited precision / recall flagged 0.69 / 0.55, unflagged 0.57 / 0.24.
+- The case now: `chase` (Medium), 1 production order hit by 15 days, customers hold, flags `need_date_uncertain, supply_uncertain` (before: accept, Low).
+- Not done: `make test` (needs the main checkout's .env and Docker); the alerts precision fell 2–3 points because the earliest-line need dates change the link sets; on hit orders our pushed completion is worse than the plan date (to look at with Innova).

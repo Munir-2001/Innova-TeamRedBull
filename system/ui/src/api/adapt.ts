@@ -20,6 +20,7 @@ import type {
 } from "./engine";
 import type { Bi, CaseStatus, CustomerRow, ImpactAnalysis, PlannerDecision, PoLineRef, Priority, ProductionRow, RiskOrder, RiskOverview, SupplierCase, SupplierScore } from "./types";
 import { ui as labels } from "../labels";
+import { actionKey, flagsOf } from "./uncertainty";
 
 const PRIORITY: Record<EngineUrgency, Priority> = { High: "high", Medium: "medium", Low: "low" };
 
@@ -56,7 +57,8 @@ export function initialsOf(supplier: string): string {
 const describe = (code: string | null | undefined, descriptions?: Descriptions): string | null => (code ? (descriptions?.[code] ?? null) : null);
 
 export function caseFromCard(card: EventCard, decision: PlannerDecision | null, descriptions?: Descriptions): SupplierCase {
-  const action = both(card.action);
+  const uncertainty = flagsOf(card.uncertainty);
+  const action = both(actionKey(card.action, uncertainty));
   const title = card.reason_line ? bi(card.reason_line) : action;
   return {
     id: card.key,
@@ -84,6 +86,7 @@ export function caseFromCard(card: EventCard, decision: PlannerDecision | null, 
       proposal: card.action,
       estimated: card.estimated,
       link_by_hand: card.link_by_hand,
+      uncertainty,
       customer_lines_hit: card.customer_lines_hit,
       prod_orders_hit: card.prod_orders_hit,
       decision,
@@ -200,7 +203,7 @@ export function caseFromDetail(base: SupplierCase, detail: EventDetail, links: L
                 },
         }
       : undefined,
-    recommendation: { action: both(detail.proposal.action), why: reason },
+    recommendation: { action: both(actionKey(detail.proposal.action, flagsOf(detail.impact.summary.uncertainty))), why: reason },
     open_risks: analysis.customers.filter((c) => c.status === "late").map((c) => c.order),
     live: base.live ? { ...base.live, detail, links } : undefined,
   };
@@ -225,10 +228,10 @@ export function riskFrom(events: EventsResponse): RiskOverview {
     slip_days: card.delay_days,
     urgency: priorityOf(card.urgency),
     source: SOURCE[card.source],
-    why: card.reason_line ? bi(card.reason_line) : both(card.action),
+    why: card.reason_line ? bi(card.reason_line) : both(actionKey(card.action, flagsOf(card.uncertainty))),
     evidence: [],
     affects: { production: [], customers: [] },
-    next_step: both(card.action),
+    next_step: both(actionKey(card.action, flagsOf(card.uncertainty))),
     link: card.key,
     chased: false,
     live: {

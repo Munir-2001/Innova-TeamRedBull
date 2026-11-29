@@ -21,6 +21,7 @@ from innova_agent.tools.models import (
     Urgency,
 )
 from steps.s03_po_line.groups import PlannerGroup
+from steps.s09_proposal.uncertainty import parse_flags
 from steps.s09_proposal.urgency import POOR_SUPPLIER_LATE_SHARE
 from steps.shared.display import order_code
 
@@ -78,6 +79,11 @@ class EventCard(Out):
     supplier_poor: bool = Field(
         default=False, description="late share at or above the poor-supplier threshold"
     )
+    uncertainty: tuple[str, ...] = Field(
+        default=(),
+        description="the engine's uncertainty flags (s09_proposal.uncertainty); an accept with "
+        "one is shown 'no impact found - check'",
+    )
 
     @classmethod
     def of(cls, item: DayItem) -> "EventCard":
@@ -120,6 +126,7 @@ class EventCard(Out):
             supplier_lines=item.supplier.n_lines,
             supplier_poor=item.supplier.late_share is not None
             and item.supplier.late_share >= POOR_SUPPLIER_LATE_SHARE,
+            uncertainty=parse_flags(summary.uncertainty),
         )
 
 

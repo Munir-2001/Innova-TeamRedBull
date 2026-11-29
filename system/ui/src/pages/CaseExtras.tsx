@@ -320,7 +320,7 @@ function DraftEditor({ detail, lang, day, notify, canDecide, onMarkSent, draft }
         )}
         <span>{en ? "Nothing is sent automatically" : "Nulla viene inviato automaticamente"}</span>
         {canDecide && (
-          <button className="send-button" onClick={onMarkSent} disabled={!text.trim()} title={en ? "Records your decision (accept); the tool sends nothing" : "Registra la tua decisione (accetta); lo strumento non invia nulla"}>
+          <button className="send-button" onClick={onMarkSent} disabled={!text.trim()} title={en ? "Records your decision (approve); the tool sends nothing" : "Registra la tua decisione (approva); lo strumento non invia nulla"}>
             <Icon name="check" size={15} />
             {en ? "Mark as sent" : "Segna come inviata"}
           </button>
@@ -370,7 +370,7 @@ export function DecisionBox({ detail, lang, day, notify, onSaved, onChanged }: C
         {ACTIONS.map((action) => (
           <button className={action === "reject" ? "reject" : action === "accept" ? "send-button" : ""} disabled={pending} onClick={() => decide(action)} key={action}>
             <Icon name={action === "accept" ? "check" : action === "edit" ? "pen" : "close"} size={15} />
-            {pending ? t.saving : t[action]}
+            {pending ? t.saving : t[action === "accept" ? "approve" : action]}
           </button>
         ))}
       </div>

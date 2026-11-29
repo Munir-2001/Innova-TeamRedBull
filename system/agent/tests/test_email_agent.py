@@ -7,6 +7,7 @@ network, no real key."""
 import json
 import logging
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -166,9 +167,12 @@ def test_result_names_and_counts_only(data: ContractData, anchor_run: DailyRun) 
 
 
 def test_a_refusal_is_recorded_with_its_reason(data: ContractData, anchor_run: DailyRun) -> None:
-    accept = next(i for i in anchor_run.items if i.proposal.action == "accept")
+    # since 29 Nov 2026 an `accept` (no impact found) is drafted; a medium link still is not
+    item = next(i for i in anchor_run.items if i.source == "announced")
+    medium = _input(data, item, "en")
+    medium = replace(medium, event={**medium.event, "match_confidence": "medium"})
     audit = MemoryAgentAudit()
-    result = EmailAgent(FakeProvider(), audit=audit).run(_input(data, accept, "en"))
+    result = EmailAgent(FakeProvider(), audit=audit).run(medium)
     assert result.source == "none"
     details = audit.rows[0][1]
     assert details["drafted"] is False and details["refused_reason"]
