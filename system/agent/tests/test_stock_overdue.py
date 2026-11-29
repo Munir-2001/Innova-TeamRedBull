@@ -9,7 +9,7 @@ import duckdb
 import pyarrow as pa
 import pytest
 
-from steps.pipeline.impact_event import impact_event
+from steps.pipeline.impact_event import _split_past_due, impact_event
 from steps.s05_stock_and_other_supply import stock as stock_step
 from steps.s05_stock_and_other_supply.stock import overdue_demand, stock_readings
 from steps.s06_production_orders.demand import _level_one, _po_head
@@ -156,6 +156,60 @@ def test_the_window_bound_comes_from_the_config() -> None:
     assert _overdue(order, cfg=replace(ON, lookback_days=2)) == 10.0
 
 
+PAST_DUE_CASES = {
+    # (past_due_demand, need date, overdue qty): with `separate` / `exclude` the demands needed
+    # in [as_of - 7, as_of) leave the allocation, so they take the stock first (29 Nov 2026)
+    "include, inside the window: the allocation's demand": ("include", EDGE, 0.0),
+    "include, the day before as_of: the allocation's demand": ("include", AS_OF - DAY, 0.0),
+    "separate, inside the window, before as_of: overdue": ("separate", EDGE, 10.0),
+    "separate, the day before as_of: overdue": ("separate", AS_OF - DAY, 10.0),
+    "separate, on as_of: judged by the allocation": ("separate", AS_OF, 0.0),
+    "exclude, the day before as_of: overdue": ("exclude", AS_OF - DAY, 10.0),
+    "separate, before the window: overdue as before": ("separate", OLD, 10.0),
+    "separate, past the age limit: dead demand": ("separate", AS_OF - 181 * DAY, 0.0),
+}
+
+
+@pytest.mark.parametrize(
+    ("mode", "need", "expected"), PAST_DUE_CASES.values(), ids=PAST_DUE_CASES.keys()
+)
+def test_past_due_demand_out_of_the_allocation_takes_the_stock_first(
+    mode: str, need: date, expected: float
+) -> None:
+    cfg = replace(ON, past_due_demand=mode)  # type: ignore[arg-type]
+    assert _overdue(Order(need), cfg=cfg) == expected
+
+
+@pytest.mark.parametrize("mode", ["include", "separate", "exclude"])
+def test_overdue_and_judged_demand_never_count_a_line_twice(mode: str) -> None:
+    """Every open line needed up to the horizon is either netted from the stock (overdue) or
+    judged by the allocation, never both: `include` judges [as_of - 7, ...], `separate` /
+    `exclude` judge [as_of, ...] (the rest of the window is already short)."""
+    cfg = replace(ON, past_due_demand=mode)  # type: ignore[arg-type]
+    orders = tuple(Order(AS_OF + k * DAY, qty=11.0 + k) for k in range(-10, 4))
+    con = _con(orders)
+    try:
+        overdue = overdue_demand(con, _events_with_email(), cfg).to_pylist()[0]["qty"]
+        _po_head(con)
+        _level_one(con, cfg)
+        dem1 = con.execute(
+            "SELECT 1, 'as_built', need_date, qty_needed, NULL::DATE FROM dem1"
+        ).fetchall()
+    finally:
+        con.close()
+    names = ("level", "demand_source", "need_date", "qty_needed", "d_plan_end")
+    rows = [dict(zip(names, r, strict=True)) for r in dem1]
+    judged, _ = _split_past_due(rows, AS_OF, cfg)
+    first_judged = EDGE if mode == "include" else AS_OF
+    judged_qty = sum(r["qty_needed"] for r in judged)
+    assert judged_qty == sum(o.qty for o in orders if o.need >= first_judged)
+    assert overdue + judged_qty == sum(o.qty for o in orders)
+
+
+def _events_with_email() -> pa.Table:
+    return _events().append_column("email_id", pa.array(["m1"]))
+
+
 def test_overdue_and_level_one_demand_never_count_a_line_twice() -> None:
     """The same open lines, split at the window's first day: every open line needed up to the
     horizon is in exactly one of the two."""
@@ -234,6 +288,20 @@ def test_an_unknown_reading_asks_for_no_overdue_demand(monkeypatch: pytest.Monke
     reading = _reading(Order(OLD, 15.0), on_hand=None)
 
     assert (reading.note, reading.overdue, reading.usable) == ("unknown_no_row", 0.0, None)
+
+
+@pytest.mark.parametrize(
+    ("mode", "overdue", "usable"),
+    [("include", 0.0, 30.0), ("separate", 20.0, 10.0), ("exclude", 20.0, 10.0)],
+)
+def test_a_demand_already_short_in_the_window_takes_the_stock_in_the_reading(
+    mode: str, overdue: float, usable: float
+) -> None:
+    """Needed 2 days before as_of: with `include` the allocation serves it from the stock; with
+    `separate` / `exclude` it is out of the allocation, so the reading nets it first."""
+    cfg = replace(ON, past_due_demand=mode)  # type: ignore[arg-type]
+    reading = _reading(Order(AS_OF - 2 * DAY, 20.0), on_hand=30.0, cfg=cfg)
+    assert (reading.overdue, reading.usable) == (overdue, usable)
 
 
 def test_through_the_engine_the_later_demands_are_hit_again() -> None:

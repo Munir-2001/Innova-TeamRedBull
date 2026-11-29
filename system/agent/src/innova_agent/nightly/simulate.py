@@ -160,6 +160,8 @@ def config_record(cfg: SimConfig) -> dict[str, Any]:
         "stock_item": settings.stock_item,
         "stock_backfill": settings.stock_backfill,
     }
+    if settings.stock_warehouses.strip():  # only when set: earlier simulations keep their id
+        record["stock_warehouses"] = settings.stock_warehouses
     if cfg.source == "store" and cfg.extract is not None:
         record["linking"] = cfg.extract.linking.model_dump(mode="json")
         record["sender"] = cfg.extract.sender.model_dump(mode="json")

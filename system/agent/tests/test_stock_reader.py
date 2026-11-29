@@ -12,7 +12,13 @@ import duckdb
 import pyarrow as pa
 import pytest
 
-from steps.s05_stock_and_other_supply.stock import STOCK_NOTES, StockReading, readings, stock_supply
+from steps.s05_stock_and_other_supply.stock import (
+    STOCK_NOTES,
+    StockReading,
+    parse_warehouses,
+    readings,
+    stock_supply,
+)
 from steps.shared.contract import schema as cs
 from steps.shared.engine.schema import EngineConfig
 
@@ -402,7 +408,49 @@ CASES = {
     "backfill off: a package without the source column reads every row": Case(
         (_row(BEFORE, 40.0),), (40.0, BEFORE, "ok"), cfg=replace(ON, stock_backfill="off")
     ),
+    # STOCK_WAREHOUSES (29 Nov 2026): only the usable warehouses' rows are readable
+    "usable warehouses: the line's warehouse is usable": Case(
+        (_row(BEFORE, 40.0), _row(BEFORE, 7.0, warehouse=SUB)),
+        (40.0, BEFORE, "ok"),
+        cfg=replace(ON, stock_warehouses=(MAIN, SUB)),
+    ),
+    "usable warehouses: a line delivered to a warehouse not usable reads no stock": Case(
+        (_row(BEFORE, 40.0), _row(BEFORE, 7.0, warehouse=SUB)),
+        (*Unknown, "unknown_other_warehouse"),
+        lines=(Line(warehouse=SUB),),
+        cfg=replace(ON, stock_warehouses=(MAIN,)),
+    ),
+    "usable warehouses: never another warehouse's stock instead": Case(
+        (_row(BEFORE, 40.0), _row(BEFORE, 7.0, warehouse=SUB)),
+        (7.0, BEFORE, "ok"),
+        lines=(Line(warehouse=SUB),),
+        cfg=replace(ON, stock_warehouses=(SUB,)),
+    ),
+    "usable warehouses: codes compared with upper(trim())": Case(
+        (_row(BEFORE, 7.0, warehouse=" t001 "),),
+        (7.0, BEFORE, "ok"),
+        lines=(Line(warehouse="T001"),),
+        cfg=replace(ON, stock_warehouses=("T001",)),
+    ),
+    "usable warehouses: the max age counts only usable rows": Case(
+        (_row(AS_OF - 20 * DAY, 40.0), _row(AS_OF - DAY, 7.0, warehouse=SUB)),
+        (*Unknown, "unknown_stale"),
+        cfg=replace(ON, stock_warehouses=(MAIN,)),
+    ),
+    "usable warehouses: none of the table usable = no table to read": Case(
+        (_row(BEFORE, 40.0),),
+        (*Unknown, "unknown_no_table"),
+        cfg=replace(ON, stock_warehouses=(DEPOT,)),
+    ),
 }
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("", ()), (" , ", ()), ("1", ("1",)), (" t001 ,1,1, ", ("1", "T001"))],
+)
+def test_parse_warehouses(text: str, expected: tuple[str, ...]) -> None:
+    assert parse_warehouses(text) == expected
 
 
 @pytest.mark.parametrize("case", CASES.values(), ids=CASES.keys())

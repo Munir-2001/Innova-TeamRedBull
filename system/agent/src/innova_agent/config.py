@@ -187,6 +187,13 @@ class Settings(BaseSettings):
         description="STOCK_MODE=on: read the stock_projection rows marked backfilled (before the "
         "reconstructed anchor; our estimate (backfilled)); 'off' skips them.",
     )
+    stock_warehouses: str = Field(
+        default="",
+        description="STOCK_MODE=on: the warehouses whose stock production can use, "
+        "comma-separated codes; empty (default) = every warehouse of stock_projection. A delayed "
+        "line delivered elsewhere reads no stock (unknown_other_warehouse). The evidence-based "
+        "list (warehouses with issues to production) is in docs/reference/decisions.md.",
+    )
     stock_max_age_basis: Literal["working", "calendar"] = Field(
         default="working",
         description="STOCK_MODE=on: STOCK_MAX_AGE_DAYS counts Italian working days (default) or "
