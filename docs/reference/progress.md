@@ -607,3 +607,9 @@ The whole-package engine and the daily replay give the same confusion table. Rec
 
 - Read: the engine's ship-date offset (+3 calendar days) makes arrivals worse than the supplier's date as written (actual earlier in 2/3 of ship-date events). On orders the engine pushes, the plan date is right more often than our pushed date (55 % vs 4 %): most hit orders finished on plan. Customer lines ship a median 6 days after any date we compute (no T2 in this package); our margin date beats the bare due date on mean error, not on exact matches.
 - Not done: the T2 table in this package (the margin date is the plain slack); per-supplier ship days.
+
+## Confirmations: why so many mismatches (29 Nov 2026, branch `fix/confirmation-mismatches`, from `dev`)
+- The 5 `check-v2` mismatch documents of the 27 Nov store (conf-v5 readings): 1 real difference (a smaller confirmed quantity), 2 reading errors (a position number read as the quantity; a quantity counted in thousands not converted), 4 check-rule mismatches (two ship dates on/before the requested date made "late" by the assumed 3 ship days; one order re-dated by Innova before the supplier confirmed; one descriptive "D" line turned into a wrong item + missing line). Decisions: `decisions.md`, 29 Nov.
+- `check-v3` on a copy of the store: mismatch 5 → 3 (all quantity: 1 real, 2 reading errors), checked "to check" 1 → 3, matched 1, not compared unchanged (8 to check, 29 not a confirmation). No LLM call.
+- conf-v6 grounding replayed on the stored readings (no LLM): 6 of 579 returned values not in the PDF text; it changes none of the 5 mismatches (both misread values are written in the PDF).
+- Tests: `test_confirmation_check.py` (+13 table rows), `test_confirmation_bridge.py` (+4, 2 updated to the new rules).

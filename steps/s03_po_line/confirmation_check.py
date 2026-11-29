@@ -8,7 +8,8 @@
 
 The LLM only extracts what the PDF and the email say; whether something matches is decided
 here, in plain code, so the same input always gives the same verdict. Rules:
-- lines are matched by item code (the Innova code first, then the supplier's code), then by
+- lines are matched by item code (the Innova code first, then the supplier's code, then a PO
+  item code written as one part of a code field, e.g. "123456789 / <PO item>"), then by
   quantity; one PO line confirmed as several deliveries is one pair and its quantities are summed;
   several PO lines of one item confirmed as ONE line are one pair too: compared with their sum,
   the earliest requested date, and a price only when every line has the same one;
@@ -18,6 +19,13 @@ here, in plain code, so the same input always gives the same verdict. Rules:
 - the delivery date is compared with the ORIGINAL requested date `d_original` (the stable date
   of the PO line, never the current due date); later is a mismatch, earlier a note; late by
   up to `date_tolerance_days` (default 0: off, Innova sets it) is a note, not a mismatch;
+  late only because of our own assumptions is `unknown`, never a mismatch: a ship date on or
+  before the requested date whose estimated arrival (ship + ship days) is later, or a date on
+  or before the requested date the confirmation itself quotes when that is later than
+  `d_original` (Innova re-dated the order before the supplier confirmed);
+- a PO line whose item is a one-letter placeholder ("D": a descriptive, free-text line) has no
+  code to compare: the only confirmation line left unmatched is paired with it when no coded
+  PO line is left; else it is `unknown` ("not compared"), never a missing line or a wrong item;
 - whether a printed price is gross or already net is read from the line amount, never
   assumed (`net_unit_price`); a discount with no line amount, or an amount that fits neither
   reading, is "not checked";
@@ -77,7 +85,9 @@ RULE_TEXT = (
     "The line amount tells whether a price is already net; a discount without a line amount is "
     "not checked. Blank or hidden quantities and prices are reported as not checked. A "
     "confirmation is matched only when quantity, price and date of every line were compared; "
-    "otherwise it is to check."
+    "otherwise it is to check. A date late only by our assumed transit time, or on time for a "
+    "later requested date the confirmation quotes, is to check. A descriptive PO line (item "
+    "'D') has no code to compare: it is to check, never a missing line."
 )
 _NOT_IN_PDF = "not in the PDF text"
 
@@ -117,6 +127,10 @@ class ConfirmationLine:
     # set by confirmation_verify and the bridge: fields cleared because they are not in the
     # PDF text (`quantity`, `unit_price`, `delivery_date`)
     unverified: tuple[str, ...] = ()
+    # set by the bridge: the date as written when it is a ship date (`delivery_date` is then its
+    # estimated arrival), and Innova's requested date as the confirmation quotes it
+    ship_date: dt.date | None = None
+    requested_date: dt.date | None = None
 
 
 @dataclass(frozen=True)
@@ -246,6 +260,16 @@ def norm_code(code: object) -> str:
 def base_code(code: object) -> str:
     """Also drop a revision suffix: 'AB-12/0' -> 'AB-12', 'X77_05' -> 'X77'."""
     return re.sub(r"[/_]\d{1,3}$", "", norm_code(code))
+
+
+def is_placeholder_item(item: object) -> bool:
+    """A one-letter item code: Innova's placeholder for a descriptive (free-text) PO line ("D",
+    about 15 % of the PO lines). It names no article, so no supplier code can be compared."""
+    code = norm_code(item)
+    return len(code) == 1 and code.isalpha()
+
+
+_CODE_PARTS = re.compile(r"[\s/,;|]+")
 
 
 def parse_date(value: object) -> dt.date | None:
@@ -421,7 +445,9 @@ def apply_email_updates(
 
 
 def _po_key_of(cl: ConfirmationLine, po_lines: Sequence[PoConfirmLine]) -> str | None:
-    """Which PO item a confirmation line refers to: Innova code first, then supplier code."""
+    """Which PO item a confirmation line refers to: Innova code first, then supplier code, then
+    a PO item code written as one part of either code field ("123456789 / <PO item>": the
+    supplier prints both codes in one column). Placeholder items never match a part."""
     po_items = {base_code(pl.item) for pl in po_lines}
     cust = base_code(cl.customer_item_code)
     if cust and cust in po_items:
@@ -431,6 +457,11 @@ def _po_key_of(cl: ConfirmationLine, po_lines: Sequence[PoConfirmLine]) -> str |
         for pl in po_lines:
             if base_code(pl.supplier_item_code) == supp:
                 return base_code(pl.item)
+    coded = {base_code(pl.item) for pl in po_lines if not is_placeholder_item(pl.item)}
+    for field_text in (cl.customer_item_code, cl.supplier_item_code):
+        for part in _CODE_PARTS.split(str(field_text or "")):
+            if part and base_code(part) in coded:
+                return base_code(part)
     return None
 
 
@@ -539,6 +570,35 @@ def check_confirmation(
         return _result(conf_lines, acc, text_verified)
 
     pairs, extra_idx, missing = _match(conf_lines, po_lines, cfg)
+    placeholders = [pl for pl in missing if is_placeholder_item(pl.item)]
+    missing = [pl for pl in missing if not is_placeholder_item(pl.item)]
+    # with no coded PO line left, the one unmatched confirmation line can only be the
+    # descriptive line (it has no code to match by)
+    if not missing and len(extra_idx) == 1 and len(placeholders) == 1:
+        pl = placeholders.pop()
+        pairs.append(_Pair(pl, extra_idx, False))
+        acc.notes.append(
+            f"PO line {pl.line_no} is a descriptive line (item {pl.item}): it was paired with the "
+            "only confirmation line not matched by code."
+        )
+        extra_idx = []
+    for pl in placeholders:
+        acc.checks.append(
+            Check(
+                f"{fmt_qty(pl.qty_ordered)} pcs {pl.item}",
+                f"PO line {pl.line_no}",
+                "Item",
+                pl.item,
+                "not compared",
+                "unknown",
+                "descriptive PO line",
+            )
+        )
+        acc.notes.append(
+            f"PO line {pl.line_no} is a descriptive line (item {pl.item}, no article code): "
+            "whether it is confirmed cannot be checked by code."
+        )
+        acc.complete = False
     for pair in pairs:
         _check_pair(pair, conf_lines, acc, cfg)
 
@@ -861,6 +921,23 @@ def _check_date(
             )
         )
         return
+    assumed = _late_by_assumption(cl, cdate, req) if days > 0 and not tolerated else None
+    if assumed is not None:
+        remark, note = assumed
+        acc.checks.append(
+            Check(
+                sub,
+                line_label,
+                "Delivery date",
+                fmt_date(req),
+                fmt_date(cdate) + src,
+                "unknown",
+                remark,
+                i,
+            )
+        )
+        acc.notes.append(f"{line_label}: {note}")
+        return
     acc.checks.append(
         Check(
             sub,
@@ -899,6 +976,34 @@ def _check_date(
         acc.notes.append(f"{line_label} is confirmed {-days} days earlier than requested.")
     if not split:
         acc.dated.append((req, cdate, pl.line_no))
+
+
+def _late_by_assumption(
+    cl: ConfirmationLine, cdate: dt.date, req: dt.date
+) -> tuple[str, str] | None:
+    """(remark, note) when a date later than `d_original` is late only by what we assume, not
+    by what the supplier wrote; None when it is a real slip. Not for a date from the email."""
+    if any(f == "delivery_date" for f, _ in cl.pdf_values):
+        return None
+    quoted = cl.requested_date if cl.requested_date and cl.requested_date > req else None
+    if quoted is not None and cdate <= quoted:
+        return (
+            "on time for the requested date on the confirmation",
+            f"confirmed for {fmt_date(cdate)}, on time for the requested date the confirmation "
+            f"quotes ({fmt_date(quoted)}), {(quoted - req).days} days after the PO's original "
+            f"date {fmt_date(req)}: the order was probably re-dated; check the date with the "
+            "buyer.",
+        )
+    limit = quoted or req
+    if cl.ship_date is not None and cl.ship_date <= limit:
+        return (
+            "shipped by the requested date; arrival estimated",
+            f"the supplier ships on {fmt_date(cl.ship_date)}, by the requested date "
+            f"{fmt_date(limit)}; the arrival {fmt_date(cdate)} is our estimate (ship date + "
+            "transit days), so it is late only by the assumed transit time: check the delivery "
+            "terms.",
+        )
+    return None
 
 
 def _detect_wrong_item(

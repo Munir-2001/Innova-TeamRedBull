@@ -30,6 +30,9 @@ PO = (
 )
 A = ConfirmationLine("KA-100", "S-77", "valve", 100, 2.00, None, D1)
 B = ConfirmationLine("KB-200", "", "gasket", 50, 10.00, 10.0, D2, line_amount=450.0)
+# a descriptive PO line: Innova's placeholder item, no article code
+DESC = PoConfirmLine(10, "D", 1, 50.00, None, D1)
+SETUP = ConfirmationLine("", "S-88", "tooling set-up", 1, 50.00, None, D1)
 
 
 def _with(line: ConfirmationLine, **kw: object) -> ConfirmationLine:
@@ -211,6 +214,119 @@ CASES = [
         "could not be matched",
     ),
     ("po_not_found", [A, B], None, [], "mismatch", ["po_not_found"], None),
+    # a PO item code printed inside a code field ("<supplier code> / <PO item>")
+    (
+        "po_item_inside_supplier_code",
+        [_with(A, customer_item_code="", supplier_item_code="S-55 / KA-100"), B],
+        PO,
+        [],
+        "matched",
+        [],
+        None,
+    ),
+    (
+        "po_item_as_supplier_code",
+        [_with(A, customer_item_code="", supplier_item_code="ka-100"), B],
+        PO,
+        [],
+        "matched",
+        [],
+        None,
+    ),
+    # descriptive PO lines (placeholder item "D")
+    (
+        "descriptive_line_not_confirmed",
+        [A],
+        (PO[0], DESC),
+        [],
+        "to_check",
+        [],
+        "descriptive line",
+    ),
+    (
+        "descriptive_line_paired_with_the_only_unmatched_line",
+        [A, SETUP],
+        (PO[0], DESC),
+        [],
+        "matched",
+        [],
+        "paired with the only",
+    ),
+    (
+        "descriptive_line_paired_and_compared",
+        [A, _with(SETUP, unit_price=60.0)],
+        (PO[0], DESC),
+        [],
+        "mismatch",
+        ["price"],
+        None,
+    ),
+    # a coded PO line is left: the unmatched line is not given to the descriptive line, and the
+    # descriptive line (same quantity as the unmatched line) is never a wrong item
+    (
+        "descriptive_line_never_wrong_item",
+        [A, ConfirmationLine("KZ-999", "S-99", "spare", 1, 50.0, None, D1)],
+        (*PO, DESC),
+        [],
+        "mismatch",
+        ["extra_line", "missing_line"],
+        "descriptive line",
+    ),
+    # dates late only by our assumptions
+    (
+        "ship_on_requested_date_arrival_estimated_later",
+        [_with(A, ship_date=D1, delivery_date=date(2026, 3, 5)), B],
+        PO,
+        [],
+        "to_check",
+        [],
+        "assumed transit time",
+    ),
+    (
+        "ship_after_requested_date_is_late",
+        [_with(A, ship_date=date(2026, 3, 3), delivery_date=date(2026, 3, 6)), B],
+        PO,
+        [],
+        "mismatch",
+        ["date"],
+        None,
+    ),
+    (
+        "on_time_for_a_later_requested_date_quoted",
+        [_with(A, delivery_date=date(2026, 3, 20), requested_date=date(2026, 3, 25)), B],
+        PO,
+        [],
+        "to_check",
+        [],
+        "probably re-dated",
+    ),
+    (
+        "late_for_the_quoted_requested_date_too",
+        [_with(A, delivery_date=date(2026, 3, 30), requested_date=date(2026, 3, 25)), B],
+        PO,
+        [],
+        "mismatch",
+        ["date"],
+        None,
+    ),
+    (
+        "quoted_requested_date_not_later_is_ignored",
+        [_with(A, delivery_date=date(2026, 3, 5), requested_date=D1), B],
+        PO,
+        [],
+        "mismatch",
+        ["date"],
+        None,
+    ),
+    (
+        "ship_date_does_not_excuse_an_email_date",
+        [_with(A, ship_date=D1, delivery_date=date(2026, 3, 5)), B],
+        PO,
+        [EmailUpdate("delivery_date", "2026-03-30", "KA-100", 100, "quote-5")],
+        "mismatch",
+        ["date"],
+        None,
+    ),
 ]
 
 

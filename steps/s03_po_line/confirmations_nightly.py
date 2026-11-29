@@ -53,7 +53,7 @@ from steps.shared.engine.schema import EngineConfig
 
 # Bump when the check's or the bridge's rules change: the next night checks every reading again
 # under the new version, and the rows of the old one stay (insert-only).
-CHECK_VERSION = "check-v2"
+CHECK_VERSION = "check-v3"
 CONFIRMATION_EVENT = "order_confirmation"  # the v3 reading's event type of a confirmation email
 # The check's mismatch kinds -> the field the Confirmations list names.
 FIELD_OF_KIND = {
