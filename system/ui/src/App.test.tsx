@@ -1,9 +1,10 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import { ApiError, api } from "./api/client";
+import type { EventCard } from "./api/engine";
 import { loadNavCollapsed, saveNavCollapsed } from "./api/prefs";
 import { session } from "./api/session";
 import { makeCard, makeDecided, makeEvents, makeMe } from "./test/fixtures";
@@ -177,6 +178,26 @@ describe("the shell", () => {
     await userEvent.click(screen.getByRole("button", { name: "Riprova" }));
     expect(await screen.findByLabelText("Day")).toBeInTheDocument();
     expect(mocked.me).toHaveBeenCalledTimes(2);
+  });
+
+  it("the day picker moves from a day of predicted items only to a day that mixes in announced ones (their model fields null)", async () => {
+    // the shape of the day that went blank: predicted cards carry p_late / slip / reasons, the
+    // announced ones (delay emails) carry null for all three
+    const predicted = (n: number) => makeCard(n, { key: `predicted-${n}`, source: "predicted", estimated: true, p_late: 0.8, ...{ expected_slip_days: 9, top_reasons: ["r1"] } });
+    const announced = (n: number) => makeCard(n, { p_late: null, ...{ expected_slip_days: null, top_reasons: null } });
+    const days: Record<string, EventCard[]> = { "2025-12-02": [predicted(1), predicted(2)], "2025-12-03": [announced(3), predicted(4), announced(5)] };
+    window.location.hash = "#/?as_of=2025-12-02";
+    mocked.me.mockResolvedValue(makeMe({ max_as_of: "2025-12-31" }));
+    mocked.events.mockImplementation(async (asOf: string) => ({ ...makeEvents(days[asOf]), as_of: asOf }));
+    mocked.dayDecisions.mockResolvedValue(makeDecided());
+    mocked.arrivals.mockResolvedValue({ as_of: "2025-12-03", available: false, items: [] });
+    render(<App />);
+    await waitFor(() => expect(document.querySelectorAll("a[data-row]")).toHaveLength(2));
+    fireEvent.change(screen.getByLabelText("Day"), { target: { value: "2025-12-03" } });
+    await waitFor(() => expect(document.querySelectorAll("a[data-row]")).toHaveLength(3));
+    expect(window.location.hash).toBe("#/?as_of=2025-12-03");
+    expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
+    expect(screen.queryByTestId("page-error")).toBeNull();
   });
 
   describe("the collapsible navigation", () => {
