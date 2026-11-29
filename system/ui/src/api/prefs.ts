@@ -1,12 +1,12 @@
 /**
- * The viewer's display choices of Iadi's top bar (theme, text size), kept in this browser. Only
- * these two keys and these values are ever written: no API data goes into browser storage (the
- * lint forbids storage everywhere else). Storage may be blocked: then the defaults apply.
+ * The viewer's display choices (theme, text size, a collapsed navigation), kept in this browser.
+ * Only these three keys and these values are ever written: no API data goes into browser storage
+ * (the lint forbids storage everywhere else). Storage may be blocked: then the defaults apply.
  */
 export const ZOOMS = [1, 1.1, 1.25, 1.4, 1.5] as const;
 export type Theme = "light" | "dark";
 
-const KEYS = { theme: "innova-theme", zoom: "innova-zoom" } as const;
+const KEYS = { theme: "innova-theme", zoom: "innova-zoom", nav: "innova-nav" } as const;
 
 function read(key: string): string | null {
   try {
@@ -39,4 +39,13 @@ export function loadZoom(): number {
 
 export function saveZoom(zoom: number): void {
   if ((ZOOMS as readonly number[]).includes(zoom)) write(KEYS.zoom, String(zoom));
+}
+
+/** The navigation collapsed to its icon rail (wide screens; phones always start with it hidden). */
+export function loadNavCollapsed(): boolean {
+  return read(KEYS.nav) === "collapsed";
+}
+
+export function saveNavCollapsed(collapsed: boolean): void {
+  write(KEYS.nav, collapsed ? "collapsed" : "expanded");
 }

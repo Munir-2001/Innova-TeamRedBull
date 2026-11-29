@@ -37,7 +37,7 @@ export default defineConfig([
     },
   },
   {
-    // the viewer's theme and text size only (src/api/prefs.ts writes two fixed keys, no API data)
+    // the viewer's theme, text size and collapsed navigation only (src/api/prefs.ts writes three fixed keys, no API data)
     files: ["src/api/prefs.ts"],
     rules: { "no-restricted-properties": "off" },
   },

@@ -64,7 +64,7 @@ her pages ── her client (src/api/client.ts: listCases, getRisk, listSupplier
 - **"Our estimate"** on every computed date and number of the case, always; on a card when the engine says so.
 - **"Check the link by hand"** on a card and in the case when the email → PO link is not high confidence; then no draft.
 - **Stock**: the API's localised trace line as given. No note = no line (never 0).
-- **No real value outside the page**: no `console.*`, no snapshot tests; browser storage only in `src/api/prefs.ts` for the viewer's theme and text size (two fixed keys, never API data). Tests use hand-written objects in `src/test/fixtures.ts` (invented codes); page tests run the real adapter over mocked routes (`src/test/mockClient.ts`).
+- **No real value outside the page**: no `console.*`, no snapshot tests; browser storage only in `src/api/prefs.ts` for the viewer's theme, text size and collapsed navigation (three fixed keys, never API data). Tests use hand-written objects in `src/test/fixtures.ts` (invented codes); page tests run the real adapter over mocked routes (`src/test/mockClient.ts`).
 - Italian by default; the language is the web app's cookie (`innova_lang`). Dates without times. Text size (100–150 %) and dark mode from her top bar.
 
 ## Start the live setup (this machine)
@@ -85,7 +85,7 @@ The band shows while the API has `SIM_ROOT` and `SIM_ID`; see the 20 Nov notes i
 | `src/pages/RiskPage.tsx`, `SuppliersPage.tsx`, `Customers.tsx`, `Settings.tsx` | the other screens |
 | `src/components/` | her Impact tree and tables, Urgency, ConfirmDialog, SupplierDrawer, the heron Assistant (+ `AssistantAnswer.tsx`) and avatars |
 | `src/api/client.ts`, `adapt.ts`, `engine.ts`, `types.ts` | the calls, the adapter, the engine's and her types |
-| `src/api/useLoad.ts`, `session.ts`, `prefs.ts` | one request per key; login / mail / clipboard; theme and text size |
+| `src/api/useLoad.ts`, `session.ts`, `prefs.ts` | one request per key; login / mail / clipboard; theme, text size, collapsed navigation |
 | `src/route.ts`, `format.ts`, `labels.ts`, `i18n.ts`, `lib/text.ts` | hash routes, dates and numbers, the engine-side labels (it / en), her labels, her text helpers |
 | `src/ui/` | her icons; source / by-hand marks; loading, error and estimate marks; the simulation band |
 | `src/index.css`, `src/styles/` | her stylesheets unchanged, then `engine.css` (focus, reduced motion, contrast, marks, the parts she has no rule for) |

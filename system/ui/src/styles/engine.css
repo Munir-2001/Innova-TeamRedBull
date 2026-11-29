@@ -682,8 +682,19 @@ ul.impact-cascade {
   background: #b8483e;
   border-radius: 10px;
 }
+/* the icon rail keeps the count, as a small badge on the icon's corner */
+.nav-closed .sidebar nav a {
+  position: relative;
+}
 .nav-closed .sidebar nav a em {
-  display: none;
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  margin: 0;
+  font-size: 8px;
 }
 .theme-dark .sidebar nav a {
   color: #b9c6c1;
