@@ -331,8 +331,8 @@ _DEMO_FIXED: dict[str, Localized] = {
         en="Predicted late before any email (our estimate)",
     ),
     "accept": Localized(
-        it="Accetta: il ritardo non colpisce alcun fabbisogno",
-        en="Accept: the delay hits no demand",
+        it="Nessun impatto rilevato: il ritardo non colpisce alcun fabbisogno (da monitorare)",
+        en="No impact found: the delay hits no demand (keep monitoring)",
     ),
 }
 

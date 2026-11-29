@@ -10,7 +10,12 @@ then as-built. Truth columns (`t_*`) are outputs for the backtest, never inputs.
 
 import duckdb
 
-from steps.s06_production_orders.demand import need_date_sql
+from steps.s06_production_orders.demand import (
+    moved_join,
+    mrp_need_sql,
+    need_date_sql,
+    plan_end_sql,
+)
 from steps.shared.engine.schema import EngineConfig
 from steps.shared.engine.sql import _eq, _prod13, _same
 
@@ -47,38 +52,46 @@ def _climb(con: duckdb.DuckDBPyConnection, cfg: EngineConfig) -> None:
     con.execute("CREATE OR REPLACE TEMP TABLE dem AS SELECT *, NULL::VARCHAR AS path FROM dem1")
     before, after = int(cfg.parent_window_before), int(cfg.parent_window_after)
     need = need_date_sql("h2", cfg)
+    early, late = need_date_sql("h2", cfg, "earliest"), need_date_sql("h2", cfg, "latest")
+    child_end = plan_end_sql("h", cfg)
     for lvl in range(2, int(cfg.levels) + 1):
         con.execute(f"""
             INSERT INTO dem
             SELECT d.event_id, {lvl}, h.item, c.a, c.s, c.n, sum(c.qty_required),
                    min({need}),
                    bool_or(c.d_first_issue IS NOT NULL AND c.d_first_issue <= e.as_of),
-                   min(c.d_needed), coalesce(d.path || '>', '') || h.item
+                   min(c.d_needed), min({early}), min({late}), max(h2.plan_lines)::INT,
+                   min({mrp_need_sql("h2")}), coalesce(d.path || '>', '') || h.item
             FROM dem d
             JOIN events e USING (event_id)
             JOIN po_head h ON {_eq("h.a=d.pa", "h.s=d.ps", "h.n=d.pn")}
+            {moved_join("h")}
             JOIN production_components c ON {_eq("c.component=h.item")}
             JOIN po_head h2 ON {_same("h2", "c")}
+            {moved_join("h2")}
             WHERE d.level = {lvl - 1}
               AND NOT EXISTS (SELECT 1 FROM prod_to_customer t WHERE {_same("t", "h")})
               AND NOT EXISTS (SELECT 1 FROM peg WHERE peg.prod13 = {_prod13("h.a", "h.n")}
                               AND peg.exp_first <= e.as_of)
               AND h2.d_order <= e.as_of AND (h2.t_completed IS NULL OR h2.t_completed > e.as_of)
               AND (c.d_issued IS NULL OR c.d_issued > e.as_of)
-              AND {need} BETWEEN coalesce(h.d_plan_end, d.need_date) - {before}
-                                        AND coalesce(h.d_plan_end, d.need_date) + {after}
+              AND {need} BETWEEN coalesce({child_end}, d.need_date) - {before}
+                                        AND coalesce({child_end}, d.need_date) + {after}
             GROUP BY ALL""")  # noqa: S608
 
 
 # Step 7 · Customer orders:
-def _prod_links(con: duckdb.DuckDBPyConnection) -> None:
+def _prod_links(con: duckdb.DuckDBPyConnection, cfg: EngineConfig | None = None) -> None:
+    # post-parity: with NEED_DATE_MOVES=on the planned completion is the moved one (`po_moved`)
+    plan_end = plan_end_sql("h", cfg or EngineConfig())
     con.execute(f"""
         CREATE OR REPLACE TEMP TABLE prod_links AS
         WITH d AS (SELECT d.*, h.r AS pr, h.item AS prod_item, h.prod_code, h.d_order AS p_order,
-                          h.d_plan_start, h.d_plan_end, h.subcontracted, h.qty AS prod_qty,
-                          h.t_completed, e.as_of
+                          h.d_plan_start, {plan_end} AS d_plan_end, h.subcontracted,
+                          h.qty AS prod_qty, h.t_completed, e.as_of
                    FROM dem d JOIN events e USING (event_id)
-                   JOIN po_head h ON {_eq("h.a=d.pa", "h.s=d.ps", "h.n=d.pn")}),
+                   JOIN po_head h ON {_eq("h.a=d.pa", "h.s=d.ps", "h.n=d.pn")}
+                   {moved_join("h")}),
         m AS (SELECT d.event_id, d.pa, d.ps, d.pn, d.level, cl.ca, cl.cs, cl.cn, cl.cr
               FROM d JOIN peg ON peg.prod13 = {_prod13("d.pa", "d.pn")} AND peg.exp_first <= d.as_of
               JOIN cl ON cl.ccode = peg.corder),
@@ -118,15 +131,19 @@ def _links(con: duckdb.DuckDBPyConnection) -> None:
                -- truth for the backtest only (never used as input)
                x.t_completed AS t_prod_completed, cl.t_shipped AS t_customer_shipped,
                (x.need_date < e.new_date) AS need_before_new_date,
-               cl.cvalue AS customer_line_value
+               cl.cvalue AS customer_line_value,
+               x.need_date_earliest, x.need_date_latest, x.plan_lines, x.mrp_need_date
         FROM (SELECT event_id, level, need_item, demand_source, pa, ps, pn, pr, prod_code,
                      prod_item, prod_qty, p_order, d_plan_start, d_plan_end, subcontracted,
                      qty_needed, need_date, need_date_final, partly_issued, path, t_completed,
-                     ca, cn, cr, customer_link_source, mrp_agrees_as_built, both_links
+                     ca, cn, cr, customer_link_source, mrp_agrees_as_built, both_links,
+                     need_date_earliest, need_date_latest, plan_lines, mrp_need_date
               FROM prod_links
               UNION ALL BY NAME
               SELECT event_id, level, need_item, demand_source, ca, cn, cr, qty_needed, need_date,
-                     'bom' AS customer_link_source FROM bom_links) x
+                     'bom' AS customer_link_source, need_date AS need_date_earliest,
+                     need_date AS need_date_latest, NULL::INT AS plan_lines,
+                     NULL::DATE AS mrp_need_date FROM bom_links) x
         JOIN events e USING (event_id)
         LEFT JOIN cl ON {_eq("cl.ca=x.ca", "cl.cn=x.cn", "cl.cr=x.cr")}""")  # noqa: S608
     # A customer line already shipped on as_of is not hurt any more (known at as_of, so not a

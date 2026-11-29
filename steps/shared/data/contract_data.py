@@ -72,8 +72,9 @@ MEMO_SIZE = 64
 """Entries kept per memo of pseudo-event engine tables and risk lists (LRU)."""
 
 EngineTables = tuple[list[Row], dict[int, list[Row]], dict[int, list[Arrival]]]
-EventTables = tuple[list[Row], list[Arrival], StockReading | None]
-"""One event's links, other supply and stock reading (the memo per package event)."""
+EventTables = tuple[list[Row], list[Arrival], StockReading | None, list[Arrival]]
+"""One event's links, other supply, stock reading and the other supply from the delayed line's
+supplier (the memo per package event)."""
 
 
 @dataclass
@@ -85,6 +86,8 @@ class _Engine:
     links: dict[int, list[Row]] = field(default_factory=lambda: defaultdict(list))
     other: dict[int, list[Arrival]] = field(default_factory=lambda: defaultdict(list))
     stock: dict[int, StockReading] = field(default_factory=dict)  # empty with STOCK_MODE=off
+    # the part of `other` from the delayed line's supplier (`EngineConfig.sibling_supply`)
+    siblings: dict[int, list[Arrival]] = field(default_factory=lambda: defaultdict(list))
 
 
 class ContractData:
@@ -97,7 +100,8 @@ class ContractData:
         # ship days from WORKDAYS (default off), the stock from STOCK_MODE (default on, with
         # STOCK_OVERLAP, STOCK_ITEM, STOCK_BACKFILL), and the
         # planner-case rules (25 Nov 2026): PAST_DUE_DEMAND (default separate), OVERDUE_SUPPLY
-        # (default at_as_of), NEED_DATE_BASIS (default completion_minus_1)
+        # (default at_as_of), NEED_DATE_BASIS (default completion_minus_1); the need dates
+        # (29 Nov 2026): NEED_DATE_MOVES (default off), NEED_DATE_LINES (default latest)
         settings = get_settings()
         self._cfg = cfg or EngineConfig(
             margin_t2=settings.margin_t2,
@@ -113,6 +117,9 @@ class ContractData:
             past_due_demand=settings.past_due_demand,
             overdue_supply=settings.overdue_supply,
             need_date_basis=settings.need_date_basis,
+            need_date_moves=settings.need_date_moves,
+            need_date_lines=settings.need_date_lines,
+            sibling_supply=settings.sibling_supply,
             ship_days_by_supplier=parse_ship_days(settings.ship_days_by_supplier),
         )
         self._fast = fast
@@ -213,6 +220,7 @@ class ContractData:
             events,
             flag_partly_received=self._cfg.stock_mode == "on",
             max_overdue_days=self._cfg.overdue_supply_max_days,
+            flag_same_supplier=True,
         )
         built = _Engine(events=events.to_pylist())
         built.by_id = {int(e["event_id"]): e for e in built.events}
@@ -224,6 +232,8 @@ class ContractData:
             # STOCK_OVERLAP=net with the stock known: a partly received line leaves the supply
             if row["arr"] is not None and kept_supply([row], built.stock.get(event_id)):
                 built.other[event_id].append((row["arr"], float(row["qty"])))
+                if row.get("same_supplier"):
+                    built.siblings[event_id].append((row["arr"], float(row["qty"])))
         return built
 
     def _stock_readings(self, events: pa.Table) -> dict[int, StockReading]:
@@ -259,19 +269,22 @@ class ContractData:
                     fresh.links.get(event_id, []),
                     fresh.other.get(event_id, []),
                     fresh.stock.get(event_id),
+                    fresh.siblings.get(event_id, []),
                 )
         self._by_event = {key: self._by_event[key] for key in keys}  # drop rows that are gone
         built = _Engine(events=rows)
         built.by_id = {int(e["event_id"]): e for e in rows}
         for row, key in zip(rows, keys, strict=True):
             event_id = int(row["event_id"])
-            links, other, stock = self._by_event[key]
+            links, other, stock, siblings = self._by_event[key]
             if links:
                 built.links[event_id] = links
             if other:
                 built.other[event_id] = other
             if stock is not None:
                 built.stock[event_id] = stock
+            if siblings:
+                built.siblings[event_id] = siblings
         return built
 
     def reload_delay_events(self) -> None:
@@ -319,6 +332,10 @@ class ContractData:
     # Step 5 · Stock and other supply:
     def other_supply(self, event_id: int) -> list[Arrival]:
         return list(self._built().other.get(int(event_id), []))
+
+    # Step 5 · Stock and other supply:
+    def sibling_supply(self, event_id: int) -> list[Arrival]:
+        return list(self._built().siblings.get(int(event_id), []))
 
     # Step 5 · Stock and other supply:
     def stock_supply(self, event_id: int) -> StockReading | None:

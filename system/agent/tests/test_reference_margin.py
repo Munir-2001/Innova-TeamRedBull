@@ -164,13 +164,16 @@ def test_no_customer_link_carries_no_t2() -> None:
 
 def test_output_has_the_post_parity_columns_last() -> None:
     names = [c for c, _ in IMPACT_LINK_COLUMNS]
-    assert names[-6:] == [
+    assert names[-9:] == [
         "t2_days",
         "t2_source",
         "delay_working_days",
         "slack_working_days",
         "customer_line_value",
         "already_short",  # PAST_DUE_DEMAND=separate (25 Nov 2026)
+        "need_date_earliest",  # need dates (29 Nov 2026)
+        "need_date_latest",
+        "mrp_need_date",
     ]
     row, _ = _one("median")
     assert list(row) == names

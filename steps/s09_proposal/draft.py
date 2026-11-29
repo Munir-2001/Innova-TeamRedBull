@@ -1,5 +1,6 @@
 # Step 9 · Proposal: the draft to the supplier for the proposed action (chase, ask_partial,
-#   chase_and_reconfirm_customers), in Italian or English, from the facts the tools computed.
+#   chase_and_reconfirm_customers, and "no impact found" = the engine's `accept`), in Italian or
+#   English, from the facts the tools computed.
 # Input -> output: proposal + event + impact -> (subject, body) of the template.
 # Called by: the draft_supplier_email tool (which adds the rewording, the checks and the refusals).
 """Supplier draft templates. Draft only: nothing is sent, and no name appears: the supplier is
@@ -10,6 +11,11 @@ Facts, all from tool outputs: PO number and line, item, quantity, original date,
 customer order lines hit, and our requested date = the earliest need date of a hit level-1 demand,
 when it lies after the email date and before the new arrival (else the supplier is asked for the
 earliest possible date). Dates are dd/mm/yyyy in both languages.
+
+Innova never accepts a delay (owner, relaying Innova, 28-29 Nov 2026): when the engine finds no
+impact (`accept`), the draft acknowledges the email, asks the supplier to confirm the new date in
+writing and to keep, or bring forward, the original date if at all possible. No template says the
+new date is accepted.
 """
 
 from collections.abc import Sequence
@@ -21,6 +27,7 @@ from steps.shared.display import PoLineKey, fmt_num, order_code
 
 Language = Literal["it", "en"]
 REFUSE_ACCEPT = "accept: nothing to send"
+"""Kept for older readers of the refusal reason; since 29 Nov 2026 an `accept` is drafted."""
 NOT_GIVEN = "n/d"
 
 
@@ -82,6 +89,8 @@ _SUBJECT: dict[tuple[Language, str], str] = {
     ("en", "chase_and_reconfirm_customers"): "Order {code}: the delay affects our customers",
     ("it", "ask_partial"): "Ordine {code}: richiesta di consegna parziale",
     ("en", "ask_partial"): "Order {code}: request for a partial delivery",
+    ("it", "accept"): "Ordine {code}: richiesta di conferma scritta della data di consegna",
+    ("en", "accept"): "Order {code}: please confirm the delivery date in writing",
 }
 _GREETING = {"it": "Gentile fornitore,\n", "en": "Dear supplier,\n"}
 _LINE = {
@@ -129,6 +138,11 @@ _ASK: dict[tuple[Language, str, bool], str] = {
     "and the rest as soon as possible.\n",
     ("en", "ask_partial", False): "Please send a partial quantity of {partial_qty} right away, "
     "and the rest as soon as possible.\n",
+    ("it", "accept", True): "Abbiamo ricevuto la vostra comunicazione. Vi chiediamo di confermarci "
+    "per iscritto la data di consegna e di mantenere, o anticipare, la data originale del "
+    "{original} se possibile.\n",
+    ("en", "accept", True): "We have received your message. Please confirm the delivery date in "
+    "writing and keep, or bring forward, the original date of {original} if at all possible.\n",
 }
 _CLOSING = {
     "it": "Restiamo in attesa di un vostro riscontro.\nCordiali saluti\nUfficio Acquisti Innova",
@@ -197,10 +211,9 @@ def render(
     language: Language,
     impact: _Impact | None = None,
 ) -> tuple[str, str]:
-    """(subject, body) of the action's template in `language` (an `accept` has none)."""
+    """(subject, body) of the action's template in `language`; an `accept` (no impact found)
+    asks for the date in writing and the original date kept, never accepts the delay."""
     action = proposal.action
-    if action == "accept":
-        raise ValueError(REFUSE_ACCEPT)
     facts = _facts(proposal, event, impact)
     predicted = event.event_type == PREDICTED_EVENT_TYPE
     dates = (_DATES_PREDICTED if predicted else _DATES_ANNOUNCED)[language]
@@ -210,6 +223,7 @@ def render(
         "chase": facts["requested"] != NOT_GIVEN,
         "chase_and_reconfirm_customers": facts["requested"] != NOT_GIVEN,
         "ask_partial": facts["partial_by"] != NOT_GIVEN,
+        "accept": True,
     }[action]
     body = (
         _GREETING[language]

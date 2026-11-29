@@ -102,6 +102,7 @@ def run_reference(
             events,
             flag_partly_received=cfg.stock_mode == "on",
             max_overdue_days=cfg.overdue_supply_max_days,
+            flag_same_supplier=True,
         )
         checks = tuple(link_checks(con, events, links))
         history = _reslip_history(con) if cfg.arrival == "risk" else None
@@ -177,14 +178,16 @@ def _impact_all(
         if history is not None:
             slip = reslip(history, event["po_supplier"], event["as_of"])
         reading = stock.get(event_id) if stock is not None else None
+        kept = kept_supply(other_by.get(event_id, []), reading)
         out_links, out_event = impact_event(
             event,
             links_by.get(event_id, []),
-            _arrivals(kept_supply(other_by.get(event_id, []), reading)),
+            _arrivals(kept),
             cfg,
             slip,
             margin,
             reading,
+            _arrivals(r for r in kept if r.get("same_supplier")),
         )
         link_rows.extend(out_links)
         event_rows.append(out_event)

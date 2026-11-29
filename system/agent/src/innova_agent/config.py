@@ -166,6 +166,24 @@ class Settings(BaseSettings):
         "'production_start' = the planned start at creation (needs "
         "production_orders.d_plan_start_original, not exported yet).",
     )
+    need_date_moves: Literal["off", "on"] = Field(
+        default="off",
+        description="'on' = a production order's planned completion follows the latest Cyberplan "
+        "move message (mrp_moves) exported on or before as_of; 'off' (default) = d_original only, "
+        "the moves feed only the mrp_moved uncertainty flag (measured 29 Nov 2026).",
+    )
+    sibling_supply: Literal["as_planned", "with_delay"] = Field(
+        default="with_delay",
+        description="Other open PO lines of the item from the delayed line's supplier, due before "
+        "its new arrival: 'with_delay' (default since 29 Nov 2026, measured) = they arrive with "
+        "the late line; 'as_planned' = on their own date, as the reference.",
+    )
+    need_date_lines: Literal["latest", "earliest"] = Field(
+        default="earliest",
+        description="Component need date of a several-line production order: its 'earliest' line "
+        "(default since 29 Nov 2026, measured: the line is unknown) or its 'latest' (the "
+        "reference). The planned completion stays the latest line.",
+    )
     ship_days_by_supplier: str = Field(
         default="",
         description="Ship days per supplier account, 'account:days,account:days' (ship date -> "

@@ -31,7 +31,7 @@ from innova_agent.tools.models import (
     ImpactOutput,
     ProposeActionOutput,
 )
-from steps.s09_proposal.draft import REFUSE_ACCEPT, po_number, render
+from steps.s09_proposal.draft import po_number, render
 
 SOURCES: tuple[str, ...] = ()
 REFUSE_CONFIDENCE = "link confidence medium: link by hand"
@@ -69,8 +69,6 @@ def _refused(inp: DraftSupplierEmailInput, reason: str) -> DraftSupplierEmailOut
 def run(ctx: ToolContext, inp: DraftSupplierEmailInput) -> DraftSupplierEmailOutput:
     if inp.event.match_confidence != "high":
         return _refused(inp, REFUSE_CONFIDENCE)
-    if inp.proposal.action == "accept":
-        return _refused(inp, REFUSE_ACCEPT)
     subject, body = render(inp.proposal, inp.event, inp.language, inp.impact)
     text, source, fallback = body, "template", None
     try:

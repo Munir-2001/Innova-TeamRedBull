@@ -73,7 +73,7 @@ No SQL in this step's code: it works on rows already loaded by the shared code.
 | Function | Lives in | What it does here |
 |---|---|---|
 | [`events.py` → `events`](../../system/agent/src/innova_agent/api/events.py#L337-L362) | `system/agent/src/innova_agent/api` | API /ui/events: the day's cards for one as_of, filtered by source. |
-| [`FollowUpPage.tsx` → `FollowUpPage`](../../system/ui/src/pages/FollowUpPage.tsx#L38-L238) | `system/ui/src/pages` | Supplier follow-up (system/ui, Iadi's page): the day's items in the engine's priority order, in her to do / waiting / resolved tabs taken from the decision log. |
+| [`FollowUpPage.tsx` → `FollowUpPage`](../../system/ui/src/pages/FollowUpPage.tsx#L39-L240) | `system/ui/src/pages` | Supplier follow-up (system/ui, Iadi's page): the day's items in the engine's priority order, in her to do / waiting / resolved tabs taken from the decision log. |
 | [`answer.py` → `answer`](../../system/agent/src/innova_agent/assistant/answer.py#L219-L247) | `system/agent/src/innova_agent/assistant` | Assistant: rule-based answers to why, what if and which customers, every number from a tool. |
 | [`CaseExtras.tsx` → `DecisionBox`](../../system/ui/src/pages/CaseExtras.tsx#L343-L396) | `system/ui/src/pages` | Decision box on the opened case (system/ui): accept, edit or reject the proposal. |
 | [`events.py` → `event_decision`](../../system/agent/src/innova_agent/api/events.py#L486-L527) | `system/agent/src/innova_agent/api` | The decision goes through log_decision to one append-only audit_log row; nothing is sent. |
@@ -108,9 +108,9 @@ make test-e2e
 - [`test_assistant.py::test_why_states_urgency_action_and_numbers_from_the_tools`](../../system/agent/tests/test_assistant.py#L260-L277)
 - [`ui.spec.ts`](../../system/web/e2e/ui.spec.ts) (an event opens with its impact tree and no draft call; accept adds one decision row by the signed-in user)
 - [`test_api_events.py::test_decision_writes_one_audit_row`](../../system/agent/tests/test_api_events.py#L318-L356)
-- [`test_tools_draft_log.py::test_log_decision_writes_one_audit_row`](../../system/agent/tests/test_tools_draft_log.py#L247-L271)
+- [`test_tools_draft_log.py::test_log_decision_writes_one_audit_row`](../../system/agent/tests/test_tools_draft_log.py#L249-L273)
 - [`test_users_audit.py::test_audit_log_is_append_only`](../../system/agent/tests/test_users_audit.py#L76-L92)
-- [`test_supplier_drafts.py::test_api_draft_use_writes_one_audit_row`](../../system/agent/tests/test_supplier_drafts.py#L388-L425)
+- [`test_supplier_drafts.py::test_api_draft_use_writes_one_audit_row`](../../system/agent/tests/test_supplier_drafts.py#L391-L428)
 - [`test_exports.py`](../../system/agent/tests/test_exports.py)
 <!-- tests:end -->
 
@@ -132,13 +132,13 @@ make test-e2e
 | # | What happens | Function | Test | Silver script |
 |---|---|---|---|---|
 | 1 | API /ui/events: the day's cards for one as_of, filtered by source. | [`events.py` → `events`](../../system/agent/src/innova_agent/api/events.py#L337-L362) | [`test_api_events.py::test_cards_equal_the_daily_run`](../../system/agent/tests/test_api_events.py#L193-L205) | — |
-| 2 | Supplier follow-up (system/ui, Iadi's page): the day's items in the engine's priority order, in her to do / waiting / resolved tabs taken from the decision log. | [`FollowUpPage.tsx` → `FollowUpPage`](../../system/ui/src/pages/FollowUpPage.tsx#L38-L238) | [`ui.spec.ts`](../../system/web/e2e/ui.spec.ts) (Supplier follow-up shows the engine's items of the day in Iadi's tabs, with their marks) | — |
+| 2 | Supplier follow-up (system/ui, Iadi's page): the day's items in the engine's priority order, in her to do / waiting / resolved tabs taken from the decision log. | [`FollowUpPage.tsx` → `FollowUpPage`](../../system/ui/src/pages/FollowUpPage.tsx#L39-L240) | [`ui.spec.ts`](../../system/web/e2e/ui.spec.ts) (Supplier follow-up shows the engine's items of the day in Iadi's tabs, with their marks) | — |
 | 3 | Assistant: rule-based answers to why, what if and which customers, every number from a tool. | [`answer.py` → `answer`](../../system/agent/src/innova_agent/assistant/answer.py#L219-L247) | [`test_assistant.py::test_why_states_urgency_action_and_numbers_from_the_tools`](../../system/agent/tests/test_assistant.py#L260-L277) | — |
 | 4 | Decision box on the opened case (system/ui): accept, edit or reject the proposal. | [`CaseExtras.tsx` → `DecisionBox`](../../system/ui/src/pages/CaseExtras.tsx#L343-L396) | [`ui.spec.ts`](../../system/web/e2e/ui.spec.ts) (an event opens with its impact tree and no draft call; accept adds one decision row by the signed-in user) | — |
 | 5 | The decision goes through log_decision to one append-only audit_log row; nothing is sent. | [`events.py` → `event_decision`](../../system/agent/src/innova_agent/api/events.py#L486-L527) | [`test_api_events.py::test_decision_writes_one_audit_row`](../../system/agent/tests/test_api_events.py#L318-L356) | — |
-| 6 | The decision becomes one append-only audit entry (tool log_decision). | [`log_decision.py` → `run`](../../system/agent/src/innova_agent/tools/log_decision.py#L31-L52) | [`test_tools_draft_log.py::test_log_decision_writes_one_audit_row`](../../system/agent/tests/test_tools_draft_log.py#L247-L271) | — |
+| 6 | The decision becomes one append-only audit entry (tool log_decision). | [`log_decision.py` → `run`](../../system/agent/src/innova_agent/tools/log_decision.py#L31-L52) | [`test_tools_draft_log.py::test_log_decision_writes_one_audit_row`](../../system/agent/tests/test_tools_draft_log.py#L249-L273) | — |
 | 7 | audit.record appends the row; the table refuses updates and deletes. | [`audit.py` → `record`](../../system/agent/src/innova_agent/audit.py#L10-L28) | [`test_users_audit.py::test_audit_log_is_append_only`](../../system/agent/tests/test_users_audit.py#L76-L92) | — |
-| 8 | The draft is shown, copied or opened in the planner's own mail client (mailto); the copy/open is logged. Nothing is sent. | [`drafts.py` → `event_draft_use`](../../system/agent/src/innova_agent/api/drafts.py#L136-L173) | [`test_supplier_drafts.py::test_api_draft_use_writes_one_audit_row`](../../system/agent/tests/test_supplier_drafts.py#L388-L425) | — |
+| 8 | The draft is shown, copied or opened in the planner's own mail client (mailto); the copy/open is logged. Nothing is sent. | [`drafts.py` → `event_draft_use`](../../system/agent/src/innova_agent/api/drafts.py#L136-L173) | [`test_supplier_drafts.py::test_api_draft_use_writes_one_audit_row`](../../system/agent/tests/test_supplier_drafts.py#L391-L428) | — |
 | 9 | The day list and the decision log export as CSV or PDF. | [`exports.py` → `export_today`](../../system/agent/src/innova_agent/api/exports.py#L118-L142) | [`test_exports.py`](../../system/agent/tests/test_exports.py) | — |
 <!-- walkthrough:end -->
 

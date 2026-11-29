@@ -82,6 +82,12 @@ class WithPseudoEvents:
             return list(self._other.get(int(event_id), []))
         return self._data.other_supply(event_id)
 
+    def sibling_supply(self, event_id: int) -> list[Arrival]:
+        # a pseudo event (predicted line) has no announcing supplier: no sibling supply
+        if int(event_id) in self._events:
+            return []
+        return self._data.sibling_supply(event_id)
+
     def stock_supply(self, event_id: int) -> StockReading | None:
         if int(event_id) in self._events:
             return self._stock.get(int(event_id))

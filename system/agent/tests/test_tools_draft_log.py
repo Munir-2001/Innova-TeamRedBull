@@ -124,15 +124,17 @@ def test_draft_refuses_a_medium_link(ctx: ToolContext, cases: dict[str, Any]) ->
     assert_no_truth(out)
 
 
-def test_draft_refuses_an_accept(ctx: ToolContext, cases: dict[str, Any]) -> None:
+def test_draft_of_an_accept_asks_for_the_date_in_writing(
+    ctx: ToolContext, cases: dict[str, Any]
+) -> None:
     event = event_of_case(ctx, cases, "on_time_confirmation")
     proposal = _proposal(ctx, event)
     assert proposal.action == "accept"
     out = draft.run(
         ctx, DraftSupplierEmailInput(proposal=proposal, event=_event_record(ctx, event))
     )
-    assert out.drafted is False and out.refused_reason == step_draft.REFUSE_ACCEPT
-    assert out.source == "none" and out.body == ""
+    assert out.drafted is True and out.refused_reason is None
+    assert "accept" not in out.body.lower() and "accett" not in out.body.lower()
 
 
 # ---------------------------------------------------------------- draft: template facts
