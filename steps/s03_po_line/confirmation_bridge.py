@@ -33,11 +33,14 @@ Per document of the reading:
 4. each line becomes the check's `ConfirmationLine`: Innova item, supplier item, quantity (TH
    already × 1000 by the reader), unit price (per piece when the reader converted a thousands
    unit), discount %, line amount, and the delivery date = the line's date through
-   `arrival_date` (ship date + ship days; a delivery or unknown date as it is). A value whose
-   flag is not `ok` is None: "not checked" for the check, so its verdict is `to_check`,
-   never `matched`; a value the reader did not find in the PDF text (`not_in_pdf`) is also named
-   in the line's `unverified`. A discount that was read but cannot be used, with no usable line
-   amount to tell gross from net, leaves the price unknown. Fallback pairing: exactly one
+   `arrival_date` (ship date + ship days; a delivery or unknown date as it is), with the ship
+   date as written (`ship_date`) and Innova's requested date as the document quotes it
+   (`requested_date`, flag `ok` only), so the check can tell a slip from an assumption. A
+   value whose flag is not `ok` is None: "not checked" for the check, so its verdict is
+   `to_check`, never `matched`; a value the reader did not find in the PDF text (`not_in_pdf`)
+   is also named in the line's `unverified`. A discount that was read but cannot be used, with
+   no usable line amount to tell gross from net, leaves the price unknown. Fallback pairing:
+   exactly one
    confirmed line with a code and exactly one PO line, with codes that differ (e.g. a
    descriptive PO item "D"), are paired by giving the confirmed line the PO item (note
    `paired_single_line`); lines without any code (charges) do not count; two different
@@ -318,9 +321,11 @@ def to_check_line(line: ReadLine, engine: EngineConfig) -> ConfirmationLine:
     unverified = tuple(
         name for field, name in _UNVERIFIED.items() if getattr(line, field).flag == "not_in_pdf"
     )
-    delivery = None
+    delivery = ship = None
     if line.date.flag == "ok" and line.date.value is not None:
         delivery = arrival_date(line.date.value, {"date_kind": line.date_kind}, engine, None)
+        ship = line.date.value if line.date_kind == "ship" else None
+    requested = line.requested_date
     return ConfirmationLine(
         customer_item_code=line.innova_item or "",
         supplier_item_code=line.supplier_item or "",
@@ -330,6 +335,8 @@ def to_check_line(line: ReadLine, engine: EngineConfig) -> ConfirmationLine:
         delivery_date=delivery,
         line_amount=amount,
         unverified=unverified,
+        ship_date=ship,
+        requested_date=requested.value if requested.flag == "ok" else None,
     )
 
 
