@@ -62,7 +62,7 @@ VALUE: dict[str, dict[Lang, str]] = {
     "High": {"it": "Alta", "en": "High"},
     "Medium": {"it": "Media", "en": "Medium"},
     "Low": {"it": "Bassa", "en": "Low"},
-    "accept": {"it": "accetta", "en": "accept"},
+    "accept": {"it": "nessun impatto, da monitorare", "en": "no impact, keep monitoring"},
     "ask_partial": {"it": "chiedi parziale", "en": "ask partial"},
     "chase_and_reconfirm_customers": {"it": "sollecita + riconferma", "en": "chase + reconfirm"},
     "chase": {"it": "sollecita", "en": "chase"},
@@ -70,7 +70,7 @@ VALUE: dict[str, dict[Lang, str]] = {
     "predicted": {"it": "Previsto", "en": "Predicted"},
     "with_slip": {"it": "Con slittamento", "en": "With slip"},
     "all": {"it": "Tutti", "en": "All"},
-    "planner_accept": {"it": "Accetta", "en": "Accept"},
+    "planner_accept": {"it": "Approva", "en": "Approve"},
     "planner_edit": {"it": "Modifica", "en": "Edit"},
     "planner_reject": {"it": "Rifiuta", "en": "Reject"},
 }

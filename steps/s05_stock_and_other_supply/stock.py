@@ -64,7 +64,12 @@ import duckdb
 import pyarrow as pa
 
 from steps.s05_stock_and_other_supply.supply import PARTLY_RECEIVED
-from steps.s06_production_orders.demand import OPEN_COMPONENT_LINES, _po_head, need_date_sql
+from steps.s06_production_orders.demand import (
+    OPEN_COMPONENT_LINES,
+    _po_head,
+    _po_moved,
+    need_date_sql,
+)
 from steps.shared.contract import schema as cs
 from steps.shared.engine.schema import EngineConfig
 from steps.shared.engine.sql import Columns, _same, _shape
@@ -325,6 +330,7 @@ def overdue_demand(con: duckdb.DuckDBPyConnection, events: pa.Table, cfg: Engine
     any are left out."""
     con.register("events", events)
     _po_head(con)
+    _po_moved(con)
     limit = cfg.stock_overdue_max_days
     too_old = (
         f"AND {need_date_sql('h', cfg)} >= e.as_of - {int(limit)}" if limit is not None else ""

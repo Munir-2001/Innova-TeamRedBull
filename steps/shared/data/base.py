@@ -97,6 +97,10 @@ class ChainData(Protocol):
         """Other open PO lines for the event's item at its email date: (arrival, qty)."""
         ...
 
+    def sibling_supply(self, event_id: int) -> list[Arrival]:
+        """The part of `other_supply` from the delayed line's supplier (29 Nov 2026)."""
+        ...
+
     def stock_supply(self, event_id: int) -> StockReading | None:
         """The event's stock reading at its email date (`s05.stock`: the delayed line's
         warehouse, or why it is unknown); None with STOCK_MODE=off, where stock is never read."""

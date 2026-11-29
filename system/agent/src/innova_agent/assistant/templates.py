@@ -11,13 +11,13 @@ from steps.shared.display import fmt_num
 
 ACTION_LABEL: dict[Language, dict[Proposal, str]] = {
     "en": {
-        "accept": "accept the new date",
+        "accept": "keep monitoring (no impact found) and ask for the date in writing",
         "ask_partial": "ask for a partial delivery",
         "chase_and_reconfirm_customers": "chase the supplier and reconfirm customers",
         "chase": "chase the supplier",
     },
     "it": {
-        "accept": "accettare la nuova data",
+        "accept": "monitorare (nessun impatto rilevato) e chiedere conferma scritta della data",
         "ask_partial": "chiedere una consegna parziale",
         "chase_and_reconfirm_customers": "sollecitare il fornitore e riconfermare i clienti",
         "chase": "sollecitare il fornitore",

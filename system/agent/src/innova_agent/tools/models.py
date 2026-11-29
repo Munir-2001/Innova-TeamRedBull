@@ -277,6 +277,19 @@ class ImpactLink(Strict):
         description="PAST_DUE_DEMAND=separate: true = needed before as_of, already short and not "
         "caused by this delay (never a hit); null with include / exclude",
     )
+    need_date_earliest: date | None = Field(
+        default=None,
+        description="the need date by the order's earliest line (as_of-safe); = need_date_latest "
+        "on a one-line order",
+    )
+    need_date_latest: date | None = Field(
+        default=None, description="the need date by the order's latest line (the reference's)"
+    )
+    mrp_need_date: date | None = Field(
+        default=None,
+        description="the need date Cyberplan's latest move known by as_of implies (mrp_moves); "
+        "null = no move. Cyberplan's number, never mixed into ours",
+    )
 
 
 class ImpactSummary(Strict):
@@ -347,6 +360,12 @@ class ImpactSummary(Strict):
         description="how the reading was made, comma-separated: backfilled (our estimate "
         "(backfilled), before the reconstructed anchor), po_line_item, delayed_line_netted, "
         "other_lines_dropped; null = read directly",
+    )
+    uncertainty: str | None = Field(
+        default=None,
+        description="comma-separated uncertainty flags (need_date_uncertain, mrp_moved, "
+        "stock_decisive, supply_uncertain, link_uncertain); null = none. An accept with a flag "
+        "is shown 'no impact found - check'",
     )
 
 

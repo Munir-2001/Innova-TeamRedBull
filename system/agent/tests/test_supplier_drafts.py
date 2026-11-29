@@ -202,7 +202,7 @@ def test_draft_per_action_and_language(
 
 
 @pytest.mark.parametrize("language", ["it", "en"])
-def test_accept_has_no_draft(
+def test_no_impact_draft_never_accepts_the_date(
     ctx: ToolContext,
     case: tuple[EventRecord, ImpactOutput, ProposeActionOutput],
     language: Language,
@@ -214,9 +214,12 @@ def test_accept_has_no_draft(
             proposal=_proposal(base, "accept"), event=record, language=language, impact=imp
         ),
     )
-    assert not out.drafted and out.refused_reason == step_draft.REFUSE_ACCEPT and out.body == ""
-    with pytest.raises(ValueError, match="accept"):
-        step_draft.render(_proposal(base, "accept"), record, language)
+    # Innova never accepts a delay (28-29 Nov 2026): confirm in writing, keep the original date
+    assert out.drafted and out.refused_reason is None
+    text = f"{out.subject}\n{out.body}".lower()
+    assert "accett" not in text and "accept" not in text
+    want = {"it": ("per iscritto", "data originale"), "en": ("in writing", "original date")}
+    assert all(words in text for words in want[language])
 
 
 @pytest.mark.parametrize(
@@ -368,9 +371,9 @@ def test_api_draft_in_both_languages(client: TestClient, anchor_run: DailyRun) -
 
 def test_api_draft_refusals(client: TestClient, package_dir: Path, anchor_run: DailyRun) -> None:
     accept = next((i for i in anchor_run.items if i.proposal.action == "accept"), None)
-    if accept is not None:
+    if accept is not None and accept.link_confidence == "high":
         out = _draft(client, accept.key, "it").json()
-        assert not out["drafted"] and out["refused_reason"] == step_draft.REFUSE_ACCEPT
+        assert out["drafted"] and "per iscritto" in out["body"]
     with ContractData(package_dir) as data:
         day = run_daily_triage(data, date.fromisoformat(LINK_BY_HAND_DAY))
     by_hand = next(i for i in day.items if i.link_by_hand)

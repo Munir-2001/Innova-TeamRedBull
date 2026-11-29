@@ -221,6 +221,9 @@ def _impact_run(args: argparse.Namespace) -> int:
                 past_due_demand=args.past_due_demand or get_settings().past_due_demand,
                 overdue_supply=args.overdue_supply or get_settings().overdue_supply,
                 need_date_basis=args.need_date_basis or get_settings().need_date_basis,
+                need_date_moves=args.need_date_moves or get_settings().need_date_moves,
+                need_date_lines=args.need_date_lines or get_settings().need_date_lines,
+                sibling_supply=args.sibling_supply or get_settings().sibling_supply,
                 ship_days_by_supplier=parse_ship_days(get_settings().ship_days_by_supplier),
             ),
             out_dir,
@@ -442,6 +445,24 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["completion_minus_1", "production_start"],
         default=None,
         help="component need date (default: NEED_DATE_BASIS, completion_minus_1 = parity)",
+    )
+    ir.add_argument(
+        "--need-date-moves",
+        choices=["off", "on"],
+        default=None,
+        help="planned completion from Cyberplan moves known by as_of (NEED_DATE_MOVES, off)",
+    )
+    ir.add_argument(
+        "--need-date-lines",
+        choices=["latest", "earliest"],
+        default=None,
+        help="several-line order: latest or earliest line date (default: NEED_DATE_LINES, latest)",
+    )
+    ir.add_argument(
+        "--sibling-supply",
+        choices=["as_planned", "with_delay"],
+        default=None,
+        help="the supplier's other lines due before the new arrival (default: SIBLING_SUPPLY)",
     )
     ir.add_argument(
         "--aggregates-only",

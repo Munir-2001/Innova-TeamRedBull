@@ -145,7 +145,8 @@ def rephrase_prompt(text: str, language: str) -> str:
     return (
         f"Rewrite this purchasing email in polite, concise {target}. Keep every order "
         "number, item code, quantity and date exactly as written. Do not add facts, "
-        f"promises or numbers. Reply with the email text only.\n\n{text}"
+        "promises or numbers. Never write that we accept a new or later date. Reply with "
+        f"the email text only.\n\n{text}"
     )
 
 

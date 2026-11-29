@@ -290,6 +290,7 @@ def test_fan_out_counts_and_proposal() -> None:
         "already_short_qty": None,
         "accept_until": D(2026, 1, 25),  # the first need: arriving any later hits it
         **NO_STOCK,
+        "uncertainty": None,
     }
 
 
@@ -585,6 +586,7 @@ def test_no_links_gives_the_fixed_accept_row() -> None:
         "already_short_qty": None,
         "accept_until": None,
         **NO_STOCK,
+        "uncertainty": None,
     }
 
 

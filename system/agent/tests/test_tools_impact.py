@@ -68,6 +68,9 @@ def reference(package_dir: Path) -> dict[ArrivalMode, RunResult]:
                 past_due_demand=APP.past_due_demand,
                 overdue_supply=APP.overdue_supply,
                 need_date_basis=APP.need_date_basis,
+                need_date_lines=APP.need_date_lines,
+                sibling_supply=APP.sibling_supply,
+                need_date_moves=APP.need_date_moves,
             ),
         )
         for mode in MODES
