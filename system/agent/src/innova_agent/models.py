@@ -4,14 +4,16 @@ Phase 0 only needs users, the append-only audit log and the job queue. Domain ta
 (PO lines, promises, follow-ups, drafts, ...) arrive with their phases.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
     BigInteger,
+    Date,
     DateTime,
     Enum,
+    Float,
     ForeignKey,
     Integer,
     LargeBinary,
@@ -137,3 +139,37 @@ class ConnectionOAuthState(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ConfirmedPromise(Base):
+    """What a supplier confirmed for one PO line, recorded automatically or by a planner
+    (migration 0008, `steps/s03_po_line/confirmed_promise.py`). Append-only: UPDATE and DELETE
+    are rejected by a trigger; an undo is a new row. Rows of one action share `action_id`."""
+
+    __tablename__ = "confirmed_promise"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    action_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    doc_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    email_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    doc_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    sent_date: Mapped[date] = mapped_column(Date, nullable=False)
+    state: Mapped[str] = mapped_column(String(12), nullable=False)
+    source: Mapped[str] = mapped_column(String(10), nullable=False)
+    a: Mapped[str | None] = mapped_column(String(20))
+    s: Mapped[str | None] = mapped_column(String(20))
+    n: Mapped[str | None] = mapped_column(String(20))
+    r: Mapped[str | None] = mapped_column(String(20))
+    line_no: Mapped[int | None] = mapped_column(Integer)
+    confirmed_qty: Mapped[float | None] = mapped_column(Float)
+    confirmed_date: Mapped[date | None] = mapped_column(Date)
+    date_kind: Mapped[str | None] = mapped_column(String(20))
+    deliveries: Mapped[int | None] = mapped_column(Integer)
+    reason: Mapped[str | None] = mapped_column(Text)
+    check_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    reading_version: Mapped[str] = mapped_column(String(200), nullable=False)
+    actor: Mapped[str] = mapped_column(String(100), nullable=False)
+    sim_id: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

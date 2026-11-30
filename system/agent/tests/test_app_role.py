@@ -3,7 +3,7 @@
 import psycopg
 import pytest
 from sqlalchemy import text
-from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.exc import DBAPIError, ProgrammingError
 
 from innova_agent import db
 
@@ -44,3 +44,40 @@ def test_app_role_works_on_operational_tables(migrated_db: str) -> None:
     _as_app("SELECT count(*) FROM follow_up")
     _as_app("UPDATE follow_up SET status = status WHERE false")
     _as_app("SELECT count(*) FROM users")
+
+
+_PROMISE = (
+    "INSERT INTO confirmed_promise (action_id, doc_id, email_id, doc_index, sent_date, state, "
+    "source, check_version, reading_version, actor) VALUES ('t-action', 'app-role:0', "
+    "'app-role', 0, DATE '2025-01-02', 'ignored', 'planner', 'v', 'm/p', 'test')"
+)
+
+
+def test_app_role_can_insert_and_read_confirmed_promises(migrated_db: str) -> None:
+    _as_app(_PROMISE)
+    _as_app("SELECT count(*) FROM confirmed_promise")
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "UPDATE confirmed_promise SET state = 'undone' WHERE doc_id = 'app-role:0'",
+        "DELETE FROM confirmed_promise WHERE doc_id = 'app-role:0'",
+        "TRUNCATE confirmed_promise",
+    ],
+)
+def test_app_role_cannot_change_confirmed_promises(migrated_db: str, sql: str) -> None:
+    with pytest.raises(ProgrammingError) as err:
+        _as_app(sql)
+    assert isinstance(err.value.orig, psycopg.errors.InsufficientPrivilege)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    ["UPDATE confirmed_promise SET state = 'undone'", "DELETE FROM confirmed_promise"],
+)
+def test_confirmed_promises_are_append_only_for_the_owner_too(migrated_db: str, sql: str) -> None:
+    with db.get_engine().begin() as conn:
+        conn.execute(text(_PROMISE))
+    with pytest.raises(DBAPIError, match="append-only"), db.get_engine().begin() as conn:
+        conn.execute(text(sql))
