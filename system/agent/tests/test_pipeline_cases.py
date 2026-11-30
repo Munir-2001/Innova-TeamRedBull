@@ -176,7 +176,10 @@ def _partial_split(item: DayItem, _base: DayItem | None) -> None:
 
 
 def _ship_date(item: DayItem, _base: DayItem | None) -> None:
-    assert item.event.date_kind == "ship" and item.arrival.shift_days == 3
+    # SHIP_DAYS (app default 0, 30 Nov 2026): the ship date is the arrival, nothing added
+    days = get_settings().ship_days
+    assert item.event.date_kind == "ship" and item.arrival.shift_days == days
+    assert item.arrival.estimated is (days > 0)
 
 
 def _medium_confidence(item: DayItem, _base: DayItem | None) -> None:
@@ -234,11 +237,19 @@ def _zero_stock(on: DayItem, off: DayItem) -> None:
     assert expected(on) == expected(off)
 
 
+def _zero_stock_ship_date(on: DayItem, off: DayItem) -> None:
+    """The ship-date case hit only through the reference's 3 ship days; with SHIP_DAYS = 0 its
+    arrival misses no need, so only the zero stock is asserted."""
+    assert on.supply.stock_known and on.supply.stock == 0.0
+    assert expected(on) == expected(off)
+
+
 STOCK_PROPERTIES: dict[str, Callable[[DayItem, DayItem], None]] = {
     "stock_covered": _stock_covered,
     "stock_short": _stock_short,
     "stock_unknown": _stock_unknown,
     **dict.fromkeys(NO_STOCK_CASES, _zero_stock),
+    "ship_date": _zero_stock_ship_date,
 }
 
 

@@ -1,7 +1,7 @@
 step: 4
 title: New date
-summary: Turns the new date into arrival dates (ship date + 3 days, two parts on a split) and the delay
-  against the first promise.
+summary: Turns the new date into arrival dates (a ship date as given, SHIP_DAYS = 0; two parts on a split)
+  and the delay against the first promise.
 main:
   path: steps/s04_new_date/arrival.py
   symbol: delayed_arrivals
@@ -37,15 +37,15 @@ entries:
   test: system/agent/tests/test_reference_impact.py::test_reslip_uses_only_history_received_before_as_of
   silver: analysis/silver_pipeline/build_impact_v0.py
 - order: 5
-  description: 'Days added to the announced date: 3 ship days for a ship date, plus the p80 re-slip in
-    risk mode.'
+  description: 'Days added to the announced date: the ship days for a ship date (SHIP_DAYS, app default
+    0; the reference 3), plus the p80 re-slip in risk mode.'
   path: steps/s04_new_date/arrival.py
   symbol: arrival_shift
   test: system/agent/tests/test_reference_impact.py::test_arrival_shift
   silver: analysis/silver_pipeline/build_impact_v0.py
 - order: 6
-  description: 'One announced date -> its arrival: + 3 ship days (Italian working days with WORKDAYS
-    = on, else calendar days, the reference) + the re-slip in risk mode.'
+  description: 'One announced date -> its arrival: + the ship days (SHIP_DAYS; Italian working days with
+    WORKDAYS = on, else calendar days, the reference) + the re-slip in risk mode.'
   path: steps/s04_new_date/arrival.py
   symbol: arrival_date
   test: system/agent/tests/test_working_days_engine.py::test_ship_days_calendar_vs_working
