@@ -14,6 +14,8 @@ import type {
   ArrivalsResponse,
   AssignedUser,
   AssistantAnswer,
+  ConfirmationAction,
+  ConfirmationActionResponse,
   ConfirmationReply,
   Connections,
   ErpConnection,
@@ -256,6 +258,9 @@ export const api = {
   /** The kind and the language only; the reply text never leaves the browser. */
   confirmationReplyUse: (asOf: string, id: string, body: { kind: ReplyUse; language: Lang }) =>
     call<ReplyUseResponse>("POST", `/confirmations/${enc(id)}/reply-use`, { as_of: asOf }, body),
+  /** Record / undo / ignore a confirmation: our table and the audit log only; nothing is sent. */
+  confirmationAction: (asOf: string, id: string, action: ConfirmationAction, body: { reason?: string }) =>
+    call<ConfirmationActionResponse>("POST", `/confirmations/${enc(id)}/${action}`, { as_of: asOf }, body),
   /** The mail listener's new delay and confirmation emails, for the "New" marks. */
   arrivals: (asOf: string) => call<ArrivalsResponse>("GET", "/arrivals", { as_of: asOf }),
   sim: () => call<SimInfo>("GET", "/sim", {}),

@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api } from "../api/client";
-import type { ConfirmationRow, ConfirmationsResponse } from "../api/engine";
+import type { ConfirmationAction, ConfirmationRow, ConfirmationStatus, ConfirmationsResponse } from "../api/engine";
 import { DAY, makeMe } from "../test/fixtures";
-import { ConfirmationsPage, hasReply, reasonText } from "./ConfirmationsPage";
+import { ConfirmationsPage, actionsOf, hasReply, reasonText } from "./ConfirmationsPage";
 
 vi.mock("../api/client", async (original) => {
   const real = await original<typeof import("../api/client")>();
@@ -173,5 +173,109 @@ describe("reasonText", () => {
     [{ reason: "something_new", verdict: null }, "Not compared."],
   ])("%j", (r, text) => {
     expect(reasonText(r, "en")).toBe(text);
+  });
+});
+
+describe("the confirmation flow (30 Nov 2026): status chips and the planner's actions", () => {
+  const LINES = [{ line_no: 1, confirmed_qty: 50, confirmed_date: "2025-12-30", deliveries: 1 }];
+  const AUTO = row(5, { section: "matched", verdict: "matched", fields: [], differences: [], status: "confirmed_auto", recorded: { state: "confirmed", source: "auto", at: "2025-12-31T08:00:00Z", reason: null, lines: LINES }, values: LINES, can_record: true });
+  const DIFFERS = row(6, { status: "mismatched", values: LINES, can_record: true });
+  const TO_CHECK_VALUES = row(7, { section: "to_check", verdict: "to_check", fields: [], differences: [], reason: null, status: "to_check", values: LINES, can_record: true });
+  const IGNORED = row(8, { section: "to_check", verdict: null, fields: [], differences: [], reason: "po_ref_unclear", status: "ignored", recorded: { state: "ignored", source: "planner", at: "2025-12-31T08:00:00Z", reason: null, lines: [] }, can_record: false });
+  const done = (action: ConfirmationAction, status: ConfirmationStatus) => ({ id: "x", action, changed: true, status, recorded: null, entry_id: 1 });
+
+  it.each([
+    [{ section: "mismatched" as const, status: "mismatched" as const, can_record: true }, ["record"]],
+    [{ section: "mismatched" as const, status: "mismatched" as const, can_record: false }, []],
+    [{ section: "matched" as const, status: "matched" as const, can_record: true }, ["record"]],
+    [{ section: "to_check" as const, status: "to_check" as const, can_record: true }, ["record", "ignore"]],
+    [{ section: "to_check" as const, status: "to_check" as const, can_record: false }, ["ignore"]],
+    [{ section: "matched" as const, status: "confirmed_auto" as const, can_record: true }, ["undo"]],
+    [{ section: "mismatched" as const, status: "confirmed_planner" as const, can_record: true }, ["undo"]],
+    [{ section: "to_check" as const, status: "ignored" as const, can_record: false }, ["undo"]],
+    [{ section: "mismatched" as const, status: undefined, can_record: undefined }, []],
+  ])("actionsOf(%j) = %j", (r, want) => {
+    expect(actionsOf(r)).toEqual(want);
+  });
+
+  it("shows the status chip, the recorded values and the counts", async () => {
+    mocked.confirmations.mockResolvedValue(answer([DIFFERS, AUTO], { status_counts: { confirmed_auto: 1, confirmed_planner: 0, mismatched: 1, matched: 0, to_check: 0, ignored: 0 } }));
+    show();
+    await screen.findByRole("table");
+    expect(screen.getByTestId("status-counts")).toHaveTextContent("Recorded: 1 automatic · 0 by a planner · 0 ignored");
+    expect(screen.getByTestId("status-chip")).toHaveTextContent("Differs");
+    await userEvent.click(screen.getByRole("tab", { name: /Matched/ }));
+    const auto = screen.getByRole("row", { name: /PO-TEST-5/ });
+    expect(within(auto).getByTestId("status-chip")).toHaveTextContent("Confirmed (automatic)");
+    expect(within(auto).getByTestId("recorded")).toHaveTextContent("Recorded: line 1 · 50 pcs · 30/12/2025");
+    expect(within(auto).queryByRole("button", { name: /Record supplier/ })).not.toBeInTheDocument();
+    expect(within(auto).getByRole("button", { name: /Undo/ })).toBeInTheDocument();
+  });
+
+  it("records the supplier's values of a mismatch (reason optional), then reloads the list", async () => {
+    const notify = vi.fn();
+    mocked.confirmations.mockResolvedValue(answer([DIFFERS]));
+    mocked.confirmationAction.mockResolvedValue(done("record", "confirmed_planner"));
+    render(<ConfirmationsPage me={makeMe()} lang="en" asOf={DAY} mode="announced" route={ROUTE} notify={notify} />);
+    await screen.findByRole("table");
+    await userEvent.click(screen.getByRole("button", { name: /Record supplier's values/ }));
+    const form = screen.getByRole("group", { name: /Record what the supplier confirmed/ });
+    expect(form).toHaveTextContent("line 1 · 50 pcs · 30/12/2025");
+    expect(form).toHaveTextContent("the ERP and the MRP dates are not changed and no email goes out");
+    await userEvent.click(within(form).getByRole("button", { name: "Record" }));
+    expect(mocked.confirmationAction).toHaveBeenCalledWith(DAY, "e-6:0", "record", {});
+    expect(notify).toHaveBeenCalledWith("Supplier's values recorded (in this tool only).");
+    expect(mocked.confirmations).toHaveBeenCalledTimes(2);
+  });
+
+  it("a document to check needs a reason before it can be recorded; it can be ignored", async () => {
+    mocked.confirmations.mockResolvedValue(answer([TO_CHECK_VALUES]));
+    mocked.confirmationAction.mockResolvedValue(done("record", "confirmed_planner"));
+    show();
+    await screen.findByRole("table");
+    await userEvent.click(screen.getByRole("button", { name: /Record supplier's values/ }));
+    const form = screen.getByRole("group", { name: /Record what the supplier confirmed/ });
+    const confirm = within(form).getByRole("button", { name: "Record" });
+    expect(confirm).toBeDisabled();
+    expect(screen.getByTestId("reason-needed")).toBeInTheDocument();
+    await userEvent.type(within(form).getByRole("textbox"), " seen on the PDF ");
+    expect(confirm).toBeEnabled();
+    await userEvent.click(confirm);
+    expect(mocked.confirmationAction).toHaveBeenCalledWith(DAY, "e-7:0", "record", { reason: "seen on the PDF" });
+    mocked.confirmationAction.mockResolvedValue(done("ignore", "ignored"));
+    await userEvent.click(await screen.findByRole("button", { name: /Not a confirmation/ }));
+    expect(mocked.confirmationAction).toHaveBeenLastCalledWith(DAY, "e-7:0", "ignore", {});
+  });
+
+  it("undo on an ignored document; a repeated click says nothing changed; a failure says so", async () => {
+    const notify = vi.fn();
+    mocked.confirmations.mockResolvedValue(answer([IGNORED]));
+    mocked.confirmationAction.mockResolvedValueOnce({ ...done("undo", "to_check"), changed: false });
+    render(<ConfirmationsPage me={makeMe()} lang="en" asOf={DAY} mode="announced" route={ROUTE} notify={notify} />);
+    await screen.findByRole("table");
+    expect(screen.getByTestId("status-chip")).toHaveTextContent("Ignored");
+    await userEvent.click(screen.getByRole("button", { name: /Undo/ }));
+    expect(mocked.confirmationAction).toHaveBeenCalledWith(DAY, "e-8:0", "undo", {});
+    expect(notify).toHaveBeenLastCalledWith("Nothing to change: already done.");
+    mocked.confirmationAction.mockRejectedValueOnce(new ApiError("changed", 409));
+    await userEvent.click(await screen.findByRole("button", { name: /Undo/ }));
+    expect(notify).toHaveBeenLastCalledWith("The action was not saved.");
+  });
+
+  it("a role without act_on_events sees the status but no action", async () => {
+    mocked.confirmations.mockResolvedValue(answer([DIFFERS]));
+    render(<ConfirmationsPage me={makeMe({ capabilities: ["export"] })} lang="en" asOf={DAY} mode="announced" route={ROUTE} notify={() => {}} />);
+    await screen.findByRole("table");
+    expect(screen.getByTestId("status-chip")).toHaveTextContent("Differs");
+    expect(screen.queryByRole("columnheader", { name: "Actions" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Record supplier|Undo|Not a confirmation/ })).not.toBeInTheDocument();
+  });
+
+  it("Italian chips and buttons", async () => {
+    mocked.confirmations.mockResolvedValue(answer([DIFFERS]));
+    show("it");
+    await screen.findByRole("table");
+    expect(screen.getByTestId("status-chip")).toHaveTextContent("Diverso");
+    expect(screen.getByRole("button", { name: /Registra i valori del fornitore/ })).toBeInTheDocument();
   });
 });

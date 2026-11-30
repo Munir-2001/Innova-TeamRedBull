@@ -21,7 +21,7 @@ import { ui as labels } from "../labels";
 import { tx } from "../lib/text";
 import { formatRoute } from "../route";
 import { actionKey, flagsOf } from "../api/uncertainty";
-import { ByHandMark, SourceBadge, UncertainMark } from "../ui/Badges";
+import { ByHandMark, PromiseBadge, SourceBadge, UncertainMark } from "../ui/Badges";
 import { Icon } from "../ui/Icon";
 import { NewMark } from "../ui/NewMark";
 import { ErrorState, Est, Loading, errorText } from "../ui/States";
@@ -202,6 +202,7 @@ export function FollowUpPage({ me, lang, asOf, mode, route, notify, onCountChang
                           <span className="row-marks">
                             {isNew(emailIdOfEventKey(live.event_key)) && <NewMark lang={lang} />}
                             <SourceBadge source={live.source} lang={lang} />
+                            <PromiseBadge promise={live.promise} lang={lang} />
                             {live.estimated && <Est lang={lang} />}
                             {live.link_by_hand && <ByHandMark lang={lang} />}
                             <UncertainMark flags={live.uncertainty} lang={lang} />
@@ -326,6 +327,7 @@ function CaseDetail({ base, me, lang, asOf, mode, route, notify, onDecided, clos
         </div>
         <div className="detail-hero-status">
           <SourceBadge source={detail.source} lang={lang} />
+          <PromiseBadge promise={detail.promise} lang={lang} />
           {detail.link_by_hand && <ByHandMark lang={lang} />}
           <UncertainMark flags={uncertainty} lang={lang} />
           <span>{status === "resolved" ? t.resolved : t.status}</span>

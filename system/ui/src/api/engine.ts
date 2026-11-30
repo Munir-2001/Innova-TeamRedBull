@@ -85,6 +85,23 @@ export type EventCard = {
    * supply_uncertain, link_uncertain); absent from an older agent. An accept with one is shown
    * "no impact found — check". */
   uncertainty?: string[];
+  /** a delay case made from a recorded confirmation with a later date (30 Nov 2026) */
+  from_confirmation?: boolean;
+  /** the PO line's recorded confirmed promise, if any */
+  promise?: PromiseMark | null;
+};
+
+/** The PO line's confirmed promise recorded in our database (`confirmed_promise`, 30 Nov 2026). */
+export type PromiseMark = {
+  doc_id: string;
+  sent_date: string;
+  confirmed_date: string | null;
+  confirmed_qty: number | null;
+  source: "auto" | "planner";
+  /** the confirmed date is later than the original promise */
+  late: boolean;
+  /** this item is the delay case made from the confirmation */
+  case: boolean;
 };
 
 export type EventsResponse = {
@@ -152,6 +169,8 @@ export type StockNote = string | null;
 export type EventDetail = {
   key: string;
   source: Source;
+  /** the PO line's recorded confirmed promise, if any (30 Nov 2026) */
+  promise?: PromiseMark | null;
   event_key: string;
   as_of: string;
   event: {
@@ -439,6 +458,36 @@ export type ConfirmationRow = {
   n_ok: number | null;
   n_unknown: number | null;
   notes: string[];
+  /** the section, or what was recorded on the document; absent from an older agent */
+  status?: ConfirmationStatus;
+  recorded?: ConfirmationRecorded | null;
+  /** what "Record supplier's values" would write */
+  values?: PromiseValue[];
+  can_record?: boolean;
+};
+
+/** The confirmation flow (30 Nov 2026): what the list shows per document. */
+export type ConfirmationStatus = "confirmed_auto" | "confirmed_planner" | "mismatched" | "matched" | "to_check" | "ignored";
+/** What the supplier confirmed for one PO line. */
+export type PromiseValue = { line_no: number; confirmed_qty: number | null; confirmed_date: string | null; deliveries: number | null };
+/** The newest action on the document in our `confirmed_promise` table (none once undone). */
+export type ConfirmationRecorded = {
+  state: "confirmed" | "ignored";
+  source: "auto" | "planner";
+  at: string;
+  reason: string | null;
+  lines: PromiseValue[];
+};
+/** The planner's actions on a confirmation: our table and the audit log only, nothing is sent. */
+export type ConfirmationAction = "record" | "undo" | "ignore";
+export type ConfirmationActionResponse = {
+  id: string;
+  action: ConfirmationAction;
+  /** false: nothing to do (already in that state) */
+  changed: boolean;
+  status: ConfirmationStatus;
+  recorded: ConfirmationRecorded | null;
+  entry_id: number | null;
 };
 
 export type ConfirmationsResponse = {
@@ -447,6 +496,9 @@ export type ConfirmationsResponse = {
   available: boolean;
   check_version: string;
   counts: Record<ConfirmationSection, number>;
+  status_counts?: Record<ConfirmationStatus, number>;
+  /** CONFIRMATIONS_AUTO_RECORD: matched confirmations are recorded without a planner */
+  auto_record?: boolean;
   not_confirmation: number;
   items: ConfirmationRow[];
 };

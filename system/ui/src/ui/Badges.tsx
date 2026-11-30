@@ -1,5 +1,6 @@
-import type { Lang, Source, Urgency } from "../api/engine";
+import type { Lang, PromiseMark, Source, Urgency } from "../api/engine";
 import { reasonOf, type UncertaintyFlag } from "../api/uncertainty";
+import { fill, fmtDay } from "../format";
 import { ui } from "../labels";
 import { Icon } from "./Icon";
 
@@ -48,6 +49,32 @@ export function ByHandMark({ lang }: { lang: Lang }) {
     <span className="by-hand-mark">
       <Icon name="search" size={11} />
       {ui[lang].byHand}
+    </span>
+  );
+}
+
+/**
+ * The PO line's recorded confirmed promise (30 Nov 2026): "From confirmation" on the delay case
+ * made from it, else "Confirmed by the supplier" with the date (a later date says so). Nothing
+ * without a promise.
+ */
+export function PromiseBadge({ promise, lang }: { promise: PromiseMark | null | undefined; lang: Lang }) {
+  if (!promise) return null;
+  const t = ui[lang];
+  const day = fmtDay(promise.confirmed_date, lang);
+  const by = promise.source === "auto" ? t.promiseByAuto : t.promiseByPlanner;
+  if (promise.case) {
+    return (
+      <b className="source-badge email confirmation" data-promise="case" title={fill(t.promiseCaseWhy, { date: day, by })}>
+        <Icon name="clipboard" size={13} />
+        {t.fromConfirmation}
+      </b>
+    );
+  }
+  return (
+    <span className={`outcome ${promise.late ? "late" : "safe"}`} data-promise={promise.late ? "late" : "on_time"} title={by}>
+      <Icon name={promise.late ? "clock" : "check"} size={13} />
+      {fill(promise.late ? t.promiseLate : t.promiseOnTime, { date: day })}
     </span>
   );
 }
