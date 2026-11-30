@@ -11,8 +11,8 @@ Decision and reasons: `docs/reference/decisions.md`, 30 Nov 2026.
 | `innova-api` (FastAPI / uvicorn) | service, `innova-svc` | 127.0.0.1:8000 |
 | `innova-listener` (Gmail, read-only) | service, `innova-svc` | |
 | PostgreSQL 16 | its own service | 127.0.0.1:5432 |
-| ERP export (every 5 min), nightly + auto-record | scheduled tasks `\Innova\`, `innova-svc` | |
-| Database backup, log cleanup | scheduled tasks `\Innova\`, SYSTEM | |
+| ERP export (every 5 min), nightly + auto-record, log cleanup | scheduled tasks `\Innova\`, `innova-svc` | |
+| Database backup | scheduled task `\Innova\`, SYSTEM (reads `migrate.env`, writes `backups\`) | |
 
 Folders (defaults; `install.ps1 -InstallRoot`):
 
@@ -22,6 +22,7 @@ Folders (defaults; `install.ps1 -InstallRoot`):
 | `D:\innova\config` | `.env`, `web.env` (secrets), `install.json`, `nightly.yaml` | the same; `migrate.env` Administrators and SYSTEM only |
 | `D:\innova\data` | `live\` packages and `current.txt`, `stores\`, `listener\` | `innova-svc` modify |
 | `D:\innova\logs` | service logs, `jobs\<job>-<day>.log` | `innova-svc` modify |
+| `D:\innova\system-logs` | the backup job's log (SYSTEM) | Administrators, SYSTEM only |
 | `D:\innova\backups` | `pg_dump` files | Administrators, SYSTEM only |
 
 These ACLs replace the `chmod 600/700` of Linux (a no-op on Windows): `install.ps1` turns inheritance
@@ -149,7 +150,7 @@ package behind `D:\innova\data\live\current`.
 ## 9. Daily operations
 
 - Logs: `D:\innova\logs\innova-<service>.out.log` / `.err.log` (rolled at 10 MB, 10 kept) and
-  `D:\innova\logs\jobs\<job>-<day>.log`. They hold counts and error classes, never data values.
+  `D:\innova\logs\jobs\<job>-<day>.log` (the backup: `D:\innova\system-logs\`). They hold counts and error classes, never data values.
 - `current`: on Windows the package the app reads is named in `D:\innova\data\live\current.txt`
   (one line, `packages/<run>`). The export and the nightly switch it; the app follows on the next
   request, no restart. Seven packages are kept; one a reader still holds open is removed next time.
@@ -212,6 +213,13 @@ Run it from the release folder (not from `D:\innova\app`, which it deletes):
 
 ## 14. Security notes
 
+- **No privileged write through a planted link.** `innova-svc` can modify `logs\` and the data
+  folder, so nothing that runs as SYSTEM or an administrator writes or deletes there: the backup
+  (the only SYSTEM job) logs to `system-logs\` and writes `backups\`, both closed to `innova-svc`;
+  the log cleanup runs as `innova-svc` itself. The scripts also refuse a path that passes through a
+  junction or symbolic link, never recurse into one, and re-check each file before deleting it.
+  Keep it that way when adding a job: decide per job whether it needs SYSTEM, and if so give it a
+  folder `innova-svc` cannot modify.
 - Only IIS is exposed. Allow inbound TCP 443 (and 80, which only redirects) in Windows Firewall; IIS
   setup adds the "World Wide Web Services" rules. Add no rule for 3000, 8000 or 5432.
 - `pg_hba.conf` (`C:\Program Files\PostgreSQL\16\data`): keep only `host ... 127.0.0.1/32` and
