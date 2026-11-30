@@ -263,6 +263,12 @@ class Settings(BaseSettings):
         description="The confirmations store (`<stores.root>/confirmations.duckdb` of the nightly) "
         "the Confirmations list reads, read-only and under the machine lock; empty = no list.",
     )
+    confirmations_auto_record: bool = Field(
+        default=True,
+        description="A confirmation whose check is `matched` (quantity, price and date compared "
+        "and equal) is recorded as the PO line's confirmed promise without a planner, shown "
+        "'Confirmed (automatic)' with an Undo. false = the planner records every one.",
+    )
     app_mode: Literal["replay", "live"] = Field(
         default="replay",
         description="What the UI says the data is: 'replay' (default, demos: a replay on an "
