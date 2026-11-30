@@ -121,7 +121,7 @@ delay_events:
 # call. Needs stores.root; the reading key only counts the emails the LLM classed as
 # confirmations that still have no PDF reading. Off when the section is absent.
 # confirmations:
-#   ship_days: 3          # default: the engine's setting
+#   ship_days: 0          # default: the SHIP_DAYS setting (0 = the ship date as given)
 #   reading_key: {provider: ollama, model: qwen2.5:14b, prompt_version: v3pdf}
 
 score:
