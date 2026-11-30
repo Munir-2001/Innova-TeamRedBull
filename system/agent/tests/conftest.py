@@ -65,6 +65,7 @@ def _isolated_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         "CONNECTIONS_KEY",
         "ERP_EXPORT_ROOT",
         "ERP_EXPORT_MAP",
+        "CURRENT_LINK",  # the form of `current` follows the platform unless a test sets it
     ):
         monkeypatch.delenv(name, raising=False)
     test_url = os.environ.get("TEST_DATABASE_URL")

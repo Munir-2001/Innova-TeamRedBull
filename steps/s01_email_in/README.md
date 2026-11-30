@@ -56,7 +56,7 @@ The diagram box: **Email in**: new supplier emails of the day.
 | [`attachments.py`](../../steps/s01_email_in/attachments.py) | Reads the text layer of PDF attachments (page limit, safe cleaning) | [`pdf_attachments`](../../steps/s01_email_in/attachments.py#L180-L192), [`read_pdf`](../../steps/s01_email_in/attachments.py#L146-L162), [`clean_pages`](../../steps/s01_email_in/attachments.py#L111-L137) |
 | [`export.py`](../../steps/s01_email_in/export.py) | Builds the contract package from read-only ERP and Cyberplan views | [`run_export`](../../steps/s01_email_in/export.py#L212-L256) |
 | [`gmail.py`](../../steps/s01_email_in/gmail.py) | Step 1 file: page, walkthrough or pipeline code | [`GmailApiError`](../../steps/s01_email_in/gmail.py#L28-L33), [`GmailClient`](../../steps/s01_email_in/gmail.py#L36-L121) |
-| [`listener_store.py`](../../steps/s01_email_in/listener_store.py) | Step 1 file: page, walkthrough or pipeline code | [`arrival_key`](../../steps/s01_email_in/listener_store.py#L71-L79), [`ListenerStore`](../../steps/s01_email_in/listener_store.py#L92-L278), [`published_version`](../../steps/s01_email_in/listener_store.py#L287-L291), [`read_published`](../../steps/s01_email_in/listener_store.py#L294-L302) |
+| [`listener_store.py`](../../steps/s01_email_in/listener_store.py) | Step 1 file: page, walkthrough or pipeline code | [`arrival_key`](../../steps/s01_email_in/listener_store.py#L72-L80), [`ListenerStore`](../../steps/s01_email_in/listener_store.py#L93-L279), [`published_version`](../../steps/s01_email_in/listener_store.py#L288-L292), [`read_published`](../../steps/s01_email_in/listener_store.py#L295-L303) |
 | [`mail_store.py`](../../steps/s01_email_in/mail_store.py) | Mail store: messages, id map, text and PDF text; insert-only, no addresses | [`normal_message_id`](../../steps/s01_email_in/mail_store.py#L58-L59), [`email_id_for`](../../steps/s01_email_in/mail_store.py#L66-L68), [`variant_email_id`](../../steps/s01_email_in/mail_store.py#L71-L77), [`normal_subject`](../../steps/s01_email_in/mail_store.py#L86-L88), [`parent_of`](../../steps/s01_email_in/mail_store.py#L91-L98), [`thread_key`](../../steps/s01_email_in/mail_store.py#L101-L107) |
 | [`mailbox.py`](../../steps/s01_email_in/mailbox.py) | Reads new emails from an .mbox file or a maildir, read-only | [`iter_messages`](../../steps/s01_email_in/mailbox.py#L151-L173), [`parse_message`](../../steps/s01_email_in/mailbox.py#L91-L126) |
 | [`package.py`](../../steps/s01_email_in/package.py) | Writes, copies and updates a contract package (parquet + MANIFEST.json) | [`write_package`](../../steps/s01_email_in/package.py#L24-L59) |
@@ -87,109 +87,109 @@ transaction is always rolled back. The package is written next to the old one an
 the contract reader before the runner switches to it.
 ```
 
-[`listener_store.py` → `ListenerStore.attempts`](../../steps/s01_email_in/listener_store.py#L113-L115) (line 114), reads —:
+[`listener_store.py` → `ListenerStore.attempts`](../../steps/s01_email_in/listener_store.py#L114-L116) (line 115), reads —:
 
 ```sql
 SELECT count(*) FROM attempts WHERE arrival_key = ?
 ```
 
-[`listener_store.py` → `ListenerStore.thread_highlighted`](../../steps/s01_email_in/listener_store.py#L117-L124) (line 120), reads —:
+[`listener_store.py` → `ListenerStore.thread_highlighted`](../../steps/s01_email_in/listener_store.py#L118-L125) (line 121), reads —:
 
 ```sql
 SELECT 1 FROM arrivals WHERE thread_id = ? AND kind IN ('delay', 'confirmation') AND (? IS NULL OR sent_at < ?) LIMIT 1
 ```
 
-[`listener_store.py` → `ListenerStore.known_sender`](../../steps/s01_email_in/listener_store.py#L126-L135) (line 131), reads —:
+[`listener_store.py` → `ListenerStore.known_sender`](../../steps/s01_email_in/listener_store.py#L127-L136) (line 132), reads —:
 
 ```sql
 SELECT 1 FROM arrivals WHERE sender_key = ? AND kind IN ('delay', 'confirmation') AND (? IS NULL OR sent_at < ?) LIMIT 1
 ```
 
-[`listener_store.py` → `ListenerStore.add_attempt`](../../steps/s01_email_in/listener_store.py#L161-L167) (line 165), reads —:
+[`listener_store.py` → `ListenerStore.add_attempt`](../../steps/s01_email_in/listener_store.py#L162-L168) (line 166), reads —:
 
 ```sql
 INSERT INTO attempts VALUES (?, ?, ?, ?, ?, ?)
 ```
 
-[`listener_store.py` → `ListenerStore.add_arrival`](../../steps/s01_email_in/listener_store.py#L169-L179) (line 177), reads —:
+[`listener_store.py` → `ListenerStore.add_arrival`](../../steps/s01_email_in/listener_store.py#L170-L180) (line 178), reads —:
 
 ```sql
 INSERT INTO arrivals ({', '.join(columns)}) VALUES ({marks})
 ```
 
-[`listener_store.py` → `ListenerStore.add_dead_letter`](../../steps/s01_email_in/listener_store.py#L181-L192) (line 189), reads —:
+[`listener_store.py` → `ListenerStore.add_dead_letter`](../../steps/s01_email_in/listener_store.py#L182-L193) (line 190), reads —:
 
 ```sql
 INSERT INTO dead_letters VALUES (?, ?, ?, ?, ?, ?)
 ```
 
-[`listener_store.py` → `ListenerStore.add_agent_run`](../../steps/s01_email_in/listener_store.py#L221-L225) (line 223), reads —:
+[`listener_store.py` → `ListenerStore.add_agent_run`](../../steps/s01_email_in/listener_store.py#L222-L226) (line 224), reads —:
 
 ```sql
 INSERT INTO agent_runs VALUES (?, ?, ?, ?, ?)
 ```
 
-[`listener_store.py` → `ListenerStore.publish`](../../steps/s01_email_in/listener_store.py#L228-L243) (line 235), reads `events`:
+[`listener_store.py` → `ListenerStore.publish`](../../steps/s01_email_in/listener_store.py#L229-L244) (line 236), reads `events`:
 
 ```sql
 SELECT (SELECT count(*) FROM arrivals), (SELECT count(*) FROM events), (SELECT coalesce(max(received_at), TIMESTAMP '1970-01-01') FROM arrivals)
 ```
 
-[`listener_store.py` → `ListenerStore.done`](../../steps/s01_email_in/listener_store.py#L107-L108) (line 108), reads —:
+[`listener_store.py` → `ListenerStore.done`](../../steps/s01_email_in/listener_store.py#L108-L109) (line 109), reads —:
 
 ```sql
 SELECT 1 FROM arrivals WHERE arrival_key = ?
 ```
 
-[`listener_store.py` → `ListenerStore.dead`](../../steps/s01_email_in/listener_store.py#L110-L111) (line 111), reads —:
+[`listener_store.py` → `ListenerStore.dead`](../../steps/s01_email_in/listener_store.py#L111-L112) (line 112), reads —:
 
 ```sql
 SELECT 1 FROM dead_letters WHERE arrival_key = ?
 ```
 
-[`listener_store.py` → `ListenerStore.has_event`](../../steps/s01_email_in/listener_store.py#L137-L138) (line 138), reads `events`:
+[`listener_store.py` → `ListenerStore.has_event`](../../steps/s01_email_in/listener_store.py#L138-L139) (line 139), reads `events`:
 
 ```sql
 SELECT 1 FROM events WHERE event_key = ?
 ```
 
-[`listener_store.py` → `ListenerStore.dead_letters`](../../steps/s01_email_in/listener_store.py#L140-L145) (line 142), reads —:
+[`listener_store.py` → `ListenerStore.dead_letters`](../../steps/s01_email_in/listener_store.py#L141-L146) (line 143), reads —:
 
 ```sql
 SELECT arrival_key, dead_at, attempts, last_error FROM dead_letters ORDER BY dead_at
 ```
 
-[`listener_store.py` → `ListenerStore.kind_counts`](../../steps/s01_email_in/listener_store.py#L147-L149) (line 148), reads —:
+[`listener_store.py` → `ListenerStore.kind_counts`](../../steps/s01_email_in/listener_store.py#L148-L150) (line 149), reads —:
 
 ```sql
 SELECT kind, count(*) FROM arrivals GROUP BY kind
 ```
 
-[`listener_store.py` → `ListenerStore.rule_counts`](../../steps/s01_email_in/listener_store.py#L151-L155) (line 153), reads —:
+[`listener_store.py` → `ListenerStore.rule_counts`](../../steps/s01_email_in/listener_store.py#L152-L156) (line 154), reads —:
 
 ```sql
 SELECT triage_kind || ':' || triage_rule, count(*) FROM arrivals GROUP BY 1
 ```
 
-[`listener_store.py` → `ListenerStore.add_events`](../../steps/s01_email_in/listener_store.py#L194-L219) (line 202), reads `events`:
+[`listener_store.py` → `ListenerStore.add_events`](../../steps/s01_email_in/listener_store.py#L195-L220) (line 203), reads `events`:
 
 ```sql
 SELECT coalesce(max(event_no), 0) FROM events
 ```
 
-[`listener_store.py` → `ListenerStore.add_events`](../../steps/s01_email_in/listener_store.py#L194-L219) (line 204), reads —:
+[`listener_store.py` → `ListenerStore.add_events`](../../steps/s01_email_in/listener_store.py#L195-L220) (line 205), reads —:
 
 ```sql
 INSERT INTO events VALUES (?, ?, ?, ?, ?, ?)
 ```
 
-[`listener_store.py` → `ListenerStore._events_table`](../../steps/s01_email_in/listener_store.py#L245-L266) (line 247), reads `events`:
+[`listener_store.py` → `ListenerStore._events_table`](../../steps/s01_email_in/listener_store.py#L246-L267) (line 248), reads `events`:
 
 ```sql
 SELECT event_no, row_json FROM events ORDER BY event_no
 ```
 
-[`listener_store.py` → `ListenerStore._arrivals_table`](../../steps/s01_email_in/listener_store.py#L268-L275) (line 270), reads —:
+[`listener_store.py` → `ListenerStore._arrivals_table`](../../steps/s01_email_in/listener_store.py#L269-L276) (line 271), reads —:
 
 ```sql
 SELECT email_id, kind, triage_rule, received_at, sent_date, n_events, n_documents FROM arrivals WHERE kind IN ('delay', 'confirmation') ORDER BY received_at
@@ -318,7 +318,7 @@ SELECT coalesce(max(seq), 0) + 1 FROM messages
 <!-- generated by `make step-docs`: do not edit by hand -->
 | Function | Lives in | What it does here |
 |---|---|---|
-| [`runner.py` → `run_nightly`](../../system/agent/src/innova_agent/nightly/runner.py#L387-L414) | `system/agent/src/innova_agent/nightly` | The nightly job runs its steps in order (export, extract, score, analytics) and keeps yesterday's package when one fails. |
+| [`runner.py` → `run_nightly`](../../system/agent/src/innova_agent/nightly/runner.py#L397-L424) | `system/agent/src/innova_agent/nightly` | The nightly job runs its steps in order (export, extract, score, analytics) and keeps yesterday's package when one fails. |
 | [`extract.py` → `_select`](../../steps/s02_delay_event/extract.py#L567-L589) | `steps/s02_delay_event` | Only new emails are picked: not read yet, from outside Innova, sent on or before as_of, within the retry limit. |
 <!-- shared:end -->
 
@@ -346,7 +346,7 @@ cd system/agent && uv run pytest tests/test_nightly_export.py tests/test_nightly
 - [`test_nightly_export.py`](../../system/agent/tests/test_nightly_export.py)
 - [`test_gmail_source.py`](../../system/agent/tests/test_gmail_source.py)
 - [`test_mail_store.py`](../../system/agent/tests/test_mail_store.py)
-- [`test_nightly_runner.py::test_full_run_through_the_cli`](../../system/agent/tests/test_nightly_runner.py#L105-L132)
+- [`test_nightly_runner.py::test_full_run_through_the_cli`](../../system/agent/tests/test_nightly_runner.py#L106-L133)
 - [`test_nightly_export.py::test_single_select_statements_pass`](../../system/agent/tests/test_nightly_export.py#L131-L144)
 - [`test_nightly_export.py::test_export_equals_the_original_package`](../../system/agent/tests/test_nightly_export.py#L54-L70)
 - [`test_nightly_export.py::test_values_are_coerced_to_the_contract_types`](../../system/agent/tests/test_nightly_export.py#L328-L337)
@@ -374,7 +374,7 @@ cd system/agent && uv run pytest tests/test_nightly_export.py tests/test_nightly
 <!-- generated by `make step-docs`: do not edit by hand -->
 | # | What happens | Function | Test | Silver script |
 |---|---|---|---|---|
-| 1 | The nightly job runs its steps in order (export, extract, score, analytics) and keeps yesterday's package when one fails. | [`runner.py` → `run_nightly`](../../system/agent/src/innova_agent/nightly/runner.py#L387-L414) | [`test_nightly_runner.py::test_full_run_through_the_cli`](../../system/agent/tests/test_nightly_runner.py#L105-L132) | — |
+| 1 | The nightly job runs its steps in order (export, extract, score, analytics) and keeps yesterday's package when one fails. | [`runner.py` → `run_nightly`](../../system/agent/src/innova_agent/nightly/runner.py#L397-L424) | [`test_nightly_runner.py::test_full_run_through_the_cli`](../../system/agent/tests/test_nightly_runner.py#L106-L133) | — |
 | 2 | Every source query must be one SELECT (or WITH) statement; anything that could write is refused. | [`sqlguard.py` → `check_select`](../../steps/s01_email_in/sqlguard.py#L84-L100) | [`test_nightly_export.py::test_single_select_statements_pass`](../../system/agent/tests/test_nightly_export.py#L131-L144) | — |
 | 3 | Export reads the read-only views (PO lines, production, customers, BOM, pegging, delay_events) into a new package. | [`export.py` → `run_export`](../../steps/s01_email_in/export.py#L212-L256) | [`test_nightly_export.py::test_export_equals_the_original_package`](../../system/agent/tests/test_nightly_export.py#L54-L70) | `analysis/silver_pipeline/export_results.py` (pending) |
 | 4 | One parquet file per contract table plus MANIFEST.json, written next to the current package. | [`package.py` → `write_package`](../../steps/s01_email_in/package.py#L24-L59) | [`test_nightly_export.py::test_values_are_coerced_to_the_contract_types`](../../system/agent/tests/test_nightly_export.py#L328-L337) | — |

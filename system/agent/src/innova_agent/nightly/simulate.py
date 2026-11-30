@@ -125,7 +125,7 @@ def _inside(path: Path, folder: Path) -> bool:
 
 def check_root(root: Path, package: Path) -> None:
     """Refuse a root that could reach the source, the app's data or the repo."""
-    data_dir = Path(get_settings().data_dir)
+    data_dir = get_settings().data_path()
     for name, folder in (("the source package", package), ("DATA_DIR", data_dir)):
         if _inside(root, folder) or _inside(folder, root):
             raise SimError(f"simulate refused: --root {root} overlaps {name} ({folder})")

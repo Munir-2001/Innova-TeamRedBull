@@ -8,6 +8,8 @@ from typing import Literal
 from pydantic import Field, SecretStr, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from steps.shared.stores.current import CurrentLink, resolve_data_dir
+
 AgentProviderChoice = Literal["", "fake", "ollama", "haiku"]
 
 
@@ -18,7 +20,8 @@ class Settings(BaseSettings):
         default="laptop",
         description="'laptop' (synthetic data only: anything not marked synthetic is refused), "
         "'local' (this laptop on real data: real data only under REAL_DATA_ROOT, never inside "
-        "the repo) or 'silver' (the silver Mac: real and synthetic data). Unset = laptop.",
+        "the repo) or 'silver' (the data machine: real and synthetic data). 'server' (Innova's "
+        "Windows server) is read as 'silver'. Unset = laptop.",
     )
     real_data_root: Path = Field(
         default=Path("~/InnovaData"),
@@ -31,7 +34,14 @@ class Settings(BaseSettings):
     )
     data_dir: Path = Field(
         default=Path("./var/synthetic"),
-        description="Read-only analytics store (DuckDB/Parquet). Real data lives outside the repo.",
+        description="Read-only analytics store (DuckDB/Parquet). Real data lives outside the repo. "
+        "Open it through `data_path()`, which follows the nightly's `current` in either form.",
+    )
+    current_link: CurrentLink = Field(
+        default="auto",
+        description="How the nightly and the ERP export switch `<output_root>/current`: "
+        "'symlink', 'file' (the pointer file current.txt, no admin rights needed on Windows) or "
+        "'auto' (default: file on Windows, symlink elsewhere). Readers accept both forms.",
     )
     listener_root: str = Field(
         default="",
@@ -304,12 +314,19 @@ class Settings(BaseSettings):
         description="ERP table -> contract table map (default: system/config/erp_export_map.yaml).",
     )
 
+    def data_path(self) -> Path:
+        """DATA_DIR as the app opens it: the package behind the nightly's `current` (symlink or
+        Windows pointer file), every symlink followed."""
+        return resolve_data_dir(self.data_dir)
+
     @field_validator("machine", mode="before")
     @classmethod
     def _empty_machine_is_laptop(cls, value: object) -> object:
-        """`MACHINE=` (empty, as compose passes an unset variable) means the default, laptop."""
+        """`MACHINE=` (empty, as compose passes an unset variable) means the default, laptop.
+        `MACHINE=server` (Innova's Windows server, the data machine) means silver."""
         if isinstance(value, str):
-            return value.strip().lower() or "laptop"
+            name = value.strip().lower() or "laptop"
+            return "silver" if name == "server" else name
         return value
 
     @field_validator(

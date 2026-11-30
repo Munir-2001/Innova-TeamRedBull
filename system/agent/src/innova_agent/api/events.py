@@ -22,7 +22,6 @@ import threading
 from collections import OrderedDict
 from dataclasses import replace
 from datetime import UTC, date, datetime
-from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
@@ -121,7 +120,7 @@ def clear_caches() -> None:
 def get_data(settings: Annotated[Settings, Depends(get_settings)]) -> ContractData:
     """The contract package of DATA_DIR, opened once per data version; 503 when missing or
     invalid (the message names no value)."""
-    data_dir = Path(settings.data_dir).resolve()
+    data_dir = settings.data_path()
     key = (str(data_dir), signature(data_dir))
     cached = _data.get(key)  # no lock: a day run holds it for seconds
     if cached is not None:
@@ -379,7 +378,7 @@ def events(
         scope=None
         if scope is None
         else ScopeInfo(suppliers=len(scope.suppliers), buyer_codes=len(scope.buyer_codes)),
-        item_descriptions=describe(settings.data_dir, (i.event.item for i in shown)),
+        item_descriptions=describe(settings.data_path(), (i.event.item for i in shown)),
     )
 
 
@@ -390,7 +389,7 @@ def event_detail(
     """The run's item, unchanged, plus `text` (it/en display text of its English strings) and
     the description of its item."""
     item = item_of(run, key)
-    return EventDetail.of(item, describe(settings.data_dir, [item.event.item]))
+    return EventDetail.of(item, describe(settings.data_path(), [item.event.item]))
 
 
 @router.get("/ui/events/{key}/email-text", response_model=EmailText)
@@ -444,7 +443,7 @@ def event_links(
         customer_lines_total=lines,
         customer_lines_late=late,
         item_descriptions=describe(
-            settings.data_dir, (code for x in page for code in (x.need_item, x.prod_item))
+            settings.data_path(), (code for x in page for code in (x.need_item, x.prod_item))
         ),
     )
 
