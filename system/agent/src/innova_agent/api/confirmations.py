@@ -25,9 +25,20 @@ one `agent_run` audit row (entity `confirmation`; names and counts, never the te
 reply (matched, or not compared for a reason the supplier cannot settle) -> the plan and no
 draft, no agent run. `POST /ui/confirmations/{id}/reply-use` appends one audit row per copy, open
 in the mail program or "mark as sent" (kind and language only). Nothing is ever sent.
+
+The confirmation flow (30 Nov 2026; `steps/s03_po_line/confirmed_promise.py`, `promises.py`):
+each listed document also carries its `status` (confirmed automatically / by a planner, differs,
+to check, matched, ignored), the promise recorded in our `confirmed_promise` table and the values
+"Record supplier's values" would write. Listing first records every matched confirmation never
+acted on (CONFIRMATIONS_AUTO_RECORD, default on; actor `auto-record`).
+`POST /ui/confirmations/{id}/record|undo|ignore` (act_on_events) apply one planner action:
+idempotent (a repeated click answers `changed: false`), validated (`to_check` needs a reason;
+refusals are 409/422 with a code), one audit row per write with names and counts only. A
+recorded date later than the PO line's original promise becomes a delay case of the day's run
+(`promise_overlay`). Nothing is written to the ERP or Cyberplan.
 """
 
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -36,7 +47,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import Field
 from sqlalchemy.exc import SQLAlchemyError
 
-from innova_agent import audit
+from innova_agent import audit, promises
 from innova_agent.agents.base import AGENT_ACTOR, DbAgentAudit
 from innova_agent.agents.email import email_provider
 from innova_agent.agents.reply import REPLY_ENTITY, ReplyAgent, ReplyInput
@@ -55,6 +66,15 @@ from innova_agent.tools.draft_confirmation_reply import ReplyDraft
 from innova_agent.tools.models import Language
 from steps.s03_po_line.confirmations_nightly import CHECK_VERSION, FIELD_OF_KIND
 from steps.s03_po_line.confirmations_store import ConfirmationsStore, result_from_json
+from steps.s03_po_line.confirmed_promise import (
+    DocState,
+    PromiseLine,
+    RecordSource,
+    Refusal,
+    doc_state,
+    recordable,
+    section_of,
+)
 from steps.s09_proposal.confirmation_plan import (
     ConfirmationFacts,
     ReplyPlan,
@@ -68,6 +88,7 @@ router = APIRouter(tags=["confirmations"], dependencies=[Depends(require_interna
 MAX_LIMIT = 2000
 Section = Literal["mismatched", "matched", "to_check"]
 Row = dict[str, Any]
+__all__ = ["section_of"]  # the list's sections are the step's (`confirmed_promise.section_of`)
 
 
 class Difference(Out):
@@ -79,6 +100,26 @@ class Difference(Out):
     confirmed_value: str
     delta: str
     days_late: int | None
+
+
+class PromiseValue(Out):
+    """What the supplier confirmed for one PO line (`confirmed_promise.promise_lines`)."""
+
+    line_no: int
+    confirmed_qty: float | None = Field(description="null: not read, or several lines as one")
+    confirmed_date: date | None = Field(description="the latest delivery, as written")
+    deliveries: int | None
+
+
+class Recorded(Out):
+    """The newest action on the document in `confirmed_promise` (a confirmed or ignored one;
+    an undone document has none)."""
+
+    state: Literal["confirmed", "ignored"]
+    source: RecordSource
+    at: datetime
+    reason: str | None
+    lines: tuple[PromiseValue, ...]
 
 
 class ConfirmationRow(Out):
@@ -95,6 +136,10 @@ class ConfirmationRow(Out):
     n_ok: int | None
     n_unknown: int | None
     notes: tuple[str, ...] = Field(description="what the bridge assumed (codes)")
+    status: DocState = Field(description="the section, or what was recorded on the document")
+    recorded: Recorded | None
+    values: tuple[PromiseValue, ...] = Field(description="what 'Record' would write")
+    can_record: bool = Field(description="a quantity or a date to record")
 
 
 class SectionCounts(Out):
@@ -103,24 +148,24 @@ class SectionCounts(Out):
     to_check: int
 
 
+class StatusCounts(Out):
+    confirmed_auto: int
+    confirmed_planner: int
+    mismatched: int
+    matched: int
+    to_check: int
+    ignored: int
+
+
 class ConfirmationsResponse(Out):
     as_of: date
     available: bool = Field(description="false: no confirmations store is configured")
     check_version: str
     counts: SectionCounts
+    status_counts: StatusCounts
+    auto_record: bool = Field(description="CONFIRMATIONS_AUTO_RECORD")
     not_confirmation: int = Field(description="documents that are not confirmations")
     items: tuple[ConfirmationRow, ...] = Field(description="mismatched first, newest first")
-
-
-def section_of(row: dict[str, Any]) -> Section | None:
-    """The list a stored check belongs to; None for a document that is not a confirmation."""
-    if row["status"] == "not_confirmation":
-        return None
-    if row["status"] == "checked" and row["verdict"] == "mismatch":
-        return "mismatched"
-    if row["status"] == "checked" and row["verdict"] == "matched":
-        return "matched"
-    return "to_check"
 
 
 def _differences(raw: str | None) -> tuple[Difference, ...]:
@@ -162,9 +207,40 @@ def stored_checks(path: Path, as_of: date) -> list[dict[str, Any]]:
         ) from exc
 
 
-def row_id(row: dict[str, Any]) -> str:
-    """The listed document's id: email id and document number."""
-    return f"{row['email_id']}:{row['doc_index']}"
+row_id = promises.doc_id_of
+
+
+def _values(lines: tuple[PromiseLine, ...]) -> tuple[PromiseValue, ...]:
+    return tuple(
+        PromiseValue(
+            line_no=p.line_no,
+            confirmed_qty=p.confirmed_qty,
+            confirmed_date=p.confirmed_date,
+            deliveries=p.deliveries,
+        )
+        for p in lines
+        if p.confirmed_qty is not None or p.confirmed_date is not None
+    )
+
+
+def recorded_of(found: promises.Recorded | None) -> Recorded | None:
+    if found is None or found.state == "undone":
+        return None
+    return Recorded(
+        state=found.state,
+        source=found.source,
+        at=found.at,
+        reason=found.reason,
+        lines=tuple(PromiseValue(**r) for r in promises.recorded_rows(found)),
+    )
+
+
+def _state(section: Section, found: promises.Recorded | None) -> DocState:
+    return doc_state(section, found.last if found else None)
+
+
+def _db_error() -> HTTPException:
+    return HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable")
 
 
 def scoped_checks(settings: Settings, as_of: date, scope: Scope | None) -> list[Row]:
@@ -183,28 +259,43 @@ _ORDER = {"mismatched": 0, "to_check": 1, "matched": 2}
 def confirmations(
     as_of: AsOfDep,
     scope: ScopeDep,
+    session: SessionDep,
     settings: Annotated[Settings, Depends(get_settings)],
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 500,
 ) -> ConfirmationsResponse:
     counts = {"mismatched": 0, "matched": 0, "to_check": 0}
+    states: dict[str, int] = dict.fromkeys(StatusCounts.model_fields, 0)
     if not settings.confirmations_store:
         return ConfirmationsResponse(
             as_of=as_of,
             available=False,
             check_version=CHECK_VERSION,
             counts=SectionCounts(**counts),
+            status_counts=StatusCounts(**states),
+            auto_record=settings.confirmations_auto_record,
             not_confirmation=0,
             items=(),
         )
     rows = scoped_checks(settings, as_of, scope)
+    listed = [r for r in rows if section_of(r) is not None]
+    try:
+        # every matched confirmation never acted on is recorded first (idempotent)
+        promises.auto_record(session, listed, settings, as_of)
+        known = promises.newest_actions(
+            session, active_sim_id(settings), [row_id(r) for r in listed]
+        )
+    except SQLAlchemyError as exc:
+        raise _db_error() from exc
     items: list[ConfirmationRow] = []
-    not_confirmation = 0
-    for row in rows:
+    not_confirmation = len(rows) - len(listed)
+    for row in listed:
         section = section_of(row)
-        if section is None:
-            not_confirmation += 1
-            continue
+        assert section is not None
         counts[section] += 1
+        found = known.get(row_id(row))
+        state = _state(section, found)
+        states[state] += 1
+        lines = promises.inputs_of(row)[1]
         items.append(
             ConfirmationRow(
                 id=row_id(row),
@@ -220,6 +311,10 @@ def confirmations(
                 n_ok=row["n_ok"],
                 n_unknown=row["n_unknown"],
                 notes=_split(row["notes"]),
+                status=state,
+                recorded=recorded_of(found),
+                values=_values(lines),
+                can_record=recordable(lines),
             )
         )
     # stable: the store gives newest first; mismatched, then to check, then matched
@@ -229,6 +324,8 @@ def confirmations(
         available=True,
         check_version=CHECK_VERSION,
         counts=SectionCounts(**counts),
+        status_counts=StatusCounts(**states),
+        auto_record=settings.confirmations_auto_record,
         not_confirmation=not_confirmation,
         items=tuple(items[:limit]),
     )
@@ -374,3 +471,109 @@ def confirmation_reply_use(
     except SQLAlchemyError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
     return ReplyUseResponse(entry_id=entry.id, kind=body.kind)
+
+
+# ---- the planner's actions: record / undo / ignore -------------------------------------------
+PlannerAction = Literal["record", "undo", "ignore"]
+REFUSAL_STATUS: dict[Refusal, int] = {
+    "reason_required": status.HTTP_422_UNPROCESSABLE_CONTENT,
+    "nothing_to_record": status.HTTP_409_CONFLICT,
+    "not_to_check": status.HTTP_409_CONFLICT,
+    "undo_first": status.HTTP_409_CONFLICT,
+}
+
+
+class ActionRequest(Out):
+    actor: str = Field(min_length=1, max_length=100)
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class ActionResponse(Out):
+    id: str
+    action: PlannerAction
+    changed: bool = Field(description="false: nothing to do (already in that state)")
+    status: DocState
+    recorded: Recorded | None
+    entry_id: int | None = Field(description="the audit row, when something was written")
+
+
+def _act(
+    action: PlannerAction,
+    doc_id: str,
+    body: ActionRequest,
+    as_of: date,
+    scope: Scope | None,
+    session: SessionDep,
+    settings: Settings,
+) -> ActionResponse:
+    row = listed_check(settings, as_of, scope, doc_id)
+    section = section_of(row)
+    assert section is not None  # listed_check keeps confirmations only
+    try:
+        done = promises.apply(
+            session,
+            row,
+            action,
+            actor=body.actor,
+            settings=settings,
+            as_of=as_of,
+            reason=body.reason,
+        )
+    except SQLAlchemyError as exc:
+        raise _db_error() from exc
+    if done.decision.outcome == "refuse":
+        refusal = done.decision.refusal
+        assert refusal is not None
+        raise HTTPException(REFUSAL_STATUS[refusal], refusal)
+    return ActionResponse(
+        id=doc_id,
+        action=action,
+        changed=done.decision.outcome == "write",
+        status=_state(section, done.recorded),
+        recorded=recorded_of(done.recorded),
+        entry_id=done.entry_id,
+    )
+
+
+_ACT = [Depends(access.require(Capability.ACT_ON_EVENTS))]
+
+
+@router.post("/ui/confirmations/{doc_id}/record", response_model=ActionResponse, dependencies=_ACT)
+def confirmation_record(
+    doc_id: str,
+    body: ActionRequest,
+    as_of: AsOfDep,
+    scope: ScopeDep,
+    session: SessionDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ActionResponse:
+    """ "Record supplier's values": the confirmed quantity and date per PO line become the
+    line's promise (source planner). A `to_check` document needs a reason."""
+    return _act("record", doc_id, body, as_of, scope, session, settings)
+
+
+@router.post("/ui/confirmations/{doc_id}/undo", response_model=ActionResponse, dependencies=_ACT)
+def confirmation_undo(
+    doc_id: str,
+    body: ActionRequest,
+    as_of: AsOfDep,
+    scope: ScopeDep,
+    session: SessionDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ActionResponse:
+    """Undo the recorded promise or the ignore: a new row; the document is back in its section
+    (an automatic record is never redone by the machine)."""
+    return _act("undo", doc_id, body, as_of, scope, session, settings)
+
+
+@router.post("/ui/confirmations/{doc_id}/ignore", response_model=ActionResponse, dependencies=_ACT)
+def confirmation_ignore(
+    doc_id: str,
+    body: ActionRequest,
+    as_of: AsOfDep,
+    scope: ScopeDep,
+    session: SessionDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ActionResponse:
+    """ "Not a confirmation / ignore", for a document to check (a reason is optional)."""
+    return _act("ignore", doc_id, body, as_of, scope, session, settings)

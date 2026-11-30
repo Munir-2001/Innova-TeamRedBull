@@ -56,6 +56,7 @@ def _isolated_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         "STOCK_OVERDUE_MAX_DAYS",
         "OVERDUE_SUPPLY_MAX_DAYS",
         "CONFIRMATIONS_STORE",
+        "CONFIRMATIONS_AUTO_RECORD",
         "APP_MODE",
         "LIVE_STALE_WORKDAYS",
         "ROLE_MODEL",
@@ -209,4 +210,6 @@ def clean_db(migrated_db: str) -> str:
         conn.execute(text("DELETE FROM connection_oauth_state"))
         conn.execute(text("DELETE FROM connections"))
         conn.execute(text("DELETE FROM users"))
+        # append-only for every role (a trigger on UPDATE/DELETE); the owner may still truncate
+        conn.execute(text("TRUNCATE confirmed_promise"))
     return migrated_db

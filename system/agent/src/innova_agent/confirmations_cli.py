@@ -1,4 +1,5 @@
-# App (step 3): the `innova-agent confirmations import-reading|check|seed-synthetic` commands.
+# App (step 3): the `innova-agent confirmations import-reading|check|seed-synthetic|auto-record`
+#   commands.
 # Input -> output: a reader's reading file, a confirmations store, a contract package -> readings
 #   stored, checks stored (the nightly step alone), or the synthetic store; counts on stdout.
 # Called by: innova_agent/cli.py.
@@ -12,6 +13,10 @@
   scratch store.
 - `confirmations seed-synthetic --data-dir DIR --out S`: generated readings on a synthetic
   package, checked into S (e2e, demos); refused on a package not marked synthetic.
+- `confirmations auto-record [--as-of D]`: records every matched confirmation of the configured
+  CONFIRMATIONS_STORE never acted on, as the Confirmations list does when opened (run it after
+  the nightly or the listener so Today sees the promises before anyone opens the list). Writes
+  only our `confirmed_promise` table and the audit log; prints the count.
 
 Real files are opened under the machine lock: the package by its manifest, a reading file and
 a store as real data (no synthetic mark there), so MACHINE=laptop refuses them.
@@ -51,6 +56,10 @@ def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
     seed.add_argument("--data-dir", required=True, type=Path)
     seed.add_argument("--out", required=True, type=Path, help="confirmations.duckdb")
     seed.set_defaults(func=_seed)
+
+    auto = csub.add_parser("auto-record", help="record the matched confirmations (our table)")
+    auto.add_argument("--as-of", type=date.fromisoformat, default=None)
+    auto.set_defaults(func=_auto_record)
 
 
 def _print(counts: dict[str, int]) -> None:
@@ -126,4 +135,29 @@ def _seed(args: argparse.Namespace) -> int:
         print(f"refused: {exc}", file=sys.stderr)
         return 2
     _print(counts)
+    return 0
+
+
+def _auto_record(args: argparse.Namespace) -> int:
+    from fastapi import HTTPException
+
+    from innova_agent.api.confirmations import stored_checks
+    from innova_agent.config import get_settings
+    from innova_agent.db import session_scope
+    from innova_agent.promises import auto_record
+    from steps.shared.workdays import today_in_rome
+
+    settings = get_settings()
+    if not settings.confirmations_store:
+        print("CONFIRMATIONS_STORE is not set", file=sys.stderr)
+        return 2
+    as_of = args.as_of or today_in_rome()
+    try:
+        checks = stored_checks(Path(settings.confirmations_store).expanduser(), as_of)
+    except HTTPException as exc:  # the store cannot be opened, or the machine lock refuses it
+        print(f"refused: {exc.detail}", file=sys.stderr)
+        return 2
+    with session_scope() as session:
+        written = auto_record(session, checks, settings, as_of)
+    print(f"recorded {written}")
     return 0

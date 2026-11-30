@@ -26,6 +26,8 @@ from steps.s03_po_line.confirmations_store import ConfirmationsStore
 from steps.shared.contract import schema as cs
 from tests.conftest import TEST_TOKEN, _clear_caches
 
+# the list records matched confirmations and reads the recorded promises (Postgres)
+pytestmark = pytest.mark.db
 HEADERS = {"X-Internal-Token": TEST_TOKEN}
 
 
@@ -58,7 +60,9 @@ def _client(package_dir: Path, store: Path | None, monkeypatch: pytest.MonkeyPat
 
 
 @pytest.fixture
-def client(package_dir: Path, store: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+def client(
+    clean_db: str, package_dir: Path, store: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[TestClient]:
     yield _client(package_dir, store, monkeypatch)
     events_api.clear_caches()
 
@@ -155,7 +159,11 @@ def test_section_of(status: str, verdict: str | None, want: str | None) -> None:
 
 
 def test_a_scoped_buyer_sees_only_assigned_suppliers(
-    package_dir: Path, store: Path, export_date: dt.date, monkeypatch: pytest.MonkeyPatch
+    clean_db: str,
+    package_dir: Path,
+    store: Path,
+    export_date: dt.date,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client = _client(package_dir, store, monkeypatch)
     every = _get(client, export_date)["items"]
