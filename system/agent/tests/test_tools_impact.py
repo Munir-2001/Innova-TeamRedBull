@@ -2,6 +2,7 @@
 both arrival modes, the what-if override, and the table-driven urgency rules."""
 
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -71,6 +72,7 @@ def reference(package_dir: Path) -> dict[ArrivalMode, RunResult]:
                 need_date_lines=APP.need_date_lines,
                 sibling_supply=APP.sibling_supply,
                 need_date_moves=APP.need_date_moves,
+                ship_days=APP.ship_days,
             ),
         )
         for mode in MODES
@@ -124,15 +126,19 @@ def test_expected_arrival_equals_the_engine_arrivals(ctx: ToolContext, mode: Arr
         assert_no_truth(out)
 
 
+@pytest.mark.parametrize("ship_days", [None, 0, 3], ids=["app SHIP_DAYS", "0", "3"])
 def test_expected_arrival_ship_date_adds_the_ship_days(
-    ctx: ToolContext, cases: dict[str, Any]
+    ctx: ToolContext, cases: dict[str, Any], ship_days: int | None
 ) -> None:
+    if ship_days is not None:
+        ctx = ToolContext(data=ctx.data, cfg=replace(ctx.cfg, ship_days=ship_days))
+    days = APP.ship_days if ship_days is None else ship_days
     event = event_of_case(ctx, cases, "ship_date")
     assert event["date_kind"] == "ship"
     out = expected_arrival.run(ctx, ExpectedArrivalInput(event_id=event["event_id"]))
-    assert out.shift_days == ctx.cfg.ship_days == 3 and out.estimated is True
+    assert out.shift_days == ctx.cfg.ship_days == days and out.estimated is (days > 0)
     assert len(out.arrivals) == 1
-    assert out.arrivals[0].on == event["new_date"] + timedelta(days=ctx.cfg.ship_days)
+    assert out.arrivals[0].on == event["new_date"] + timedelta(days=days)
     plain = event_of_case(ctx, cases, "two_pos_one_item")
     out_plain = expected_arrival.run(ctx, ExpectedArrivalInput(event_id=plain["event_id"]))
     assert out_plain.shift_days == 0 and out_plain.estimated is False

@@ -226,6 +226,7 @@ def _impact_run(args: argparse.Namespace) -> int:
                 need_date_moves=args.need_date_moves or get_settings().need_date_moves,
                 need_date_lines=args.need_date_lines or get_settings().need_date_lines,
                 sibling_supply=args.sibling_supply or get_settings().sibling_supply,
+                ship_days=get_settings().ship_days,
                 ship_days_by_supplier=parse_ship_days(get_settings().ship_days_by_supplier),
             ),
             out_dir,

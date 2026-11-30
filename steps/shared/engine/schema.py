@@ -92,7 +92,9 @@ class EngineConfig:
     bom_max_levels: int = 6  # where-used climb
     bom_due_extra_days: int = 30  # BOM demand: customer due within [as_of, as_of + horizon + extra]
     bom_lead_time_default: int = 14  # need = customer due - median production lead time (or this)
-    ship_days: int = 3  # date_kind = ship: arrival = new date + ship days
+    # date_kind = ship: arrival = new date + ship days; 3 = the reference. The app sets it from
+    # SHIP_DAYS (default 0 since 30 Nov 2026: the supplier's ship date as given).
+    ship_days: int = 3
     cover_horizon_days: int = 150  # uncovered demand counts as covered at as_of + this
     reslip_min_events: int = 3  # risk mode: supplier p80 needs this many earlier events, else all
     # post-parity (#7): customer margin minus T2 (production end -> shipment) of the produced
@@ -141,7 +143,7 @@ class EngineConfig:
     # post-parity (29 Nov 2026): the app sets it from SIBLING_SUPPLY, see the Literal type above
     sibling_supply: SiblingSupply = "as_planned"
     # post-parity: ship days per supplier account (normalised upper(trim)); the app sets it from
-    # SHIP_DAYS_BY_SUPPLIER. A supplier not in it takes `ship_days`. Empty (default) = parity.
+    # SHIP_DAYS_BY_SUPPLIER. A supplier not in it takes `ship_days`. Empty (default) = none.
     ship_days_by_supplier: tuple[tuple[str, int], ...] = ()
 
 

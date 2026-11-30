@@ -184,10 +184,17 @@ class Settings(BaseSettings):
         "(default since 29 Nov 2026, measured: the line is unknown) or its 'latest' (the "
         "reference). The planned completion stays the latest line.",
     )
+    ship_days: int = Field(
+        default=0,
+        ge=0,
+        description="Days added to a supplier's ship date to get its arrival, in the impact "
+        "engine and the confirmation check; 0 (default since 30 Nov 2026, the owner's "
+        "instruction, measured) = the ship date as given; 3 = the reference.",
+    )
     ship_days_by_supplier: str = Field(
         default="",
         description="Ship days per supplier account, 'account:days,account:days' (ship date -> "
-        "arrival); empty (default) = 3 days for every supplier (parity). .env only.",
+        "arrival); a supplier not listed takes SHIP_DAYS. Empty (default) = none. .env only.",
     )
     stock_overlap: Literal["unknown", "net"] = Field(
         default="net",
