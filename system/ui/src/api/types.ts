@@ -5,7 +5,7 @@
 //
 // Text the planner reads is `Text`: either a plain string, or { en, it } so the IT / EN switch can
 // show it in both languages.
-import type { EventDetail, LinksResponse, Proposal, Source } from "./engine";
+import type { EventDetail, LinksResponse, PromiseMark, Proposal, Source } from "./engine";
 import type { UncertaintyFlag } from "./uncertainty";
 
 export type Lang = "en" | "it";
@@ -416,6 +416,8 @@ export type LiveCase = {
   link_by_hand: boolean;
   /** the engine's uncertainty flags (empty = none): shown as a mark with its reason */
   uncertainty: UncertaintyFlag[];
+  /** the PO line's recorded confirmed promise (a delay case made from it, or a confirmed line) */
+  promise: PromiseMark | null;
   customer_lines_hit: number;
   prod_orders_hit: number;
   decision: PlannerDecision | null;

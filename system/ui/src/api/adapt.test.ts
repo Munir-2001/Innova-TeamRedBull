@@ -51,6 +51,14 @@ describe("casesFrom: the engine's items become her cases", () => {
     const [only] = casesFrom(makeEvents([makeCard(1, { reason_line: null, action: "chase" })]), makeDecided());
     expect(only.title).toEqual({ en: "Chase", it: "Sollecita" });
   });
+
+  it("keeps the PO line's recorded promise (a case from a confirmation), none from an older agent", () => {
+    const promise = { doc_id: "e-1:0", sent_date: "2025-06-10", confirmed_date: "2025-07-01", confirmed_qty: 5, source: "planner" as const, late: true, case: true };
+    const [withPromise] = casesFrom(makeEvents([makeCard(1, { promise, from_confirmation: true })]), makeDecided());
+    expect(withPromise.live?.promise).toEqual(promise);
+    const [without] = casesFrom(makeEvents([makeCard(1)]), makeDecided());
+    expect(without.live?.promise).toBeNull();
+  });
 });
 
 describe("the impact chain from the engine's links (renamed and grouped, never re-derived)", () => {
