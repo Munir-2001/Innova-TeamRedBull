@@ -97,15 +97,18 @@ Grant-UserRight $svcUser 'SeDenyRemoteInteractiveLogonRight'
 
 # ---- 3. folders and ACLs ----------------------------------------------------------------------------------
 Write-Step "Folders under $InstallRoot (data: $DataRoot)"
-foreach ($d in @($InstallRoot, $app, $config, (Join-Path $InstallRoot 'logs'), (Join-Path $InstallRoot 'backups'),
+foreach ($d in @($InstallRoot, $app, $config, (Join-Path $InstallRoot 'logs'), (Join-Path $InstallRoot 'system-logs'), (Join-Path $InstallRoot 'backups'),
                  (Join-Path $InstallRoot 'tools'), (Join-Path $InstallRoot 'services'), (Join-Path $InstallRoot 'iis'),
                  $DataRoot, (Join-Path $DataRoot 'live'), (Join-Path $DataRoot 'stores'), (Join-Path $DataRoot 'listener'))) {
+    # a re-run must not follow a junction the service account planted in a folder it can modify
+    if ($d.StartsWith($InstallRoot)) { Assert-NoReparsePoint $d $InstallRoot } elseif (Test-ReparsePoint $d) { throw "refused: $d is a junction or symbolic link" }
     New-Item -ItemType Directory -Force -Path $d | Out-Null
 }
 Set-RestrictedAcl -Path $InstallRoot -Read @($svcUser)            # app, tools, services: read + run
 Set-RestrictedAcl -Path $config -Read @($svcUser)                 # .env, web.env: read only
 Set-RestrictedAcl -Path (Join-Path $InstallRoot 'logs') -Modify @($svcUser)
 Set-RestrictedAcl -Path (Join-Path $InstallRoot 'backups')       # Administrators and SYSTEM only
+Set-RestrictedAcl -Path (Join-Path $InstallRoot 'system-logs')   # SYSTEM jobs' logs: no service-account grant
 Set-RestrictedAcl -Path $DataRoot -Modify @($svcUser)             # packages, stores, listener
 # iis\ gets its ACL in step 9, once the app pool identity exists
 
@@ -227,7 +230,8 @@ $defs = @(
     @{ Name = 'innova-erp-export'; Job = 'export'; Trigger = $every5; Limit = 1; System = $false; Keep = 0; Text = 'ERP export when a schedule slot is due (Settings > Connections)' },
     @{ Name = 'innova-nightly'; Job = 'nightly'; Trigger = (New-ScheduledTaskTrigger -Daily -At $NightlyAt); Limit = 6; System = $false; Keep = 0; Text = 'Nightly (extract, events, score, confirmations check), then confirmations auto-record' },
     @{ Name = 'innova-db-backup'; Job = 'backup'; Trigger = (New-ScheduledTaskTrigger -Daily -At $BackupAt); Limit = 2; System = $true; Keep = $BackupKeepDays; Text = "pg_dump of $DbName, kept $BackupKeepDays days" },
-    @{ Name = 'innova-log-cleanup'; Job = 'cleanup'; Trigger = (New-ScheduledTaskTrigger -Daily -At '05:00'); Limit = 1; System = $true; Keep = $LogKeepDays; Text = "Deletes logs older than $LogKeepDays days" }
+    # least privilege: the cleanup deletes only the service account's own logs, so it runs as that account
+    @{ Name = 'innova-log-cleanup'; Job = 'cleanup'; Trigger = (New-ScheduledTaskTrigger -Daily -At '05:00'); Limit = 1; System = $false; Keep = $LogKeepDays; Text = "Deletes logs older than $LogKeepDays days" }
 )
 foreach ($d in $defs) {
     $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours $d.Limit)

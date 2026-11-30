@@ -67,6 +67,52 @@ function Read-EnvFile([string]$Path) {
     return $values
 }
 
+# ---- link-following guards ----------------------------------------------------------------------------
+# The service account can modify logs\ and the data folder. A junction or symlink it plants there
+# must never steer a write or delete by an administrator or SYSTEM elsewhere. So privileged code
+# (a) writes only into folders the service account cannot modify (system-logs\, backups\, config\),
+# (b) refuses a path when it or any parent up to the install root is a reparse point, and
+# (c) enumerates without entering reparse points and re-checks each file before deleting it.
+
+function Test-ReparsePoint([string]$Path) {
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    return $null -ne $item -and [bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
+}
+
+# Throws when $Path or any existing parent up to and including $Root is a junction or symlink.
+function Assert-NoReparsePoint([string]$Path, [string]$Root) {
+    $rootFull = [IO.Path]::GetFullPath($Root).TrimEnd('\')
+    $p = [IO.Path]::GetFullPath($Path).TrimEnd('\')
+    if (-not ($p -ieq $rootFull -or $p.StartsWith($rootFull + '\', [StringComparison]::OrdinalIgnoreCase))) {
+        throw "refused: $Path is outside $Root"
+    }
+    while ($true) {
+        if (Test-ReparsePoint $p) { throw "refused: $p is a junction or symbolic link" }
+        if ($p -ieq $rootFull) { break }
+        $p = Split-Path -Parent $p
+        if (-not $p) { break }
+    }
+}
+
+# Files under $Dir matching $Patterns, never entering a reparse point (manual recursion).
+function Get-FilesNoReparse([string]$Dir, [string[]]$Patterns) {
+    $found = @()
+    foreach ($item in @(Get-ChildItem -LiteralPath $Dir -Force -Attributes '!ReparsePoint' -ErrorAction Stop)) {
+        if ($item.PSIsContainer) {
+            $found += Get-FilesNoReparse $item.FullName $Patterns
+        } else {
+            foreach ($pat in $Patterns) { if ($item.Name -like $pat) { $found += $item; break } }
+        }
+    }
+    return $found
+}
+
+# Deletes one file only if it is still a plain file under $Root, reached through no reparse point.
+function Remove-FileUnder([IO.FileInfo]$File, [string]$Root) {
+    Assert-NoReparsePoint $File.FullName $Root
+    Remove-Item -LiteralPath $File.FullName -Force
+}
+
 function Test-Command([string]$Name) {
     return [bool](Get-Command $Name -ErrorAction SilentlyContinue)
 }
