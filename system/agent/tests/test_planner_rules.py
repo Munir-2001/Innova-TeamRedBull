@@ -353,6 +353,44 @@ def test_ship_days_for(
     assert arrival_date(NEW, event, on, None) >= NEW + timedelta(days=expected)
 
 
+# SHIP_DAYS (30 Nov 2026): the app's default 0 takes a ship date as the arrival; 3 = the
+# reference; a supplier listed in SHIP_DAYS_BY_SUPPLIER keeps its own days either way
+@pytest.mark.parametrize(
+    ("ship_days", "table", "date_kind", "expected"),
+    [
+        (0, (), "ship", 0),
+        (3, (), "ship", 3),
+        (0, ((SUPPLIER, 2),), "ship", 2),
+        (3, ((SUPPLIER, 0),), "ship", 0),
+        (0, (("99999999", 5),), "ship", 0),
+        (3, (("99999999", 5),), "ship", 3),
+        (3, ((SUPPLIER, 2),), "arrival", 0),
+        (0, (), "arrival", 0),
+        (3, (), "unknown", 0),
+    ],
+    ids=[
+        "app default 0",
+        "reference 3",
+        "0, supplier listed",
+        "3, supplier listed with 0",
+        "0, another supplier listed",
+        "3, another supplier listed",
+        "arrival date never shifted",
+        "arrival date at 0",
+        "unknown date never shifted",
+    ],
+)
+def test_arrival_ship_days(
+    ship_days: int, table: tuple[tuple[str, int], ...], date_kind: str, expected: int
+) -> None:
+    cfg = EngineConfig(ship_days=ship_days, ship_days_by_supplier=table)
+    event = ev(po_supplier=SUPPLIER, date_kind=date_kind)
+
+    assert arrival_date(NEW, event, cfg, None) == NEW + timedelta(days=expected)
+    if expected == 0:  # no working day added: the date as given, whatever the calendar
+        assert arrival_date(NEW, event, replace(cfg, workdays="on"), None) == NEW
+
+
 @pytest.mark.parametrize(
     ("text", "expected"),
     [

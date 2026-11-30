@@ -102,7 +102,8 @@ class ContractData:
         self, data_dir: Path, cfg: EngineConfig | None = None, *, fast: bool = True
     ) -> None:
         # the app's engine settings: the T2 margin from MARGIN_T2 (default median, #7), the
-        # ship days from WORKDAYS (default off), the stock from STOCK_MODE (default on, with
+        # ship days from SHIP_DAYS (default 0, 30 Nov 2026), SHIP_DAYS_BY_SUPPLIER and WORKDAYS
+        # (default off), the stock from STOCK_MODE (default on, with
         # STOCK_OVERLAP, STOCK_ITEM, STOCK_BACKFILL), and the
         # planner-case rules (25 Nov 2026): PAST_DUE_DEMAND (default separate), OVERDUE_SUPPLY
         # (default at_as_of), NEED_DATE_BASIS (default completion_minus_1); the need dates
@@ -126,6 +127,7 @@ class ContractData:
             need_date_moves=settings.need_date_moves,
             need_date_lines=settings.need_date_lines,
             sibling_supply=settings.sibling_supply,
+            ship_days=settings.ship_days,
             ship_days_by_supplier=parse_ship_days(settings.ship_days_by_supplier),
         )
         self._fast = fast

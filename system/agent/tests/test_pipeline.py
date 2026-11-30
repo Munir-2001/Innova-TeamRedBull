@@ -107,6 +107,7 @@ def test_announced_items_equal_the_reference_run(
             need_date_lines=APP.need_date_lines,
             sibling_supply=APP.sibling_supply,
             need_date_moves=APP.need_date_moves,
+            ship_days=APP.ship_days,
         ),
     )
     ref_events = {int(e["event_id"]): e for e in ref.impact_events.to_pylist()}

@@ -13,8 +13,10 @@ Post-parity (setting WORKDAYS, `EngineConfig.workdays`): with `on`, the ship day
 Italian working days (`steps.shared.workdays.add_working_days`) to each announced date; the re-slip
 stays in calendar days. `off` (the default) = the reference exactly.
 
-Post-parity (setting SHIP_DAYS_BY_SUPPLIER, `EngineConfig.ship_days_by_supplier`): a supplier
-listed there takes its own ship days; any other supplier takes `ship_days` (3, parity).
+Post-parity (settings SHIP_DAYS and SHIP_DAYS_BY_SUPPLIER, `EngineConfig.ship_days` and
+`ship_days_by_supplier`): a supplier listed in SHIP_DAYS_BY_SUPPLIER takes its own ship days; any
+other supplier takes `ship_days` (3 in the reference; the app's SHIP_DAYS, default 0 since 30 Nov
+2026: the backtest found the supplier's ship date closer to the real arrival than ship date + 3).
 """
 
 import math

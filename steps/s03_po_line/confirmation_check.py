@@ -19,10 +19,11 @@ here, in plain code, so the same input always gives the same verdict. Rules:
 - the delivery date is compared with the ORIGINAL requested date `d_original` (the stable date
   of the PO line, never the current due date); later is a mismatch, earlier a note; late by
   up to `date_tolerance_days` (default 0: off, Innova sets it) is a note, not a mismatch;
-  late only because of our own assumptions is `unknown`, never a mismatch: a ship date on or
-  before the requested date whose estimated arrival (ship + ship days) is later, or a date on
-  or before the requested date the confirmation itself quotes when that is later than
-  `d_original` (Innova re-dated the order before the supplier confirmed);
+  late only because of our own assumptions is `unknown`, never a mismatch: a date on or before
+  the requested date the confirmation itself quotes when that is later than `d_original`
+  (Innova re-dated the order before the supplier confirmed), or, only with ship days set
+  (SHIP_DAYS > 0; the app's default 0 compares a ship date as written), a ship date on or
+  before the requested date whose estimated arrival (ship + ship days) is later;
 - a PO line whose item is a one-letter placeholder ("D": a descriptive, free-text line) has no
   code to compare: the only confirmation line left unmatched is paired with it when no coded
   PO line is left; else it is `unknown` ("not compared"), never a missing line or a wrong item;
@@ -85,9 +86,10 @@ RULE_TEXT = (
     "The line amount tells whether a price is already net; a discount without a line amount is "
     "not checked. Blank or hidden quantities and prices are reported as not checked. A "
     "confirmation is matched only when quantity, price and date of every line were compared; "
-    "otherwise it is to check. A date late only by our assumed transit time, or on time for a "
-    "later requested date the confirmation quotes, is to check. A descriptive PO line (item "
-    "'D') has no code to compare: it is to check, never a missing line."
+    "otherwise it is to check. A ship date is compared as written (no transit days added, the "
+    "default). A date on time for a later requested date the confirmation quotes is to check. "
+    "A descriptive PO line (item 'D') has no code to compare: it is to check, never a missing "
+    "line."
 )
 _NOT_IN_PDF = "not in the PDF text"
 
@@ -982,7 +984,8 @@ def _late_by_assumption(
     cl: ConfirmationLine, cdate: dt.date, req: dt.date
 ) -> tuple[str, str] | None:
     """(remark, note) when a date later than `d_original` is late only by what we assume, not
-    by what the supplier wrote; None when it is a real slip. Not for a date from the email."""
+    by what the supplier wrote; None when it is a real slip. Not for a date from the email.
+    The ship-date case needs ship days > 0 (with SHIP_DAYS = 0 the arrival is the ship date)."""
     if any(f == "delivery_date" for f, _ in cl.pdf_values):
         return None
     quoted = cl.requested_date if cl.requested_date and cl.requested_date > req else None

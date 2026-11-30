@@ -16,7 +16,8 @@ checked under `CHECK_VERSION`:
    `reading_<status>` / `no_documents`, so it is shown and never checked again under this
    version;
 2. else `check_reading` (unchanged: its rules, `date_tolerance_days` and the engine's arrival
-   rule are the bridge's) against the night's package, restricted to the PO lines ordered on or
+   rule are the bridge's; the ship days are the app's SHIP_DAYS, default 0, unless the caller
+   passes an engine) against the night's package, restricted to the PO lines ordered on or
    before the email's day (`KnownBy`: a confirmation cannot be about a later order); one row per
    document with the order found, its supplier, the verdict and the fields that differ
    (`FIELD_OF_KIND`), and the result as JSON (differences with PO and confirmed values; no
@@ -38,6 +39,7 @@ from collections.abc import Collection
 from pathlib import Path
 from typing import Any
 
+from innova_agent.config import get_settings
 from steps.confirmations.read import ConfirmationReading
 from steps.s01_email_in.package import read_manifest
 from steps.s02_delay_event.readings_store import ReadingKey, ReadingsStore
@@ -53,7 +55,7 @@ from steps.shared.engine.schema import EngineConfig
 
 # Bump when the check's or the bridge's rules change: the next night checks every reading again
 # under the new version, and the rows of the old one stay (insert-only).
-CHECK_VERSION = "check-v3"
+CHECK_VERSION = "check-v4"
 CONFIRMATION_EVENT = "order_confirmation"  # the v3 reading's event type of a confirmation email
 # The check's mismatch kinds -> the field the Confirmations list names.
 FIELD_OF_KIND = {
@@ -221,8 +223,9 @@ def run_confirmations(
     reading_key: ReadingKey | None = None,
 ) -> dict[str, int]:
     """Check every stored reading not yet checked under `CHECK_VERSION` (see the module
-    docstring) and return the counts. Reads the package read-only; writes only `store_path`."""
-    engine = engine or EngineConfig()
+    docstring) and return the counts. Reads the package read-only; writes only `store_path`.
+    `engine` None = the app's ship days (SHIP_DAYS, default 0: a ship date as given)."""
+    engine = engine or EngineConfig(ship_days=get_settings().ship_days)
     manifest = read_manifest(package_dir)
     export_date = manifest.get("export_date")
     base: Row = {

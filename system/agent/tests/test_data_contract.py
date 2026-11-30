@@ -57,6 +57,7 @@ APP_CFG = EngineConfig(
     need_date_moves=get_settings().need_date_moves,
     need_date_lines=get_settings().need_date_lines,
     sibling_supply=get_settings().sibling_supply,
+    ship_days=get_settings().ship_days,
 )
 
 
