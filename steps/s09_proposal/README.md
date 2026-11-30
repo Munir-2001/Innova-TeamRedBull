@@ -113,8 +113,8 @@ cd system/agent && uv run pytest tests/test_reference_impact.py tests/test_tools
 - [`test_tools_impact.py::test_propose_action_urgency_table`](../../system/agent/tests/test_tools_impact.py#L328-L340)
 - [`test_supplier_drafts.py::test_draft_per_action_and_language`](../../system/agent/tests/test_supplier_drafts.py#L159-L201)
 - [`test_tools_draft_log.py::test_draft_refuses_a_medium_link`](../../system/agent/tests/test_tools_draft_log.py#L114-L124)
-- [`test_pipeline.py::test_announced_items_equal_the_reference_run`](../../system/agent/tests/test_pipeline.py#L95-L129)
-- [`test_pipeline.py::test_rank_key_orders_urgency_margin_priority_key`](../../system/agent/tests/test_pipeline.py#L392-L396)
+- [`test_pipeline.py::test_announced_items_equal_the_reference_run`](../../system/agent/tests/test_pipeline.py#L95-L130)
+- [`test_pipeline.py::test_rank_key_orders_urgency_margin_priority_key`](../../system/agent/tests/test_pipeline.py#L393-L397)
 <!-- tests:end -->
 
 ## Status
@@ -140,8 +140,8 @@ cd system/agent && uv run pytest tests/test_reference_impact.py tests/test_tools
 | 5 | Urgency High / Medium / Low, with the rule that fired (draft thresholds). | [`urgency.py` → `urgency`](../../steps/s09_proposal/urgency.py#L47-L59) | [`test_tools_impact.py::test_propose_action_urgency_table`](../../system/agent/tests/test_tools_impact.py#L328-L340) | — |
 | 6 | The draft template for the action, in Italian or English, from the facts the tools computed (PO, dates, partial quantity, customer lines hit). | [`draft.py` → `render`](../../steps/s09_proposal/draft.py#L208-L233) | [`test_supplier_drafts.py::test_draft_per_action_and_language`](../../system/agent/tests/test_supplier_drafts.py#L159-L201) | — |
 | 7 | Supplier draft in Italian or English from the facts; refused on a medium link or an accept; never sent. | [`draft_supplier_email.py` → `run`](../../system/agent/src/innova_agent/tools/draft_supplier_email.py#L69-L94) | [`test_tools_draft_log.py::test_draft_refuses_a_medium_link`](../../system/agent/tests/test_tools_draft_log.py#L114-L124) | — |
-| 8 | The day: triage the day's emails, add the predicted lines, run the chain for each, rank with rank_key. | [`run.py` → `run_daily_triage`](../../system/agent/src/innova_agent/pipeline/run.py#L131-L163) | [`test_pipeline.py::test_announced_items_equal_the_reference_run`](../../system/agent/tests/test_pipeline.py#L95-L129) | — |
-| 9 | Today's ranking: urgency first, then the worst margin, then priority. | [`models.py` → `rank_key`](../../system/agent/src/innova_agent/pipeline/models.py#L129-L133) | [`test_pipeline.py::test_rank_key_orders_urgency_margin_priority_key`](../../system/agent/tests/test_pipeline.py#L392-L396) | — |
+| 8 | The day: triage the day's emails, add the predicted lines, run the chain for each, rank with rank_key. | [`run.py` → `run_daily_triage`](../../system/agent/src/innova_agent/pipeline/run.py#L131-L163) | [`test_pipeline.py::test_announced_items_equal_the_reference_run`](../../system/agent/tests/test_pipeline.py#L95-L130) | — |
+| 9 | Today's ranking: urgency first, then the worst margin, then priority. | [`models.py` → `rank_key`](../../system/agent/src/innova_agent/pipeline/models.py#L129-L133) | [`test_pipeline.py::test_rank_key_orders_urgency_margin_priority_key`](../../system/agent/tests/test_pipeline.py#L393-L397) | — |
 <!-- walkthrough:end -->
 
 ## Known limits and next
