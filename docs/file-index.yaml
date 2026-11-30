@@ -82,6 +82,7 @@ rules:
   - {glob: ".githooks/*", home: run-and-deploy, role: "Git hook (make hooks): the real-data guard before every commit"}
   - {glob: "profiles/*", home: run-and-deploy, role: "Machine profile example (placeholders); the real profile is git-ignored"}
   - {glob: "system/infra/*", home: run-and-deploy, role: "Docker stack and Postgres setup"}
+  - {glob: "deploy/windows/*", home: run-and-deploy, role: "Windows server kit (IIS, WinSW services, scheduled tasks; RUNBOOK.md); templates only, no secrets"}
   - {glob: "system/silver/*", home: run-and-deploy, role: "Script that runs on the silver Mac (aggregates only)"}
   - {glob: "system/agent/scripts/*", home: run-and-deploy, role: "Developer script"}
   - {glob: "system/agent/config/*", home: run-and-deploy, role: "Agent config file"}
@@ -452,7 +453,10 @@ overrides:
   system/agent/src/innova_agent/logging_setup.py: {home: shared-plumbing, role: "JSON logging, with email addresses scrubbed"}
   steps/shared/workdays.py: {home: shared-plumbing, role: "Working days on the Italian calendar, supplier closures, today in Rome"}
   steps/shared/stores/__init__.py: {role: "Package marker"}
-  steps/shared/stores/lock.py: {home: shared-plumbing, role: "One nightly at a time: an exclusive flock on <output_root>/.lock"}
+  steps/shared/stores/lock.py: {home: shared-plumbing, role: "One nightly at a time: an exclusive lock on <output_root>/.lock (flock; msvcrt.locking on Windows)"}
+  steps/shared/stores/current.py: {home: shared-plumbing, role: "The package `current` points at: a symlink, or on Windows the pointer file current.txt; read the same way everywhere (DATA_DIR)"}
+  steps/shared/stores/atomic.py: {home: shared-plumbing, role: "os.replace retried while a reader holds the file on Windows"}
+  system/agent/tests/test_current_link.py: {home: shared-plumbing, role: "Test: current as symlink or pointer file, the Windows run lock and file replace, Windows paths in the machine lock (simulated on POSIX)"}
   steps/shared/dates.py: {home: shared-plumbing, role: "Dates written in supplier text: one recogniser for the PDF cleaning and the date check"}
   system/agent/src/innova_agent/bench.py: {home: shared-plumbing, role: "make bench: wall time, peak memory, API latency (aggregates only)"}
   system/agent/src/innova_agent/api/__init__.py: {role: "Package marker"}
@@ -640,6 +644,7 @@ tests:
   system/agent/tests/test_workdays.py: steps/shared/workdays.py
   system/agent/tests/test_today_in_rome.py: steps/shared/workdays.py
   system/agent/tests/test_run_lock.py: steps/shared/stores/lock.py
+  system/agent/tests/test_current_link.py: steps/shared/stores/current.py
   system/agent/tests/test_bench.py: system/agent/src/innova_agent/bench.py
   system/agent/tests/test_app_role.py: system/agent/alembic/versions/0004_app_role.py
   system/agent/tests/test_contract_reader.py: steps/shared/contract/reader.py
