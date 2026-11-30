@@ -23,6 +23,8 @@ dependencies = [
     "pdfplumber>=0.11,<0.12",  # PDF text layer; MIT (PyMuPDF is AGPL), see decisions 14 Nov
     "pymssql>=2.3",  # ERP export (SQL Server): self-contained wheels, no ODBC driver; decisions 28 Nov
     "cryptography>=46",  # Fernet for the connections secret store; was already in via pdfminer-six
+    # zoneinfo ("Europe/Rome") has no system time-zone database on Windows; already in via psycopg
+    "tzdata>=2026.5; sys_platform == 'win32'",
 ]
 
 [project.scripts]
