@@ -102,7 +102,7 @@ def _verdict(
 
 
 def describe(settings: Settings) -> Report:
-    data_dir = Path(settings.data_dir).expanduser().resolve()
+    data_dir = settings.data_path()
     exists = data_dir.is_dir()
     package = package_marker(data_dir) if exists else Marker(False, None)
     store = store_marker(data_dir) if exists else Marker(False, None)

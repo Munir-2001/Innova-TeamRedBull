@@ -10,7 +10,13 @@ the git-ignored `.env` or `profiles/local.yaml` chooses. Every opening point ask
 - `local`: the test fixtures open anywhere; live (or unmarked) data opens only when its path,
   with every symlink followed, lies under `REAL_DATA_ROOT` (default `~/InnovaData`) and outside
   this repo. A symlink in the root that points elsewhere is refused;
-- `silver`: everything opens.
+- `silver`: everything opens. `MACHINE=server` (Innova's Windows server, the data machine) is
+  read as `silver` (`config.Settings`).
+
+Windows: `_within` compares `PurePath` parts, so paths compare as Windows does: ignoring case,
+with a drive letter or a UNC share as one whole part (`D:/InnovaData2` is not under
+`D:/InnovaData`). `resolve()` may turn a mapped drive into its UNC path, so on MACHINE=local keep
+REAL_DATA_ROOT and DATA_DIR on local drives (or both as UNC paths).
 
 The markers:
 
@@ -34,7 +40,7 @@ anything by accident.
 
 import json
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Literal
 
 from innova_agent.config import Settings, get_settings
@@ -65,7 +71,7 @@ def repo_root(start: Path = Path(__file__)) -> Path | None:
     return None
 
 
-def _within(path: Path, folder: Path) -> bool:
+def _within(path: PurePath, folder: PurePath) -> bool:
     return path == folder or folder in path.parents
 
 

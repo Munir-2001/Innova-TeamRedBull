@@ -20,13 +20,13 @@
 **Published read model.** The API never opens this DuckDB file (a writer holds its lock). After
 each change the listener writes `published/delay_events.parquet` (Part A columns + `event_no` +
 `message_key`, a hash of the email's Message-ID),
-`published/arrivals.parquet` and last `published/VERSION`, each by an atomic `os.replace`; the API
-reloads when VERSION changes.
+`published/arrivals.parquet` and last `published/VERSION`, each by an atomic `os.replace`
+(retried while a reader holds the file on Windows, `stores/atomic.py`); the API reloads when
+VERSION changes.
 """
 
 import hashlib
 import json
-import os
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -38,6 +38,7 @@ import pyarrow.parquet as pq
 from steps.s01_email_in.mail_store import normal_message_id, utc_naive
 from steps.s01_email_in.mailbox import MailMessage
 from steps.shared.contract import schema as cs
+from steps.shared.stores.atomic import replace_file
 from steps.shared.stores.core import open_store, table_counts
 
 NAME = "listener"
@@ -239,7 +240,7 @@ class ListenerStore:
         version = f"{row[0]}-{row[1]}-{row[2].isoformat()}" if row else "0"
         tmp = out / (VERSION_FILE + ".tmp")
         tmp.write_text(version, encoding="utf-8")
-        os.replace(tmp, out / VERSION_FILE)
+        replace_file(tmp, out / VERSION_FILE)
         return version
 
     def _events_table(self) -> pa.Table:
@@ -281,7 +282,7 @@ class ListenerStore:
 def _write_parquet(path: Path, table: pa.Table) -> None:
     tmp = path.with_name(path.name + ".tmp")
     pq.write_table(table, tmp)
-    os.replace(tmp, path)
+    replace_file(tmp, path)
 
 
 def published_version(root: Path) -> str | None:

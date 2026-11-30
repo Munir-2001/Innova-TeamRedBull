@@ -111,7 +111,7 @@ def suppliers(
         shown = rows[:limit]
         items = data.supplier_items(as_of, (r["supplier"] for r in shown))
     codes = [i["item"] for v in items.values() for i in v]
-    texts = describe(settings.data_dir, codes)
+    texts = describe(settings.data_path(), codes)
     out = []
     for row in shown:
         share = _share(row["on_time"], row["received"])
