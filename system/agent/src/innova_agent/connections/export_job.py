@@ -44,6 +44,7 @@ from steps.s01_email_in.sqlguard import UnsafeSqlError
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import ContractError, check_package
 from steps.shared.nightly.config import NightlyConfig, SourceConfig, TableQuery
+from steps.shared.stores.current import CurrentError, read_current
 
 log = logging.getLogger(__name__)
 
@@ -220,7 +221,10 @@ def run_export(
     except (SQLAlchemyError, OSError, ImportError, UnsafeSqlError) as exc:
         return ExportOutcome("failed", error_class=error_class(exc), unmapped_optional=optional)
 
-    previous = nightly.current.resolve() if nightly.current.is_symlink() else None
+    try:
+        previous = read_current(nightly.current)
+    except CurrentError:  # a real folder named `current`, or a pointer leaving the folder
+        return ExportOutcome("failed", error_class="current_invalid", unmapped_optional=optional)
     carried = _carry(previous, table_map.pipeline())
     missing = tuple(
         n for n in table_map.pipeline() if n not in carried and not cs.BY_NAME[n].optional

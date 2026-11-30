@@ -1,0 +1,28 @@
+<!--
+  WinSW 2.12 service: the web app (Next.js standalone server) on 127.0.0.1:3000; IIS is its only client.
+  Secrets (AUTH_SECRET, INTERNAL_API_TOKEN) are read by node from __INSTALL_ROOT__\config\web.env
+  (node - -env-file), so this file holds none. Node 20.6+ is needed for - -env-file.
+-->
+<service>
+  <id>innova-web</id>
+  <name>Innova Web</name>
+  <description>Innova Supplier Follow-up: web app (127.0.0.1:3000, behind IIS)</description>
+  <executable>__NODE_EXE__</executable>
+  <arguments>--env-file="__INSTALL_ROOT__\config\web.env" server.js</arguments>
+  <workingdirectory>__INSTALL_ROOT__\app\system\web\.next\standalone</workingdirectory>
+  <env name="NODE_ENV" value="production" />
+  <env name="NEXT_TELEMETRY_DISABLED" value="1" />
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <depend>innova-api</depend>
+  <stoptimeout>15 sec</stoptimeout>
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <onfailure action="restart" delay="2 min" />
+  <resetfailure>1 hour</resetfailure>
+  <logpath>__INSTALL_ROOT__\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>10</keepFiles>
+  </log>
+</service>

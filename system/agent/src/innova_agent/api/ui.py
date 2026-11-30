@@ -2,7 +2,6 @@
 
 import threading
 from datetime import date
-from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -38,7 +37,7 @@ def rules_config(settings: Settings) -> RulesConfig:
 
 def get_service(settings: Annotated[Settings, Depends(get_settings)]) -> ReadService:
     """One service per data version: replacing files in DATA_DIR drops every cache."""
-    data_dir = Path(settings.data_dir).resolve()
+    data_dir = settings.data_path()
     key = (str(data_dir), signature(data_dir))
     with _lock:
         service = _services.get(key)

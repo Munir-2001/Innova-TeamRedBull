@@ -1,0 +1,29 @@
+<!--
+  WinSW 2.12 service: the agent API (FastAPI / uvicorn) on 127.0.0.1:8000, never exposed.
+  install.ps1 fills the __TOKENS__ and writes the result next to innova-api.exe (a copy of WinSW).
+  Settings and secrets come from __INSTALL_ROOT__\config\.env (the working directory), not from here.
+  One worker: the API keeps its caches in memory.
+-->
+<service>
+  <id>innova-api</id>
+  <name>Innova API</name>
+  <description>Innova Supplier Follow-up: agent API (127.0.0.1:8000)</description>
+  <executable>__INSTALL_ROOT__\app\system\agent\.venv\Scripts\uvicorn.exe</executable>
+  <arguments>innova_agent.api.main:app --host 127.0.0.1 --port 8000 --workers 1 --timeout-graceful-shutdown 20</arguments>
+  <workingdirectory>__INSTALL_ROOT__\config</workingdirectory>
+  <env name="PYTHONUTF8" value="1" />
+  <env name="PYTHONUNBUFFERED" value="1" />
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <depend>__PG_SERVICE__</depend>
+  <stoptimeout>30 sec</stoptimeout>
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <onfailure action="restart" delay="2 min" />
+  <resetfailure>1 hour</resetfailure>
+  <logpath>__INSTALL_ROOT__\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>10</keepFiles>
+  </log>
+</service>
