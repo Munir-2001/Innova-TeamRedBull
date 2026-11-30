@@ -155,15 +155,29 @@ def _no_google_network(monkeypatch: pytest.MonkeyPatch) -> None:
             transport = getattr(client, "_transport", None)
             return request.url.host in GOOGLE_HOSTS and not isinstance(transport, _mock)
 
-        def send(self: Any, request: Any, *args: Any, _real: Any = real_send, **kwargs: Any) -> Any:
-            if _real_google(self, request):
+        # each loop's check is bound as a default: a closure lookup would see only the last
+        # module's MockTransport, and an httpx mock would then count as a real call
+        def send(
+            self: Any,
+            request: Any,
+            *args: Any,
+            _real: Any = real_send,
+            _check: Any = _real_google,
+            **kwargs: Any,
+        ) -> Any:
+            if _check(self, request):
                 raise RealGoogleCallError("real Google call in tests")
             return _real(self, request, *args, **kwargs)
 
         async def asend(
-            self: Any, request: Any, *args: Any, _real: Any = real_asend, **kwargs: Any
+            self: Any,
+            request: Any,
+            *args: Any,
+            _real: Any = real_asend,
+            _check: Any = _real_google,
+            **kwargs: Any,
         ) -> Any:
-            if _real_google(self, request):
+            if _check(self, request):
                 raise RealGoogleCallError("real Google call in tests")
             return await _real(self, request, *args, **kwargs)
 
