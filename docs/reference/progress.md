@@ -654,3 +654,9 @@ Live package `app_live_2026-11-27_stock2024`, announced mode, no LLM. Aggregates
 - Flags with the new defaults: 213 of 318 events have at least one (link_uncertain 121, mrp_moved 69, stock_decisive 63, supply_uncertain 55, need_date_uncertain 20). "No impact found" events: 217, of which 126 flagged; production waited on 40 % of the flagged and 27 % of the unflagged. Production-waited precision / recall flagged 0.69 / 0.55, unflagged 0.57 / 0.24.
 - The case now: `chase` (Medium), 1 production order hit by 15 days, customers hold, flags `need_date_uncertain, supply_uncertain` (before: accept, Low).
 - Not done: `make test` (needs the main checkout's .env and Docker); the alerts precision fell 2–3 points because the earliest-line need dates change the link sets; on hit orders our pushed completion is worse than the plan date (to look at with Innova).
+
+## No extra shipping days: `SHIP_DAYS` (30 Nov 2026, branch `fix/no-ship-days`, from `dev` `290e721`)
+Owner's instruction: a supplier's ship date is taken as given. New setting `SHIP_DAYS` (app default 0; engine reference 3; `SHIP_DAYS_BY_SUPPLIER` still overrides per supplier), used by the impact engine (every app path) and the confirmation check (`check-v4`: a ship date on or before the PO date is on time). Details and the evidence table: `docs/reference/decisions.md` (30 Nov 2026).
+- Live package, ship-date events: PO arrival exact 2.8 % → 19.4 % (H2 2025), 5.8 % → 20.2 % (2025); all events 27.5 % → 33.0 % (H2).
+- Event level customers late: precision 0.951 → 0.943, recall 0.339 → 0.287 (H2); 0.969 → 0.963, 0.371 → 0.309 (2025). The +3 acted as a pessimism margin.
+- Eval cases regenerated (stock on and off).
