@@ -57,6 +57,20 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class PromiseMark(Strict):
+    """The PO line's confirmed promise recorded in our database (`confirmed_promise`), as known
+    at the item's day: the newest confirmation sent on or before it whose newest action is
+    `confirmed` (`promise_overlay.mark`)."""
+
+    doc_id: str = Field(description="the confirmation: email id and document number")
+    sent_date: date = Field(description="the confirmation email's day")
+    confirmed_date: date | None
+    confirmed_qty: float | None
+    source: Literal["auto", "planner"]
+    late: bool = Field(description="the confirmed date is later than the original promise")
+    case: bool = Field(description="this item is the delay case made from the confirmation")
+
+
 class DayItem(Strict):
     """One row of Today: an announced delay or a predicted-late line, after the chain."""
 
@@ -82,6 +96,9 @@ class DayItem(Strict):
     proposal: ProposeActionOutput
     draft: DraftSupplierEmailOutput | None = None
     tools_called: tuple[str, ...] = Field(description="tool names in call order")
+    promise: PromiseMark | None = Field(
+        default=None, description="the PO line's recorded confirmed promise, if any"
+    )
 
     @property
     def urgency(self) -> Urgency:
