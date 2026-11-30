@@ -130,11 +130,11 @@ test.describe("system/ui behind the login", () => {
     const log = page.locator("li[data-decision]");
     await expect(page.getByRole("region", { name: "Decision log" }).getByRole("status")).toHaveCount(0);
     const before = await log.count();
-    await page.getByRole("button", { name: "Accept" }).click();
+    await page.getByRole("button", { name: "Approve" }).click();
     await expect(page.getByText("Decision recorded")).toBeVisible();
     await expect(log).toHaveCount(before + 1);
     await expect(log.last()).toContainText(USERS.planner.email);
-    await expect(log.last()).toContainText("Accept");
+    await expect(log.last()).toContainText("No impact found");
 
     // the draft comes on the click only, as a draft: copy / open, nothing else
     await page.getByRole("button", { name: "Show draft" }).click();
