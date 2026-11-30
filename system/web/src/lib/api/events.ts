@@ -52,6 +52,20 @@ export const RunSummary = z.object({
 });
 export type RunSummary = z.infer<typeof RunSummary>;
 
+/** The PO line's confirmed promise recorded in our database (`confirmed_promise`, 30 Nov 2026). */
+export const PromiseMark = z.object({
+  doc_id: z.string(),
+  sent_date: isoDate,
+  confirmed_date: isoDate.nullable(),
+  confirmed_qty: z.number().nullable(),
+  source: z.enum(["auto", "planner"]),
+  /** the confirmed date is later than the original promise */
+  late: z.boolean(),
+  /** this item is the delay case made from the confirmation */
+  case: z.boolean(),
+});
+export type PromiseMark = z.infer<typeof PromiseMark>;
+
 export const EventCard = z.object({
   key: z.string(),
   source: Source,
@@ -94,6 +108,10 @@ export const EventCard = z.object({
   supplier_poor: z.boolean().default(false),
   /** the engine's uncertainty flags; an accept with one is shown "no impact found — check" (29 Nov 2026) */
   uncertainty: z.array(z.string()).default([]),
+  /** a delay case made from a recorded confirmation with a later date (30 Nov 2026) */
+  from_confirmation: z.boolean().default(false),
+  /** the PO line's recorded confirmed promise, if any */
+  promise: PromiseMark.nullable().default(null),
 });
 export type EventCard = z.infer<typeof EventCard>;
 
@@ -209,6 +227,8 @@ export type ArrivalPart = z.infer<typeof ArrivalPart>;
 export const EventDetail = z.object({
   key: z.string(),
   source: Source,
+  /** the PO line's recorded confirmed promise, if any (30 Nov 2026) */
+  promise: PromiseMark.nullable().default(null),
   event_id: z.number().int(),
   /** stable across nights; posted back with a decision or draft use (409 when the route key moved) */
   event_key: z.string(),
@@ -516,6 +536,37 @@ export const SuppliersResponse = z.object({ as_of: isoDate, total: z.number().in
 export type SuppliersResponse = z.infer<typeof SuppliersResponse>;
 
 // ---------------------------------------------------------------- Confirmations list (#53, 24 Nov 2026)
+/** The confirmation flow (30 Nov 2026): what the list shows per document. */
+export const CONFIRMATION_STATUSES = ["confirmed_auto", "confirmed_planner", "mismatched", "matched", "to_check", "ignored"] as const;
+export const ConfirmationStatus = z.enum(CONFIRMATION_STATUSES);
+/** What the supplier confirmed for one PO line. */
+export const PromiseValue = z.object({
+  line_no: z.number().int(),
+  confirmed_qty: z.number().nullable(),
+  confirmed_date: isoDate.nullable(),
+  deliveries: z.number().int().nullable(),
+});
+/** The newest action on the document in our `confirmed_promise` table (none once undone). */
+export const ConfirmationRecorded = z.object({
+  state: z.enum(["confirmed", "ignored"]),
+  source: z.enum(["auto", "planner"]),
+  at: z.string(),
+  reason: z.string().nullable(),
+  lines: z.array(PromiseValue),
+});
+/** The planner's actions on a confirmation (one audit row per write; nothing is sent or written to the ERP). */
+export const CONFIRMATION_ACTIONS = ["record", "undo", "ignore"] as const;
+export type ConfirmationAction = (typeof CONFIRMATION_ACTIONS)[number];
+export const ConfirmationActionResponse = z.object({
+  id: z.string(),
+  action: z.enum(CONFIRMATION_ACTIONS),
+  changed: z.boolean(),
+  status: ConfirmationStatus,
+  recorded: ConfirmationRecorded.nullable(),
+  entry_id: z.number().int().nullable(),
+});
+export type ConfirmationActionResponse = z.infer<typeof ConfirmationActionResponse>;
+
 /** One supplier order confirmation checked against its PO by the nightly (`GET /ui/confirmations`). */
 export const ConfirmationRow = z.object({
   id: z.string(),
@@ -542,6 +593,12 @@ export const ConfirmationRow = z.object({
   n_ok: z.number().int().nullable(),
   n_unknown: z.number().int().nullable(),
   notes: z.array(z.string()),
+  /** the section, or what was recorded on the document (30 Nov 2026) */
+  status: ConfirmationStatus.optional(),
+  recorded: ConfirmationRecorded.nullable().default(null),
+  /** what "Record supplier's values" would write */
+  values: z.array(PromiseValue).default([]),
+  can_record: z.boolean().default(false),
 });
 export type ConfirmationRow = z.infer<typeof ConfirmationRow>;
 
@@ -550,6 +607,9 @@ export const ConfirmationsResponse = z.object({
   available: z.boolean(),
   check_version: z.string(),
   counts: z.object({ mismatched: z.number().int(), matched: z.number().int(), to_check: z.number().int() }),
+  status_counts: z.record(ConfirmationStatus, z.number().int()).optional(),
+  /** CONFIRMATIONS_AUTO_RECORD */
+  auto_record: z.boolean().default(true),
   not_confirmation: z.number().int(),
   items: z.array(ConfirmationRow),
 });

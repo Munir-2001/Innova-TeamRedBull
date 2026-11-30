@@ -10,6 +10,8 @@ import { AssignedUser, Assignments, Connections, ConsentStart, ErpConnection, Ex
 import {
   ArrivalsResponse,
   AssistantAnswer,
+  type ConfirmationAction,
+  ConfirmationActionResponse,
   ConfirmationReply,
   ConfirmationsResponse,
   ReplyUseResponse,
@@ -159,6 +161,9 @@ export const api = {
     get(`/ui/confirmations/${enc(id)}/reply`, ConfirmationReply, { as_of: asOf, lang }),
   confirmationReplyUse: (asOf: string, id: string, body: { kind: "reply_copied" | "reply_opened" | "reply_sent"; language: Locale; actor: string }) =>
     post(`/ui/confirmations/${enc(id)}/reply-use`, ReplyUseResponse, body, { as_of: asOf }),
+  // the planner's record / undo / ignore on a confirmation: our table and the audit log only (30 Nov 2026)
+  confirmationAction: (asOf: string, id: string, action: ConfirmationAction, body: { actor: string; reason?: string }) =>
+    post(`/ui/confirmations/${enc(id)}/${action}`, ConfirmationActionResponse, body, { as_of: asOf }),
   eventAssistant: (asOf: string, key: string, mode: ArrivalMode, body: { question: string; what_if?: WhatIfInput; lang?: Locale; actor?: string }) =>
     post(`/ui/events/${enc(key)}/assistant`, AssistantAnswer, body, { as_of: asOf, mode }),
 };

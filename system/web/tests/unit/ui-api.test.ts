@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => {
       confirmations: vi.fn(),
       confirmationReply: vi.fn(),
       confirmationReplyUse: vi.fn(),
+      confirmationAction: vi.fn(),
     },
   };
 });
@@ -79,6 +80,7 @@ import {
   maxAsOf,
   postAdminAssignment,
   postAdminRole,
+  postConfirmationAction,
   postConfirmationReplyUse,
   postEventAssistant,
   postEventDecision,
@@ -761,6 +763,44 @@ describe("confirmation reply (27 Nov 2026)", () => {
       expect(await codeOf(await use(post(`/api/ui/confirmations/${ID}/reply-use?as_of=${DAY}`, body), idParams()))).toEqual([400, "bad_body"]);
     }
     expect(mocks.api.confirmationReplyUse).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("confirmation actions: record / undo / ignore (30 Nov 2026)", () => {
+  const ID = "m-0123abcd:0";
+  const idParams = (id = ID) => ({ params: Promise.resolve({ id }) });
+  const route = (action: "record" | "undo" | "ignore") =>
+    uiRoute<{ id: string }>({ name: `confirmation-${action}`, method: "POST", capability: "act_on_events", screen: "confirmations" }, postConfirmationAction(action));
+
+  it.each(["record", "undo", "ignore"] as const)("%s goes to the agent with the signed-in user as actor", async (action) => {
+    mocks.api.confirmationAction.mockResolvedValue({ id: ID, action, changed: true, status: "confirmed_planner", recorded: null, entry_id: 3 });
+    const ok = await route(action)(post(`/api/ui/confirmations/${ID}/${action}?as_of=${DAY}`, { reason: " seen the PDF " }), idParams());
+    expect(ok.status).toBe(200);
+    expect(mocks.api.confirmationAction).toHaveBeenLastCalledWith(DAY, ID, action, { actor: PLANNER.email, reason: "seen the PDF" });
+    await route(action)(post(`/api/ui/confirmations/${ID}/${action}?as_of=${DAY}`, {}), idParams());
+    expect(mocks.api.confirmationAction).toHaveBeenLastCalledWith(DAY, ID, action, { actor: PLANNER.email });
+  });
+
+  it("refuses a client actor, an unknown key, a bad id, no day, and a role without act_on_events", async () => {
+    const record = route("record");
+    for (const body of [{ actor: "x" }, { reason: "ok", values: [] }, { reason: "x".repeat(2001) }]) {
+      expect(await codeOf(await record(post(`/api/ui/confirmations/${ID}/record?as_of=${DAY}`, body), idParams()))).toEqual([400, "bad_body"]);
+    }
+    expect(await codeOf(await record(post(`/api/ui/confirmations/x/record?as_of=${DAY}`, {}), idParams("x")))).toEqual([400, "bad_key"]);
+    expect(await codeOf(await record(post(`/api/ui/confirmations/${ID}/record`, {}), idParams()))).toEqual([400, "bad_as_of"]);
+    mocks.getApiUser.mockResolvedValue(READER);
+    expect(await codeOf(await record(post(`/api/ui/confirmations/${ID}/record?as_of=${DAY}`, {}), idParams()))).toEqual([403, "forbidden"]);
+    mocks.getApiUser.mockResolvedValue(SALES);
+    expect(await codeOf(await route("undo")(post(`/api/ui/confirmations/${ID}/undo?as_of=${DAY}`, {}), idParams()))).toEqual([403, "forbidden"]);
+    expect(mocks.api.confirmationAction).not.toHaveBeenCalled();
+  });
+
+  it("maps the agent's refusals to codes", async () => {
+    const record = route("record");
+    mocks.api.confirmationAction.mockRejectedValueOnce(new mocks.AgentError("refused", 422));
+    expect(await codeOf(await record(post(`/api/ui/confirmations/${ID}/record?as_of=${DAY}`, {}), idParams()))).toEqual([422, "refused"]);
+    mocks.api.confirmationAction.mockRejectedValueOnce(new mocks.AgentError("changed", 409));
+    expect(await codeOf(await record(post(`/api/ui/confirmations/${ID}/record?as_of=${DAY}`, {}), idParams()))).toEqual([409, "changed"]);
   });
 });
 
