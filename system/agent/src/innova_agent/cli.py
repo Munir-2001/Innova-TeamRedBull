@@ -12,6 +12,7 @@ from innova_agent.config import get_settings
 from innova_agent.logging_setup import configure_logging
 from innova_agent.machine import MachineLockError, real_data_root, under_real_root
 from innova_agent.models import Role
+from steps.shared.stores.current import follow_pointer
 
 log = logging.getLogger("innova_agent.cli")
 
@@ -67,7 +68,7 @@ def _bench(args: argparse.Namespace) -> int:
     from innova_agent.bench import BenchConfig, render, run_bench
     from steps.shared.contract.reader import ContractError, check_package
 
-    data_dir = Path(args.data_dir or get_settings().data_dir).expanduser()
+    data_dir = follow_pointer(Path(args.data_dir or get_settings().data_dir)).expanduser()
     out_dir = Path(args.out).expanduser()
     if _is_inside(out_dir, data_dir):
         print("bench refused: --out must be outside the data dir (read-only)", file=sys.stderr)
@@ -94,7 +95,7 @@ def _bench(args: argparse.Namespace) -> int:
 def _contract_check(args: argparse.Namespace) -> int:
     from steps.shared.contract.reader import ContractError, check_package
 
-    data_dir = Path(args.data_dir or get_settings().data_dir)
+    data_dir = follow_pointer(Path(args.data_dir or get_settings().data_dir))
     try:
         package = check_package(data_dir)
     except ContractError as exc:
@@ -134,7 +135,7 @@ def _create_user(args: argparse.Namespace) -> int:
 def _import(args: argparse.Namespace) -> int:
     from innova_agent.importer.run import ImportCheckError, run_import
 
-    data_dir = Path(args.data_dir or get_settings().data_dir).expanduser()
+    data_dir = follow_pointer(Path(args.data_dir or get_settings().data_dir)).expanduser()
     try:
         result = run_import(data_dir, actor="cli")
     except ImportCheckError as exc:
@@ -156,7 +157,7 @@ def _whereami(args: argparse.Namespace) -> int:
 def _data_shell(args: argparse.Namespace) -> int:
     from innova_agent.data_shell import shell
 
-    data_dir = Path(args.data_dir or get_settings().data_dir)
+    data_dir = follow_pointer(Path(args.data_dir or get_settings().data_dir))
     try:
         return shell(data_dir, args.sql)
     except FileNotFoundError as exc:
@@ -198,7 +199,7 @@ def _impact_run(args: argparse.Namespace) -> int:
     from steps.shared.engine.run import REPORT_FILE, run_reference
     from steps.shared.engine.schema import EngineConfig
 
-    data_dir = Path(args.data_dir or get_settings().data_dir).expanduser()
+    data_dir = follow_pointer(Path(args.data_dir or get_settings().data_dir)).expanduser()
     out_dir = Path(args.out).expanduser()
     if _is_inside(out_dir, data_dir):
         print("impact run refused: --out must be outside the data dir (read-only)", file=sys.stderr)
@@ -282,7 +283,7 @@ def _eval_cases(args: argparse.Namespace) -> int:
     from steps.shared.contract.reader import ContractError
     from steps.shared.data.contract_data import ContractData
 
-    data_dir = Path(args.data_dir or get_settings().data_dir).expanduser()
+    data_dir = follow_pointer(Path(args.data_dir or get_settings().data_dir)).expanduser()
     try:
         data = ContractData(data_dir)
     except ContractError as exc:
@@ -321,7 +322,7 @@ def _eval_assistant(args: argparse.Namespace) -> int:
             return ollama
 
     cases = evals.load_cases(Path(args.cases).expanduser())
-    data_dir = Path(args.data_dir or settings.data_dir).expanduser()
+    data_dir = follow_pointer(Path(args.data_dir or settings.data_dir)).expanduser()
     try:
         data = ContractData(data_dir)
     except ContractError as exc:

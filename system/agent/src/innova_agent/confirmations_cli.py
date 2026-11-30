@@ -92,8 +92,10 @@ def _check(args: argparse.Namespace) -> int:
     from steps.s02_delay_event.readings_store import ReadingKey
     from steps.s03_po_line.confirmations_nightly import run_confirmations
     from steps.shared.engine.schema import EngineConfig
+    from steps.shared.stores.current import follow_pointer
     from steps.shared.workdays import today_in_rome
 
+    args.package = follow_pointer(args.package)  # the nightly's `current`, also as a pointer file
     synthetic = read_synthetic_flag(args.package / CONTRACT_MANIFEST)
     ensure_allowed(synthetic, args.package, "contract package")
     ensure_allowed(synthetic, args.store, "confirmations store")

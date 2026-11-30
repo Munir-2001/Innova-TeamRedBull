@@ -37,6 +37,7 @@ from steps.s01_email_in.sources import (
 )
 from steps.shared.contract import schema as cs
 from steps.shared.llm.provider import FakeProvider
+from steps.shared.stores.current import follow_pointer
 
 log = logging.getLogger(__name__)
 
@@ -132,12 +133,14 @@ def run(args: argparse.Namespace) -> int:
         _print({"dead_letters": len(dead), "keys": [d["arrival_key"] for d in dead]})
         return 0
     settings = get_settings()
+    # the listener keeps DATA_DIR itself (it may be the nightly's `current`) and follows it on
+    # every poll; the checks here look at the package it points at today
     data_dir = None if args.triage_only else Path(settings.data_dir)
     if data_dir is not None:
-        machine.ensure_package_allowed(data_dir)  # MachineLockError -> exit 2 in cli.main
+        machine.ensure_package_allowed(follow_pointer(data_dir))  # MachineLockError -> exit 2
     # mail from the connected Gmail account is real whatever the package says
     synthetic = args.source != "gmail" and _synthetic(
-        data_dir if data_dir is not None else Path(settings.data_dir)
+        follow_pointer(data_dir if data_dir is not None else Path(settings.data_dir))
     )
     for path, what in ((cfg.root, "listener root"), (args.path, "mailbox")):
         if path is not None:

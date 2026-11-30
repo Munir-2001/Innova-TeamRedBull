@@ -15,7 +15,8 @@ Layout under `output_root`:
     packages/<run_id>/contract/…   one contract package per successful night
     packages/<run_id>/innova_analytics.duckdb, emails/, model/, MANIFEST.json
                                    the app's analytics store, derived from contract/ (analytics.py)
-    current -> packages/<run_id>   DATA_DIR of the app (a relative symlink)
+    current -> packages/<run_id>   DATA_DIR of the app (a relative symlink; on Windows the
+                                   pointer file current.txt, read the same way)
     extraction/extract.duckdb      the insert-only extraction store
     <stores.root>/*.duckdb         mail, readings (extract.readings v2) and the run catalog,
                                    only when stores.root is set
@@ -24,13 +25,13 @@ Layout under `output_root`:
 The night's package is built in a new folder: by the export, or as a copy of `current` when only
 `score` runs. The first failure stops the run, deletes the new folder and leaves `current` on
 yesterday's package. Otherwise the package is checked and `current` is replaced by `os.replace`
-of a fresh symlink (atomic on POSIX). Old packages beyond `keep_packages` are removed.
+of a fresh symlink (atomic on POSIX), or on Windows of a fresh pointer file `current.txt`
+(steps/shared/stores/current.py). Old packages beyond `keep_packages` are removed.
 """
 
 import hashlib
 import json
 import logging
-import os
 import shutil
 import time
 import uuid
@@ -77,6 +78,7 @@ from steps.shared.nightly.config import (
 )
 from steps.shared.stores import originals
 from steps.shared.stores.catalog import CatalogStore
+from steps.shared.stores.current import CurrentError, read_current, switch_current
 from steps.shared.stores.lock import LOCK_FILE, RunLockedError, exclusive
 
 log = logging.getLogger("innova_agent.nightly")
@@ -230,28 +232,36 @@ def _require_sections(cfg: NightlyConfig, steps: tuple[str, ...]) -> None:
 
 
 def current_package(cfg: NightlyConfig) -> Path | None:
-    link = cfg.current
-    if link.exists() and not link.is_symlink():
-        raise NightlyError(f"{link} exists and is not a symlink; refusing to replace it")
-    return link.resolve() if link.is_symlink() and link.exists() else None
+    """The package `current` points at (symlink or pointer file), or None before the first."""
+    try:
+        return read_current(cfg.current)
+    except CurrentError as exc:
+        raise NightlyError(f"{exc}; refusing to replace it") from None
 
 
 def swap_current(cfg: NightlyConfig, package: Path) -> None:
-    """Point `current` at `package` atomically (a new symlink renamed over the old one)."""
+    """Point `current` at `package` atomically: a new symlink, or on Windows a new pointer file
+    (`current.txt`), renamed over the old one (CURRENT_LINK, steps/shared/stores/current.py)."""
     current_package(cfg)  # refuses a real folder named `current`
-    tmp = cfg.output_root / f".current.{uuid.uuid4().hex}"
-    os.symlink(os.path.relpath(package, cfg.output_root), tmp)
-    os.replace(tmp, cfg.current)
+    switch_current(cfg.current, package, get_settings().current_link)
 
 
 def prune_packages(cfg: NightlyConfig) -> int:
-    """Delete the oldest packages beyond `keep_packages`; never the current one."""
-    keep = cfg.current.resolve() if cfg.current.is_symlink() else None
+    """Delete the oldest packages beyond `keep_packages`; never the current one. A package a
+    reader still holds open cannot be deleted on Windows: it is left for the next prune and
+    logged, and the night stays successful (its package is already current)."""
+    keep = current_package(cfg)
     folders = sorted(p for p in cfg.packages_dir.iterdir() if p.is_dir())
     old = [p for p in folders[: max(0, len(folders) - cfg.keep_packages)] if p.resolve() != keep]
+    removed = 0
     for folder in old:
-        shutil.rmtree(folder)
-    return len(old)
+        try:
+            shutil.rmtree(folder)
+        except PermissionError:
+            log.warning("prune: %s is still open by a reader; kept until the next run", folder)
+            continue
+        removed += 1
+    return removed
 
 
 def _carry_risk_scores(previous: Path | None, package: Path) -> int:

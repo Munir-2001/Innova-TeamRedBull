@@ -66,6 +66,7 @@ from steps.shared.contract import schema as cs
 from steps.shared.engine.keys import event_key_of
 from steps.shared.llm.provider import JsonExtractor, PdfJsonExtractor
 from steps.shared.nightly.config import ExtractConfig, MailboxConfig
+from steps.shared.stores.current import resolve_data_dir
 
 log = logging.getLogger("innova_agent.listener")
 
@@ -205,7 +206,7 @@ class Listener:
     # ---- the package (ERP freshness: reloaded when the package changes) --------------------------
     def _package(self) -> Path:
         assert self.data_dir is not None  # noqa: S101 - checked in __init__
-        return self.data_dir.resolve()
+        return resolve_data_dir(self.data_dir)  # the nightly's `current` in either form
 
     def package_index(self) -> PackageIndex:
         package = self._package()

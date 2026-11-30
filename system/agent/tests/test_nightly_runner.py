@@ -40,6 +40,7 @@ from steps.shared.nightly.config import (
     load_config,
     parse_steps,
 )
+from steps.shared.stores.current import pointer_file, resolve_data_dir
 from tests.nightly_helpers import (
     OWN_DOMAIN,
     FakeMail,
@@ -227,6 +228,22 @@ def test_old_packages_are_pruned_but_never_current(
     assert run_nightly(cfg, ("export",), AS_OF).ok
     left = sorted(p.name for p in cfg.packages_dir.iterdir())
     assert len(left) == 2 and cfg.current.resolve().name == left[-1]
+
+
+def test_a_night_on_windows_switches_the_pointer_file(
+    source: Path, card: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CURRENT_LINK=file (the Windows default): no symlink; DATA_DIR=<root>/current still opens."""
+    monkeypatch.setenv("CURRENT_LINK", "file")
+    get_settings.cache_clear()
+    cfg = load_config(_config(tmp_path, source, card))
+    first = run_nightly(cfg, ("export",), AS_OF)
+    second = run_nightly(cfg, ("score",), AS_OF)
+
+    assert first.ok and second.ok and not cfg.current.is_symlink() and not cfg.current.exists()
+    assert pointer_file(cfg.current).read_text("utf-8").startswith("packages/")
+    assert resolve_data_dir(cfg.current) == second.package.resolve()  # type: ignore[union-attr]
+    check_package(resolve_data_dir(cfg.current))
 
 
 def test_steps_need_their_config_section(tmp_path: Path) -> None:
