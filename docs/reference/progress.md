@@ -667,3 +667,10 @@ Owner's flow: a matched confirmation is recorded as the PO line's confirmed prom
 - CLI: `innova-agent confirmations auto-record [--as-of]`.
 - Tests: `tests/test_confirmed_promise.py` (state machine and value read-back, table-driven), `tests/test_api_confirmation_flow.py` (Postgres: auto-record, undo, record, reason, ignore, roles, the delay case on the email day and not before), `tests/test_app_role.py` (append-only), Vitest (UI page, badge, adapter; web routes), one Playwright step (record and undo on a difference, the automatic chip).
 - Not done: `make test` and the Playwright run (they need the main checkout's .env and Docker).
+
+## Windows server kit (30 Nov 2026, branch `feat/windows-deploy`, from `dev` `5abbb0c`)
+Innova hosts the app on their Windows Server "inn-analytics", natively, IIS as the HTTPS front door. Details: `docs/reference/decisions.md` (30 Nov 2026); owner's steps: `deploy/windows/RUNBOOK.md`.
+- Code: `current` as a symlink or (Windows) the pointer file `current.txt` (`CURRENT_LINK`, read the same way everywhere, `DATA_DIR` included); the run lock on Windows (`msvcrt`); retried replace of files a reader holds; prune that skips a package still open; `MACHINE=server` = silver; `tzdata` declared for Windows.
+- Kit `deploy/windows/`: `install.ps1` (prerequisites, folders + ACLs, service account, secrets, Postgres roles, uv sync, migrations, web build, WinSW services, tasks, IIS, health), `update.ps1`, `uninstall.ps1`, `jobs/run-job.ps1`, `services/*.xml`, `iis/web.config`, `env.template`, `web.env.template`, `RUNBOOK.md`.
+- Tests: `tests/test_current_link.py` (both forms, migration between them, refusals, the runner, Windows lock and replace simulated, Windows paths), one nightly in pointer mode in `tests/test_nightly_runner.py`.
+- Not done: running the kit on a Windows machine, a PowerShell parse check (no `pwsh` here), `make test` (needs the main checkout's .env and Docker).
