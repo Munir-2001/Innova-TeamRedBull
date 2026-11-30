@@ -157,6 +157,8 @@ overrides:
   system/agent/src/innova_agent/agents/reply.py: {home: step-10, role: "The Email agent on the confirmation reply: template from the reply plan, rewording, numbers check; no reply text in the audit row"}
   system/agent/src/innova_agent/tools/draft_confirmation_reply.py: {home: step-09, role: "The confirmation reply draft (not a registry tool): template, rewording, numbers check against the reply plan; never sent"}
   system/agent/src/innova_agent/pipeline/confirmation.py: {home: step-09, role: "The engine on a confirmed date later than the PO: the PO line as a pseudo-event, as of the email day"}
+  system/agent/src/innova_agent/promises.py: {home: step-03, role: "Confirmed promises in our database: the newest action per confirmation, the rows and the audit row of record / undo / ignore / auto-record"}
+  system/agent/src/innova_agent/promise_overlay.py: {home: step-03, role: "Recorded confirmed promises in the day's run: a later date is a delay case of the email day; every item on a confirmed line carries the promise"}
   steps/s09_proposal/confirmation_plan.py: {home: step-09, role: "The reply plan of an order confirmation: what to ask, from the check and the engine; one why line per rule"}
   steps/s09_proposal/confirmation_reply.py: {home: step-09, role: "The confirmation reply templates, Italian or English, from the reply plan's asks"}
   system/agent/src/innova_agent/agents/intake.py: {home: step-02, role: "Intake agent around the confirmation reader (not wired yet); counts only and a hash of the PDFs in the audit row"}
@@ -538,6 +540,8 @@ tests:
   system/agent/tests/test_confirmation_plan.py: steps/s09_proposal/confirmation_plan.py
   system/agent/tests/test_confirmation_reply.py: system/agent/src/innova_agent/tools/draft_confirmation_reply.py
   system/agent/tests/test_confirmation_engine.py: system/agent/src/innova_agent/pipeline/confirmation.py
+  system/agent/tests/test_confirmed_promise.py: steps/s03_po_line/confirmed_promise.py
+  system/agent/tests/test_api_confirmation_flow.py: system/agent/src/innova_agent/promises.py
   system/agent/tests/test_simulate.py: system/agent/src/innova_agent/nightly/simulate.py
   system/agent/tests/test_cloud_guard.py: system/agent/src/innova_agent/machine.py
   system/agent/tests/test_haiku_provider.py: steps/shared/llm/haiku.py

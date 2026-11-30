@@ -8,17 +8,17 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 |---|---|
 | [Step 01 · Email in](#step-01--email-in) | 35 |
 | [Step 02 · Delay event](#step-02--delay-event) | 24 |
-| [Step 03 · PO line](#step-03--po-line) | 22 |
+| [Step 03 · PO line](#step-03--po-line) | 25 |
 | [Step 04 · New date](#step-04--new-date) | 6 |
 | [Step 05 · Stock and other supply](#step-05--stock-and-other-supply) | 10 |
 | [Step 06 · Production orders](#step-06--production-orders) | 20 |
 | [Step 07 · Customer orders](#step-07--customer-orders) | 6 |
 | [Step 08 · Supplier score](#step-08--supplier-score) | 16 |
 | [Step 09 · Proposal](#step-09--proposal) | 33 |
-| [Step 10 · Planner decides](#step-10--planner-decides) | 69 |
+| [Step 10 · Planner decides](#step-10--planner-decides) | 72 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 41 |
-| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 114 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 110 |
+| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 115 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 111 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 44 |
 | [Docs and results](#docs-and-results) | 94 |
 
@@ -101,6 +101,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`steps/s03_po_line/confirmation_check.py`](../steps/s03_po_line/confirmation_check.py) | Checks a supplier's order confirmation against the PO: quantity, net price, date vs d_original | [`test_confirmation_check.py`](../system/agent/tests/test_confirmation_check.py) | `confirmation_cli.py`, `pipeline/confirmation.py`, `steps/s02_delay_event/confirmation_verify.py` (+3) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s03_po_line/confirmations_nightly.py`](../steps/s03_po_line/confirmations_nightly.py) | Step 3 file: page, walkthrough or pipeline code | [`test_confirmations_nightly.py`](../system/agent/tests/test_confirmations_nightly.py) | `api/confirmations.py`, `confirmations_cli.py`, `fixtures/confirmations.py` (+4) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/s03_po_line/confirmations_store.py`](../steps/s03_po_line/confirmations_store.py) | Step 3 file: page, walkthrough or pipeline code | — | `api/confirmations.py`, `confirmations_cli.py`, `fixtures/confirmations.py` (+4) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`steps/s03_po_line/confirmed_promise.py`](../steps/s03_po_line/confirmed_promise.py) | Step 3 file: page, walkthrough or pipeline code | [`test_confirmed_promise.py`](../system/agent/tests/test_confirmed_promise.py) | `api/confirmations.py`, `promises.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/s03_po_line/delay_events.py`](../steps/s03_po_line/delay_events.py) | Step 3 file: page, walkthrough or pipeline code | — | `listener/service.py`, `nightly/link_replay.py`, `steps/s03_po_line/package_events.py` (+1) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`steps/s03_po_line/events.py`](../steps/s03_po_line/events.py) | The engine's events table: each delay event on its PO line | — | `steps/shared/data/contract_data.py`, `steps/shared/engine/run.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`steps/s03_po_line/groups.py`](../steps/s03_po_line/groups.py) | Step 3 file: page, walkthrough or pipeline code | — | `api/events_schemas.py`, `nightly/link_replay.py`, `pipeline/chain.py` (+1) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
@@ -116,6 +117,8 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/src/innova_agent/confirmations_cli.py`](../system/agent/src/innova_agent/confirmations_cli.py) | innova-agent confirmations import-reading|check|seed-synthetic: store a reader file, run the nightly confirmations step alone, the synthetic store of the e2e run; counts on stdout | — | `cli.py` · reached from: CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/nightly/link_replay.py`](../system/agent/src/innova_agent/nightly/link_replay.py) | innova-agent link-replay: saved v3 readings through the app's linking vs the package's delay_events; aggregates-only report | [`test_link_replay.py`](../system/agent/tests/test_link_replay.py) | `cli.py`, `nightly/readings_import.py`, `nightly/runner.py` (+1) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/pipeline/triage.py`](../system/agent/src/innova_agent/pipeline/triage.py) | Flow 1: the day's emails to their delay events and PO links | — | `pipeline/run.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/promise_overlay.py`](../system/agent/src/innova_agent/promise_overlay.py) | Recorded confirmed promises in the day's run: a later date is a delay case of the email day; every item on a confirmed line carries the promise | — | `api/events.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
+| [`system/agent/src/innova_agent/promises.py`](../system/agent/src/innova_agent/promises.py) | Confirmed promises in our database: the newest action per confirmation, the rows and the audit row of record / undo / ignore / auto-record | [`test_api_confirmation_flow.py`](../system/agent/tests/test_api_confirmation_flow.py) | `api/confirmations.py`, `confirmations_cli.py`, `promise_overlay.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
 | [`system/agent/src/innova_agent/tools/find_po_line.py`](../system/agent/src/innova_agent/tools/find_po_line.py) | Tool: candidate PO lines for an email or an order number | — | `tools/registry.py` · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 
 ## Step 04 · New date
@@ -288,8 +291,11 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/src/app/api/ui/admin/users/[id]/route.ts`](../system/web/src/app/api/ui/admin/users/%5Bid%5D/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/admin/users/route.ts`](../system/web/src/app/api/ui/admin/users/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/arrivals/route.ts`](../system/web/src/app/api/ui/arrivals/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/confirmations/[id]/ignore/route.ts`](../system/web/src/app/api/ui/confirmations/%5Bid%5D/ignore/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/confirmations/[id]/record/route.ts`](../system/web/src/app/api/ui/confirmations/%5Bid%5D/record/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/confirmations/[id]/reply-use/route.ts`](../system/web/src/app/api/ui/confirmations/%5Bid%5D/reply-use/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/confirmations/[id]/reply/route.ts`](../system/web/src/app/api/ui/confirmations/%5Bid%5D/reply/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
+| [`system/web/src/app/api/ui/confirmations/[id]/undo/route.ts`](../system/web/src/app/api/ui/confirmations/%5Bid%5D/undo/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/confirmations/route.ts`](../system/web/src/app/api/ui/confirmations/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/customers/route.ts`](../system/web/src/app/api/ui/customers/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
 | [`system/web/src/app/api/ui/day-decisions/route.ts`](../system/web/src/app/api/ui/day-decisions/route.ts) | Route handler of the system/ui app (JSON; one uiRoute each) | — | — |
@@ -439,6 +445,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/ui/src/test/fixtures.ts`](../system/ui/src/test/fixtures.ts) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/test/mockClient.ts`](../system/ui/src/test/mockClient.ts) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/test/setup.ts`](../system/ui/src/test/setup.ts) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
+| [`system/ui/src/ui/Badges.test.tsx`](../system/ui/src/ui/Badges.test.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/ui/Badges.tsx`](../system/ui/src/ui/Badges.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/ui/ErrorBoundary.test.tsx`](../system/ui/src/ui/ErrorBoundary.test.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
 | [`system/ui/src/ui/ErrorBoundary.tsx`](../system/ui/src/ui/ErrorBoundary.tsx) | Iadi's frontend (her 19 Nov repo), the only one (Vite app served by the web at /ui/): Supplier follow-up with the case and the assistant, Orders at risk, Supplier analysis, Customer deliveries, Settings, the simulation band | — | — |
@@ -495,6 +502,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/agent/alembic/versions/0005_follow_up_eml.py`](../system/agent/alembic/versions/0005_follow_up_eml.py) | Postgres migrations (Alembic) | — | — |
 | [`system/agent/alembic/versions/0006_role_model_v2.py`](../system/agent/alembic/versions/0006_role_model_v2.py) | Postgres migrations (Alembic) | — | — |
 | [`system/agent/alembic/versions/0007_connections.py`](../system/agent/alembic/versions/0007_connections.py) | Postgres migrations (Alembic) | — | — |
+| [`system/agent/alembic/versions/0008_confirmed_promise.py`](../system/agent/alembic/versions/0008_confirmed_promise.py) | Postgres migrations (Alembic) | — | — |
 | [`system/agent/src/innova_agent/__init__.py`](../system/agent/src/innova_agent/__init__.py) | Package marker | — | `agents/analysis.py`, `agents/base.py`, `agents/email.py` (+137) · reached from: API app (uvicorn `innova_agent.api.main:app`), Alembic migrations, CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/agent/src/innova_agent/agents/__init__.py`](../system/agent/src/innova_agent/agents/__init__.py) | Package marker: the LLM agents layer | — | `agents/analysis.py`, `agents/base.py`, `agents/email.py` (+5) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets), Order confirmations (not wired yet) |
 | [`system/agent/src/innova_agent/api/__init__.py`](../system/agent/src/innova_agent/api/__init__.py) | Package marker | — | `api/access.py`, `api/admin.py`, `api/arrivals.py` (+20) · reached from: API app (uvicorn `innova_agent.api.main:app`), CLI `innova-agent` (make targets) |
