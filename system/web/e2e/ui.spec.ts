@@ -280,8 +280,19 @@ test.describe("system/ui behind the login", () => {
     await page.locator('tr[data-section="mismatched"]').first().getByRole("button", { name: /Suggested reply/ }).click();
     await expect(page.locator(".reply-why li").first()).toBeVisible();
     await expect(page.getByTestId("reply-draft").getByRole("textbox", { name: "Draft text" })).toHaveValue(/Gentile fornitore|Dear supplier/);
+    // the confirmation flow (30 Nov 2026): record the supplier's values of a difference, then undo
+    // it (state back where it was, so the run can repeat); each click is one row in our table
+    const quantity = page.locator('tr[data-section="mismatched"]').filter({ has: page.locator('li[data-field="quantity"]') });
+    await expect(quantity.getByTestId("status-chip")).toHaveText("Differs");
+    await quantity.getByRole("button", { name: /Record supplier's values/ }).click();
+    await page.getByRole("group", { name: /Record what the supplier confirmed/ }).getByRole("button", { name: "Record" }).click();
+    await expect(quantity.getByTestId("status-chip")).toHaveText("Confirmed (by planner)");
+    await quantity.getByRole("button", { name: /Undo/ }).click();
+    await expect(quantity.getByTestId("status-chip")).toHaveText("Differs");
     await tabs.getByRole("tab", { name: /Matched/ }).click();
     await expect(page.locator('tr[data-section="matched"]')).toHaveCount(1);
+    // recorded without a planner (CONFIRMATIONS_AUTO_RECORD, default on)
+    await expect(page.locator('tr[data-section="matched"]').getByTestId("status-chip")).toHaveText("Confirmed (automatic)");
     await tabs.getByRole("tab", { name: /To check/ }).click();
     await expect(page.getByTestId("reason")).toContainText("order number");
   });

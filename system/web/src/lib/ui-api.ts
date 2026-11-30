@@ -12,7 +12,7 @@ import { z } from "zod";
 
 import { signOut } from "@/auth";
 import { AgentError, api } from "@/lib/api/client";
-import { MODES, PLANNER_ACTIONS, REPLY_USES, WhatIfInput, type ArrivalMode } from "@/lib/api/events";
+import { MODES, PLANNER_ACTIONS, REPLY_USES, WhatIfInput, type ArrivalMode, type ConfirmationAction } from "@/lib/api/events";
 import { isRealDate, todayInRome } from "@/lib/asof";
 import { DRAFT_USES } from "@/lib/drafts";
 import { REASON_MAX, decisionError, isEventKey } from "@/lib/events";
@@ -237,6 +237,12 @@ export const ReplyUseBody = z.strictObject({
   language: z.enum(LOCALES),
 });
 export type ReplyUseBody = z.infer<typeof ReplyUseBody>;
+
+/** Record / undo / ignore a confirmation: an optional reason (required by the agent for a document to check). */
+export const ConfirmationActionBody = z.strictObject({
+  reason: z.string().trim().max(REASON_MAX).optional(),
+});
+export type ConfirmationActionBody = z.infer<typeof ConfirmationActionBody>;
 
 export const ASSISTANT_QUESTION_MAX = 500;
 
@@ -465,6 +471,19 @@ export async function postConfirmationReplyUse({ user, request, url, params }: C
   const id = confirmationIdOf(params);
   const body = await bodyOf(request, ReplyUseBody);
   return api.confirmationReplyUse(await asOfOf(url), id, { kind: body.kind, language: body.language, actor: user.email });
+}
+
+/**
+ * The planner's record / undo / ignore on a confirmation (30 Nov 2026): the agent writes our
+ * `confirmed_promise` table and one audit row (names and counts); nothing is sent, nothing goes
+ * to the ERP. The actor is the session's user; a refusal arrives as `changed` (409) or `refused` (422).
+ */
+export function postConfirmationAction(action: ConfirmationAction) {
+  return async ({ user, request, url, params }: Ctx<IdParams>) => {
+    const id = confirmationIdOf(params);
+    const body = await bodyOf(request, ConfirmationActionBody);
+    return api.confirmationAction(await asOfOf(url), id, action, { actor: user.email, ...(body.reason ? { reason: body.reason } : {}) });
+  };
 }
 
 /** Customer deliveries at risk: the day's engine links grouped by customer line (B6). */
