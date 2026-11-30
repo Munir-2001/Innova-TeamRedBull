@@ -490,7 +490,7 @@ class ConfirmationsConfig(_Strict):
     the check's rules and thresholds are the check's own defaults."""
 
     ship_days: int | None = Field(
-        default=None, ge=0, description="ship date -> arrival; default: the engine's setting"
+        default=None, ge=0, description="ship date -> arrival; default: the SHIP_DAYS setting (0)"
     )
     reading_key: ReadingKeyConfig | None = Field(
         default=None,

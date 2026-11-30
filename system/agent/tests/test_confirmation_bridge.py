@@ -9,6 +9,7 @@ from typing import Any
 import duckdb
 import pytest
 
+from innova_agent.config import Settings
 from steps.confirmations.read import (
     ConfirmationDocument,
     ConfirmationReading,
@@ -31,7 +32,8 @@ from steps.s03_po_line.link import PackageIndex, PoLine
 from steps.shared.contract import schema as cs
 from steps.shared.engine.schema import EngineConfig
 
-SHIP = EngineConfig().ship_days  # the engine's setting, never a literal here
+SHIP = EngineConfig().ship_days  # the reference's ship days (> 0), never a literal here
+APP_SHIP = Settings.model_fields["ship_days"].default  # the app's SHIP_DAYS default (0)
 SUP, OTHER = "S-0001", "S-0002"
 ITEM_A, ITEM_B = "N900100A", "N900200B"
 D_ORIG = dt.date(2025, 12, 10)
@@ -330,6 +332,30 @@ def test_sender_supplier_filters_orders() -> None:
 def test_every_unusable_reason_is_to_check(reason: str) -> None:
     check = _check(_doc([_line()], usable=False, unusable_reason=reason), _source(*PO))
     assert (check.status, check.reason) == ("to_check", reason)
+
+
+def test_the_app_compares_a_ship_date_as_written() -> None:
+    assert APP_SHIP == 0  # the owner's instruction (30 Nov 2026): no extra shipping days
+
+
+# SHIP_DAYS = 0 (the app's default): a ship date is compared with the PO date as it is
+@pytest.mark.parametrize(
+    ("shift", "verdict", "kinds", "days_late"),
+    [
+        (-3, "matched", [], None),
+        (0, "matched", [], None),
+        (2, "mismatch", ["date"], 2),
+    ],
+    ids=["ship before the requested date", "ship on it", "ship 2 days after"],
+)
+def test_ship_date_at_the_app_ship_days(
+    shift: int, verdict: str, kinds: list[str], days_late: int | None
+) -> None:
+    doc = _doc([_line(when=D_ORIG + dt.timedelta(days=shift), kind="ship")])
+    (check,) = check_reading(_reading(doc), _source(*PO), ship_days=APP_SHIP)
+    assert check.status == "checked" and check.result is not None
+    assert (check.result.verdict, _kinds(check)) == (verdict, kinds)
+    assert [m.days_late for m in check.result.mismatches] == ([days_late] if days_late else [])
 
 
 def test_values_not_ok_are_not_checked() -> None:
