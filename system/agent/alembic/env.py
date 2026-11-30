@@ -8,7 +8,9 @@ from innova_agent.models import Base
 
 config = context.config
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # keep the app's loggers: the default disables every logger created before the migration
+    # runs (in-process runs, e.g. the test fixtures, then lose the app's warnings)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 config.set_main_option("sqlalchemy.url", get_settings().database_url)
 target_metadata = Base.metadata
 
