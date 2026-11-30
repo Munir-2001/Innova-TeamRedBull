@@ -11,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from innova_agent.api.localize import EventText, Localized, event_text, reason_line
-from innova_agent.pipeline.models import DayItem, RunSummary, Source
+from innova_agent.pipeline.models import DayItem, PromiseMark, RunSummary, Source
 from innova_agent.tools.models import (
     ArrivalMode,
     ImpactLink,
@@ -84,6 +84,13 @@ class EventCard(Out):
         description="the engine's uncertainty flags (s09_proposal.uncertainty); an accept with "
         "one is shown 'no impact found - check'",
     )
+    from_confirmation: bool = Field(
+        default=False,
+        description="a delay case made from a recorded confirmation with a later date",
+    )
+    promise: PromiseMark | None = Field(
+        default=None, description="the PO line's recorded confirmed promise, if any"
+    )
 
     @classmethod
     def of(cls, item: DayItem) -> "EventCard":
@@ -127,6 +134,8 @@ class EventCard(Out):
             supplier_poor=item.supplier.late_share is not None
             and item.supplier.late_share >= POOR_SUPPLIER_LATE_SHARE,
             uncertainty=parse_flags(summary.uncertainty),
+            from_confirmation=item.promise is not None and item.promise.case,
+            promise=item.promise,
         )
 
 

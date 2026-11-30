@@ -29,6 +29,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from innova_agent import promise_overlay
 from innova_agent.api import access
 from innova_agent.api.deps import SessionDep, require_internal_token
 from innova_agent.api.events_schemas import (
@@ -112,6 +113,7 @@ def clear_caches() -> None:
         _data.clear()
         _runs.clear()
         _item_days.clear()
+        promise_overlay.reset()
     with _status_lock:
         _failed.clear()
 
@@ -154,6 +156,15 @@ def as_of_in_data(data: DataDep, as_of: Annotated[date, Depends(as_of_param)]) -
 AsOfDep = Annotated[date, Depends(as_of_in_data)]
 
 
+def _promises(settings: Settings) -> tuple[promise_overlay.Promise, ...]:
+    """The recorded confirmed promises (`promise_overlay.sync`, run lock held); 503 when the
+    database cannot be read (the message names no value)."""
+    try:
+        return promise_overlay.sync(settings, _runs, _item_days)
+    except SQLAlchemyError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
+
+
 def day_run(
     data: ContractData, as_of: date, options: PipelineOptions, settings: Settings
 ) -> DailyRun:
@@ -161,14 +172,16 @@ def day_run(
     key = (as_of, options)
     with _lock:
         listener.sync_runs(settings, _runs, _item_days)  # the mail listener's new events
+        promises = _promises(settings)  # the recorded confirmed promises
         run = _runs.get(key)
         if run is None:
             run = run_daily_triage(
-                listener.with_listener(data, settings),
+                promise_overlay.with_cases(listener.with_listener(data, settings), promises),
                 as_of,
                 options,
                 provider=build_provider(settings),
             )
+            run = promise_overlay.mark(run, promises)
             _runs[key] = run
             while len(_runs) > MAX_RUNS:
                 _runs.popitem(last=False)
@@ -219,10 +232,14 @@ def item_day(data: ContractData, options: PipelineOptions) -> date | None:
     if options in _item_days:  # no lock: a day run holds it for seconds
         return _item_days[options]
     with _lock:
-        listener.sync_runs(get_settings(), _runs, _item_days)
+        settings = get_settings()
+        listener.sync_runs(settings, _runs, _item_days)
+        promises = _promises(settings)
         if options not in _item_days:
             _item_days[options] = last_day_with_items(
-                listener.with_listener(data, get_settings()), data.last_complete_day, options
+                promise_overlay.with_cases(listener.with_listener(data, settings), promises),
+                data.last_complete_day,
+                options,
             )
         return _item_days[options]
 
@@ -240,9 +257,13 @@ def warm_up(settings: Settings) -> None:
         log.info("warm-up skipped: the package is unavailable (%s)", exc.status_code)
         return
     options = PipelineOptions.from_settings(settings)  # mode announced, as the SPA opens
-    day = item_day(data, options)
-    if day is not None:
-        day_run(data, day, options, settings)
+    try:
+        day = item_day(data, options)
+        if day is not None:
+            day_run(data, day, options, settings)
+    except HTTPException as exc:  # e.g. the promises' database is not up yet: a call retries
+        log.info("warm-up skipped: %s", exc.status_code)
+        return
     log.info("warm-up done")
 
 
