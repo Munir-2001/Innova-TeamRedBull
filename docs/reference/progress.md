@@ -660,3 +660,10 @@ Owner's instruction: a supplier's ship date is taken as given. New setting `SHIP
 - Live package, ship-date events: PO arrival exact 2.8 % → 19.4 % (H2 2025), 5.8 % → 20.2 % (2025); all events 27.5 % → 33.0 % (H2).
 - Event level customers late: precision 0.951 → 0.943, recall 0.339 → 0.287 (H2); 0.969 → 0.963, 0.371 → 0.309 (2025). The +3 acted as a pessimism margin.
 - Eval cases regenerated (stock on and off).
+
+## The confirmation flow (30 Nov 2026, branch `feat/confirmation-flow`, from `dev` `023cb67`)
+Owner's flow: a matched confirmation is recorded as the PO line's confirmed promise without a planner ("Confirmed (automatic)", with Undo; `CONFIRMATIONS_AUTO_RECORD`, default on); a difference gets "Record supplier's values" next to the suggested reply; a document to check can be recorded with a reason or marked "not a confirmation / ignore". Every action is a new row in our append-only `confirmed_promise` table (migration 0008) and one audit row; nothing is sent and nothing goes to the ERP. A recorded date later than the PO line's original promise becomes a delay case on Supplier follow-up from the email day ("From confirmation"), with the full impact. Details: `docs/reference/decisions.md` (30 Nov 2026).
+- API: `GET /ui/confirmations` adds `status`, `recorded`, `values`, `can_record`, `status_counts`, `auto_record`; `POST /ui/confirmations/{id}/record|undo|ignore`; `EventCard` / `DayItem` add `promise` (and the card `from_confirmation`). The web proxy routes and zod schemas follow; the UI shows the status chips, the counts, the buttons and the badge.
+- CLI: `innova-agent confirmations auto-record [--as-of]`.
+- Tests: `tests/test_confirmed_promise.py` (state machine and value read-back, table-driven), `tests/test_api_confirmation_flow.py` (Postgres: auto-record, undo, record, reason, ignore, roles, the delay case on the email day and not before), `tests/test_app_role.py` (append-only), Vitest (UI page, badge, adapter; web routes), one Playwright step (record and undo on a difference, the automatic chip).
+- Not done: `make test` and the Playwright run (they need the main checkout's .env and Docker).
