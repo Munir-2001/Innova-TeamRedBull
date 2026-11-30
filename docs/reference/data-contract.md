@@ -706,3 +706,30 @@ The mail listener (`docs/reference/mail-listener.md`) gives a new email its own 
 - **Silver / the nightly may export it** as an optional view named `email_ids` (from the extraction's email table: `email_id`, `message_id` hashed as above). Absent table = only package ids that already are message keys (mail first stored by our own mail store) match.
 - The API leaves a listener email to the package when the package has delay events under its id, or under a package id whose `message_key` equals the listener's, **sent the same day** (a supplier system that reuses one Message-ID on another day sends another message).
 - The synthetic package writes one row per event email (invented Message-IDs); the real-scale generator does not.
+
+## B19. `confirmed_promise`: the supplier's confirmed promise per PO line (app side, 30 Nov 2026)
+
+Not a package table: the app's own Postgres table (migration 0008), written by the confirmation flow (`docs/reference/decisions.md`, 30 Nov 2026) and never exported to the ERP or Cyberplan. Append-only (a trigger rejects UPDATE/DELETE; the app role has SELECT/INSERT only). One row per PO line per action; a document's state is its newest action (`action_id`).
+
+| column | type | rule | meaning |
+|---|---|---|---|
+| id | BIGINT | key | insert order; the delay case's event id is `800000 + id` |
+| action_id | VARCHAR(36) | required | the rows of one action |
+| doc_id | VARCHAR(200) | required | the confirmation: confirmations-store email id `:` document number |
+| email_id, doc_index | VARCHAR, INTEGER | required | the same, split |
+| sent_date | DATE | required | the confirmation email's day (Rome); the case is never before it |
+| state | VARCHAR(12) | `confirmed` / `ignored` / `undone` | what the action did |
+| source | VARCHAR(10) | `auto` / `planner` | `auto` = a matched check with CONFIRMATIONS_AUTO_RECORD |
+| a, s, n, r | VARCHAR(20) | null unless confirmed | the PO line (`r` = the line number as the check names it; matched to the package's `r` by number) |
+| line_no | INTEGER | null unless confirmed | the PO line number |
+| confirmed_qty | DOUBLE | nullable | the supplier's quantity (sum of a split line; null when not read or several lines confirmed as one) |
+| confirmed_date | DATE | nullable | the latest delivery date, as written (`date_kind = as_written`, SHIP_DAYS=0) |
+| date_kind | VARCHAR(20) | nullable | `as_written` |
+| deliveries | INTEGER | nullable | deliveries the line was confirmed in |
+| reason | TEXT | nullable | the planner's reason (required to record a document to check); never in the audit log |
+| check_version, reading_version | VARCHAR | required | the check (`check-v4`) and the reading (model/prompt) the values came from |
+| actor | VARCHAR(100) | required | the user's email, or `auto-record` |
+| sim_id | VARCHAR(64) | nullable | the simulation the action was taken in; null outside one |
+| created_at | TIMESTAMPTZ | required | when the row was written |
+
+**Engine read** (`innova_agent/promise_overlay.py`): only the rows of documents whose newest action is `confirmed`, only with `CONFIRMATIONS_STORE` set; a `confirmed_date` later than the PO line's `d_original` is a delay event as of `sent_date`. The MRP dates and the package are never changed.

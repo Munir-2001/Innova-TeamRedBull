@@ -232,7 +232,9 @@ Code: [`events.py` → `events`](../system/agent/src/innova_agent/api/events.py)
   "supplier_p80_slip_days": null,
   "supplier_lines": 0,
   "supplier_poor": false,
-  "uncertainty": []
+  "uncertainty": [],
+  "from_confirmation": false,
+  "promise": null
 }
 ```
 
