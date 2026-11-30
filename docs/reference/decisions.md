@@ -1755,3 +1755,25 @@ Innova told the team "never accept delays". The engine's internal proposal value
 - **Stock:** the stock computation is another agent's branch; here only the flag (`stock_decisive`: covered only thanks to the reconstructed stock → "No impact found — check").
 
 **Not done:** an "email without a PO link" flag (it is not an impact event: those emails are on the link-by-hand list); a flag for open orders past their planned date that the engine drops (their date is unknown; the stock step already serves them first); reading the `mrp_moves` start date.
+
+## 2026-11-30 — No extra shipping days: `SHIP_DAYS` (owner's instruction; branch `fix/no-ship-days`, from `dev` `290e721`)
+
+The owner: "Don't add any extra shipping days." Until now a supplier's ship date (`date_kind = ship`) became an arrival by adding 3 days (`EngineConfig.ship_days`, the reference), in the impact engine and in the confirmation check.
+
+- **Setting `SHIP_DAYS`** (`Settings.ship_days`, `ge=0`, **app default 0**; compose `SHIP_DAYS: ${SHIP_DAYS:-0}`). The engine's dataclass default stays 3 (the reference value, as for the other post-parity settings); every app path takes the setting: `ContractData` (API, tools, evidence, simulations, eval cases, pipeline) and `impact-run`. `SHIP_DAYS_BY_SUPPLIER` still wins for a listed supplier (its own days, also 0 or more); others take `SHIP_DAYS`. With `WORKDAYS = on` and 0 days the date stays as given (no roll to a working day).
+- **Confirmation check** (`check-v4`): `run_confirmations` without an engine (nightly without `confirmations.ship_days`, `confirmations check` without `--ship-days`, the listener, the synthetic seed) takes `SHIP_DAYS`; `try_confirmation_reader.py --ship-days` defaults to it. A confirmed ship date is compared as written with the PO's `d_original`: on or before = on time, after = late by the real days (no more false "2 / 3 days late"). The "shipped by the requested date; arrival estimated → to check" path is kept for `SHIP_DAYS > 0` only (unreachable at 0: the arrival is the ship date). `RULE_TEXT` says a ship date is compared as written. `CHECK_VERSION` → `check-v4`, so the next night re-checks every stored reading beside the v3 rows.
+- **Evidence** (live package `app_live_2026-11-27_stock2024`, `evidence dates`, announced mode, app defaults with stock on; aggregates only, scratch in an owner-only folder outside git):
+
+| | H2 2025, `SHIP_DAYS` 3 → 0 | 2025, 3 → 0 |
+|---|---|---|
+| PO arrival exact, ship dates | 2.8 % → 19.4 % (n 36) | 5.8 % → 20.2 % (n 104) |
+| ship dates: actual earlier than ours | 66.7 % → 30.6 % | 59.6 % → 20.2 % |
+| ship dates: abs error mean / p50 | 6.9 / 3.5 → 6.5 / 2.5 | 6.9 / 3 → 6.9 / 3 |
+| PO arrival exact, arrival dates (unchanged) | 39.7 % (n 73) | 31.7 % (n 167) |
+| PO arrival exact, all | 27.5 % → 33.0 % (n 109) | 21.8 % → 27.3 % (n 271) |
+| PO arrival abs error mean, all | 4.92 → 4.77 | 7.41 → 7.41 |
+| event level customers late: TP / FP / FN | 39 / 2 / 76 → 33 / 2 / 82 | 95 / 3 / 161 → 79 / 3 / 177 |
+| precision / recall | 0.951 / 0.339 → 0.943 / 0.287 | 0.969 / 0.371 → 0.963 / 0.309 |
+
+- **Read:** the dates get better (the supplier's own ship date is the closest arrival we have), but the event-level recall falls by about 5–6 points: the 3 days worked as a pessimism margin that pushed some arrivals past need dates that were really missed (later supplier slips the email did not announce). Precision holds. Not compensated here (no margin re-tuned, owner's instruction first); the re-slip (`risk` mode) and the uncertainty flags remain the place for that margin.
+- **Question for Innova** (still open): per supplier / Incoterm, are confirmed dates ship or arrival dates? A supplier whose transit is known can get its days in `SHIP_DAYS_BY_SUPPLIER`.
