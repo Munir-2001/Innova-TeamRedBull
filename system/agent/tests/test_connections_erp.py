@@ -6,7 +6,8 @@ invented codes); the exported package is real-marked only because the job always
 packages, and lives in a pytest temp folder."""
 
 import os
-from datetime import UTC, datetime, time
+from datetime import UTC, date, datetime, time
+from decimal import Decimal
 from pathlib import Path
 
 import pyarrow as pa
@@ -29,8 +30,10 @@ from innova_agent.connections.erp import (
 from innova_agent.connections.schedule import is_due, last_slot
 from innova_agent.fixtures.chain_world import ChainConfig
 from innova_agent.fixtures.chain_writer import write_contract
+from steps.s01_email_in import raw_build
 from steps.shared.contract import schema as cs
 from steps.shared.contract.reader import check_package
+from tests.test_raw_build import world
 
 ROME_NOON = datetime(2026, 11, 27, 11, 30, tzinfo=UTC)  # 12:30 in Rome
 
@@ -157,13 +160,15 @@ def test_daily_only_and_window_checks() -> None:
 
 
 # ---- the table map ---------------------------------------------------------------------------
-def test_the_repo_map_covers_every_contract_table_and_invents_no_columns() -> None:
+def test_the_repo_map_builds_every_erp_table_from_the_confirmed_raw_views() -> None:
     table_map = export_job.load_map()
     assert set(table_map.entries) == set(cs.BY_NAME)
-    assert table_map.erp() == {}  # nothing mapped until the views are agreed with Innova IT
-    assert set(table_map.unmapped(required=True)) == {
-        t.name for t in cs.TABLES if not t.optional and t.name != cs.DELAY_EVENTS.name
-    }
+    assert table_map.erp() == {}  # no hand-written contract views: the data machine's build
+    assert set(table_map.built()) == set(raw_build.NEEDS)
+    assert set(table_map.raw) == set(raw_build.RAW_COLUMNS)
+    assert all(e.table and e.table.startswith("innova.") for e in table_map.raw.values())
+    assert table_map.unmapped(required=True) == ()
+    assert table_map.unmapped(required=False) == ()
     assert "delay_events" in table_map.pipeline()
 
 
@@ -174,6 +179,9 @@ def test_the_repo_map_covers_every_contract_table_and_invents_no_columns() -> No
         "tables: {not_a_table: {view: a.b}}",
         "tables: [1, 2]",
         ": : bad yaml",
+        "tables: {delay_events: {build: raw}}",
+        "raw: {not_a_raw_table: {table: a.b}}\ntables: {}",
+        "raw: {movord: {table: a.b, todo: x}}\ntables: {}",
     ],
 )
 def test_a_bad_map_is_refused(tmp_path: Path, content: str) -> None:
@@ -184,15 +192,18 @@ def test_a_bad_map_is_refused(tmp_path: Path, content: str) -> None:
 
 
 def test_unmapped_tables_stop_the_job_before_any_connection(tmp_path: Path) -> None:
+    table_map = export_job.load_map()
+    raw = {**table_map.raw, "movmag": export_job.RawEntry(todo="view not known")}
     outcome = export_job.run_export(
         ErpConfig(host="unreachable.example.test", database="d", username="u"),
         "pw",
-        export_job.load_map(),
+        export_job.TableMap(table_map.entries, raw),
         export_root=str(tmp_path),
         now=ROME_NOON,
     )
     assert outcome.status == "unmapped"
     assert "po_lines" in outcome.unmapped and "stock_projection" in outcome.unmapped_optional
+    assert "bom_line" not in outcome.unmapped  # does not need the movements
     assert not any(tmp_path.iterdir())
 
 
@@ -370,3 +381,66 @@ def test_a_view_without_the_contract_columns_is_a_mismatch(
         cfg, password, export_job.TableMap(entries), export_root=str(tmp_path), now=ROME_NOON
     )
     assert (outcome.status, outcome.error_class) == ("failed", "contract_mismatch")
+
+
+# ---- the raw build against the test Postgres -----------------------------------------------------
+RAW_PG = {str: "TEXT", int: "BIGINT"}
+
+
+@pytest.fixture(scope="module")
+def erp_raw_fixture(migrated_db: str) -> str:
+    """The invented raw ERP world of test_raw_build as typed tables of an `erp_raw` schema."""
+
+    def pg_type(values: list[object]) -> str:
+        kinds = {type(v) for v in values if v is not None}
+        if kinds and kinds <= {datetime, date}:
+            return "TIMESTAMP"
+        if kinds == {Decimal}:
+            return "NUMERIC(18, 9)"
+        return RAW_PG.get(next(iter(kinds), str), "TEXT")
+
+    engine = create_engine(migrated_db)
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA IF EXISTS erp_raw CASCADE"))
+        conn.execute(text("CREATE SCHEMA erp_raw"))
+        for name, rows in world().items():
+            columns = raw_build.RAW_COLUMNS[name]
+            types = {c: pg_type([r.get(c) for r in rows]) for c in columns}
+            cols = ", ".join(f"{c.lower()} {types[c]}" for c in columns)
+            conn.execute(text(f"CREATE TABLE erp_raw.{name} ({cols})"))
+            marks = ", ".join(f":{c}" for c in columns)
+            names = ", ".join(c.lower() for c in columns)
+            conn.execute(
+                text(f"INSERT INTO erp_raw.{name} ({names}) VALUES ({marks})"),
+                [{c: r.get(c) for c in columns} for r in rows],
+            )
+    engine.dispose()
+    return "erp_raw"
+
+
+@pytest.mark.db
+def test_the_raw_build_export_writes_a_checked_package(
+    erp_raw_fixture: str, tmp_path: Path, silver: None
+) -> None:
+    cfg, password = _pg_config(output_dir="erp")
+    previous = tmp_path / "erp" / "packages" / "previous"
+    write_contract(ChainConfig(), previous)
+    (tmp_path / "erp" / "current").symlink_to(Path("packages") / "previous")
+    repo = export_job.load_map()
+    raw = {n: export_job.RawEntry(table=f"{erp_raw_fixture}.{n}") for n in raw_build.RAW_COLUMNS}
+    raw["giacenze"] = export_job.RawEntry(table=f"{erp_raw_fixture}.giacenze")
+    outcome = export_job.run_export(
+        cfg,
+        password,
+        export_job.TableMap(repo.entries, raw),
+        export_root=str(tmp_path),
+        now=datetime(2025, 6, 30, 10, tzinfo=UTC),
+        raw_options=raw_build.RawOptions(stock_anchor=date(2024, 12, 31)),
+    )
+    assert outcome.status == "succeeded", outcome.as_result()
+    assert outcome.switched and outcome.warnings == ()
+    package = check_package((tmp_path / "erp" / "current").resolve())
+    assert package.row_counts["po_lines"] == 2 and package.row_counts["stock_projection"] > 0
+    assert package.manifest["stock"]["anchor"] == "2024-12-31"
+    assert package.manifest["notes"]["production_account"] == "derived"
+    assert not list((tmp_path / "erp" / "packages").glob(".raw-build-*"))  # scratch removed

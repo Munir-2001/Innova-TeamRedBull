@@ -20,6 +20,7 @@ from innova_agent.connections.erp import ErpConfig
 from innova_agent.connections.export_job import MapError, load_map, run_export
 from innova_agent.db import session_scope
 from innova_agent.models import Job, JobStatus
+from steps.s01_email_in.raw_build import RawOptions
 
 log = logging.getLogger(__name__)
 
@@ -83,6 +84,11 @@ def _run(config: dict[str, Any], password: str | None, settings: Settings) -> di
             load_map(settings.erp_export_map),
             export_root=settings.erp_export_root,
             now=store.now(),
+            raw_options=RawOptions(
+                production_account=settings.erp_production_account,
+                company=settings.erp_company,
+                stock_anchor=settings.erp_stock_anchor,
+            ),
         )
     except MapError:
         return {"status": "failed", "error_class": "map_invalid"}
