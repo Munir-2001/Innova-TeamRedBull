@@ -196,3 +196,51 @@ listener already stores mail (its root, outside the repo).
   real server; only the URL, the driver-missing path and the read-only confirmation are.
 - Not tried for real: the Google consent screen, a real refresh token, Gmail history paging on a
   large mailbox, a SQL Server login, TLS to SQL Server (`encryption=require`, FreeTDS).
+
+## 4. Sign in with Google (web app login, owner's request of 2 Dec 2026)
+
+Optional, next to the password login (which stays). Off unless a Google OAuth client is
+configured: the downloaded client file at `AUTH_GOOGLE_CLIENT_FILE` (on Windows
+`C:\innova\config\google.json`), or `AUTH_GOOGLE_ID` + `AUTH_GOOGLE_SECRET` in the web app's
+environment (`config\web.env` on Windows, the root `.env` with Docker). The login page shows the
+button only then.
+
+**Who gets in.** Google only proves who the person is. The web app takes Google's **verified**
+email (`email_verified` must be true), and the agent (`POST /auth/verify-google-user`, internal
+token) maps it to an **active account an admin created** in Settings > Users. No account is ever
+created by a Google login; an unknown, deactivated or unverified email gets the same generic
+"cannot sign in here" (no hint whether the account exists). With `AUTH_GOOGLE_ALLOWED_DOMAINS`
+(comma list, e.g. the company domain) the email's domain **and** Google's Workspace domain (`hd`)
+must be in the list, so a personal Gmail account is refused. Every Google login is an audit row
+`user.login` with `{"method": "google"}`; a refused one is `user.login_failed` (user id or
+`unknown`, never the email). The session is the same as with a password (our user id and role),
+so roles, supplier scoping and "deactivate" work unchanged.
+
+**Google Cloud steps (free: no billing account, no card).** The "free trial / $300 credit" page
+that asks for payment details is a different flow: skip it ("Ignora" / "Dismiss").
+
+1. console.cloud.google.com, signed in with a company account: project picker > **New project**.
+2. **APIs & Services > OAuth consent screen** (or **Google Auth Platform**): app name, support
+   email, **Audience: Internal** (only the company's Google accounts). Scopes: the default
+   `openid`, `email`, `profile` are enough (no Gmail scope for sign-in).
+3. **Clients > Create client > Web application**. **Authorized redirect URIs**:
+   - `http://localhost:3000/api/auth/callback/google` (signing in on the server itself)
+   - `https://<public name>/api/auth/callback/google` once the app has an https name on a public
+     domain. Google refuses private names such as `*.local` and plain `http` other than localhost,
+     so from other PCs this needs a real name (e.g. under the company's public domain) and its
+     certificate.
+4. On the client's page click **Download JSON** and save it on the server as
+   **`C:\innova\config\google.json`** (the path `AUTH_GOOGLE_CLIENT_FILE` in `config\web.env`
+   names; install and update set that line). Then `Restart-Service innova-web` and check that the
+   login page shows "Sign in with Google". The file is read when the web app starts; it must be a
+   **Web application** client (`{"web": {"client_id", "client_secret", ...}}`): a Desktop
+   ("installed") client, a service-account key or a broken file leaves Google off with one warning
+   line in `logs\innova-web.err.log` naming the problem (never a value). The next `update.ps1`
+   gives the file the same ACL as `.env`. Alternatively set `AUTH_GOOGLE_ID` + `AUTH_GOOGLE_SECRET`
+   by hand (they win over the file). `AUTH_GOOGLE_ALLOWED_DOMAINS` is optional.
+5. Settings > Users: make sure each person's account email is the same as their Google address.
+
+The login page's CSP allows `form-action` to `https://accounts.google.com` (that page only).
+Tests: `system/agent/tests/test_api.py` (endpoint), `system/web/tests/unit/google-signin.test.ts`,
+`auth-callbacks.test.ts` (callbacks), `login-google.test.ts`, `agent.test.ts`, `security-headers.test.ts`. Not
+tried for real: a Google consent and callback (needs a client ID).

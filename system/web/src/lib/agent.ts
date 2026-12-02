@@ -49,6 +49,29 @@ export async function verifyCredentials(input: unknown): Promise<VerifiedUser | 
 }
 
 /**
+ * Map an email Google has already verified to an ACTIVE account the admin created. Returns
+ * null when there is none (the agent never creates one); throws only when the agent is
+ * misconfigured or unreachable.
+ */
+export async function verifyGoogleUser(email: string): Promise<VerifiedUser | null> {
+  const parsed = z.string().trim().min(3).max(320).safeParse(email);
+  if (!parsed.success) return null;
+  const { baseUrl, token } = agentConfig();
+  const response = await fetch(`${baseUrl}/auth/verify-google-user`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Internal-Token": token },
+    body: JSON.stringify({ email: parsed.data }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(AGENT_TIMEOUT_MS),
+  });
+  if (response.status === 401 || response.status === 422) return null;
+  if (!response.ok) {
+    throw new Error(`agent /auth/verify-google-user failed with status ${response.status}`);
+  }
+  return VerifiedUser.parse(await response.json());
+}
+
+/**
  * Current role of an active user, or null if the user is gone or deactivated. Called on
  * every page so role changes apply immediately rather than when the 8 h token expires.
  */

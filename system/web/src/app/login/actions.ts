@@ -25,3 +25,10 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   }
   return { error: null };
 }
+
+/** Start "Sign in with Google" (only reachable when it is configured: the button is not
+ * rendered otherwise, and Auth.js has no such provider). A refusal comes back to /login with
+ * `?error=AccessDenied`. */
+export async function loginWithGoogle(formData: FormData): Promise<void> {
+  await signIn("google", { redirectTo: safeRedirectPath(formData.get("callbackUrl")) });
+}

@@ -152,6 +152,33 @@ def verify(body: VerifyRequest, session: SessionDep, settings: SettingsDep) -> V
     return _verified(user, settings)
 
 
+class GoogleUserRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+@router.post("/verify-google-user", response_model=VerifiedUser)
+def verify_google_user(
+    body: GoogleUserRequest, session: SessionDep, settings: SettingsDep
+) -> VerifiedUser:
+    """Sign-in with Google: the web app has checked Google's verified email (and the allowed
+    domains); this only maps it to an ACTIVE account the admin created. No account is ever
+    created here, and an unknown or deactivated email gets the same 401 as a wrong password."""
+    user = users.get_active_user_by_email(session, body.email)
+    if user is None:
+        _audit_failure(session, body.email, "user.login_failed")
+        log.info("google login refused")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid credentials")
+    audit.record(
+        session,
+        actor=f"user:{user.id}",
+        action="user.login",
+        entity_type="user",
+        entity_id=str(user.id),
+        details={"method": "google"},
+    )
+    return _verified(user, settings)
+
+
 @router.get("/users/{user_id}", response_model=VerifiedUser)
 def active_user(user_id: int, session: SessionDep, settings: SettingsDep) -> VerifiedUser:
     """Current role of an active user; 404 if missing or deactivated. Called by the web app

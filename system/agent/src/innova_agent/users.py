@@ -74,6 +74,15 @@ def get_active_user(session: Session, user_id: int) -> AuthenticatedUser | None:
     return _to_authenticated(user) if user is not None and user.is_active else None
 
 
+def get_active_user_by_email(session: Session, email: str) -> AuthenticatedUser | None:
+    """The active account with this email (any case), for a sign-in the identity provider has
+    already proven (Google): no password involved, and never an account created on the fly."""
+    user = session.scalar(
+        select(User).where(func.lower(User.email) == normalise_email(email), User.is_active)
+    )
+    return _to_authenticated(user) if user is not None else None
+
+
 def verify_credentials(session: Session, email: str, password: str) -> AuthenticatedUser | None:
     user = session.scalar(
         select(User).where(func.lower(User.email) == normalise_email(email), User.is_active)

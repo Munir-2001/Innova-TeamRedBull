@@ -23,6 +23,9 @@ export const en = {
   "login.pending": "Signing in…",
   "login.wrong": "Email or password is wrong, or too many attempts. Try again in a few minutes.",
   "login.unavailable": "Sign-in is unavailable right now. Check that the agent service is running.",
+  "login.google": "Sign in with Google",
+  "login.or": "or",
+  "login.googleRefused": "This Google account cannot sign in here. Ask an admin to add your work email in Settings.",
 
   "forbidden.kicker": "Supplier control",
   "forbidden.text": "Your role ({role}) cannot open that page. Ask an admin if you need it.",
@@ -52,6 +55,9 @@ export const it: AreaMessages<typeof en> = {
   "login.pending": "Accesso in corso…",
   "login.wrong": "Email o password errate, o troppi tentativi. Riprova tra qualche minuto.",
   "login.unavailable": "L'accesso non è disponibile ora. Controlla che il servizio agent sia attivo.",
+  "login.google": "Accedi con Google",
+  "login.or": "oppure",
+  "login.googleRefused": "Questo account Google non può accedere qui. Chiedi a un amministratore di aggiungere la tua email di lavoro nelle Impostazioni.",
 
   "forbidden.kicker": "Controllo fornitori",
   "forbidden.text": "Il tuo ruolo ({role}) non può aprire quella pagina. Chiedi a un amministratore se ti serve.",
