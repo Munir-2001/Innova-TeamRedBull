@@ -33,7 +33,7 @@ from steps.shared.contract import schema as cs
 from steps.shared.engine.schema import EngineConfig
 
 SHIP = EngineConfig().ship_days  # the reference's ship days (> 0), never a literal here
-APP_SHIP = Settings.model_fields["ship_days"].default  # the app's SHIP_DAYS default (0)
+APP_SHIP = Settings.model_fields["confirmation_ship_days"].default  # CONFIRMATION_SHIP_DAYS (0)
 SUP, OTHER = "S-0001", "S-0002"
 ITEM_A, ITEM_B = "N900100A", "N900200B"
 D_ORIG = dt.date(2025, 12, 10)
@@ -338,7 +338,7 @@ def test_the_app_compares_a_ship_date_as_written() -> None:
     assert APP_SHIP == 0  # the owner's instruction (30 Nov 2026): no extra shipping days
 
 
-# SHIP_DAYS = 0 (the app's default): a ship date is compared with the PO date as it is
+# CONFIRMATION_SHIP_DAYS = 0 (the app's default): a ship date is compared with the PO date as it is
 @pytest.mark.parametrize(
     ("shift", "verdict", "kinds", "days_late"),
     [

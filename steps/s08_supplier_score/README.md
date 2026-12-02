@@ -151,7 +151,7 @@ ORDER BY p_late DESC, a, s, n, r
 |---|---|---|
 | [`contract_data.py` → `ContractData.risk_scores`](../../steps/shared/data/contract_data.py#L472-L490) | `steps/shared/data` | The app reads the scores of the latest Monday on or before as_of, honest set by default. |
 | [`supplier_history.py` → `run`](../../system/agent/src/innova_agent/tools/supplier_history.py#L13-L31) | `system/agent/src/innova_agent/tools` | Tool supplier_history: the supplier's late share from lines received before as_of. |
-| [`arrival.py` → `quantile_cont`](../../steps/s04_new_date/arrival.py#L49-L56) | `steps/s04_new_date` | The p80 used for the re-slip, with the same interpolation as DuckDB's quantile_cont. |
+| [`arrival.py` → `quantile_cont`](../../steps/s04_new_date/arrival.py#L50-L57) | `steps/s04_new_date` | The p80 used for the re-slip, with the same interpolation as DuckDB's quantile_cont. |
 <!-- shared:end -->
 
 ## How to run
@@ -212,7 +212,7 @@ cd system/agent && uv run pytest tests/test_nightly_score.py tests/test_risk_sco
 | 6 | The daily list adds the top predicted-late lines (top k, p_late above a floor, not already announced). | [`predicted.py` → `select_predicted`](../../steps/s08_supplier_score/predicted.py#L179-L194) | [`test_pipeline.py::test_top_k_and_p_min_select`](../../system/agent/tests/test_pipeline.py#L258-L268) | — |
 | 7 | A predicted line becomes a pseudo event with its own id and the model's slip as our estimate. | [`predicted.py` → `pseudo_event`](../../steps/s08_supplier_score/predicted.py#L101-L115) | [`test_pipeline.py::test_pseudo_events_have_their_own_ids_and_the_estimate`](../../system/agent/tests/test_pipeline.py#L239-L248) | — |
 | 8 | Tool supplier_history: the supplier's late share from lines received before as_of. | [`supplier_history.py` → `run`](../../system/agent/src/innova_agent/tools/supplier_history.py#L13-L31) | [`test_tools_read.py::test_supplier_history_matches_a_hand_computation`](../../system/agent/tests/test_tools_read.py#L215-L226) | — |
-| 9 | The p80 used for the re-slip, with the same interpolation as DuckDB's quantile_cont. | [`arrival.py` → `quantile_cont`](../../steps/s04_new_date/arrival.py#L49-L56) | [`test_reference_impact.py::test_quantile_cont_matches_duckdb_linear_interpolation`](../../system/agent/tests/test_reference_impact.py#L116-L135) | `analysis/silver_pipeline/build_impact_v0.py` (pending) |
+| 9 | The p80 used for the re-slip, with the same interpolation as DuckDB's quantile_cont. | [`arrival.py` → `quantile_cont`](../../steps/s04_new_date/arrival.py#L50-L57) | [`test_reference_impact.py::test_quantile_cont_matches_duckdb_linear_interpolation`](../../system/agent/tests/test_reference_impact.py#L116-L135) | `analysis/silver_pipeline/build_impact_v0.py` (pending) |
 <!-- walkthrough:end -->
 
 ## Known limits and next

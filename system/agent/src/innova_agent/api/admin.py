@@ -23,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from innova_agent import audit, planners, roles
+from innova_agent.api import events as events_api
 from innova_agent.api.access import SettingsDep, UserDep, as_model
 from innova_agent.api.deps import SessionDep, require_internal_token
 from innova_agent.api.events import DataDep
@@ -112,12 +113,14 @@ def assignments(
         users = tuple(_assigned(u, session) for u in _active_users(session, settings))
     except SQLAlchemyError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
+    with events_api.lock():  # the package's DuckDB connection is not shared between threads
+        supplier_accounts, buyer_codes = data.supplier_accounts(), data.buyer_codes()
     return AssignmentsResponse(
         role_model=settings.role_model,
         scoping=settings.planner_scoping == "on",
         users=users,
-        supplier_accounts=data.supplier_accounts(),
-        buyer_codes=data.buyer_codes(),
+        supplier_accounts=supplier_accounts,
+        buyer_codes=buyer_codes,
     )
 
 
@@ -130,7 +133,9 @@ def set_assignments(
     settings: SettingsDep,
     data: DataDep,
 ) -> AssignedUser:
-    unknown = set(body.suppliers) - set(data.supplier_accounts())
+    with events_api.lock():
+        known = set(data.supplier_accounts())
+    unknown = set(body.suppliers) - known
     if unknown:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, f"{len(unknown)} unknown supplier accounts"

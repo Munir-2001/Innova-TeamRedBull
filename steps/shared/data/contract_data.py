@@ -102,7 +102,7 @@ class ContractData:
         self, data_dir: Path, cfg: EngineConfig | None = None, *, fast: bool = True
     ) -> None:
         # the app's engine settings: the T2 margin from MARGIN_T2 (default median, #7), the
-        # ship days from SHIP_DAYS (default 0, 30 Nov 2026), SHIP_DAYS_BY_SUPPLIER and WORKDAYS
+        # ship days from SHIP_DAYS (default 3), SHIP_DAYS_BY_SUPPLIER and WORKDAYS
         # (default off), the stock from STOCK_MODE (default on, with
         # STOCK_OVERLAP, STOCK_ITEM, STOCK_BACKFILL), and the
         # planner-case rules (25 Nov 2026): PAST_DUE_DEMAND (default separate), OVERDUE_SUPPLY

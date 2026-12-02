@@ -14,7 +14,7 @@ the check's display values (`Check.confirmed_value`, written by `fmt_qty` / `fmt
   there only then), with the number of deliveries; a date the PDF text does not hold is None;
 - several PO lines confirmed as ONE line ("PO lines 3+4") give one promise per line with the date
   and no quantity (the confirmed quantity is their sum: it cannot be split per line).
-Dates are as the check compared them: as written (SHIP_DAYS=0), kind `as_written`.
+Dates are as the check compared them: as written (CONFIRMATION_SHIP_DAYS=0), kind `as_written`.
 
 `decide` is the state machine. A document's state comes from its check's section
 (`mismatched`, `matched`, `to_check`) and the last action recorded on it (append-only rows:
@@ -47,7 +47,7 @@ Action = Literal["auto_record", "record", "ignore", "undo"]
 Refusal = Literal["reason_required", "nothing_to_record", "not_to_check", "undo_first"]
 
 DATE_KIND = "as_written"
-"""The check compares the dates as the supplier wrote them (SHIP_DAYS=0)."""
+"""The check compares the dates as the supplier wrote them (CONFIRMATION_SHIP_DAYS=0)."""
 AUTO_BLOCKING_NOTES = frozenset(
     {"series_assumed", "paired_single_line", "order_by_items", "order_by_document_year"}
 )

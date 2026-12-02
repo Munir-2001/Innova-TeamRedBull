@@ -195,11 +195,20 @@ class Settings(BaseSettings):
         "reference). The planned completion stays the latest line.",
     )
     ship_days: int = Field(
+        default=3,
+        ge=0,
+        description="Days added to a supplier's ship date to get its arrival in the impact "
+        "engine (transit: a ship date is when goods leave). 3 (default, the reference; back "
+        "since 2 Dec 2026: at 0 the 2025 backtest missed 16 real late-customer delays and "
+        "avoided no false alarm); 0 = the ship date as the arrival. The supplier's date is "
+        "always shown as written; the arrival is labelled our estimate.",
+    )
+    confirmation_ship_days: int = Field(
         default=0,
         ge=0,
-        description="Days added to a supplier's ship date to get its arrival, in the impact "
-        "engine and the confirmation check; 0 (default since 30 Nov 2026, the owner's "
-        "instruction, measured) = the ship date as given; 3 = the reference.",
+        description="Days added to a confirmed ship date before the confirmation check compares "
+        "it with the PO date. 0 (default, the owner's instruction of 30 Nov 2026) = the date "
+        "as the supplier wrote it.",
     )
     ship_days_by_supplier: str = Field(
         default="",

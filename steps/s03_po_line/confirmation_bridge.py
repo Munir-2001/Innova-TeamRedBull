@@ -33,8 +33,8 @@ Per document of the reading:
 4. each line becomes the check's `ConfirmationLine`: Innova item, supplier item, quantity (TH
    already × 1000 by the reader), unit price (per piece when the reader converted a thousands
    unit), discount %, line amount, and the delivery date = the line's date through
-   `arrival_date` (ship date + ship days, the app's SHIP_DAYS, default 0 = the ship date as
-   written; a delivery or unknown date as it is), with the ship
+   `arrival_date` (ship date + ship days, the app's CONFIRMATION_SHIP_DAYS, default 0 = the
+   ship date as written; a delivery or unknown date as it is), with the ship
    date as written (`ship_date`) and Innova's requested date as the document quotes it
    (`requested_date`, flag `ok` only), so the check can tell a slip from an assumption. A
    value whose flag is not `ok` is None: "not checked" for the check, so its verdict is
