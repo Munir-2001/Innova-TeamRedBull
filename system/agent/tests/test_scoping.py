@@ -348,3 +348,28 @@ def test_admin_assignments(on: TestClient, package_dir: Path, mine: str) -> None
     assert on.put(f"/ui/admin/assignments/{buyer}", headers=_as(sales), json={}).status_code == 403
     cleared = on.put(f"/ui/admin/assignments/{buyer}", headers=_as(admin), json={})
     assert cleared.json()["suppliers"] == [] and cleared.json()["buyer_codes"] == []
+
+
+def test_admin_assignments_without_a_package(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clean_db: str
+) -> None:
+    """A fresh install has no package yet: the users still list (empty choices), so the admin
+    can reach Settings > Connections and run the first export; saving suppliers waits for data."""
+    empty = tmp_path / "no-package"
+    empty.mkdir()
+    client = _client(empty, monkeypatch, scoping="on")
+    try:
+        admin = _user(Role.ADMIN, "admin")
+        buyer = _user(Role.BUYER, "buyer")
+        response = client.get("/ui/admin/assignments", headers=_as(admin))
+        assert response.status_code == 200
+        body = response.json()
+        assert body["supplier_accounts"] == [] and body["buyer_codes"] == []
+        assert {u["id"] for u in body["users"]} >= {admin, buyer}
+        put = client.put(
+            f"/ui/admin/assignments/{buyer}", headers=_as(admin), json={"suppliers": []}
+        )
+        assert put.status_code == 503
+    finally:
+        events_api.clear_caches()
+        demo_api.clear_cache()

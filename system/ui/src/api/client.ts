@@ -36,7 +36,7 @@ import type {
   EventsResponse,
   Lang,
   LinksResponse,
-  Me,
+  MeResponse,
   Mode,
   MrpResponse,
   PlannerAction,
@@ -223,7 +223,7 @@ function onDay<T>(asOf: string, mode: Mode, load: () => Promise<T>): Promise<T> 
 }
 
 export const api = {
-  me: () => call<Me>("GET", "/me", {}),
+  me: () => call<MeResponse>("GET", "/me", {}),
   events: (asOf: string, mode: Mode) => onDay(asOf, mode, () => call<EventsResponse>("GET", "/events", { as_of: asOf, mode })),
   event: (asOf: string, key: string, mode: Mode) =>
     onDay(asOf, mode, () => call<EventDetail>("GET", `/events/${enc(key)}`, { as_of: asOf, mode })),

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "./api/client";
-import type { Lang, Me, Screen } from "./api/engine";
+import { hasData, type Lang, type Me, type MeResponse, type Screen } from "./api/engine";
 import { ZOOMS, loadNavCollapsed, loadTheme, loadZoom, saveNavCollapsed, saveTheme, saveZoom, type Theme } from "./api/prefs";
 import { saveLocale, session } from "./api/session";
 import { useLoad } from "./api/useLoad";
@@ -92,6 +92,31 @@ function DataBanner({ me, lang }: { me: Me; lang: Lang }) {
   );
 }
 
+/** A fresh install before the first ERP export: what the data is not, and the way to get it. */
+function NoDataBanner({ lang }: { lang: Lang }) {
+  return (
+    <p className="data-banner stale" role="note" data-testid="no-data-banner">
+      <Icon name="alert" size={14} />
+      {ui[lang].noDataBanner}
+    </p>
+  );
+}
+
+function NoDataState({ lang, settingsHref }: { lang: Lang; settingsHref?: string }) {
+  const t = ui[lang];
+  return (
+    <div className="board-empty" role="status" data-testid="no-data">
+      <Icon name="database" />
+      <span>{settingsHref ? t.noDataBody : t.noDataAsk}</span>
+      {settingsHref && (
+        <a className="state-action" href={settingsHref}>
+          {t.noDataLink}
+        </a>
+      )}
+    </div>
+  );
+}
+
 function PageView(props: PageProps & { setCount: (page: NavPage) => (n: number) => void }) {
   const { page } = props.route;
   if (page === "today" || page === "event") return <FollowUpPage {...props} onCountChange={props.setCount("today")} />;
@@ -179,9 +204,12 @@ export default function App() {
 
   const setCount = useCallback((page: NavPage) => (n: number) => setCounts((c) => (c[page] === n ? c : { ...c, [page]: n })), []);
 
-  const data = me.state === "ok" ? me.data : null;
+  const data: MeResponse | null = me.state === "ok" ? me.data : null;
+  // no package yet (fresh install): the shell and Settings work, the data screens say how to get it
+  const withData: Me | null = data && hasData(data) ? data : null;
+  const noData = data !== null && withData === null;
   // the day comes from the link, else from the server: never from the browser clock
-  const asOf = route.asOf ?? data?.default_as_of ?? "";
+  const asOf = route.asOf ?? withData?.default_as_of ?? "";
   const go = (next: Route) => formatRoute({ ...next, asOf: route.asOf, mode: route.mode });
   const allowed = data ? data.screens.includes(route.page) : true;
   const home = data ? homeOf(data.screens) : null;
@@ -190,6 +218,11 @@ export default function App() {
   useEffect(() => {
     if (!allowed && route.page === "today" && home) window.location.replace(formatRoute({ ...route, page: home }));
   }, [allowed, route, home]);
+  // without data an admin opens on Settings, where Connections runs the first export
+  const canSettings = data ? data.screens.includes("settings") : false;
+  useEffect(() => {
+    if (noData && canSettings && route.page === "today" && !route.key) window.location.replace(formatRoute({ ...route, page: "settings" }));
+  }, [noData, canSettings, route]);
 
   const phone = viewport <= 760;
   // on a wide screen the toggle collapses the menu to its icon rail and the choice is kept;
@@ -271,13 +304,13 @@ export default function App() {
             <strong>{t[TITLE[route.page]]}</strong>
           </div>
           <div className="top-actions">
-            {data && (
+            {withData && (
               <label className="day-picker">
                 <span>{t.day}</span>
                 <input
                   type="date"
                   value={asOf}
-                  max={data.max_as_of}
+                  max={withData.max_as_of}
                   onChange={(event) => {
                     // an emptied or half-typed field is not a day: keep the current one
                     if (isDay(event.target.value)) window.location.hash = formatRoute({ ...route, asOf: event.target.value });
@@ -338,13 +371,27 @@ export default function App() {
         <div className="page-content">
           {me.state === "loading" && <Loading lang={lang} />}
           {me.state === "error" && !unauthorized && <ErrorState code={me.code} lang={lang} lastDay="" route={route} onRetry={me.reload} />}
-          {data && (
+          {data && noData && (
             <>
-              <DataBanner me={data} lang={lang} />
-              {data.sim && <SimBand me={data} lang={lang} route={route} notify={notify} onMoved={me.reload} />}
+              <NoDataBanner lang={lang} />
+              {!allowed ? (
+                <ErrorState code="forbidden" lang={lang} lastDay="" route={route} onRetry={me.reload} homeHref={home ? go({ page: home, mode: route.mode }) : undefined} />
+              ) : route.page === "settings" ? (
+                <ErrorBoundary lang={lang} asOf="" resetKey={`${route.page}|nodata`}>
+                  <Settings me={data} lang={lang} asOf="" mode={route.mode} route={route} notify={notify} />
+                </ErrorBoundary>
+              ) : (
+                <NoDataState lang={lang} settingsHref={canSettings ? go({ page: "settings", mode: route.mode }) : undefined} />
+              )}
+            </>
+          )}
+          {withData && (
+            <>
+              <DataBanner me={withData} lang={lang} />
+              {withData.sim && <SimBand me={withData} lang={lang} route={route} notify={notify} onMoved={me.reload} />}
               {allowed ? (
                 <ErrorBoundary lang={lang} asOf={asOf} resetKey={`${route.page}|${route.key ?? ""}|${asOf}|${route.mode}`}>
-                  <PageView key={`${asOf}|${route.mode}`} me={data} lang={lang} asOf={asOf} mode={route.mode} route={route} notify={notify} setCount={setCount} />
+                  <PageView key={`${asOf}|${route.mode}`} me={withData} lang={lang} asOf={asOf} mode={route.mode} route={route} notify={notify} setCount={setCount} />
                 </ErrorBoundary>
               ) : (
                 <ErrorState code="forbidden" lang={lang} lastDay={asOf} route={route} onRetry={me.reload} homeHref={home ? go({ page: home, mode: route.mode }) : undefined} />
