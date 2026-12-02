@@ -22,6 +22,12 @@ export const SECURITY_HEADERS = [
 export const UI_CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; " +
   "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
+/**
+ * The sign-in page may also hand the browser to Google ("Sign in with Google": the server action
+ * redirects there; without JavaScript that is a form POST followed by a redirect, which
+ * form-action governs). Only this page, only Google's sign-in host.
+ */
+export const LOGIN_CSP = SECURITY_HEADERS[0].value.replace("form-action 'self'", "form-action 'self' https://accounts.google.com");
 /** The HTML names the hashed bundle files: never cached, so a new build is picked up at once. */
 export const UI_HTML_PATHS = ["/ui", "/ui/index.html"] as const;
 
@@ -31,6 +37,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/:path*", headers: [...SECURITY_HEADERS] },
       { source: "/ui/:path*", headers: [{ key: "Content-Security-Policy", value: UI_CSP }] },
+      { source: "/login", headers: [{ key: "Content-Security-Policy", value: LOGIN_CSP }] },
       ...UI_HTML_PATHS.map((source) => ({ source, headers: [{ key: "Cache-Control", value: "no-store" }] })),
     ];
   },

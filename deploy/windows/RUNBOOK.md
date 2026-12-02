@@ -149,6 +149,24 @@ Details: `docs/reference/connections.md`.
    A refusal names a reason code only (`imap_not_configured`, `imap_auth_failed`,
    `imap_connect_failed`, `imap_folder_not_found`, `imap_connection_lost`), never the address or
    the password.
+4. **Sign in with Google** (optional; the password login stays): in the Google Cloud console
+   create an OAuth client of type **Web application** (no billing needed: skip the "free trial"
+   page that asks for a card) with the redirect URI
+   `http://localhost:3000/api/auth/callback/google` registered, click **Download JSON**, and save
+   the file as **`D:\innova\config\google.json`** (`AUTH_GOOGLE_CLIENT_FILE` in `web.env` names
+   it). Then:
+
+   ```powershell
+   Restart-Service innova-web
+   ```
+
+   Open the login page: it shows "Sign in with Google". If not, `logs\innova-web.err.log` has one
+   line naming the problem (file missing, not a Web application client, ...). Only people with an
+   account in **Settings > Users** whose email is their Google address get in. Google accepts that
+   redirect only on the server itself (`http://localhost:3000`); for other PCs register
+   `https://<public name>/api/auth/callback/google` once the app has an https name on a public
+   domain. The next `update.ps1` gives `google.json` the same restricted access as `.env`.
+   Details: `docs/reference/connections.md` section 4.
 
 ## 7. Nightly
 

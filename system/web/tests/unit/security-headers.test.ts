@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import nextConfig, { SECURITY_HEADERS, UI_CSP, UI_HTML_PATHS } from "../../next.config";
+import nextConfig, { LOGIN_CSP, SECURITY_HEADERS, UI_CSP, UI_HTML_PATHS } from "../../next.config";
 
 describe("security headers", () => {
   it("apply to every path", async () => {
@@ -25,6 +25,13 @@ describe("security headers", () => {
       "form-action": "'self'",
       "object-src": "'none'",
     });
+  });
+
+  it("only the sign-in page may send the browser to Google's sign-in", async () => {
+    const rules = await nextConfig.headers!();
+    expect(rules.filter((r) => r.source === "/login")).toEqual([{ source: "/login", headers: [{ key: "Content-Security-Policy", value: LOGIN_CSP }] }]);
+    expect(LOGIN_CSP).toBe(SECURITY_HEADERS[0].value.replace("form-action 'self'", "form-action 'self' https://accounts.google.com"));
+    expect(SECURITY_HEADERS[0].value).toContain("form-action 'self';");
   });
 
   it("the system/ui HTML is never cached", async () => {

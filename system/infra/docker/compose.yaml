@@ -120,6 +120,12 @@ services:
       AUTH_TRUST_HOST: "true"
       AGENT_API_URL: http://agent-api:8000
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
+      # Sign in with Google (optional; off unless both are set): docs/reference/connections.md §4
+      AUTH_GOOGLE_ID: ${AUTH_GOOGLE_ID:-}
+      AUTH_GOOGLE_SECRET: ${AUTH_GOOGLE_SECRET:-}
+      AUTH_GOOGLE_ALLOWED_DOMAINS: ${AUTH_GOOGLE_ALLOWED_DOMAINS:-}
+      # or the downloaded client JSON: a path inside the container (mount the file read-only first)
+      AUTH_GOOGLE_CLIENT_FILE: ${AUTH_GOOGLE_CLIENT_FILE:-}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:
