@@ -17,8 +17,8 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [Step 09 · Proposal](#step-09--proposal) | 33 |
 | [Step 10 · Planner decides](#step-10--planner-decides) | 72 |
 | [Shared pipeline code (steps/shared)](#shared-pipeline-code-stepsshared) | 41 |
-| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 115 |
-| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 115 |
+| [App shell (login, layout, sidebar, UI kit, roles)](#app-shell-login-layout-sidebar-ui-kit-roles) | 119 |
+| [Shared plumbing (config, DB, contract reader, machine lock, fixtures)](#shared-plumbing-config-db-contract-reader-machine-lock-fixtures) | 116 |
 | [Run and deploy (Makefile, Docker, infra, tooling config)](#run-and-deploy-makefile-docker-infra-tooling-config) | 57 |
 | [Docs and results](#docs-and-results) | 94 |
 
@@ -466,6 +466,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/src/app/forbidden/page.tsx`](../system/web/src/app/forbidden/page.tsx) | Page shown when a role may not open a path (in the system/ui look) | [`page-guards.test.ts`](../system/web/tests/unit/page-guards.test.ts) | — |
 | [`system/web/src/app/layout.tsx`](../system/web/src/app/layout.tsx) | Root layout of the sign-in and forbidden pages: language | — | — |
 | [`system/web/src/app/login/actions.ts`](../system/web/src/app/login/actions.ts) | Server action: sign in | — | — |
+| [`system/web/src/app/login/google-button.tsx`](../system/web/src/app/login/google-button.tsx) | Login page | — | — |
 | [`system/web/src/app/login/login-form.tsx`](../system/web/src/app/login/login-form.tsx) | The login form | — | — |
 | [`system/web/src/app/login/page.tsx`](../system/web/src/app/login/page.tsx) | Login page, in the look of system/ui | — | — |
 | [`system/web/src/app/login/splash.tsx`](../system/web/src/app/login/splash.tsx) | Login page | — | — |
@@ -475,6 +476,9 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/src/lib/access.ts`](../system/web/src/lib/access.ts) | Route guard rules and the retired screens' /ui targets, used by the proxy (pure) | [`retired.spec.ts`](../system/web/e2e/retired.spec.ts), [`access.test.ts`](../system/web/tests/unit/access.test.ts) | — |
 | [`system/web/src/lib/agent.ts`](../system/web/src/lib/agent.ts) | Credential check and active-user fetch against the agent | [`agent.test.ts`](../system/web/tests/unit/agent.test.ts) | — |
 | [`system/web/src/lib/asof.ts`](../system/web/src/lib/asof.ts) | Today in Italy, and the as_of URL rules | — | — |
+| [`system/web/src/lib/auth-callbacks.ts`](../system/web/src/lib/auth-callbacks.ts) | Auth.js callbacks: Google sign-in only for active users the admin created; session as the password login | [`auth-callbacks.test.ts`](../system/web/tests/unit/auth-callbacks.test.ts) | — |
+| [`system/web/src/lib/auth-public-url.ts`](../system/web/src/lib/auth-public-url.ts) | Auth.js request URL rebuilt from the address the browser used (Host / X-Forwarded-Host) | [`auth-public-url.test.ts`](../system/web/tests/unit/auth-public-url.test.ts) | — |
+| [`system/web/src/lib/google-signin.ts`](../system/web/src/lib/google-signin.ts) | Google sign-in client: env or the downloaded google.json, never the secret in logs | [`google-signin.test.ts`](../system/web/tests/unit/google-signin.test.ts) | — |
 | [`system/web/src/lib/i18n/config.ts`](../system/web/src/lib/i18n/config.ts) | UI language: Italian default, cookie toggle | — | — |
 | [`system/web/src/lib/i18n/en.ts`](../system/web/src/lib/i18n/en.ts) | The English dictionary | — | — |
 | [`system/web/src/lib/i18n/it.ts`](../system/web/src/lib/i18n/it.ts) | The Italian dictionary | — | — |
@@ -602,6 +606,7 @@ Every tracked file outside `archive/` has exactly one home: one of the ten proce
 | [`system/web/src/lib/api/sim.ts`](../system/web/src/lib/api/sim.ts) | Server-side calls to the agent API, parsed with zod | — | — |
 | [`system/web/src/lib/api/user-header.ts`](../system/web/src/lib/api/user-header.ts) | Sends the signed-in user's id to the agent | — | — |
 | [`system/web/tests/unit/api-client-timeout.test.ts`](../system/web/tests/unit/api-client-timeout.test.ts) | Vitest unit test or setup | — | — |
+| [`system/web/tests/unit/login-google.test.ts`](../system/web/tests/unit/login-google.test.ts) | Vitest unit test or setup | — | — |
 | [`system/web/tests/unit/server-only-stub.ts`](../system/web/tests/unit/server-only-stub.ts) | Stub for server-only imports in unit tests | — | — |
 | [`system/web/tests/unit/setup.ts`](../system/web/tests/unit/setup.ts) | Vitest setup | — | — |
 | [`system/web/tests/unit/ui-arrivals.test.ts`](../system/web/tests/unit/ui-arrivals.test.ts) | Vitest unit test or setup | — | — |

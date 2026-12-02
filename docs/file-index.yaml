@@ -419,6 +419,9 @@ overrides:
   system/web/src/lib/session.ts: {home: app-shell, role: "requireUser / getApiUser: the page and route-handler guards, role fresh from the agent"}
   system/web/src/lib/access.ts: {home: app-shell, role: "Route guard rules and the retired screens' /ui targets, used by the proxy (pure)"}
   system/web/src/lib/agent.ts: {home: app-shell, role: "Credential check and active-user fetch against the agent"}
+  system/web/src/lib/google-signin.ts: {home: app-shell, role: "Google sign-in client: env or the downloaded google.json, never the secret in logs"}
+  system/web/src/lib/auth-callbacks.ts: {home: app-shell, role: "Auth.js callbacks: Google sign-in only for active users the admin created; session as the password login"}
+  system/web/src/lib/auth-public-url.ts: {home: app-shell, role: "Auth.js request URL rebuilt from the address the browser used (Host / X-Forwarded-Host)"}
   system/web/src/lib/roles.ts: {home: app-shell, role: "Role names of both role models, labels and route access"}
   system/web/src/lib/asof.ts: {home: app-shell, role: "Today in Italy, and the as_of URL rules"}
   system/web/src/lib/request-context.ts: {home: app-shell, role: "as_of of this request, validated"}
@@ -633,6 +636,9 @@ tests:
   system/agent/tests/test_planners.py: system/agent/src/innova_agent/planners.py
   system/web/tests/unit/access.test.ts: system/web/src/lib/access.ts
   system/web/tests/unit/agent.test.ts: system/web/src/lib/agent.ts
+  system/web/tests/unit/google-signin.test.ts: system/web/src/lib/google-signin.ts
+  system/web/tests/unit/auth-callbacks.test.ts: system/web/src/lib/auth-callbacks.ts
+  system/web/tests/unit/auth-public-url.test.ts: system/web/src/lib/auth-public-url.ts
   system/web/tests/unit/page-guards.test.ts: system/web/src/app/forbidden/page.tsx
   system/web/e2e/auth.spec.ts: system/web/src/auth.ts
   system/web/e2e/ui.spec.ts: system/web/next.config.ts
