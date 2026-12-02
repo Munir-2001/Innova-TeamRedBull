@@ -1845,3 +1845,11 @@ Question: how does the listener read the mailbox on Innova's server? The Gmail O
 - **The service source is a setting.** `LISTENER_SOURCE` (default `folder`) is used when `listen` gets no `--source`; the Windows service no longer passes one, and `update.ps1` now rewrites the service XMLs from the new release (WinSW reads them at each start, so the logon set by `install.ps1` is kept).
 - Not done: a run against the real mailbox; IDLE (a poll every `poll_s` is enough at this volume).
 
+## 2026-12-02 — Sign in with Google next to the password login (owner's request; branch `feat/google-signin`)
+
+- **Google proves identity, the app decides access.** Only an active account the admin created in Settings > Users signs in, matched on Google's verified email through the agent (`POST /auth/verify-google-user`, internal token). No auto-signup: Innova's planners are a short, known list and roles/scoping live on our accounts.
+- **Same session as a password login.** Auth.js gives OAuth users a random id; the Google provider's `profile()` asks the agent and the `jwt` callback sets `sub` to our users.id, so `fetchActiveUser`, roles, scoping and the audit actor need no change.
+- **Optional, off by default; the owner drops in Google's file.** On with the OAuth client's downloaded JSON at `AUTH_GOOGLE_CLIENT_FILE` (Windows: `config\google.json`, line added to `web.env` by install and update, file ACL as `.env`) or `AUTH_GOOGLE_ID` + `AUTH_GOOGLE_SECRET` (env wins). Only a Web application client is accepted; a bad file leaves Google off with one warning naming the problem, never a value. Read at web start (restart innova-web). `AUTH_GOOGLE_ALLOWED_DOMAINS` also checks Google's `hd` (Workspace domain) so a personal Gmail with the same address cannot get in. Refusals are generic (no account enumeration) and audited without the email.
+- **Redirect URI limits.** Google accepts `http://localhost` or https on a public domain only; `inn-analytics.innova.local` cannot be a redirect. On the server, sign-in from the server itself works now; from other PCs it needs a public-suffix https name (Innova IT).
+- **CSP.** Only `/login` adds `https://accounts.google.com` to `form-action` (the no-JS fallback is a form POST then a redirect to Google).
+

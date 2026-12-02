@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 
 import { safeRedirectPath } from "@/lib/access";
+import { serverGoogleConfig } from "@/lib/google-signin";
 import { getLocale, getT } from "@/lib/i18n/server";
 
+import { GoogleSignInButton } from "./google-button";
 import { LoginForm } from "./login-form";
 import { GlowingButterfly, Tagline } from "./splash";
 
@@ -16,8 +18,12 @@ export async function generateMetadata(): Promise<Metadata> {
  * "Log in" with a made-up planner is not here.
  */
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
-  const { callbackUrl, ended } = await searchParams;
+  const { callbackUrl, ended, error } = await searchParams;
   const [t, locale] = await Promise.all([getT(), getLocale()]);
+  const safeCallback = safeRedirectPath(callbackUrl);
+  // Auth.js sends a refused Google sign-in back here: AccessDenied = no active account for that
+  // email (or not verified / not an allowed domain), said the same way for all, never which.
+  const googleError = typeof error === "string" ? (error === "AccessDenied" ? t("login.googleRefused") : t("login.unavailable")) : null;
   return (
     <main className="login-screen">
       <div className="login-arcs" aria-hidden="true">
@@ -38,8 +44,14 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             {t("login.ended")}
           </p>
         ) : null}
+        {googleError ? (
+          <p className="auth-note" role="alert">
+            {googleError}
+          </p>
+        ) : null}
+        {serverGoogleConfig().enabled ? <GoogleSignInButton callbackUrl={safeCallback} label={t("login.google")} or={t("login.or")} /> : null}
         <LoginForm
-          callbackUrl={safeRedirectPath(callbackUrl)}
+          callbackUrl={safeCallback}
           labels={{ email: t("login.email"), password: t("login.password"), submit: t("login.submit"), pending: t("login.pending") }}
         />
       </section>

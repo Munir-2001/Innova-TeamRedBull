@@ -453,3 +453,45 @@ body {
   color: #9fc4b5;
   line-height: 1.5;
 }
+
+/* "Sign in with Google" (only when configured): a neutral white button above the password form */
+.login-google-form {
+  width: min(340px, 86vw);
+  margin-top: 18px;
+}
+.login-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 16px;
+  color: #1f1f1f;
+  font-size: 14px;
+  font-weight: 600;
+  background: #fff;
+  border: 1px solid #dadce0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.login-google:hover {
+  background: #f1f3f4;
+}
+.login-google:focus-visible {
+  outline: 2px solid #b6ffe4;
+  outline-offset: 3px;
+}
+.login-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 0;
+  color: #9fc4b5;
+  font-size: 12px;
+}
+.login-or::before,
+.login-or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid rgb(255 255 255 / 18%);
+}

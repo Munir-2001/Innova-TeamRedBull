@@ -78,6 +78,9 @@ Write-Step 'Service definitions (services\*.xml from the new release)'
 # services, so their logon (set by install.ps1, stored nowhere) is kept.
 Update-ServiceXml $InstallRoot $info
 
+Write-Step 'Sign in with Google (web.env line, google.json ACL)'
+Set-GoogleClientFile $InstallRoot ("$env:COMPUTERNAME\" + $info.ServiceAccount)
+
 Write-Step 'Starting services and tasks'
 Start-InnovaServices -WithListener:$listenerWasRunning
 Set-InnovaTasksEnabled $true

@@ -244,3 +244,57 @@ class TestAttemptLimiter:
         for i in range(10):
             assert lim.try_acquire(f"k{i}")
         assert len(lim._by_key) <= 3
+
+
+@pytest.mark.db
+def test_google_user_needs_the_internal_token(client: TestClient, clean_db: str) -> None:
+    body = {"email": "planner@innova.example"}
+    assert client.post("/auth/verify-google-user", json=body).status_code == 401
+    wrong = {"X-Internal-Token": "wrong"}
+    assert client.post("/auth/verify-google-user", json=body, headers=wrong).status_code == 401
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    ("sent", "active", "expected"),
+    [
+        ("planner@innova.example", True, 200),  # the admin created this account
+        ("Planner@Innova.Example ", True, 200),  # any case, surrounding spaces
+        ("planner@innova.example", False, 401),  # deactivated
+        ("ghost@innova.example", True, 401),  # no account: never created on the fly
+    ],
+)
+def test_google_user_maps_only_active_accounts(
+    client: TestClient, clean_db: str, sent: str, active: bool, expected: int
+) -> None:
+    with session_scope() as s:
+        uid = users.create_user(
+            s,
+            email="planner@innova.example",
+            display_name="P",
+            role=Role.PLANNER,
+            password=PASSWORD,
+            actor="test",
+        ).id
+        if not active:
+            s.execute(text("UPDATE users SET is_active=false WHERE id=:i"), {"i": uid})
+
+    def rows(action: str) -> list[AuditLog]:
+        with session_scope() as s:
+            return list(s.scalars(select(AuditLog).where(AuditLog.action == action)).all())
+
+    seen = {x.id for x in rows("user.login") + rows("user.login_failed")}
+    r = client.post("/auth/verify-google-user", headers=HEADERS, json={"email": sent})
+    assert r.status_code == expected
+    logins = [x for x in rows("user.login") if x.id not in seen]
+    failures = [x for x in rows("user.login_failed") if x.id not in seen]
+    with session_scope() as s:
+        emails = s.scalars(text("SELECT email FROM users")).all()
+    assert emails == ["planner@innova.example"]  # nothing was ever created
+    if expected == 200:
+        assert r.json()["id"] == uid and r.json()["role"] == "planner"
+        assert [(x.entity_id, x.details) for x in logins] == [(str(uid), {"method": "google"})]
+    else:
+        assert r.json() == {"detail": "invalid credentials"}  # same answer as a wrong password
+        assert logins == [] and len(failures) == 1
+        assert all("ghost" not in str(x.details) for x in failures)

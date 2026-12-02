@@ -374,3 +374,23 @@ function Set-InnovaTasksEnabled([bool]$Enabled) {
         if ($Enabled) { Enable-ScheduledTask -InputObject $task | Out-Null } else { Disable-ScheduledTask -InputObject $task | Out-Null }
     }
 }
+
+# Sign in with Google from the OAuth client's downloaded JSON (docs/reference/connections.md §4).
+# An update keeps an existing web.env, so the AUTH_GOOGLE_CLIENT_FILE line is appended when the key is
+# missing (idempotent); google.json, when present, gets the same ACL as .env (it holds the secret).
+function Set-GoogleClientFile([string]$InstallRoot, [string]$SvcUser) {
+    $config = Join-Path $InstallRoot 'config'
+    $webEnv = Join-Path $config 'web.env'
+    $file = Join-Path $config 'google.json'
+    if (Test-Path -LiteralPath $webEnv) {
+        if (-not (Read-EnvFile $webEnv).ContainsKey('AUTH_GOOGLE_CLIENT_FILE')) {
+            $text = [IO.File]::ReadAllText($webEnv).TrimEnd("`r", "`n")
+            $text += "`n`n# Sign in with Google: the OAuth client's Download JSON (Web application), then Restart-Service innova-web`n"
+            $text += "AUTH_GOOGLE_CLIENT_FILE=$file`n"
+            Write-Utf8File $webEnv $text
+            Write-Host 'web.env: added AUTH_GOOGLE_CLIENT_FILE'
+        }
+    }
+    if (Test-Path -LiteralPath $file) { Set-RestrictedAcl -Path $file -Read @($SvcUser) }
+}
+
