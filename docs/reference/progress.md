@@ -699,3 +699,7 @@ Innova hosts the app on their Windows Server "inn-analytics", natively, IIS as t
 - Config: the downloaded client JSON at `AUTH_GOOGLE_CLIENT_FILE` (`config\google.json`; `install.ps1`/`update.ps1` add the web.env line and set its ACL, `Set-GoogleClientFile`), or id/secret env; `deploy/windows/web.env.template`, compose web env; setup in `docs/reference/connections.md` §4.
 - Not done: a real Google sign-in (needs the OAuth client); e2e covers the page without Google configured.
 
+
+## The app opens without a data package (2 Dec 2026, branch `fix/me-without-data`)
+- Fresh install (first deploy on Innova's server): `/api/ui/me` returns `data_available: false` with null days on the agent's 503; the SPA keeps the menu, sends an admin to Settings → Connections and shows a "no data yet" state on the data screens (EN/IT). `/ui/admin/assignments` lists users without a package; Connections no longer waits for the users list.
+- Tests: web `ui-api.test.ts` (no package, other failures), UI `App.test.tsx` (admin lands on Settings, data screen empty state, role without Settings), agent `test_scoping.py` (assignments without a package).

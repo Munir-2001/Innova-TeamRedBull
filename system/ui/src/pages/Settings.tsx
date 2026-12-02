@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { ApiError, api, type ErrorCode } from "../api/client";
-import type { AssignedUser, Lang } from "../api/engine";
+import type { AssignedUser, Lang, MeResponse } from "../api/engine";
 import { useLoad } from "../api/useLoad";
 import { fill } from "../format";
 import { ui, type UiKey } from "../labels";
@@ -134,11 +134,11 @@ function AssignmentForm({ user, lang, onSaved }: { user: AssignedUser; lang: Lan
  * outside connections (ERP database for the export job, Gmail for the mail listener). Thresholds
  * and system status stay out (no engine output, no planner decision).
  */
-export function Settings({ me, lang, route, notify }: PageProps) {
+export function Settings({ me, lang, route, notify }: Omit<PageProps, "me"> & { me: MeResponse }) {
   const t = ui[lang];
   const users = useLoad("admin-users", api.users);
   const [saved, setSaved] = useState<Record<number, AssignedUser>>({});
-  const lastDay = me.last_complete_day ?? me.max_as_of;
+  const lastDay = me.last_complete_day ?? me.max_as_of ?? "";
 
   return (
     <div className="risk-page settings-page">
@@ -216,7 +216,8 @@ export function Settings({ me, lang, route, notify }: PageProps) {
           </div>
         </section>
       )}
-      {users.state === "ok" && <ConnectionsSection lang={lang} notify={notify} />}
+      {/* not behind the users list: on a fresh install the first export starts here */}
+      {users.state !== "loading" && <ConnectionsSection lang={lang} notify={notify} />}
     </div>
   );
 }

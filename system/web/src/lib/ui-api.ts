@@ -315,16 +315,47 @@ export function draftUseAgentBody(user: Pick<CurrentUser, "email">, body: DraftU
 type KeyParams = { key: string };
 
 /** Who is signed in, what they may do, the UI language and the day to open on. */
+/** The agent has no data package yet (fresh install, before the first ERP export): its 503. */
+function noPackage(error: unknown): boolean {
+  return error instanceof AgentError && error.status === 503;
+}
+
 export async function getMe({ user, request }: Ctx<Record<string, never>>) {
-  const { meta, sim, max, fallback } = await dataDays();
-  return {
+  const base = {
     name: user.name,
     role: user.role,
     capabilities: user.capabilities,
     screens: screensFor(user),
-    can_move_clock: sim !== null && canMoveClock(user.role),
     scoped: user.scoped,
     locale: cookieLocale(request),
+  };
+  let days: Awaited<ReturnType<typeof dataDays>>;
+  try {
+    days = await dataDays();
+  } catch (error) {
+    // without a package the app still opens, so an admin can reach Settings > Connections and run
+    // the first export; every other failure stays an error
+    if (!noPackage(error)) throw error;
+    return {
+      ...base,
+      data_available: false as const,
+      can_move_clock: false,
+      default_as_of: null,
+      max_as_of: null,
+      export_date: null,
+      last_complete_day: null,
+      synthetic: false,
+      sim: null,
+      show_email_text: false,
+      mode: "live" as const,
+      live: null,
+    };
+  }
+  const { meta, sim, max, fallback } = days;
+  return {
+    ...base,
+    data_available: true as const,
+    can_move_clock: sim !== null && canMoveClock(user.role),
     default_as_of: fallback,
     max_as_of: max,
     export_date: meta.export_date,

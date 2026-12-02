@@ -2,7 +2,9 @@
 
 - `GET /ui/admin/assignments`: every active user with its role (running model), whether the role
   is scoped, its supplier accounts and buyer codes; the package's supplier accounts and buyer
-  codes to choose from; and the two settings (`role_model`, `scoping`).
+  codes to choose from; and the two settings (`role_model`, `scoping`). Without a data package
+  (a fresh install before the first ERP export) the users still come back, with empty choice
+  lists, so the admin can reach Settings > Connections and create that first package.
 - `PUT /ui/admin/assignments/{user_id}`: replace that user's suppliers and buyer codes. One
   append-only audit row with the counts (no account list in the log).
 - `PUT /ui/admin/users/{user_id}/role`: change that user's role to one of the running model's
@@ -30,6 +32,7 @@ from innova_agent.api.events import DataDep
 from innova_agent.api.events_schemas import Out
 from innova_agent.models import Role, User
 from innova_agent.users import AuthenticatedUser
+from steps.shared.data.contract_data import ContractData
 
 router = APIRouter(tags=["admin"], dependencies=[Depends(require_internal_token)])
 
@@ -105,16 +108,33 @@ def _active_users(session: SessionDep, settings: SettingsDep) -> list[Authentica
     ]
 
 
+def optional_data(settings: SettingsDep) -> ContractData | None:
+    """The data package, or None when there is none yet (get_data's 503): the users list must
+    not depend on it."""
+    try:
+        return events_api.get_data(settings)
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_503_SERVICE_UNAVAILABLE:
+            return None
+        raise
+
+
 @router.get("/ui/admin/assignments", response_model=AssignmentsResponse)
 def assignments(
-    _: AdminDep, session: SessionDep, settings: SettingsDep, data: DataDep
+    _: AdminDep,
+    session: SessionDep,
+    settings: SettingsDep,
+    data: Annotated[ContractData | None, Depends(optional_data)],
 ) -> AssignmentsResponse:
     try:
         users = tuple(_assigned(u, session) for u in _active_users(session, settings))
     except SQLAlchemyError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable") from exc
-    with events_api.lock():  # the package's DuckDB connection is not shared between threads
-        supplier_accounts, buyer_codes = data.supplier_accounts(), data.buyer_codes()
+    supplier_accounts: tuple[str, ...] = ()
+    buyer_codes: tuple[str, ...] = ()
+    if data is not None:
+        with events_api.lock():  # the package's DuckDB connection is not shared between threads
+            supplier_accounts, buyer_codes = data.supplier_accounts(), data.buyer_codes()
     return AssignmentsResponse(
         role_model=settings.role_model,
         scoping=settings.planner_scoping == "on",
