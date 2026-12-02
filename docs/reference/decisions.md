@@ -1853,3 +1853,11 @@ Question: how does the listener read the mailbox on Innova's server? The Gmail O
 - **Redirect URI limits.** Google accepts `http://localhost` or https on a public domain only; `inn-analytics.innova.local` cannot be a redirect. On the server, sign-in from the server itself works now; from other PCs it needs a public-suffix https name (Innova IT).
 - **CSP.** Only `/login` adds `https://accounts.google.com` to `form-action` (the no-JS fallback is a form POST then a redirect to Google).
 
+
+## 2026-12-02 — The app opens without a data package (branch `fix/me-without-data`)
+
+Found on the first install on Innova's server: before the first ERP export there is no package, the agent answers 503 to `/ui/events-meta`, and `/api/ui/me` failed with it. The SPA then showed "data not available" with an empty menu, so the admin could not reach Settings → Connections to run that first export.
+
+- **`/api/ui/me` without a package:** the agent's 503 (no package, or the lock refusing `DATA_DIR`) gives the user, role, screens and language with `data_available: false` and the day fields null. Any other failure stays an error.
+- **SPA:** with no data the menu stays, an admin opens on Settings, and the data screens show "No data yet: connect the ERP database in Settings → Connections and run the export" (a role without Settings is told to ask an administrator). No day picker and no data call.
+- **Settings:** the users list (`/ui/admin/assignments`) no longer needs the package (empty supplier and buyer-code choices; saving an assignment still needs data, 503). The Connections section no longer waits for the users list.
