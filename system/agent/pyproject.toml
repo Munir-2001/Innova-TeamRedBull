@@ -91,6 +91,8 @@ known-first-party = ["innova_agent", "steps", "tests"]
 "src/innova_agent/fixtures/**" = ["S311"]  # seeded RNG for synthetic data, not security
 # The real-scale generator interpolates only its own constants and counts into SQL.
 "src/innova_agent/fixtures/chain_scale*.py" = ["S311", "S608"]
+# parity check: only the files' own paths, schema names and fixed filters are interpolated
+"scripts/check_raw_build_parity.py" = ["S608", "E501"]
 # silver's v3 system prompt is kept verbatim (line breaks included), so its lines run long
 
 [tool.mypy]

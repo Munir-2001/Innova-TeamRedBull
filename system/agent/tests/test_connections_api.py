@@ -20,6 +20,7 @@ from sqlalchemy.engine import make_url
 from innova_agent import cli, users
 from innova_agent.api import connections as connections_api
 from innova_agent.api.main import create_app
+from innova_agent.connections import export_job
 from innova_agent.connections import gmail as oauth
 from innova_agent.db import session_scope
 from innova_agent.models import AuditLog, Connection, ConnectionOAuthState, Role
@@ -209,8 +210,16 @@ def test_bad_erp_settings_are_refused(client: TestClient) -> None:
 
 
 def test_export_now_runs_in_the_background_and_reports_unmapped_tables(
-    client: TestClient,
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # the repo map is complete: a map whose movement table is not known yet stops the job
+    repo = export_job.DEFAULT_MAP
+    unmapped = tmp_path / "map.yaml"
+    unmapped.write_text(
+        repo.read_text("utf-8").replace("table: innova.movmag", "todo: not known yet"), "utf-8"
+    )
+    monkeypatch.setenv("ERP_EXPORT_MAP", str(unmapped))
+    _clear_caches()
     admin = _user(Role.ADMIN, "admin")
     assert client.post(f"{BASE}/erp/export", headers=_as(admin)).status_code == 404
     client.put(f"{BASE}/erp", headers=_as(admin), json=_erp_body(password="pw"))

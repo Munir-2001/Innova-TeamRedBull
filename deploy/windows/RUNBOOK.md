@@ -106,8 +106,12 @@ Details: `docs/reference/connections.md`.
 1. **ERP**: host, port, database, the SELECT-only login from Innova IT, tick "The login can only
    read", **output folder `D:\innova\data\live`** (it must lie inside `ERP_EXPORT_ROOT` =
    `D:\innova\data`). "Test connection". The `innova-erp-export` task runs the export when a slot is
-   due; "Run export now" also works. Until the table map (`system/agent/config/erp_export_map.yaml`)
-   is filled, the export reports the unmapped tables and writes nothing.
+   due; "Run export now" also works. The table map (`system/agent/config/erp_export_map.yaml`) reads
+   the raw views of database `UNITN`, schema `innova`, and builds the package with the data
+   machine's own SQL (`docs/reference/connections.md` §2.4). Optional in `config\.env`:
+   `ERP_PRODUCTION_ACCOUNT`, `ERP_COMPANY`, `ERP_STOCK_ANCHOR`. The run's result lists any warning
+   (e.g. the stock left out because no anchor reconciled). The scratch database of a run lives in
+   the output folder and needs free disk of a few times the movement table.
 2. **Gmail**: in the Google Cloud console create the OAuth client (type Web application) with the
    **redirect URI `https://inn-analytics.<domain>/api/connections/gmail/callback`** (copy it from
    the Settings field; Google needs https for anything but localhost). Paste client ID and secret,
