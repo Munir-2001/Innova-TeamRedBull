@@ -26,6 +26,7 @@ import hashlib
 import imaplib
 import json
 import re
+import ssl
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -262,6 +263,13 @@ def imap_date(day: date) -> str:
     return f"{day.day:02d}-{_MONTHS[day.month - 1]}-{day.year}"
 
 
+def _imap_ssl_verified(host: str, port: int, timeout: float | None = None) -> imaplib.IMAP4_SSL:
+    # imaplib's default context does not check the server's certificate or host name
+    # (ssl._create_stdlib_context): pass a verifying one, so the app password only goes to the
+    # real server.
+    return imaplib.IMAP4_SSL(host, port, ssl_context=ssl.create_default_context(), timeout=timeout)
+
+
 class ImapSource:
     """New messages of one IMAP folder, read-only.
 
@@ -292,7 +300,7 @@ class ImapSource:
         self._password = password
         self.since = since
         self.state_path = state_path
-        self._connect_fn = connect or imaplib.IMAP4_SSL
+        self._connect_fn = connect or _imap_ssl_verified
         self._today = today
         self._conn: Any = None
         state = {} if force_since else self._load_state()

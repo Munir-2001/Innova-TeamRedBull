@@ -7,6 +7,7 @@ address is example.test; no network."""
 import imaplib
 import json
 import logging
+import ssl
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -54,7 +55,10 @@ class FakeServer:
                         at(day))  # fmt: skip
         self.mails[uid] = (day, mail_bytes(mail))
 
-    def connect(self, host: str, port: int, timeout: float | None = None) -> "FakeConn":
+    def connect(
+        self, host: str, port: int, ssl_context: Any = None, timeout: float | None = None
+    ) -> "FakeConn":
+        self.ssl_context = ssl_context
         self.commands.append(("CONNECT", host, str(port)))
         return FakeConn(self)
 
@@ -375,6 +379,7 @@ def test_the_cli_reads_the_mailbox_and_keeps_the_password_out_of_its_output(
         assert PASSWORD not in text and USER not in text
     assert (root / "imap_state.json").is_file()
     assert ("LOGOUT",) in server.commands  # the CLI closes the connection
+    assert server.ssl_context.verify_mode == ssl.CERT_REQUIRED  # the real CLI path verifies TLS
 
 
 # ---- the listener on IMAP -----------------------------------------------------------------------
@@ -410,3 +415,26 @@ def test_the_listener_reads_a_delay_and_another_mail_from_imap(
     # offered twice (a backfill): still one item each
     assert again["outcome_done"] == 2 and again["outcome_already_done"] == 2
     assert not WRITE_COMMANDS & {c[0] for c in server.commands}
+
+
+def test_the_default_connection_verifies_the_server_certificate(monkeypatch):
+    """imaplib's own default context skips the certificate check; ours must not."""
+    import contextlib
+    import imaplib
+    import ssl
+
+    from steps.s01_email_in import sources
+
+    seen = {}
+
+    def fake_ssl(host, port, ssl_context=None, timeout=None):
+        seen["ctx"] = ssl_context
+        raise OSError("no network in tests")
+
+    monkeypatch.setattr(imaplib, "IMAP4_SSL", fake_ssl)
+    with contextlib.suppress(OSError):
+        sources._imap_ssl_verified("imap.example.com", 993, timeout=5)
+    ctx = seen["ctx"]
+    assert ctx is not None
+    assert ctx.verify_mode == ssl.CERT_REQUIRED
+    assert ctx.check_hostname is True
