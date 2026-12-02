@@ -146,9 +146,11 @@ if (Test-Path -LiteralPath $envFile) {
 if (-not (Test-Path -LiteralPath $webEnv)) {
     $tpl = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'web.env.template'))
     $tpl = $tpl.Replace('__INTERNAL_API_TOKEN__', $token).Replace('__AUTH_SECRET__', (New-Base64Secret 32))
+    $tpl = $tpl.Replace('__CONFIG_DIR__', $config)
     Write-Utf8File $webEnv $tpl
 }
 foreach ($f in @($envFile, $webEnv)) { Set-RestrictedAcl -Path $f -Read @($svcUser) }
+Set-GoogleClientFile $InstallRoot $svcUser
 
 # ---- 5. Postgres: localhost only, owner role, database, app role ------------------------------------------
 Write-Step "Postgres: database '$DbName', owner '$DbOwner', app role 'innova_app'"

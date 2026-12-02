@@ -693,3 +693,9 @@ Innova hosts the app on their Windows Server "inn-analytics", natively, IIS as t
 - Tests: `tests/test_imap_source.py` (fake server: read-only commands, day then UID, restart, backfill, UIDVALIDITY, empty folder, cap, quoting, auth failure without password or address, reconnect, CLI refusals and a CLI run, the listener on IMAP).
 - Not done: a run on the real mailbox.
 
+## Sign in with Google (2 Dec 2026, branch `feat/google-signin`, from `dev` `6996b6d`)
+- Agent: `POST /auth/verify-google-user` (active account by email, audit `user.login` method google; refusal `user.login_failed`); `users.get_active_user_by_email`.
+- Web: Google provider when `AUTH_GOOGLE_ID`/`AUTH_GOOGLE_SECRET` are set (`src/auth.ts`); rules in `src/lib/google-signin.ts` and `src/lib/auth-callbacks.ts`; login page button (`src/app/login/google-button.tsx`) and generic refusal message (EN/IT); `/login` CSP allows Google in `form-action`.
+- Config: the downloaded client JSON at `AUTH_GOOGLE_CLIENT_FILE` (`config\google.json`; `install.ps1`/`update.ps1` add the web.env line and set its ACL, `Set-GoogleClientFile`), or id/secret env; `deploy/windows/web.env.template`, compose web env; setup in `docs/reference/connections.md` §4.
+- Not done: a real Google sign-in (needs the OAuth client); e2e covers the page without Google configured.
+

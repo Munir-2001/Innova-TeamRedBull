@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fetchActiveUser, verifyCredentials } from "@/lib/agent";
+import { fetchActiveUser, verifyCredentials, verifyGoogleUser } from "@/lib/agent";
 
 const USER = { id: 3, email: "p@innova.example", display_name: "P", role: "planner", capabilities: ["act_on_events", "export"], scoped: false };
 
@@ -87,5 +87,35 @@ describe("fetchActiveUser", () => {
   it("throws when the agent fails", async () => {
     mockFetch(503);
     await expect(fetchActiveUser("3")).rejects.toThrow("503");
+  });
+});
+
+describe("verifyGoogleUser", () => {
+  beforeEach(() => {
+    vi.stubEnv("AGENT_API_URL", "http://agent:8000/");
+    vi.stubEnv("INTERNAL_API_TOKEN", "tok");
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("posts only the email, with the internal token", async () => {
+    const fetchFn = mockFetch(200, USER);
+    await expect(verifyGoogleUser(" p@innova.example ")).resolves.toEqual(USER);
+    const [url, init] = fetchFn.mock.calls[0];
+    expect(url).toBe("http://agent:8000/auth/verify-google-user");
+    expect(init.headers["X-Internal-Token"]).toBe("tok");
+    expect(JSON.parse(init.body)).toEqual({ email: "p@innova.example" });
+  });
+
+  it.each([401, 422])("returns null on %s (no such active account)", async (status) => {
+    mockFetch(status);
+    await expect(verifyGoogleUser("p@innova.example")).resolves.toBeNull();
+  });
+
+  it("throws when the agent fails", async () => {
+    mockFetch(500);
+    await expect(verifyGoogleUser("p@innova.example")).rejects.toThrow("500");
   });
 });
