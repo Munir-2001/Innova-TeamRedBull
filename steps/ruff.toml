@@ -4,3 +4,6 @@ extend = "../system/agent/pyproject.toml"
 [lint.per-file-ignores]
 # silver's v3 system prompt is kept verbatim (line breaks included), so its lines run long
 "s02_delay_event/llm_v3.py" = ["E501"]
+# the data machine's build SQL is kept verbatim (long lines); only constants, dates checked by the
+# code and schema names are interpolated, values are bound parameters
+"s01_email_in/raw_build.py" = ["E501", "S608"]

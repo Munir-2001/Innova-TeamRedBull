@@ -30,11 +30,13 @@ def write_package(
     source: str,
     run_date: date | None = None,
     data_through: date | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> dict[str, int]:
     """Write `tables` (contract names → Arrow tables in the contract schema) under `data_dir`.
 
     With `run_date` (the nightly) the manifest also says when the export ran and how far its data
-    reaches (`data_through`, null when no business date was found)."""
+    reaches (`data_through`, null when no business date was found). `extra` adds manifest blocks
+    (e.g. the raw build's `stock` and `notes`: names, dates and counts only)."""
     root = data_dir / cs.CONTRACT_DIR
     staging = data_dir / f".{cs.CONTRACT_DIR}.tmp"
     shutil.rmtree(staging, ignore_errors=True)
@@ -53,6 +55,7 @@ def write_package(
     if run_date is not None:
         manifest["run_date"] = run_date.isoformat()
         manifest["data_through"] = data_through.isoformat() if data_through else None
+    manifest.update(extra or {})
     _write_json(staging / cs.MANIFEST, manifest)
     shutil.rmtree(root, ignore_errors=True)
     staging.rename(root)

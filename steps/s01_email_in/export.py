@@ -131,6 +131,70 @@ def open_source(cfg: SourceConfig, password: str | None = None) -> Iterator[Fetc
         engine.dispose()
 
 
+Stream = Callable[[str], Iterator[tuple[list[str], Sequence[Sequence[Any]]]]]
+STREAM_ROWS = 50_000
+
+
+@contextmanager
+def open_stream(
+    cfg: SourceConfig, password: str | None = None, batch: int = STREAM_ROWS
+) -> Iterator[Stream]:
+    """As `open_source`, but `stream(sql)` yields `(columns, rows)` chunks of `batch` rows: the raw
+    ERP tables (millions of movement lines) are never held in memory at once. The last chunk is
+    always empty, so an empty table still reports its columns."""
+    url = make_url(cfg.url)
+    if password is not None:
+        url = url.set(password=password)
+    elif cfg.password_env:
+        password = os.environ.get(cfg.password_env)
+        if password is None:
+            raise ExportError(f"environment variable {cfg.password_env} is not set")
+        url = url.set(password=password)
+    if url.drivername.startswith("duckdb"):
+        database = url.database or ""
+        if not database or database == ":memory:":
+            raise ExportError("a duckdb source needs a database file (duckdb:////path/file.duckdb)")
+        con = duckdb.connect(database, read_only=True)
+        try:
+
+            def duck_stream(sql: str) -> Iterator[tuple[list[str], Sequence[Sequence[Any]]]]:
+                cursor = con.execute(check_select(sql))
+                columns = [d[0] for d in cursor.description or ()]
+                while rows := cursor.fetchmany(batch):
+                    yield columns, rows
+                yield columns, []
+
+            yield duck_stream
+        finally:
+            con.close()
+        return
+    backend = url.get_backend_name()
+    statements = read_only_statements(backend, cfg.trust_readonly_login)
+    engine = create_engine(url)
+    try:
+        with engine.connect() as conn:
+            for stmt in statements:
+                conn.exec_driver_sql(stmt, execution_options=RAW_SQL)
+            options = {**RAW_SQL, "stream_results": backend == "postgresql"}
+
+            def sql_stream(sql: str) -> Iterator[tuple[list[str], Sequence[Sequence[Any]]]]:
+                result = conn.exec_driver_sql(check_select(sql), execution_options=options)
+                columns = list(result.keys())
+                try:
+                    while rows := result.fetchmany(batch):
+                        yield columns, rows
+                    yield columns, []
+                finally:
+                    result.close()
+
+            try:
+                yield sql_stream
+            finally:
+                conn.rollback()
+    finally:
+        engine.dispose()
+
+
 @contextmanager
 def _duckdb_source(database: str) -> Iterator[Fetch]:
     if not database or database == ":memory:":

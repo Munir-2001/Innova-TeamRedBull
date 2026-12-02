@@ -313,6 +313,24 @@ class Settings(BaseSettings):
         default=None,
         description="ERP table -> contract table map (default: system/config/erp_export_map.yaml).",
     )
+    erp_production_account: str = Field(
+        default="",
+        description="ERP export, raw build: the header account of internal production orders "
+        "(the other accounts are subcontractors). Empty (default) = the account of most production "
+        "order lines, as on the data machine. .env only: a real code never goes in git.",
+    )
+    erp_company: str = Field(
+        default="",
+        description="ERP export, raw build: the company code (codditt) to keep. Empty (default) = "
+        "the raw tables must hold one company only. .env only.",
+    )
+    erp_stock_anchor: date | None = Field(
+        default=None,
+        description="ERP export, raw build: the day the stock view's balance refers to (e.g. "
+        "2024-12-31 for the giacenze_20251231 view). Empty (default) = tried in order: the date "
+        "in the view's name, the year end before it, the year end before the export day, the "
+        "export day; the first that reconciles with the movements is used, none = stock left out.",
+    )
 
     def data_path(self) -> Path:
         """DATA_DIR as the app opens it: the package behind the nightly's `current` (symlink or
@@ -345,7 +363,7 @@ class Settings(BaseSettings):
         name = value.strip().lower()
         return name or "fake" if info.field_name == "llm_provider" else name
 
-    @field_validator("demo_anchor_day", mode="before")
+    @field_validator("demo_anchor_day", "erp_stock_anchor", mode="before")
     @classmethod
     def _empty_anchor_is_none(cls, value: object) -> object:
         """`DEMO_ANCHOR_DAY=` (empty, as compose passes an unset variable) means unset."""

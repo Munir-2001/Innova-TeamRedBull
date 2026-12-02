@@ -674,3 +674,9 @@ Innova hosts the app on their Windows Server "inn-analytics", natively, IIS as t
 - Kit `deploy/windows/`: `install.ps1` (prerequisites, folders + ACLs, service account, secrets, Postgres roles, uv sync, migrations, web build, WinSW services, tasks, IIS, health), `update.ps1`, `uninstall.ps1`, `jobs/run-job.ps1`, `services/*.xml`, `iis/web.config`, `env.template`, `web.env.template`, `RUNBOOK.md`.
 - Tests: `tests/test_current_link.py` (both forms, migration between them, refusals, the runner, Windows lock and replace simulated, Windows paths), one nightly in pointer mode in `tests/test_nightly_runner.py`.
 - Not done: running the kit on a Windows machine, a PowerShell parse check (no `pwsh` here), `make test` (needs the main checkout's .env and Docker).
+
+## ERP export from the raw views (2 Dec 2026, branch `feat/erp-raw-build`, from `dev` `bf225ce`)
+- `steps/s01_email_in/raw_build.py`: the data machine's build SQL on the raw NTS / Cyberplan views; `export.open_stream` (chunked fetch); `export_job`: map `raw:` section, `build: raw`, scratch DuckDB, manifest `stock` and `notes` blocks, result `warnings`; settings `ERP_PRODUCTION_ACCOUNT`, `ERP_COMPANY`, `ERP_STOCK_ANCHOR` (Windows env template too). Map filled with the confirmed views (`innova.*` in `UNITN`).
+- Parity (`scripts/check_raw_build_parity.py`, data machine's raw files, counts only): 12 of 12 ERP tables reproduced row for row (one column with float noise < 1e-9); stock anchor found on its own.
+- Tests: `tests/test_raw_build.py` (loading as text, every derivation hand-worked, stock roll-forward, anchor candidates, refusals, companies, package check), `test_connections_erp.py` (repo map, unmapped raw table, end to end on Postgres), `test_connections_api.py` (unmapped via a test map).
+- Not done: a run on Innova's SQL Server; stock backfill on the server's packages.

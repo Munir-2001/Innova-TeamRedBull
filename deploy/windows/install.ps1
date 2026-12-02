@@ -182,6 +182,9 @@ Invoke-Native -FilePath $psql -Arguments ($pgArgs + @('--dbname', 'postgres')) -
 $superPlain = $null; $pg = $null
 
 # ---- 6. release, Python env, migrations, web build -------------------------------------------------------
+# A re-run finds the services running: they hold app\ (the web's .next\standalone, the .venv), so the copy,
+# uv sync and the web build would fail with EBUSY. Step 10 starts them again.
+Stop-InnovaServices
 Write-Step "Copying the release from $Source"
 if ((Resolve-Path $Source).Path.TrimEnd('\') -ne $app.TrimEnd('\')) { Copy-Release $Source $app }
 Write-Step 'Python 3.12 and the agent environment (uv sync)'

@@ -12,7 +12,7 @@ flowchart LR
   SHARED["steps/shared<br/>contract reader, ContractData,<br/>engine run, nightly runner"]
   subgraph READ["READ THE EMAIL"]
     direction TB
-    B1["<b>1 Email in</b><br/>in: po_lines, production_orders, production_components<br/>scripts: attachments.py, export.py, gmail.py, listener_store.py,…<br/>SQL on: events<br/>out: A new contract package with the…, The list of new emails…"]
+    B1["<b>1 Email in</b><br/>in: po_lines, production_orders, production_components<br/>scripts: attachments.py, export.py, gmail.py, listener_store.py,…<br/>SQL on: events, po_lines, production_orders<br/>out: A new contract package with the…, The list of new emails…"]
     B2["<b>2 Delay event</b><br/>in: The new emails from step 01…, The contract package to look…<br/>scripts: clean.py, confirmation_verify.py, extract.py, llm_v3.py,…<br/>SQL on: extract_lines, extract_runs<br/>out: extract_runs, extract_lines, link_candidates"]
     B3["<b>3 PO line</b><br/>in: po_lines, item_master, delay_events<br/>scripts: confirmation_bridge.py, confirmation_check.py,…<br/>SQL on: delay_events, po_lines<br/>out: link_candidates, The current package, checked…, events"]
     B4["<b>4 New date</b><br/>in: events, delay_events, po_lines<br/>scripts: arrival.py<br/>SQL on: delay_events<br/>out: The delayed arrivals one or two…, The re-slip days added,…"]
