@@ -686,3 +686,10 @@ Innova hosts the app on their Windows Server "inn-analytics", natively, IIS as t
 - Parity (`scripts/check_raw_build_parity.py`, data machine's raw files, counts only): 12 of 12 ERP tables reproduced row for row (one column with float noise < 1e-9); stock anchor found on its own.
 - Tests: `tests/test_raw_build.py` (loading as text, every derivation hand-worked, stock roll-forward, anchor candidates, refusals, companies, package check), `test_connections_erp.py` (repo map, unmapped raw table, end to end on Postgres), `test_connections_api.py` (unmapped via a test map).
 - Not done: a run on Innova's SQL Server; stock backfill on the server's packages.
+
+## IMAP mail source (2 Dec 2026, branch `feat/imap-source`, from `dev` `fd12099`)
+- `ImapSource` built (`steps/s01_email_in/sources.py`): app-password login, read-only (EXAMINE, BODY.PEEK[], only UID SEARCH / FETCH), UID continuation with UIDVALIDITY in `imap_state.json`, per-poll cap, one reconnect, reason codes.
+- Settings `LISTENER_SOURCE`, `IMAP_HOST`, `IMAP_PORT`, `IMAP_USER`, `IMAP_PASSWORD`, `IMAP_FOLDER`; `listen` without `--source` uses `LISTENER_SOURCE`; the Windows listener service passes none; `update.ps1` refreshes the service XMLs.
+- Tests: `tests/test_imap_source.py` (fake server: read-only commands, day then UID, restart, backfill, UIDVALIDITY, empty folder, cap, quoting, auth failure without password or address, reconnect, CLI refusals and a CLI run, the listener on IMAP).
+- Not done: a run on the real mailbox.
+

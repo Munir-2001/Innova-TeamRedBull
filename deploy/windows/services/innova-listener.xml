@@ -1,15 +1,16 @@
 <!--
-  WinSW 2.12 service: the mail listener on the connected Gmail account (Settings > Connections).
-  Installed with startmode Manual: start it after Gmail is connected and the first catch-up run
-  (`listen - -source gmail - -once - -since <date>`, RUNBOOK.md) has finished. Restarts back off
-  (30 s, 2 min, 10 min) so an expired Google grant does not loop fast.
+  WinSW 2.12 service: the mail listener. The source is LISTENER_SOURCE in config\.env ('imap':
+  IMAP_USER / IMAP_PASSWORD there; 'gmail': the account connected in Settings > Connections), so
+  switching it needs no change here. Installed with startmode Manual: start it after the first
+  catch-up run (`listen - -once - -since <date> - -triage-only`, RUNBOOK.md step 6) has finished.
+  Restarts back off (30 s, 2 min, 10 min) so a refused login does not loop fast.
 -->
 <service>
   <id>innova-listener</id>
   <name>Innova Mail Listener</name>
-  <description>Innova Supplier Follow-up: Gmail listener (read-only)</description>
+  <description>Innova Supplier Follow-up: mail listener (read-only)</description>
   <executable>__INSTALL_ROOT__\app\system\agent\.venv\Scripts\innova-agent.exe</executable>
-  <arguments>listen --source gmail --root "__DATA_ROOT__\listener"</arguments>
+  <arguments>listen --root "__DATA_ROOT__\listener"</arguments>
   <workingdirectory>__INSTALL_ROOT__\config</workingdirectory>
   <env name="PYTHONUTF8" value="1" />
   <env name="PYTHONUNBUFFERED" value="1" />

@@ -5,6 +5,11 @@ used only by the export job; Gmail is connected through Google OAuth with read-o
 mail. Both are set up by an admin in **Settings > Connections**. The engine, the API and the UI keep
 reading only the local package (`DATA_DIR`), exactly as before.
 
+**Mail without OAuth (2 Dec 2026):** the listener can also read the mailbox over IMAP with an app
+password (`LISTENER_SOURCE=imap`, `IMAP_*` in `.env`; `docs/reference/mail-listener.md` §3-4,
+`deploy/windows/RUNBOOK.md` step 6). That route needs no Google Cloud project; its password lives
+in `.env`, not in the encrypted `connections` table, and Settings does not show it.
+
 ## 1. What the owner sets up once
 
 ### 1.1 The encryption key (`CONNECTIONS_KEY`)
