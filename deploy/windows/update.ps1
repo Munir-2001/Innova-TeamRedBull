@@ -73,6 +73,11 @@ try {
     throw
 }
 
+Write-Step 'Service definitions (services\*.xml from the new release)'
+# WinSW reads its XML at every start: the new release's arguments apply without reinstalling the
+# services, so their logon (set by install.ps1, stored nowhere) is kept.
+Update-ServiceXml $InstallRoot $info
+
 Write-Step 'Starting services and tasks'
 Start-InnovaServices -WithListener:$listenerWasRunning
 Set-InnovaTasksEnabled $true

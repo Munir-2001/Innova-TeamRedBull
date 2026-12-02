@@ -113,7 +113,7 @@ Triage reads only the new part of the body, so "Grazie" over a quoted delay is `
 | `FolderSource` | `.eml` files dropped into a folder (demo, tests, an export saved by hand). Waits for a file still being written (`settle_s`) | built |
 | `MboxReplaySource` | an existing `.mbox`, messages sent in `[since, until)`, in send order, `batch` per poll: arrival simulated on history | built, opened `rb` |
 | `GmailSource` | Gmail API, the account an admin connected in Settings (OAuth, `gmail.readonly`; `docs/reference/connections.md`) | built (28 Nov): history poll, `messages.get(format=raw)`; tested against a mocked Google only |
-| `ImapSource` | IMAP `EXAMINE` + IDLE / UID poll | config + stub, `NotImplementedError`, no network |
+| `ImapSource` | one IMAP folder with a password (Gmail / Workspace: an app password; `IMAP_*` in `.env`). Read-only: `EXAMINE`, `BODY.PEEK[]`, only `UID SEARCH` / `UID FETCH` ever sent. First poll by day (`SINCE`), then by UID above the last one, kept with UIDVALIDITY in `<root>/imap_state.json`; a new UIDVALIDITY searches by day again; `max_per_poll` per poll; the connection stays open and is opened again once when dropped | built (2 Dec 2026); tested against a fake server only |
 
 ## 4. Running it
 
@@ -121,10 +121,15 @@ Triage reads only the new part of the body, so "Grazie" over a quoted delay is `
 innova-agent listen --source folder --path INBOX --root LISTENER_ROOT [--config listener.yaml] [--once]
 innova-agent listen --source mbox --path FILE.mbox --since 2025-03-03 [--until D] [--batch N] --root R [--triage-only]
 innova-agent listen --source gmail --root R [--since YYYY-MM-DD] [--triage-only]
+innova-agent listen --source imap --root R [--since YYYY-MM-DD] [--triage-only]
 innova-agent listen --dead-letters --root R
 ```
 
 `--source gmail` reads the account connected in Settings > Connections (needs `CONNECTIONS_KEY` and `DATABASE_URL`); refused with `not_connected` until an admin connects it.
+
+`--source imap` reads `IMAP_HOST`, `IMAP_PORT`, `IMAP_USER`, `IMAP_PASSWORD` (secret, `.env` only) and `IMAP_FOLDER`; refused with `imap_not_configured` without user and password. `--since` forces a re-read from that day (the store skips what it has); without it the poll goes on from the stored UID (from today the first time). Errors are reason codes only (`imap_auth_failed`, `imap_connect_failed`, `imap_folder_not_found`, `imap_connection_lost`, `imap_protocol_error`), never the server's text, the address or the password.
+
+Without `--source` the source is `LISTENER_SOURCE` (default `folder`): the Windows service passes none, so switching between `imap` and `gmail` is one line in `.env`.
 
 `listener.yaml` (all optional but `root`): `own_domains`, `supplier_domains`, `sender` and `linking` (as the nightly's `extract`), `system_prompt_file`, `max_attempts`, `backoff_s`, `poll_s`, `settle_s`, `timeout_s`. DATA_DIR, providers and the cloud guard come from `.env`.
 
@@ -171,7 +176,8 @@ The engine needs today's PO lines, production orders, customer lines, pegging an
 
 ## 7. Not done yet / limits
 
-- `GmailSource` is built (OAuth, Settings > Connections) but not yet tried on a real account; `ImapSource` is config only. A Gmail error ends the run (exit 2): run the listener under a supervisor that restarts it.
+- `GmailSource` (OAuth) and `ImapSource` (app password) are built but not yet tried on a real account. A Gmail or IMAP error ends the run (exit 2): run the listener under a supervisor that restarts it (the Windows service does, backing off).
+- IMAP: the last UID is stored when a poll returns, before the listener has processed the batch (as Gmail's history id): a process killed in between skips that batch until a `--since` re-read. No IDLE: a poll every `poll_s`.
 - A parent arriving after its reply does not re-link the reply (§2.9).
 - `/ui/day-status` (#51, `feat/engine-live-readiness`) answers "ready" for a cached run until the next `day_run` call drops it; after the merge, call `overlay.sync_runs` there too.
 - Planner scoping: `/ui/arrivals` lists our email ids (hashes) of all suppliers; the rows themselves are scoped by Today and Confirmations, so a scoped buyer can only see marks on rows they may see.
