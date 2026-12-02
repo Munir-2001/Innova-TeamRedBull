@@ -401,7 +401,33 @@ describe("/api/ui/me", () => {
       show_email_text: false,
       mode: "replay",
       live: null,
+      data_available: true,
     });
+  });
+
+  it("without a data package (fresh install) still opens: the user and screens, no days", async () => {
+    mocks.getApiUser.mockResolvedValue(ADMIN);
+    mocks.api.eventsMeta.mockRejectedValue(new mocks.AgentError("contract package unavailable", 503));
+    const response = await me(get("/api/ui/me"), noParams);
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body).toMatchObject({
+      name: ADMIN.name,
+      role: "admin",
+      data_available: false,
+      default_as_of: null,
+      max_as_of: null,
+      export_date: null,
+      last_complete_day: null,
+      sim: null,
+      can_move_clock: false,
+    });
+    expect(body.screens).toContain("settings");
+  });
+
+  it("any other failure of the data is still an error", async () => {
+    mocks.api.eventsMeta.mockRejectedValue(new mocks.AgentError("boom", 500));
+    expect(await codeOf(await me(get("/api/ui/me"), noParams))).toEqual([502, "agent_error"]);
   });
 
   it("says whether the email text is on (the agent's flag)", async () => {

@@ -40,7 +40,24 @@ export type Me = {
   live?: { updated_at: string; age_workdays: number; stale_feeds: string[]; stale: boolean } | null;
   /** the email text may be shown (SHOW_EMAIL_TEXT on and email_bodies in the package) */
   show_email_text?: boolean;
+  /** absent or true: a data package is open */
+  data_available?: true;
 };
+
+/** A fresh install before the first ERP export: who is signed in, but no package and no days.
+ * Only the shell and Settings (Connections, to run that first export) handle it. */
+export type MeWithoutData = Omit<Me, "default_as_of" | "max_as_of" | "export_date" | "data_available"> & {
+  data_available: false;
+  default_as_of: null;
+  max_as_of: null;
+  export_date: null;
+};
+
+export type MeResponse = Me | MeWithoutData;
+
+export function hasData(me: MeResponse): me is Me {
+  return me.data_available !== false;
+}
 
 /** Item code -> description from the item reference; absent or empty without it. */
 export type Descriptions = Record<string, string>;

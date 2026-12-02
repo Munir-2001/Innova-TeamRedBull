@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import { ApiError, api } from "./api/client";
-import type { EventCard } from "./api/engine";
+import type { EventCard, MeWithoutData } from "./api/engine";
 import { loadNavCollapsed, saveNavCollapsed } from "./api/prefs";
 import { session } from "./api/session";
-import { makeCard, makeDecided, makeEvents, makeMe } from "./test/fixtures";
+import { CONNECTIONS, makeCard, makeDecided, makeEvents, makeMe } from "./test/fixtures";
 
 vi.mock("./api/client", async (original) => {
   const { mockClient } = await import("./test/mockClient");
@@ -261,5 +261,53 @@ describe("the shell", () => {
     await screen.findByLabelText("Day");
     expect(screen.getByRole("link", { name: "Supplier follow-up" })).toHaveAttribute("href", "#/?as_of=2025-03-04");
     expect(screen.getByRole("link", { name: "Orders at risk" })).toHaveAttribute("aria-current", "page");
+  });
+});
+
+describe("no data package yet (fresh install, before the first ERP export)", () => {
+  const noData = (over: Partial<MeWithoutData> = {}): MeWithoutData => {
+    return { ...makeMe(), data_available: false, default_as_of: null, max_as_of: null, export_date: null, last_complete_day: null, ...over };
+  };
+
+  afterEach(() => {
+    window.location.hash = "";
+  });
+
+  it("an admin keeps the menu and lands on Settings, where Connections runs the first export", async () => {
+    mocked.me.mockResolvedValue(noData({ role: "admin", screens: ["today", "orders", "event", "suppliers", "customers", "settings"] }));
+    mocked.users.mockResolvedValue({
+      role_model: "v2",
+      scoping: false,
+      users: [{ id: 1, display_name: "Test Admin", email: "admin@test.example", role: "admin", scoped: false, suppliers: [], buyer_codes: [] }],
+      supplier_accounts: [],
+      buyer_codes: [],
+    });
+    mocked.connections.mockResolvedValue(CONNECTIONS);
+    render(<App />);
+    expect(await screen.findByTestId("no-data-banner")).toHaveTextContent("No data yet");
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(within(nav).getByText("Settings")).toBeInTheDocument();
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/settings/));
+    expect(await screen.findByRole("heading", { name: "Connections" })).toBeInTheDocument();
+    // no day to pick and no data call
+    expect(screen.queryByLabelText("Day")).toBeNull();
+    expect(mocked.events).not.toHaveBeenCalled();
+  });
+
+  it("a data screen says how to get the data instead of failing", async () => {
+    window.location.hash = "#/orders";
+    mocked.me.mockResolvedValue(noData({ role: "admin", screens: ["today", "orders", "event", "suppliers", "customers", "settings"] }));
+    render(<App />);
+    const empty = await screen.findByTestId("no-data");
+    expect(empty).toHaveTextContent("Connect the ERP database in Settings → Connections and run the export.");
+    expect(within(empty).getByRole("link", { name: "Open Settings → Connections" })).toHaveAttribute("href", expect.stringMatching(/^#\/settings/));
+    expect(mocked.events).not.toHaveBeenCalled();
+  });
+
+  it("a role without Settings is told to ask an administrator", async () => {
+    mocked.me.mockResolvedValue(noData());
+    render(<App />);
+    expect(await screen.findByTestId("no-data")).toHaveTextContent("Ask an administrator to connect the ERP database");
+    expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
   });
 });
