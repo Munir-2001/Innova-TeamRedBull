@@ -25,7 +25,7 @@ PDFs). stdout: per document its status, reason, verdict, severity and the KINDS 
 differences, no values. stderr: counts, and which discount reading (percent / fraction)
 rebuilds the ERP line value. The full result, with the order found and each difference (kind,
 PO line, PO value, confirmed value, days late), goes to `<--out without .json>.check.json`,
-outside the repo like `--out`. `--ship-days` defaults to the SHIP_DAYS setting (0);
+outside the repo like `--out`. `--ship-days` defaults to the CONFIRMATION_SHIP_DAYS setting (0);
 `--sender-account` (repeatable) keeps only that supplier's orders.
 """
 
@@ -122,7 +122,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--repeat", type=_repeat, default=1, help=f"read N times (1-{MAX_REPEAT})")
     parser.add_argument("--check", action="store_true", help="compare with the PO (needs --out)")
     parser.add_argument("--erp-parquet", type=Path, default=None, help="folder of the ERP tables")
-    parser.add_argument("--ship-days", type=int, default=None, help="default: SHIP_DAYS")
+    parser.add_argument(
+        "--ship-days", type=int, default=None, help="default: CONFIRMATION_SHIP_DAYS"
+    )
     parser.add_argument("--sender-account", action="append", default=[], help="repeatable")
     return parser.parse_args(argv)
 
@@ -310,7 +312,9 @@ def _report(
         found = check_reading(
             first,
             po_source,
-            ship_days=get_settings().ship_days if args.ship_days is None else args.ship_days,
+            ship_days=(
+                get_settings().confirmation_ship_days if args.ship_days is None else args.ship_days
+            ),
             sender_accounts=frozenset(args.sender_account),
         )
         for row in check_rows(found):

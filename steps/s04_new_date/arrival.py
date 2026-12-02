@@ -15,8 +15,9 @@ stays in calendar days. `off` (the default) = the reference exactly.
 
 Post-parity (settings SHIP_DAYS and SHIP_DAYS_BY_SUPPLIER, `EngineConfig.ship_days` and
 `ship_days_by_supplier`): a supplier listed in SHIP_DAYS_BY_SUPPLIER takes its own ship days; any
-other supplier takes `ship_days` (3 in the reference; the app's SHIP_DAYS, default 0 since 30 Nov
-2026: the backtest found the supplier's ship date closer to the real arrival than ship date + 3).
+other supplier takes `ship_days` (3 in the reference and the app's SHIP_DAYS default: on 30 Nov
+2026 it was 0, but the 2 Dec 2026 backtest found that 0 misses real late-customer delays; the
+confirmation check keeps its own CONFIRMATION_SHIP_DAYS, 0).
 """
 
 import math
