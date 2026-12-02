@@ -1,6 +1,6 @@
 step: 4
 title: New date
-summary: Turns the new date into arrival dates (a ship date as given, SHIP_DAYS = 0; two parts on a split)
+summary: Turns the new date into arrival dates (a ship date + SHIP_DAYS transit, default 3; two parts on a split)
   and the delay against the first promise.
 main:
   path: steps/s04_new_date/arrival.py

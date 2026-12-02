@@ -93,7 +93,7 @@ class EngineConfig:
     bom_due_extra_days: int = 30  # BOM demand: customer due within [as_of, as_of + horizon + extra]
     bom_lead_time_default: int = 14  # need = customer due - median production lead time (or this)
     # date_kind = ship: arrival = new date + ship days; 3 = the reference. The app sets it from
-    # SHIP_DAYS (default 0 since 30 Nov 2026: the supplier's ship date as given).
+    # SHIP_DAYS (default 3, the reference; the confirmation check takes CONFIRMATION_SHIP_DAYS, 0).
     ship_days: int = 3
     cover_horizon_days: int = 150  # uncovered demand counts as covered at as_of + this
     reslip_min_events: int = 3  # risk mode: supplier p80 needs this many earlier events, else all

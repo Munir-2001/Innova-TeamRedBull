@@ -607,7 +607,7 @@ def _confirmations(
     store = cfg.stores.confirmations
     if store is None:  # the config refuses `confirmations` without stores.root
         raise NightlyError("confirmations needs stores.root")
-    # None = the app's SHIP_DAYS (run_confirmations' default)
+    # None = the app's CONFIRMATION_SHIP_DAYS (run_confirmations' default)
     engine = None if conf.ship_days is None else EngineConfig(ship_days=conf.ship_days)
     key = conf.reading_key
     return run_confirmations(

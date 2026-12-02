@@ -674,3 +674,9 @@ Innova hosts the app on their Windows Server "inn-analytics", natively, IIS as t
 - Kit `deploy/windows/`: `install.ps1` (prerequisites, folders + ACLs, service account, secrets, Postgres roles, uv sync, migrations, web build, WinSW services, tasks, IIS, health), `update.ps1`, `uninstall.ps1`, `jobs/run-job.ps1`, `services/*.xml`, `iis/web.config`, `env.template`, `web.env.template`, `RUNBOOK.md`.
 - Tests: `tests/test_current_link.py` (both forms, migration between them, refusals, the runner, Windows lock and replace simulated, Windows paths), one nightly in pointer mode in `tests/test_nightly_runner.py`.
 - Not done: running the kit on a Windows machine, a PowerShell parse check (no `pwsh` here), `make test` (needs the main checkout's .env and Docker).
+
+## Ship days back to 3 for the impact (2 Dec 2026, branch `feat/impact-ship-days`, from `dev` `bf225ce`)
+
+- `SHIP_DAYS` default 3 (impact engine); new `CONFIRMATION_SHIP_DAYS` default 0 (confirmation check, dates as written). Compose and the Windows env template carry both.
+- Why: the 2025 backtest (decisions.md, 2 Dec) — at 0 the engine missed 16 real late-customer delays and avoided no false alarm.
+- Eval cases regenerated (the ship_date case hits again).

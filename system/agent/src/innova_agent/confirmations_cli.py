@@ -112,7 +112,7 @@ def _check(args: argparse.Namespace) -> int:
     if as_of is None:
         export = read_manifest(args.package).get("export_date")
         as_of = date.fromisoformat(export) if export else today_in_rome()
-    # None = the app's SHIP_DAYS (run_confirmations' default)
+    # None = the app's CONFIRMATION_SHIP_DAYS (run_confirmations' default)
     engine = None if args.ship_days is None else EngineConfig(ship_days=args.ship_days)
     counts = run_confirmations(
         args.store,
