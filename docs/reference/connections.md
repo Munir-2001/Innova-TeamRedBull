@@ -118,11 +118,44 @@ Plain `httpx`, no Google client library. No send, modify or compose scope, no SM
 ### 2.4 ERP export job
 
 - **Table map** `system/agent/config/erp_export_map.yaml` (`ERP_EXPORT_MAP` overrides the path):
-  one entry per contract table: `view`, `sql` (one SELECT/WITH, checked by `sqlguard`), `pipeline`
-  (delay events, risk scores, email ids ...: carried from the export folder's `current` package),
-  or `todo`. **Today every ERP table is `todo`**: the real view and column names are not known in
-  the repo and are not guessed. A run then stops before connecting and reports the unmapped tables
-  by name (Settings: "Not mapped yet ...").
+  one entry per contract table: `build: raw`, `view`, `sql` (one SELECT/WITH, checked by
+  `sqlguard`), `pipeline` (delay events, risk scores, email ids ...: carried from the export
+  folder's `current` package), or `todo`. A `todo`, or a `build: raw` table whose raw table is
+  `todo`, stops the run before connecting and is reported by name (Settings: "Not mapped yet ...").
+- **Raw build (since 2 Dec 2026, every ERP table).** The map's `raw:` section names the views of
+  Innova's production SQL Server (database `UNITN`, schema `innova`, read-only login):
+  `testord movord testmag movmag artico distbas movdis tabcaum giacenze_20251231
+  CYB_EXP_ORDER_NEW_HIS CYB_EXP_ORDER_MOD_HIS` (`CYB_EXP_CORDER_HIS` and `CYB_EXP_ORDER_BUY_HIS`
+  exist and are not read: no contract table needs them). These are the tables the data machine's
+  packages were built from. The job selects only the columns the build reads
+  (`raw_build.RAW_COLUMNS`), streams them in chunks of 50,000 rows into a scratch DuckDB file inside
+  the export folder (deleted after the run), turns every value into the text the data machine's
+  `_clean` files hold, and runs the data machine's own SQL (`steps/s01_email_in/raw_build.py`:
+  `build.py`, the prod_to_customer step, `export_contract_v3.py`, `build_stock_projection.py`). The
+  Cyberplan history is cut at the run day (the data machine's export date).
+- **Raw build settings** (`.env` only; a real code never goes in git):
+  - `ERP_PRODUCTION_ACCOUNT`: the header account of internal production orders (the others are
+    subcontracted). Empty = the account of most production order lines (the data machine's rule).
+  - `ERP_COMPANY`: the company (`codditt`) to keep. Empty = the order, movement and stock tables
+    must hold one company (else the run fails `raw_build_check`); the item and BOM tables are kept
+    whole, as on the data machine.
+  - `ERP_STOCK_ANCHOR`: the day the stock view's balance refers to. Empty = tried in order: the date
+    in the view's name, the year end before it, the year end before the run day, the run day. An
+    anchor is used only when the data machine's reconciliation passes on it (items created in the
+    anchor's year: stock-view balance = their movements up to the anchor, every warehouse); none =
+    `stock_projection` left out (stock unknown) with a warning in the run's result. On the data
+    machine's copy the view named `20251231` reconciles at **2024-12-31**.
+- **Stock for live use.** `giacenze_20251231` is a fixed-date snapshot: rolled forward through the
+  movements it gives the stock up to the run day (dated by the day each movement was known), which
+  is what the engine reads. **Ask Innova IT for a current-stock view** (and reserved / free stock,
+  decisions.md 29 Nov); with it the map's `giacenze` entry changes and the anchor is the run day.
+- **Parity with the data machine** (2 Dec 2026, its raw files, run day 2025-12-31, counts only;
+  `scripts/check_raw_build_parity.py`): every row of every ERP table reproduced (po_lines 92,600;
+  customer_lines 130,817; production_orders 92,771; production_components 4,309,920;
+  supplier_item_leadtimes 3,941; prod_to_customer 80,930; mrp_pegging 63,380; mrp_moves 4,908;
+  item_master 88,906; bom_header 36,639; bom_line 188,153; stock_projection 387,694 reconstructed
+  rows), except `production_components.qty_issued`, which differs below 1e-9 in about 2,700 rows
+  (the order of a floating-point sum). The anchor was found on its own (2024-12-31).
 - **Run:** check the map, the settings, the output folder (inside `ERP_EXPORT_ROOT`, machine lock:
   the package is real data); open the source read-only (SELECT-only login, `SET TRANSACTION READ
   ONLY` on Postgres, every statement through the guard, rolled back); read each mapped table into
@@ -152,7 +185,9 @@ listener already stores mail (its root, outside the repo).
 - Everything Google is mocked (`httpx.MockTransport`); the conftest guard fails any real call to
   `accounts.google.com`, `oauth2.googleapis.com` or `gmail.googleapis.com`.
 - The ERP is the test Postgres playing the source (a schema filled with the generated fixtures):
-  probe, export, read-only guard, contract mismatch. SQL Server (pymssql) is not tested against a
+  probe, export, read-only guard, contract mismatch. The raw build runs on an invented raw ERP world
+  (`tests/test_raw_build.py`, every derivation by hand) and end to end on the same world as typed
+  Postgres tables (`test_the_raw_build_export_writes_a_checked_package`). SQL Server (pymssql) is not tested against a
   real server; only the URL, the driver-missing path and the read-only confirmation are.
 - Not tried for real: the Google consent screen, a real refresh token, Gmail history paging on a
   large mailbox, a SQL Server login, TLS to SQL Server (`encryption=require`, FreeTDS).

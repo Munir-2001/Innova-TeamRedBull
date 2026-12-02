@@ -5,8 +5,8 @@
 ```mermaid
 flowchart LR
   IN["Inputs<br/>po_lines<br/>production_orders<br/>production_components<br/>customer_lines<br/>prod_to_customer<br/>mrp_pegging"]
-  SC["Scripts<br/>attachments.py<br/>export.py<br/>gmail.py<br/>listener_store.py<br/>mail_store.py<br/>mailbox.py<br/>package.py<br/>sender.py<br/>sources.py<br/>sqlguard.py<br/>triage.py"]
-  SQ[("SQL on<br/>events")]
+  SC["Scripts<br/>attachments.py<br/>export.py<br/>gmail.py<br/>listener_store.py<br/>mail_store.py<br/>mailbox.py<br/>package.py<br/>raw_build.py<br/>sender.py<br/>sources.py<br/>sqlguard.py<br/>triage.py"]
+  SQ[("SQL on<br/>events<br/>po_lines<br/>production_orders")]
   OUT["Outputs<br/>A new contract package with the…<br/>The list of new emails not read…"]
   IN --> SC
   SC --> SQ --> OUT
@@ -54,12 +54,13 @@ The diagram box: **Email in**: new supplier emails of the day.
 | File | Role | Key functions |
 |---|---|---|
 | [`attachments.py`](../../steps/s01_email_in/attachments.py) | Reads the text layer of PDF attachments (page limit, safe cleaning) | [`pdf_attachments`](../../steps/s01_email_in/attachments.py#L180-L192), [`read_pdf`](../../steps/s01_email_in/attachments.py#L146-L162), [`clean_pages`](../../steps/s01_email_in/attachments.py#L111-L137) |
-| [`export.py`](../../steps/s01_email_in/export.py) | Builds the contract package from read-only ERP and Cyberplan views | [`run_export`](../../steps/s01_email_in/export.py#L212-L256) |
+| [`export.py`](../../steps/s01_email_in/export.py) | Builds the contract package from read-only ERP and Cyberplan views | [`run_export`](../../steps/s01_email_in/export.py#L276-L320) |
 | [`gmail.py`](../../steps/s01_email_in/gmail.py) | Step 1 file: page, walkthrough or pipeline code | [`GmailApiError`](../../steps/s01_email_in/gmail.py#L28-L33), [`GmailClient`](../../steps/s01_email_in/gmail.py#L36-L121) |
 | [`listener_store.py`](../../steps/s01_email_in/listener_store.py) | Step 1 file: page, walkthrough or pipeline code | [`arrival_key`](../../steps/s01_email_in/listener_store.py#L72-L80), [`ListenerStore`](../../steps/s01_email_in/listener_store.py#L93-L279), [`published_version`](../../steps/s01_email_in/listener_store.py#L288-L292), [`read_published`](../../steps/s01_email_in/listener_store.py#L295-L303) |
 | [`mail_store.py`](../../steps/s01_email_in/mail_store.py) | Mail store: messages, id map, text and PDF text; insert-only, no addresses | [`normal_message_id`](../../steps/s01_email_in/mail_store.py#L58-L59), [`email_id_for`](../../steps/s01_email_in/mail_store.py#L66-L68), [`variant_email_id`](../../steps/s01_email_in/mail_store.py#L71-L77), [`normal_subject`](../../steps/s01_email_in/mail_store.py#L86-L88), [`parent_of`](../../steps/s01_email_in/mail_store.py#L91-L98), [`thread_key`](../../steps/s01_email_in/mail_store.py#L101-L107) |
 | [`mailbox.py`](../../steps/s01_email_in/mailbox.py) | Reads new emails from an .mbox file or a maildir, read-only | [`iter_messages`](../../steps/s01_email_in/mailbox.py#L151-L173), [`parse_message`](../../steps/s01_email_in/mailbox.py#L91-L126) |
-| [`package.py`](../../steps/s01_email_in/package.py) | Writes, copies and updates a contract package (parquet + MANIFEST.json) | [`write_package`](../../steps/s01_email_in/package.py#L24-L59) |
+| [`package.py`](../../steps/s01_email_in/package.py) | Writes, copies and updates a contract package (parquet + MANIFEST.json) | [`write_package`](../../steps/s01_email_in/package.py#L24-L62) |
+| [`raw_build.py`](../../steps/s01_email_in/raw_build.py) | Step 1 file: page, walkthrough or pipeline code | [`RawBuildError`](../../steps/s01_email_in/raw_build.py#L103-L104), [`RawOptions`](../../steps/s01_email_in/raw_build.py#L107-L112), [`RawResult`](../../steps/s01_email_in/raw_build.py#L115-L119), [`raw_query`](../../steps/s01_email_in/raw_build.py#L122-L128), [`load_raw`](../../steps/s01_email_in/raw_build.py#L157-L183), [`production_account`](../../steps/s01_email_in/raw_build.py#L214-L225) |
 | [`sender.py`](../../steps/s01_email_in/sender.py) | Keys a sender by email domain or anonymised code, never the address | [`sender_domain`](../../steps/s01_email_in/sender.py#L19-L23), [`sender_key`](../../steps/s01_email_in/sender.py#L26-L32) |
 | [`sources.py`](../../steps/s01_email_in/sources.py) | Step 1 file: page, walkthrough or pipeline code | [`SourceError`](../../steps/s01_email_in/sources.py#L39-L40), [`RawMail`](../../steps/s01_email_in/sources.py#L43-L50), [`MailSource`](../../steps/s01_email_in/sources.py#L53-L64), [`send_order`](../../steps/s01_email_in/sources.py#L78-L86), [`FolderSource`](../../steps/s01_email_in/sources.py#L89-L122), [`MboxReplaySource`](../../steps/s01_email_in/sources.py#L125-L167) |
 | [`sqlguard.py`](../../steps/s01_email_in/sqlguard.py) | Lets only a single SELECT / WITH reach the source database | [`check_select`](../../steps/s01_email_in/sqlguard.py#L84-L100) |
@@ -72,7 +73,7 @@ The SQL below is read from the code by `make step-docs` (it stays in the Python 
 
 <!-- sql:start -->
 <!-- generated by `make step-docs`: do not edit by hand -->
-<details><summary>38 queries</summary>
+<details><summary>76 queries</summary>
 
 [`export.py`](../../steps/s01_email_in/export.py) (line 4), reads —:
 
@@ -303,6 +304,391 @@ SELECT a.email_id, string_agg(coalesce(a.text, ''), chr(10) ORDER BY a.n) FROM a
 SELECT coalesce(max(seq), 0) + 1 FROM messages
 ```
 
+[`raw_build.py` → `raw_query`](../../steps/s01_email_in/raw_build.py#L122-L128) (line 123), reads —:
+
+```sql
+`SELECT <the columns the build reads> FROM <source>` for a plain table or view name.
+```
+
+[`raw_build.py` → `raw_query`](../../steps/s01_email_in/raw_build.py#L122-L128) (line 128), reads —:
+
+```sql
+SELECT {', '.join(RAW_COLUMNS[name])} FROM {source}
+```
+
+[`raw_build.py` → `contract_sql`](../../steps/s01_email_in/raw_build.py#L340-L355) (line 354), reads —:
+
+```sql
+SELECT {', '.join(parts)} FROM {source}
+```
+
+[`raw_build.py` → `build_orders`](../../steps/s01_email_in/raw_build.py#L228-L334) (line 231), reads —:
+
+```sql
+CREATE OR REPLACE TABLE moves_by_orderline AS
+SELECT mm.mm_ortipo order_type, mm.mm_oranno a, trim(mm.mm_orserie) s, mm.mm_ornum n, mm.mm_orriga r, mm.mm_tipork doc_type,
+       count(*) n_moves, count(DISTINCT tm.tm_numdoc) n_docs,
+       min(d(tm.tm_datdoc)) first_date, max(d(tm.tm_datdoc)) last_date, sum(num(mm.mm_quant)) qty_moved
+FROM src_movmag mm JOIN src_testmag tm
+  ON tm.tm_tipork=mm.mm_tipork AND tm.tm_anno=mm.mm_anno AND tm.tm_serie=mm.mm_serie AND tm.tm_numdoc=mm.mm_numdoc
+WHERE mm.mm_ortipo IN ('O','R','H','Y') AND mm.mm_ortipo IS NOT NULL
+GROUP BY ALL
+```
+
+[`raw_build.py` → `build_orders`](../../steps/s01_email_in/raw_build.py#L228-L334) (line 240), reads —:
+
+```sql
+CREATE OR REPLACE TABLE done_by_orderline AS
+SELECT order_type, a, s, n, r, sum(n_moves) n_moves, sum(n_docs) n_docs, min(first_date) first_date, max(last_date) last_date, sum(qty_moved) qty_moved
+FROM moves_by_orderline
+WHERE (order_type='O' AND doc_type IN ('M','L')) OR (order_type='R' AND doc_type IN ('B','A'))
+   OR (order_type='H' AND doc_type='T') OR (order_type='Y' AND doc_type='U')
+GROUP BY ALL
+```
+
+[`raw_build.py` → `build_orders`](../../steps/s01_email_in/raw_build.py#L228-L334) (line 247), reads —:
+
+```sql
+CREATE OR REPLACE TABLE order_lines AS
+SELECT m.mo_tipork order_type, m.mo_anno a, trim(m.mo_serie) s, m.mo_numord n, m.mo_riga r,
+       m.mo_tipork || m.mo_anno || lpad(m.mo_numord, 8, '0') || ' /' || m.mo_riga AS order_code,
+       t.td_conto account, left(t.td_conto, 4) account_group, m.mo_codart item, m.mo_magaz warehouse,
+       num(m.mo_quant) qty, num(m.mo_quaeva) qty_done_erp, m.mo_flevas closed_flag, num(m.mo_prezzo) price,
+       d(t.td_datord) d_order, d(m.mo_datconsor) d_original, d(m.mo_datcons) d_due,
+       d(m.mo_qqdatconsrich) d_requested, d(m.mo_qqdatconsconf) d_confirmed,
+       d(m.mo_datini) d_plan_start, d(m.mo_datfin) d_plan_end
+FROM src_movord m JOIN src_testord t
+  ON t.td_tipork=m.mo_tipork AND t.td_anno=m.mo_anno AND t.td_serie=m.mo_serie AND t.td_numord=m.mo_numord
+WHERE m.mo_tipork IN ('O','R','H')
+```
+
+[`raw_build.py` → `build_orders`](../../steps/s01_email_in/raw_build.py#L228-L334) (line 259), reads —:
+
+```sql
+CREATE OR REPLACE TABLE po_lines AS
+SELECT o.order_code, o.a, o.s, o.n, o.r, o.account supplier, o.account_group supplier_group, o.item, o.warehouse,
+       o.qty, o.price, o.qty*o.price line_value, o.closed_flag, o.d_order, o.d_original, o.d_due,
+       x.first_date d_first_receipt, x.last_date d_received, x.n_docs n_receipts, x.qty_moved qty_received,
+       date_diff('day', o.d_order, o.d_original) lt_planned_days,
+       date_diff('day', o.d_order, x.last_date)  lt_actual_days,
+       date_diff('day', o.d_original, x.last_date) days_late_vs_original,
+       date_diff('day', o.d_due, x.last_date)      days_late_vs_due,
+       x.last_date IS NOT NULL received,
+       date_diff('day', o.d_original, x.last_date) > {LATE_DAYS} late_vs_original,
+       date_diff('day', o.d_due, x.last_date) > {LATE_DAYS} late_vs_due,
+       o.d_due <> o.d_original date_changed, o.d_due > o.d_original date_pushed_out,
+       date_diff('day', o.d_original, o.d_due) days_moved,
+       coalesce(x.n_docs, 0) > 1 partial_delivery,
+       x.qty_moved < o.qty * 0.98 short_quantity
+FROM order_lines o LEFT JOIN done_by_orderline x
+  ON x.order_type='O' AND x.a=o.a AND x.s=o.s AND x.n=o.n AND x.r=o.r
+WHERE o.order_type='O'
+```
+
+[`raw_build.py` → `build_orders`](../../steps/s01_email_in/raw_build.py#L228-L334) (line 278), reads —:
+
+```sql
+CREATE OR REPLACE TABLE customer_lines AS
+SELECT o.order_code, o.a, o.s, o.n, o.r, o.account customer, o.item, o.warehouse, o.qty, o.price, o.qty*o.price line_value, o.closed_flag,
+       o.d_order, o.d_requested, o.d_confirmed, o.d_original, o.d_due,
+       x.first_date d_first_shipment, x.last_date d_shipped, x.n_docs n_shipments, x.qty_moved qty_shipped,
+       date_diff('day', o.d_requested, x.last_date) days_late_vs_requested,
+       date_diff('day', o.d_confirmed, x.last_date) days_late_vs_confirmed,
+       date_diff('day', o.d_original,  x.last_date) days_late_vs_original,
+       date_diff('day', o.d_due,       x.last_date) days_late_vs_due,
+       date_diff('day', o.d_requested, o.d_confirmed) confirmed_minus_requested,
+       x.last_date IS NOT NULL shipped,
+       date_diff('day', o.d_requested, x.last_date) > {LATE_DAYS} late_vs_requested,
+       date_diff('day', o.d_confirmed, x.last_date) > {LATE_DAYS} late_vs_confirmed,
+       o.d_due <> o.d_original date_changed, o.d_due > o.d_original date_pushed_out,
+       coalesce(x.n_docs, 0) > 1 partial_delivery
+FROM order_lines o LEFT JOIN done_by_orderline x
+  ON x.order_type='R' AND x.a=o.a AND x.s=o.s AND x.n=o.n AND x.r=o.r
+WHERE o.order_type='R'
+```
+
+[`raw_build.py` → `build_orders`](../../steps/s01_email_in/raw_build.py#L228-L334) (line 297), reads —:
+
+```sql
+CREATE OR REPLACE TABLE production_orders AS
+SELECT o.order_code, o.a, o.s, o.n, o.r, o.account, o.account <> $account subcontracted, o.item, o.warehouse, o.qty, o.closed_flag,
+       o.d_order, o.d_plan_start, o.d_plan_end, o.d_original, o.d_due,
+       x.first_date d_first_receipt, x.last_date d_completed, x.qty_moved qty_produced,
+       date_diff('day', o.d_original, x.last_date) days_late_vs_original,
+       date_diff('day', o.d_due, x.last_date) days_late_vs_due,
+       date_diff('day', o.d_original, x.last_date) > {LATE_DAYS} late_vs_original,
+       o.d_due <> o.d_original date_changed
+FROM order_lines o LEFT JOIN done_by_orderline x
+  ON x.order_type='H' AND x.a=o.a AND x.s=o.s AND x.n=o.n AND x.r=o.r
+WHERE o.order_type='H'
+```
+
+[`raw_build.py` → `build_orders`](../../steps/s01_email_in/raw_build.py#L228-L334) (line 311), reads —:
+
+```sql
+CREATE OR REPLACE TABLE production_components AS
+SELECT m.mo_anno a, trim(m.mo_serie) s, m.mo_numord n, m.mo_riga r,
+       'H' || m.mo_anno || lpad(m.mo_numord, 8, '0') AS production_order, m.mo_codart component,
+       num(m.mo_quant) qty_required, d(m.mo_datcons) d_needed,
+       x.first_date d_first_issue, x.last_date d_issued, x.qty_moved qty_issued,
+       date_diff('day', d(m.mo_datcons), x.last_date) days_issue_vs_needed
+FROM src_movord m LEFT JOIN done_by_orderline x
+  ON x.order_type='Y' AND x.a=m.mo_anno AND x.s=trim(m.mo_serie) AND x.n=m.mo_numord AND x.r=m.mo_riga
+WHERE m.mo_tipork='Y'
+```
+
+[`raw_build.py` → `build_orders`](../../steps/s01_email_in/raw_build.py#L228-L334) (line 321), reads `po_lines`:
+
+```sql
+CREATE OR REPLACE TABLE supplier_item_leadtimes AS
+SELECT supplier, item, count(*) received_lines,
+       median(lt_planned_days) median_lt_planned, median(lt_actual_days) median_lt_actual,
+       quantile_cont(lt_actual_days, 0.8) p80_lt_actual,
+       median(lt_actual_days) - median(lt_planned_days) lt_gap_days,
+       round(avg(late_vs_original::INT)*100, 1) pct_late
+FROM po_lines WHERE received AND lt_planned_days >= 0 GROUP BY supplier, item HAVING count(*) >= 3
+```
+
+[`raw_build.py` → `build_orders`](../../steps/s01_email_in/raw_build.py#L228-L334) (line 330), reads —:
+
+```sql
+CREATE OR REPLACE TABLE prod_to_customer AS
+SELECT trim(mo_anno) a, trim(mo_serie) s, trim(mo_numord) n, trim(mo_riga) r,
+       trim(mo_hhicoptipork) ic_type, trim(mo_hhicopanno) ic_a, trim(mo_hhicopnumdoc) ic_n, trim(mo_hhicopriga) ic_r
+FROM src_movord WHERE mo_tipork='H' AND trim(mo_hhicoptipork)='R' AND trim(mo_hhicopnumdoc) NOT IN ('', '0', 'NULL')
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 377), reads —:
+
+```sql
+CREATE OR REPLACE TABLE hdr AS
+SELECT codditt, tm_tipork, tm_anno, tm_serie, tm_numdoc,
+       {_day('tm_datdoc')} AS d, {_day('tm_datcreaz')} AS c
+FROM src_testmag
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 382), reads —:
+
+```sql
+SELECT count(*), count(DISTINCT (codditt, tm_tipork, tm_anno, tm_serie, tm_numdoc)),
+count(*) FILTER (d IS NULL) FROM hdr
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 389), reads —:
+
+```sql
+CREATE OR REPLACE TABLE sign AS
+SELECT tb_codcaum AS code, CAST(tb_esist AS INTEGER) AS sgn FROM src_tabcaum
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 392), reads —:
+
+```sql
+SELECT count(*), count(DISTINCT code),
+count(*) FILTER (sgn NOT IN (-1, 0, 1)) FROM sign
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 396), reads —:
+
+```sql
+CREATE OR REPLACE TABLE line AS
+SELECT upper(trim(m.mm_codart)) AS item, trim(m.mm_magaz) AS wh1, trim(coalesce(m.mm_magaz2, '')) AS wh2,
+       s1.sgn AS sgn1, s2.sgn AS sgn2, s1.code IS NULL AS reason1_unknown,
+       CAST(m.mm_quant AS {QTY}) AS q,
+       h.d, coalesce(h.c, h.d) AS c, {_day('m.mm_ultagg')} AS edited, h.d IS NULL AS no_header
+FROM src_movmag m
+LEFT JOIN hdr h ON h.codditt = m.codditt AND h.tm_tipork = m.mm_tipork AND h.tm_anno = m.mm_anno
+               AND h.tm_serie = m.mm_serie AND h.tm_numdoc = m.mm_numdoc
+LEFT JOIN sign s1 ON s1.code = m.mm_causale
+LEFT JOIN sign s2 ON s2.code = m.mm_causale2
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 407), reads —:
+
+```sql
+SELECT count(*) FILTER (no_header), count(*) FILTER (reason1_unknown),
+count(*) FILTER (q IS NULL), count(*) FILTER (item IS NULL OR item = '') FROM line
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 414), reads —:
+
+```sql
+SELECT count(DISTINCT wh2) FROM line WHERE wh2 <> '' AND sgn2 IS NULL
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 417), reads —:
+
+```sql
+CREATE OR REPLACE TABLE mv AS
+SELECT item, warehouse, d, c, sum(qty) AS qty, count(*) AS n_legs,
+       count(*) FILTER (edited > d) AS n_edited
+FROM (SELECT item, wh1 AS warehouse, sgn1 * q AS qty, d, c, edited FROM line WHERE sgn1 <> 0
+      UNION ALL
+      SELECT item, wh2, sgn2 * q, d, c, edited FROM line WHERE wh2 <> '' AND sgn2 <> 0)
+GROUP BY item, warehouse, d, c
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 427), reads —:
+
+```sql
+SELECT count(*) FILTER (TRY_CAST(ad_esist AS {QTY}) IS NULL) FROM src_giacenze
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 431), reads —:
+
+```sql
+CREATE OR REPLACE TABLE snap AS
+SELECT upper(trim(ad_codart)) AS item, trim(ad_magaz) AS warehouse,
+       sum(CAST(ad_esist AS {QTY})) AS a, count(*) AS n_rows
+FROM src_giacenze GROUP BY 1, 2
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 437), reads `production_orders`:
+
+```sql
+CREATE OR REPLACE TABLE prod AS
+SELECT upper(trim(a)) AS a, upper(trim(s)) AS s, upper(trim(n)) AS n,
+       bool_or(subcontracted) AS sub, count(DISTINCT subcontracted) AS k
+FROM production_orders GROUP BY 1, 2, 3
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 444), reads —:
+
+```sql
+CREATE OR REPLACE TABLE demand_wh AS
+SELECT trim(y.mo_magaz) AS warehouse, count(*) AS n, count(*) FILTER (p.sub) AS n_sub
+FROM src_movord y
+LEFT JOIN prod p ON p.a = upper(trim(y.mo_anno)) AND p.s = upper(trim(y.mo_serie))
+                AND p.n = upper(trim(y.mo_numord))
+WHERE y.mo_tipork = 'Y' GROUP BY 1
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 452), reads —:
+
+```sql
+SELECT count(*) FILTER (n = (SELECT max(n) FROM demand_wh)) FROM demand_wh
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 456), reads —:
+
+```sql
+CREATE OR REPLACE TABLE scope AS
+SELECT warehouse, n = (SELECT max(n) FROM demand_wh) AS is_main
+FROM demand_wh WHERE n = (SELECT max(n) FROM demand_wh) OR n_sub = n
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 461), reads —:
+
+```sql
+CREATE OR REPLACE TABLE item_unit AS
+SELECT upper(trim(ar_codart)) AS item, upper(trim(coalesce(ar_unmis, ''))) AS unit,
+       ar_datins FROM src_artico
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 465), reads —:
+
+```sql
+SELECT count(*), count(DISTINCT item) FROM item_unit
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 468), reads —:
+
+```sql
+CREATE OR REPLACE TABLE mismatch AS
+SELECT x.item
+FROM (SELECT DISTINCT upper(trim(mm_codart)) AS item, upper(trim(coalesce(mm_unmis, ''))) AS unit
+      FROM src_movmag
+      UNION ALL
+      SELECT DISTINCT upper(trim(mo_codart)), upper(trim(coalesce(mo_unmis, '')))
+      FROM src_movord WHERE mo_tipork = 'O') x
+LEFT JOIN item_unit u USING (item)
+WHERE u.item IS NULL OR u.unit <> x.unit
+GROUP BY x.item
+```
+
+[`raw_build.py` → `reconciles`](../../steps/s01_email_in/raw_build.py#L481-L502) (line 488), reads —:
+
+```sql
+WITH born AS (SELECT item FROM item_unit WHERE year(TRY_CAST(ar_datins AS TIMESTAMP)) = {anchor.year}),
+at_anchor AS (SELECT item, warehouse, sum(qty) AS q FROM mv WHERE d <= DATE '{a}' GROUP BY 1, 2),
+p AS (SELECT item, warehouse FROM snap UNION SELECT item, warehouse FROM mv),
+r AS (SELECT s.item IS NOT NULL AS has_row,
+             abs(CAST(coalesce(s.a, 0) - coalesce(m.q, 0) AS DOUBLE)) <= {TOL} AS equal
+      FROM p JOIN born USING (item) LEFT JOIN snap s USING (item, warehouse)
+      LEFT JOIN at_anchor m USING (item, warehouse))
+SELECT count(*), count(*) FILTER (equal), count(*) FILTER (has_row),
+       count(*) FILTER (has_row AND equal) FROM r
+```
+
+[`raw_build.py` → `stock_table`](../../steps/s01_email_in/raw_build.py#L505-L534) (line 509), reads —:
+
+```sql
+CREATE OR REPLACE TABLE pairs AS
+SELECT item, warehouse, s.is_main
+FROM (SELECT item, warehouse FROM snap UNION SELECT item, warehouse FROM mv) p
+JOIN scope s USING (warehouse)
+WHERE item NOT IN (SELECT item FROM mismatch)
+```
+
+[`raw_build.py` → `stock_table`](../../steps/s01_email_in/raw_build.py#L505-L534) (line 515), reads —:
+
+```sql
+CREATE OR REPLACE TABLE late AS
+SELECT m.item, m.warehouse, m.d, m.c, greatest(m.d, m.c) AS eff, m.qty
+FROM mv m JOIN pairs USING (item, warehouse)
+WHERE m.d > DATE '{a}' OR m.c > DATE '{a}'
+```
+
+[`raw_build.py` → `stock_table`](../../steps/s01_email_in/raw_build.py#L505-L534) (line 520), reads —:
+
+```sql
+CREATE OR REPLACE TABLE stock AS
+WITH opening AS (
+    SELECT p.item, p.warehouse, DATE '{a}' AS day,
+           coalesce(s.a, 0) - coalesce(sum(l.qty) FILTER (l.d <= DATE '{a}'), 0) AS qty
+    FROM pairs p LEFT JOIN snap s USING (item, warehouse) LEFT JOIN late l USING (item, warehouse)
+    GROUP BY p.item, p.warehouse, s.a),
+change AS (
+    SELECT item, warehouse, eff AS day, sum(qty) AS qty
+    FROM late WHERE eff <= DATE '{t}' GROUP BY item, warehouse, eff)
+SELECT day AS snapshot_on, item, warehouse, day,
+       CAST(sum(qty) OVER (PARTITION BY item, warehouse ORDER BY day) AS DOUBLE) AS on_hand,
+       CAST(NULL AS DOUBLE) AS safety_stock, 'reconstructed' AS source
+FROM (SELECT * FROM opening UNION ALL SELECT * FROM change)
+```
+
+[`raw_build.py` → `load_raw`](../../steps/s01_email_in/raw_build.py#L157-L183) (line 180), reads —:
+
+```sql
+INSERT INTO src_{name} SELECT {select} FROM raw_batch
+```
+
+[`raw_build.py` → `stock_inputs`](../../steps/s01_email_in/raw_build.py#L374-L478) (line 442), reads —:
+
+```sql
+SELECT count(*) FROM prod WHERE k > 1
+```
+
+[`raw_build.py` → `load_raw`](../../steps/s01_email_in/raw_build.py#L157-L183) (line 166), reads —:
+
+```sql
+CREATE OR REPLACE TABLE src_{name} (
+```
+
+[`raw_build.py` → `production_account`](../../steps/s01_email_in/raw_build.py#L214-L225) (line 219), reads —:
+
+```sql
+SELECT t.td_conto FROM src_movord m JOIN src_testord t
+  ON t.td_tipork=m.mo_tipork AND t.td_anno=m.mo_anno AND t.td_serie=m.mo_serie AND t.td_numord=m.mo_numord
+WHERE m.mo_tipork='H' GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1
+```
+
+[`raw_build.py` → `_one_company`](../../steps/s01_email_in/raw_build.py#L186-L201) (line 199), reads —:
+
+```sql
+SELECT count(DISTINCT trim(codditt)) FROM src_{name}
+```
+
 [`sqlguard.py` → `view_query`](../../steps/s01_email_in/sqlguard.py#L103-L107) (line 104), reads —:
 
 ```sql
@@ -376,8 +762,8 @@ cd system/agent && uv run pytest tests/test_nightly_export.py tests/test_nightly
 |---|---|---|---|---|
 | 1 | The nightly job runs its steps in order (export, extract, score, analytics) and keeps yesterday's package when one fails. | [`runner.py` → `run_nightly`](../../system/agent/src/innova_agent/nightly/runner.py#L397-L424) | [`test_nightly_runner.py::test_full_run_through_the_cli`](../../system/agent/tests/test_nightly_runner.py#L106-L133) | — |
 | 2 | Every source query must be one SELECT (or WITH) statement; anything that could write is refused. | [`sqlguard.py` → `check_select`](../../steps/s01_email_in/sqlguard.py#L84-L100) | [`test_nightly_export.py::test_single_select_statements_pass`](../../system/agent/tests/test_nightly_export.py#L131-L144) | — |
-| 3 | Export reads the read-only views (PO lines, production, customers, BOM, pegging, delay_events) into a new package. | [`export.py` → `run_export`](../../steps/s01_email_in/export.py#L212-L256) | [`test_nightly_export.py::test_export_equals_the_original_package`](../../system/agent/tests/test_nightly_export.py#L54-L70) | `analysis/silver_pipeline/export_results.py` (pending) |
-| 4 | One parquet file per contract table plus MANIFEST.json, written next to the current package. | [`package.py` → `write_package`](../../steps/s01_email_in/package.py#L24-L59) | [`test_nightly_export.py::test_values_are_coerced_to_the_contract_types`](../../system/agent/tests/test_nightly_export.py#L328-L337) | — |
+| 3 | Export reads the read-only views (PO lines, production, customers, BOM, pegging, delay_events) into a new package. | [`export.py` → `run_export`](../../steps/s01_email_in/export.py#L276-L320) | [`test_nightly_export.py::test_export_equals_the_original_package`](../../system/agent/tests/test_nightly_export.py#L54-L70) | `analysis/silver_pipeline/export_results.py` (pending) |
+| 4 | One parquet file per contract table plus MANIFEST.json, written next to the current package. | [`package.py` → `write_package`](../../steps/s01_email_in/package.py#L24-L62) | [`test_nightly_export.py::test_values_are_coerced_to_the_contract_types`](../../system/agent/tests/test_nightly_export.py#L328-L337) | — |
 | 5 | The mailbox is read from an .mbox file or a maildir folder, one raw message at a time. | [`mailbox.py` → `iter_messages`](../../steps/s01_email_in/mailbox.py#L151-L173) | [`test_nightly_extract.py::test_maildir_source`](../../system/agent/tests/test_nightly_extract.py#L638-L647) | — |
 | 6 | Each message becomes a MailMessage: message-id, thread, sent date, subject and plain-text body. | [`mailbox.py` → `parse_message`](../../steps/s01_email_in/mailbox.py#L91-L126) | [`test_nightly_extract.py::test_messages_without_id_or_date`](../../system/agent/tests/test_nightly_extract.py#L613-L635) | — |
 | 7 | Only new emails are picked: not read yet, from outside Innova, sent on or before as_of, within the retry limit. | [`extract.py` → `_select`](../../steps/s02_delay_event/extract.py#L567-L589) | [`test_nightly_extract.py::test_since_limit_and_system_prompt_file`](../../system/agent/tests/test_nightly_extract.py#L587-L610) | — |

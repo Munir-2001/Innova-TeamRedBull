@@ -680,3 +680,9 @@ Innova hosts the app on their Windows Server "inn-analytics", natively, IIS as t
 - `SHIP_DAYS` default 3 (impact engine); new `CONFIRMATION_SHIP_DAYS` default 0 (confirmation check, dates as written). Compose and the Windows env template carry both.
 - Why: the 2025 backtest (decisions.md, 2 Dec) — at 0 the engine missed 16 real late-customer delays and avoided no false alarm.
 - Eval cases regenerated (the ship_date case hits again).
+
+## ERP export from the raw views (2 Dec 2026, branch `feat/erp-raw-build`, from `dev` `bf225ce`)
+- `steps/s01_email_in/raw_build.py`: the data machine's build SQL on the raw NTS / Cyberplan views; `export.open_stream` (chunked fetch); `export_job`: map `raw:` section, `build: raw`, scratch DuckDB, manifest `stock` and `notes` blocks, result `warnings`; settings `ERP_PRODUCTION_ACCOUNT`, `ERP_COMPANY`, `ERP_STOCK_ANCHOR` (Windows env template too). Map filled with the confirmed views (`innova.*` in `UNITN`).
+- Parity (`scripts/check_raw_build_parity.py`, data machine's raw files, counts only): 12 of 12 ERP tables reproduced row for row (one column with float noise < 1e-9); stock anchor found on its own.
+- Tests: `tests/test_raw_build.py` (loading as text, every derivation hand-worked, stock roll-forward, anchor candidates, refusals, companies, package check), `test_connections_erp.py` (repo map, unmapped raw table, end to end on Postgres), `test_connections_api.py` (unmapped via a test map).
+- Not done: a run on Innova's SQL Server; stock backfill on the server's packages.
