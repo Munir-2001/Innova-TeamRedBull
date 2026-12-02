@@ -4,13 +4,19 @@
     innova-agent listen --source mbox --path FILE.mbox --since 2025-03-03 [--until D] [--batch N]
                         --root LISTENER_ROOT [--triage-only]
     innova-agent listen --source gmail --root LISTENER_ROOT [--since D] [--triage-only]
+    innova-agent listen --source imap --root LISTENER_ROOT [--since D] [--triage-only]
     innova-agent listen --dead-letters --root LISTENER_ROOT
+
+Without --source the source is LISTENER_SOURCE (the Windows service passes none). `imap` reads
+IMAP_HOST / IMAP_PORT / IMAP_USER / IMAP_PASSWORD / IMAP_FOLDER, read-only (EXAMINE, BODY.PEEK);
+its last UID is kept in `<root>/imap_state.json`.
 
 DATA_DIR, the providers and the cloud guard come from the settings (`.env`), as for the API.
 Refused (exit 2, nothing read): a package, folder, mbox or root the machine lock does not allow;
 a cloud provider the guard refuses; the fake provider on real data (its empty readings would mark
-real mail as read for good; use --triage-only); `imap` (not connected); `gmail` before an admin
-connected the account in Settings. Mail from Gmail always counts as real. Prints counts only.
+real mail as read for good; use --triage-only); `imap` without IMAP_USER / IMAP_PASSWORD; `gmail`
+before an admin connected the account in Settings. Mail from Gmail or IMAP always counts as real.
+Prints counts only.
 """
 
 import argparse
@@ -44,7 +50,12 @@ log = logging.getLogger(__name__)
 
 def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     p = sub.add_parser("listen", help="process each new email as it arrives (mail listener)")
-    p.add_argument("--source", choices=("folder", "mbox", "gmail", "imap"), default="folder")
+    p.add_argument(
+        "--source",
+        choices=("folder", "mbox", "gmail", "imap"),
+        default=None,
+        help="where mail comes from (default: LISTENER_SOURCE, else folder)",
+    )
     p.add_argument("--path", type=Path, help="the inbox folder (.eml files) or the .mbox file")
     p.add_argument("--root", type=Path, help="the listener's folder (else root: of --config)")
     p.add_argument("--config", type=Path, default=None, help="listener YAML (own_domains, ...)")
@@ -53,7 +64,7 @@ def add_parser(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> No
         "--since",
         type=date.fromisoformat,
         default=None,
-        help="mbox: first day; gmail: read again from this day",
+        help="mbox: first day; gmail / imap: read again from this day",
     )
     p.add_argument("--until", type=date.fromisoformat, default=None, help="mbox: day after last")
     p.add_argument("--batch", type=int, default=1, help="mbox: messages per poll")
@@ -84,7 +95,28 @@ def _source(args: argparse.Namespace, settle_s: float) -> MailSource:
         return MboxReplaySource(args.path, args.since, args.until, args.batch)
     if args.source == "gmail":
         return _gmail_source(args.since)
-    return ImapSource(ImapConfig(host="not-configured", user="not-configured"))
+    return _imap_source(args.since, args.root_resolved)
+
+
+def _imap_source(since: date | None, root: Path) -> MailSource:
+    """The mailbox of IMAP_USER, read with IMAP_PASSWORD (an app password for Gmail)."""
+    settings = get_settings()
+    password = settings.imap_password.get_secret_value()
+    if not settings.imap_user or not password:
+        raise SourceError("imap: imap_not_configured (set IMAP_USER and IMAP_PASSWORD in .env)")
+    cfg = ImapConfig(
+        user=settings.imap_user,
+        host=settings.imap_host,
+        port=settings.imap_port,
+        folder=settings.imap_folder,
+    )
+    return ImapSource(
+        cfg,
+        password,
+        since=since or date.today(),
+        state_path=root / "imap_state.json",
+        force_since=since is not None,
+    )
 
 
 def _gmail_source(since: date | None) -> MailSource:
@@ -133,13 +165,16 @@ def run(args: argparse.Namespace) -> int:
         _print({"dead_letters": len(dead), "keys": [d["arrival_key"] for d in dead]})
         return 0
     settings = get_settings()
+    if args.source is None:
+        args.source = settings.listener_source
+    args.root_resolved = cfg.root
     # the listener keeps DATA_DIR itself (it may be the nightly's `current`) and follows it on
     # every poll; the checks here look at the package it points at today
     data_dir = None if args.triage_only else Path(settings.data_dir)
     if data_dir is not None:
         machine.ensure_package_allowed(follow_pointer(data_dir))  # MachineLockError -> exit 2
-    # mail from the connected Gmail account is real whatever the package says
-    synthetic = args.source != "gmail" and _synthetic(
+    # mail from a live mailbox (Gmail, IMAP) is real whatever the package says
+    synthetic = args.source not in ("gmail", "imap") and _synthetic(
         follow_pointer(data_dir if data_dir is not None else Path(settings.data_dir))
     )
     for path, what in ((cfg.root, "listener root"), (args.path, "mailbox")):
@@ -185,13 +220,13 @@ def run(args: argparse.Namespace) -> int:
     ) as listener:
         try:
             counts = listener.run(source, once=args.once, retry_dead=args.retry_dead)
-        except NotImplementedError as exc:
-            print(f"listen refused: {exc}", file=sys.stderr)
-            return 2
         except SourceError as exc:
             print(f"listen refused: {exc}", file=sys.stderr)
             return 2
         except KeyboardInterrupt:
             counts = listener.counts
+        finally:
+            if isinstance(source, ImapSource):
+                source.close()
         _print({**counts, **{f"store_{k}": v for k, v in listener.store.counts().items()}})
     return 0

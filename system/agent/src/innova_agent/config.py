@@ -48,6 +48,24 @@ class Settings(BaseSettings):
         description="The mail listener's folder (`innova-agent listen --root`): Today adds its "
         "delay events and the UI marks its new arrivals; empty (default) = off. Read-only here.",
     )
+    listener_source: Literal["folder", "mbox", "gmail", "imap"] = Field(
+        default="folder",
+        description="The listener's source when `innova-agent listen` gets no --source (the "
+        "Windows service passes none): 'imap' (IMAP_* below), 'gmail' (Settings > Connections), "
+        "'folder' (default) or 'mbox'.",
+    )
+    imap_host: str = Field(default="imap.gmail.com", description="IMAP server (SSL).")
+    imap_port: int = Field(default=993, ge=1, le=65535, description="IMAP port (SSL).")
+    imap_user: str = Field(
+        default="", description="IMAP login (the mailbox address); empty = IMAP not set up."
+    )
+    imap_password: SecretStr = Field(
+        default=SecretStr(""),
+        description="IMAP password (Gmail / Workspace: an app password); .env only, never logged.",
+    )
+    imap_folder: str = Field(
+        default="INBOX", description="The folder read (read-only), e.g. INBOX or [Gmail]/All Mail."
+    )
     ollama_url: str = "http://localhost:11434"
     llm_model: str = "qwen2.5:14b"
     llm_timeout_s: float = 60.0
