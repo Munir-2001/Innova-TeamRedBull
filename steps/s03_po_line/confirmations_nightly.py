@@ -16,10 +16,10 @@ checked under `CHECK_VERSION`:
    `reading_<status>` / `no_documents`, so it is shown and never checked again under this
    version;
 2. else `check_reading` (unchanged: its rules, `date_tolerance_days` and the engine's arrival
-   rule are the bridge's; the ship days are the app's SHIP_DAYS, default 0, unless the caller
-   passes an engine) against the night's package, restricted to the PO lines ordered on or
-   before the email's day (`KnownBy`: a confirmation cannot be about a later order); one row per
-   document with the order found, its supplier, the verdict and the fields that differ
+   rule are the bridge's; the ship days are the app's CONFIRMATION_SHIP_DAYS, default 0, unless
+   the caller passes an engine) against the night's package, restricted to the PO lines ordered
+   on or before the email's day (`KnownBy`: a confirmation cannot be about a later order); one
+   row per document with the order found, its supplier, the verdict and the fields that differ
    (`FIELD_OF_KIND`), and the result as JSON (differences with PO and confirmed values; no
    email quote).
 
@@ -224,8 +224,9 @@ def run_confirmations(
 ) -> dict[str, int]:
     """Check every stored reading not yet checked under `CHECK_VERSION` (see the module
     docstring) and return the counts. Reads the package read-only; writes only `store_path`.
-    `engine` None = the app's ship days (SHIP_DAYS, default 0: a ship date as given)."""
-    engine = engine or EngineConfig(ship_days=get_settings().ship_days)
+    `engine` None = the app's confirmation ship days (CONFIRMATION_SHIP_DAYS, default 0: a ship
+    date as given)."""
+    engine = engine or EngineConfig(ship_days=get_settings().confirmation_ship_days)
     manifest = read_manifest(package_dir)
     export_date = manifest.get("export_date")
     base: Row = {

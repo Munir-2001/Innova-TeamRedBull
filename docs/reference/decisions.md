@@ -1810,3 +1810,16 @@ Innova hosts the app on their Windows Server "inn-analytics" (admin rights, remo
 - **Secrets on the server.** `config\.env` (API, listener, jobs; pydantic reads it from the working directory) and `config\web.env` (`node --env-file`) are readable by `innova-svc`, Administrators and SYSTEM only; the owner's database password is in `config\migrate.env` (Administrators and SYSTEM only) for migrations and backups. The NTFS ACLs set by `install.ps1` are the equivalent of `chmod 600/700`. The app role `innova_app` is created and given its password by the installer as the Postgres superuser (the owner has no CREATEROLE), so migrations run without `APP_DB_PASSWORD`.
 - **Web build.** `pnpm install --config.node-linker=hoisted` for the web: Next's standalone output copies pnpm's symlinked `node_modules` otherwise, which needs symlink rights on Windows.
 - **Not tested on Windows** (no Windows machine here; PowerShell not available on this Mac for a parse check). The Python changes are tested on POSIX with the Windows behaviour simulated (pointer mode, msvcrt lock, busy replace, Windows path rules).
+
+## 2026-12-02 — Ship days back to 3 for the impact; the confirmation check keeps 0 (branch `feat/impact-ship-days`)
+
+Question (a teammate): why did the 30 Nov change lower the catch rate? Backtest on the 318 delay events of 2025 (live package, current engine, stock on; same hindsight truth for every run; script outside the repo):
+
+| | alarms | precision (linked) | recall (linked) | precision (caused) | recall (caused) |
+|---|---|---|---|---|---|
+| need-date fixes, SHIP_DAYS 3 | 98 | 96.9 % | 37.1 % | 70.4 % | 46.3 % |
+| SHIP_DAYS 0 | 82 | 96.3 % | 30.9 % | 65.9 % | 36.2 % |
+
+"Caused" = a linked customer shipped > 7 days late AND a released production order issued the item after the receipt and after its need date. At 0 the engine lost 16 alarms, all 16 truly late (15 caused), and gained none. Ship dates are when goods leave, so the arrival is later: with 0, receipts came later than our date in 55.7 % of events (44.6 % with 3); exact hits rose (22.8 % → 27.5 %) because some suppliers' "ship date" is the arrival.
+
+Decision (owner, 2 Dec 2026): `SHIP_DAYS` (impact engine) default 3 again; new setting `CONFIRMATION_SHIP_DAYS` (default 0) for the confirmation check, so a confirmed date is still compared as written (`check-v4` unchanged, no re-check). The supplier's date is always shown as written; the arrival stays labelled our estimate. Next: per-supplier transit learned from history (`SHIP_DAYS_BY_SUPPLIER`), backtested the same way. To confirm with Innova, who asked for no extra shipping days.

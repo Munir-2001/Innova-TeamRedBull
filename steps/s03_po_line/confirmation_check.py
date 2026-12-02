@@ -22,8 +22,8 @@ here, in plain code, so the same input always gives the same verdict. Rules:
   late only because of our own assumptions is `unknown`, never a mismatch: a date on or before
   the requested date the confirmation itself quotes when that is later than `d_original`
   (Innova re-dated the order before the supplier confirmed), or, only with ship days set
-  (SHIP_DAYS > 0; the app's default 0 compares a ship date as written), a ship date on or
-  before the requested date whose estimated arrival (ship + ship days) is later;
+  (CONFIRMATION_SHIP_DAYS > 0; the app's default 0 compares a ship date as written), a ship
+  date on or before the requested date whose estimated arrival (ship + ship days) is later;
 - a PO line whose item is a one-letter placeholder ("D": a descriptive, free-text line) has no
   code to compare: the only confirmation line left unmatched is paired with it when no coded
   PO line is left; else it is `unknown` ("not compared"), never a missing line or a wrong item;
@@ -985,7 +985,8 @@ def _late_by_assumption(
 ) -> tuple[str, str] | None:
     """(remark, note) when a date later than `d_original` is late only by what we assume, not
     by what the supplier wrote; None when it is a real slip. Not for a date from the email.
-    The ship-date case needs ship days > 0 (with SHIP_DAYS = 0 the arrival is the ship date)."""
+    The ship-date case needs ship days > 0 (with CONFIRMATION_SHIP_DAYS = 0 the arrival is the
+    ship date)."""
     if any(f == "delivery_date" for f, _ in cl.pdf_values):
         return None
     quoted = cl.requested_date if cl.requested_date and cl.requested_date > req else None
