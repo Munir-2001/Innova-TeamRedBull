@@ -37,8 +37,6 @@ from steps.s01_email_in.mail_store import email_id_for
 from steps.s01_email_in.package import replace_table
 from steps.s01_email_in.sources import (
     FolderSource,
-    ImapConfig,
-    ImapSource,
     MboxReplaySource,
     RawMail,
     SourceError,
@@ -158,11 +156,6 @@ def test_mbox_replay_yields_the_range_in_send_order_and_never_writes(tmp_path: P
     assert refs == ["mbox:3", "mbox:2"]  # day 0, then day 1; day -5 and day 3 are out
     assert source.exhausted
     assert box.read_bytes() == before
-
-
-def test_imap_source_is_config_only() -> None:
-    with pytest.raises(NotImplementedError, match="not connected"):
-        ImapSource(ImapConfig(host="imap.example.test", user="acquisti")).poll()
 
 
 # ---- idempotency, ordering, retries -------------------------------------------------------------

@@ -9,7 +9,7 @@ Decision and reasons: `docs/reference/decisions.md`, 30 Nov 2026.
 | IIS site `innova` (HTTPS, reverse proxy) | app pool `innova` | `D:\innova\iis\web.config` |
 | `innova-web` (Next.js server) | service, `innova-svc` | 127.0.0.1:3000 |
 | `innova-api` (FastAPI / uvicorn) | service, `innova-svc` | 127.0.0.1:8000 |
-| `innova-listener` (Gmail, read-only) | service, `innova-svc` | |
+| `innova-listener` (mail, read-only: IMAP or Gmail) | service, `innova-svc` | |
 | PostgreSQL 16 | its own service | 127.0.0.1:5432 |
 | ERP export (every 5 min), nightly + auto-record, log cleanup | scheduled tasks `\Innova\`, `innova-svc` | |
 | Database backup | scheduled task `\Innova\`, SYSTEM (reads `migrate.env`, writes `backups\`) | |
@@ -112,20 +112,43 @@ Details: `docs/reference/connections.md`.
    `ERP_PRODUCTION_ACCOUNT`, `ERP_COMPANY`, `ERP_STOCK_ANCHOR`. The run's result lists any warning
    (e.g. the stock left out because no anchor reconciled). The scratch database of a run lives in
    the output folder and needs free disk of a few times the movement table.
-2. **Gmail**: in the Google Cloud console create the OAuth client (type Web application) with the
-   **redirect URI `https://inn-analytics.<domain>/api/connections/gmail/callback`** (copy it from
-   the Settings field; Google needs https for anything but localhost). Paste client ID and secret,
-   "Save connection", "Connect Gmail", sign in with the purchasing mailbox.
-3. **Listener**: catch up the last 7 days once, then start the service:
+2. **Mail, IMAP with an app password** (`LISTENER_SOURCE=imap`, the template's default): on the
+   mailbox's Google account turn on 2-Step Verification, create an app password at
+   `myaccount.google.com/apppasswords` (the Workspace admin must allow app passwords and IMAP), and
+   put it in `D:\innova\config\.env`:
+
+   ```
+   LISTENER_SOURCE=imap
+   IMAP_USER=<the mailbox address>
+   IMAP_PASSWORD=<the 16-letter app password>
+   ```
+
+   The listener only reads: it opens the folder with EXAMINE and fetches with `BODY.PEEK[]`, so
+   no message is marked read, moved or deleted. It needs outbound TCP 993 to `imap.gmail.com`.
+   Its last UID is kept in `D:\innova\data\listener\imap_state.json`.
+   **Or Gmail with OAuth** (`LISTENER_SOURCE=gmail`): in the Google Cloud console create the OAuth
+   client (type Web application) with the **redirect URI
+   `https://inn-analytics.<domain>/api/connections/gmail/callback`** (copy it from the Settings
+   field; Google needs https for anything but localhost). Paste client ID and secret, "Save
+   connection", "Connect Gmail", sign in with the purchasing mailbox.
+3. **Listener**: first a sorting-only run on the last 7 days (stores and sorts the mail; no AI
+   reading, nothing on Today), check its counts, then the full run and the service. The service
+   reads `LISTENER_SOURCE`; after an update from a release where it ran `--source gmail`, add
+   `LISTENER_SOURCE` to `config\.env` first (`update.ps1` refreshes the service definition).
 
    ```powershell
    cd D:\innova\config
    $env:PYTHONUTF8 = '1'
    $since = (Get-Date).AddDays(-7).ToString('yyyy-MM-dd')
-   D:\innova\app\system\agent\.venv\Scripts\innova-agent.exe listen --source gmail --root D:\innova\data\listener --once --since $since
+   D:\innova\app\system\agent\.venv\Scripts\innova-agent.exe listen --root D:\innova\data\listener --once --since $since --triage-only
+   D:\innova\app\system\agent\.venv\Scripts\innova-agent.exe listen --root D:\innova\data\listener --once --since $since
    Set-Service innova-listener -StartupType Automatic
    Start-Service innova-listener
    ```
+
+   A refusal names a reason code only (`imap_not_configured`, `imap_auth_failed`,
+   `imap_connect_failed`, `imap_folder_not_found`, `imap_connection_lost`), never the address or
+   the password.
 
 ## 7. Nightly
 
@@ -210,6 +233,8 @@ Run it from the release folder (not from `D:\innova\app`, which it deletes):
 | IIS 502.3 | `innova-web` running? `Invoke-WebRequest http://127.0.0.1:3000/login` |
 | Login works, every button says "forbidden" | IIS must send `X-Forwarded-Host`/`-Proto`: re-run `install.ps1` (allowedServerVariables, preserveHostHeader) |
 | Gmail `invalid_grant` | the OAuth app is in "Testing" (7-day tokens) or the grant was revoked: connect Gmail again |
+| Listener `imap_auth_failed` | wrong or revoked app password, or app passwords / IMAP not allowed for the account: create a new app password, update `IMAP_PASSWORD`, `Restart-Service innova-listener` |
+| Listener `imap_connect_failed` | no outbound TCP 993 to `imap.gmail.com` from the server: ask IT |
 | Task result 2 | nightly: `config\nightly.yaml` missing; auto-record: `CONFIRMATIONS_STORE` unset |
 | DuckDB "could not set lock" | two writers on one store (e.g. a manual nightly while the task runs): wait, run again |
 | `pnpm build` fails with `EPERM ... symlink` | the build uses hoisted `node_modules`; if it still fails, turn on Developer Mode during the build |

@@ -267,6 +267,21 @@ function Test-ApiHealth([int]$TimeoutSec = 180) {
     Write-Host ('API health: status ' + $health.status + ', database ok') -ForegroundColor Green
 }
 
+# Rewrites <InstallRoot>\services\<id>.xml from the installed release's templates (the same
+# replacements as install.ps1). The services stay registered with their logon.
+function Update-ServiceXml([string]$InstallRoot, $Info) {
+    $templates = Join-Path $InstallRoot 'app\deploy\windows\services'
+    $nodeExe = (Get-Command node).Source
+    foreach ($id in $script:Services) {
+        $xml = Join-Path (Join-Path $InstallRoot 'services') "$id.xml"
+        if (-not (Test-Path -LiteralPath $xml)) { continue }  # not installed: install.ps1 adds it
+        $text = [IO.File]::ReadAllText((Join-Path $templates "$id.xml"))
+        $text = $text.Replace('__INSTALL_ROOT__', $InstallRoot).Replace('__DATA_ROOT__', $Info.DataRoot)
+        $text = $text.Replace('__NODE_EXE__', $nodeExe).Replace('__PG_SERVICE__', $Info.PgService)
+        Write-Utf8File $xml $text
+    }
+}
+
 function Get-InstallInfo([string]$InstallRoot) {
     $path = Join-Path $InstallRoot 'config\install.json'
     if (-not (Test-Path -LiteralPath $path)) { throw "$path not found: run install.ps1 first." }
