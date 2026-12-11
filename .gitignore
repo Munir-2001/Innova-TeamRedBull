@@ -97,3 +97,7 @@ system/web/public/ui/
 
 creds.txt
 google.json
+
+# confidential results pack: never committed (purged from history 2026-12-11)
+results/*.csv
+results/*.json
